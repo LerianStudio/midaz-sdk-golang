@@ -104,10 +104,10 @@ type FeeDebt struct {
 	// OriginTransactionID is the transaction that opened the debt.
 	OriginTransactionID string `json:"originTransactionId"`
 
-	// Origin is the mechanism whose fee opened the debt; nil when the server
-	// sends none. The contract leaves it absent on a debt recorded before the
-	// ledger kept the origin that carries no FeePackageID; such a debt with a
-	// FeePackageID reads as of origin fee_package.
+	// Origin is the mechanism whose fee opened the debt. Origin is nil on a
+	// debt recorded before the ledger kept the origin. The contract says such a
+	// debt that has a FeePackageID is to be read as of origin fee_package; the
+	// SDK does not fill Origin in that case.
 	Origin *FeeDebtOrigin `json:"origin,omitempty"`
 
 	// FeePackageID is the fee package that charged the fee; empty unless a fee
@@ -408,7 +408,7 @@ func (input *CollectFeeDebtsInput) WithIdempotencyKey(key string) *CollectFeeDeb
 
 // Validate enforces what the contract declares for a collection payload: an
 // account alias of at most 100 characters and a balance key of at most 100
-// characters. The format of MaxAmount and every rule that depends on server
+// characters. A blank (whitespace-only) alias is refused as missing. The format of MaxAmount and every rule that depends on server
 // state are left to the server.
 func (input *CollectFeeDebtsInput) Validate() error {
 	if input == nil {
