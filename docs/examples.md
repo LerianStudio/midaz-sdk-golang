@@ -182,6 +182,41 @@ splitInput := &models.CreateTransactionV2Input{
 tx, err := c.V2.Transactions.CreateDirect(ctx, orgID, ledgerID, splitInput)
 ```
 
+A transaction can declare its payment scheme and subType, name its route by
+alias, and carry metadata on each leg. The values leave exactly as typed; the
+server trims and normalizes `scheme` and `subType`, and the returned transaction
+carries the normalized form:
+
+```go
+pixInput := &models.CreateTransactionV2Input{
+    Asset:      "BRL",
+    Amount:     "50.00",
+    Scheme:     "pix",     // returned as "PIX"
+    SubType:    "Instant", // returned as "instant"
+    RouteAlias: "pix-in",  // RouteID or RouteAlias, not both
+    Debits: []models.TransactionV2Leg{{
+        Alias:    "@external/BRL",
+        Amount:   "50.00",
+        Metadata: map[string]any{"endToEndId": "E00000000202611301200abcdef12345"},
+    }},
+    Credits: []models.TransactionV2Leg{{
+        Alias:               customerAccountAlias,
+        Amount:              "50.00",
+        OperationRouteAlias: "pix-credit", // needs RouteID or RouteAlias on the transaction
+    }},
+}
+
+tx, err := c.V2.Transactions.CreateDirect(ctx, orgID, ledgerID, pixInput)
+// tx.Scheme == "PIX", tx.SubType == "instant"
+// tx.Operations[i].Metadata carries the metadata of the leg that produced it
+```
+
+A malformed `scheme`, a `subType` over 50 bytes, an ID and an alias of the same
+route together, or an operation route alias without a route is refused before
+the request leaves. An alias that names no route comes back from the server as
+`0579`. Send `SubType` only after Tracer and every ledger pod run a version that
+accepts it, Tracer first.
+
 ### The /v1 creation styles
 
 /v1 nests a `send` envelope behind four endpoints — `CreateJSON`,
