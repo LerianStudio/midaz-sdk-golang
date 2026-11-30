@@ -117,14 +117,14 @@ func TestBillingChargesFacade_List(t *testing.T) {
 	})
 }
 
-// bcCursorServer answers the first request (no cursor) with first and any
-// request carrying a cursor with next, and records every request.
-func bcCursorServer(t *testing.T, first, next string) (*apServer, *httptest.Server) {
+// bcCursorServer answers the first request (no cursor) with the captured first
+// page and any request carrying a cursor with next, and records every request.
+func bcCursorServer(t *testing.T, next string) (*apServer, *httptest.Server) {
 	t.Helper()
 
 	return newAPServerFunc(t, func(r *http.Request) (int, string) {
 		if r.URL.Query().Get("cursor") == "" {
-			return http.StatusOK, first
+			return http.StatusOK, bcListFirstPage
 		}
 
 		return http.StatusOK, next
@@ -135,7 +135,7 @@ func TestBillingChargesFacade_Pages(t *testing.T) {
 	opts := models.BillingChargesListOpts{Period: "2026-11", Limit: 1, BillingPackageID: bcPackageID}
 
 	t.Run("iteracao-de-billing-encerra-no-cursor-vazio", func(t *testing.T) {
-		rec, srv := bcCursorServer(t, bcListFirstPage, bcListLastPage)
+		rec, srv := bcCursorServer(t, bcListLastPage)
 
 		var ids []string
 		for charge, err := range newTestBillingChargesFacade(t, srv, false).All(context.Background(), bcOrgID, bcLedgerID, opts) {
@@ -154,7 +154,7 @@ func TestBillingChargesFacade_Pages(t *testing.T) {
 
 	t.Run("iteracao-de-billing-encerra-no-cursor-repetido", func(t *testing.T) {
 		// The second page echoes the cursor it was sent as its next_cursor.
-		rec, srv := bcCursorServer(t, bcListFirstPage, bcListFirstPage)
+		rec, srv := bcCursorServer(t, bcListFirstPage)
 
 		pages := 0
 		for _, err := range newTestBillingChargesFacade(t, srv, false).Pages(context.Background(), bcOrgID, bcLedgerID, opts) {
@@ -168,7 +168,7 @@ func TestBillingChargesFacade_Pages(t *testing.T) {
 	})
 
 	t.Run("iteracao-de-billing-interrompida", func(t *testing.T) {
-		rec, srv := bcCursorServer(t, bcListFirstPage, bcListLastPage)
+		rec, srv := bcCursorServer(t, bcListLastPage)
 
 		for page, err := range newTestBillingChargesFacade(t, srv, false).Pages(context.Background(), bcOrgID, bcLedgerID, opts) {
 			require.NoError(t, err)
@@ -181,7 +181,7 @@ func TestBillingChargesFacade_Pages(t *testing.T) {
 	})
 
 	t.Run("iterators refuse a missing period", func(t *testing.T) {
-		rec, srv := bcCursorServer(t, bcListFirstPage, bcListLastPage)
+		rec, srv := bcCursorServer(t, bcListLastPage)
 
 		var errs int
 		for _, err := range newTestBillingChargesFacade(t, srv, false).All(context.Background(), bcOrgID, bcLedgerID, models.BillingChargesListOpts{}) {
@@ -228,7 +228,7 @@ func TestBillingChargesFacade_Charge(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.method)
 		assert.Equal(t, bcChargeURL, req.path)
 		assert.Empty(t, req.raw)
-		assert.Equal(t, bcFirstBatchRequest, req.body)
+		assert.JSONEq(t, bcFirstBatchRequest, req.body)
 
 		assert.Equal(t, "2026-11", result.Period)
 		assert.True(t, result.HasMore)
@@ -246,7 +246,7 @@ func TestBillingChargesFacade_Charge(t *testing.T) {
 			models.NewChargeBillingInput("2026-11").WithBillingPackageID(bcPackageID).WithLimit(1).WithCursor(bcBatchCursor))
 		require.NoError(t, err)
 
-		assert.Equal(t, bcNextBatchRequest, rec.only(t).body)
+		assert.JSONEq(t, bcNextBatchRequest, rec.only(t).body)
 		assert.False(t, result.HasMore)
 		assert.Empty(t, result.NextCursor)
 		require.Len(t, result.Items, 1)
@@ -260,7 +260,7 @@ func TestBillingChargesFacade_Charge(t *testing.T) {
 			models.NewChargeBillingInput("2026-11"))
 		require.NoError(t, err)
 
-		assert.Equal(t, `{"period":"2026-11"}`, rec.only(t).body)
+		assert.JSONEq(t, `{"period":"2026-11"}`, rec.only(t).body)
 	})
 
 	t.Run("conta-ja-cobrada-volta-replayed", func(t *testing.T) {

@@ -302,7 +302,7 @@ func TestFeeChargesFacade_Charge(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.method)
 		assert.Equal(t, fcChargesURL, req.path)
 		assert.Empty(t, req.raw)
-		assert.Equal(t, fcChargePaidRequest, req.body)
+		assert.JSONEq(t, fcChargePaidRequest, req.body)
 		assert.Equal(t, []string{"fc-pago-1796077149"}, req.header.Values("X-Idempotency"))
 		assert.Empty(t, req.header.Values("X-TTL"))
 
@@ -322,7 +322,7 @@ func TestFeeChargesFacade_Charge(t *testing.T) {
 			models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("fc-1"))
 		require.NoError(t, err)
 
-		assert.Equal(t, `{"serviceCodes":["EXTRATO"]}`, rec.only(t).body, "only the codes, and the key never in the body")
+		assert.JSONEq(t, `{"serviceCodes":["EXTRATO"]}`, rec.only(t).body, "only the codes, and the key never in the body")
 	})
 
 	t.Run("cobranca-sem-transacao", func(t *testing.T) {
@@ -357,7 +357,7 @@ func TestFeeChargesFacade_Charge(t *testing.T) {
 			models.NewChargeServiceFeesInput("TALAO", "TALAO").WithIdempotencyKey("fc-4"))
 		require.NoError(t, err)
 
-		assert.Equal(t, `{"serviceCodes":["TALAO","TALAO"]}`, rec.only(t).body)
+		assert.JSONEq(t, `{"serviceCodes":["TALAO","TALAO"]}`, rec.only(t).body)
 		require.Len(t, charge.Items, 2)
 		assert.Equal(t, models.FeeChargeItemOutcomeQuota, charge.Items[0].Outcome)
 		assert.Equal(t, models.FeeChargeItemOutcomeCharged, charge.Items[1].Outcome)
@@ -511,7 +511,7 @@ func TestFeeChargesFacade_ChargeRetry(t *testing.T) {
 
 		for _, req := range got {
 			assert.Equal(t, []string{"fc-pago-1796077149"}, req.header.Values("X-Idempotency"))
-			assert.Equal(t, fcChargePaidRequest, req.body)
+			assert.JSONEq(t, fcChargePaidRequest, req.body)
 		}
 	})
 
@@ -535,7 +535,7 @@ func TestFeeChargesFacade_ChargeRetry(t *testing.T) {
 		require.Len(t, got, 2)
 		assert.NotEmpty(t, got[0].header.Get("X-Idempotency"))
 		assert.Equal(t, got[0].header.Values("X-Idempotency"), got[1].header.Values("X-Idempotency"))
-		assert.Equal(t, fcChargePaidRequest, got[0].body)
+		assert.JSONEq(t, fcChargePaidRequest, got[0].body)
 		assert.Equal(t, got[0].body, got[1].body)
 	})
 
@@ -722,11 +722,11 @@ func TestFeeChargesFacade_LocalRefusals(t *testing.T) {
 			got, err := f.Charge(ctx, fcOrgID, fcLedgerID, fcAccountID, models.NewChargeServiceFeesInput("EXTRATO").WithDescription(strings.Repeat("a", 257)))
 			return got == nil, err
 		}, "description"},
-		{"opcoes-de-listagem-invalidas: period 2026-13", func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+		{"opcoes-de-listagem-invalidas: period 2026-13", func(ctx context.Context, f *feeChargesFacade) (bool, error) { //nolint:misspell // Portuguese spec scenario name
 			got, err := f.List(ctx, fcOrgID, fcLedgerID, fcAccountID, models.FeeChargesListOpts{Period: "2026-13"})
 			return got == nil, err
 		}, "period"},
-		{"opcoes-de-listagem-invalidas: limit 101", func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+		{"opcoes-de-listagem-invalidas: limit 101", func(ctx context.Context, f *feeChargesFacade) (bool, error) { //nolint:misspell // Portuguese spec scenario name
 			got, err := f.List(ctx, fcOrgID, fcLedgerID, fcAccountID, models.FeeChargesListOpts{PageListOpts: models.PageListOpts{Limit: 101}})
 			return got == nil, err
 		}, "limit"},

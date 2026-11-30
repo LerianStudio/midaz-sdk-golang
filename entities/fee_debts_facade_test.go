@@ -204,14 +204,14 @@ func TestFeeDebtsFacade_Get(t *testing.T) {
 	})
 }
 
-// fdCursorServer answers the first request (no cursor) with first and any
-// request carrying a cursor with next, and records every request.
-func fdCursorServer(t *testing.T, first, next string) (*apServer, *httptest.Server) {
+// fdCursorServer answers the first request (no cursor) with the captured first
+// page and any request carrying a cursor with next, and records every request.
+func fdCursorServer(t *testing.T, next string) (*apServer, *httptest.Server) {
 	t.Helper()
 
 	return newAPServerFunc(t, func(r *http.Request) (int, string) {
 		if r.URL.Query().Get("cursor") == "" {
-			return http.StatusOK, first
+			return http.StatusOK, fdListFirstPage
 		}
 
 		return http.StatusOK, next
@@ -220,7 +220,7 @@ func fdCursorServer(t *testing.T, first, next string) (*apServer, *httptest.Serv
 
 func TestFeeDebtsFacade_Pages(t *testing.T) {
 	t.Run("iteracao-de-dividas-encerra-no-cursor-vazio", func(t *testing.T) {
-		rec, srv := fdCursorServer(t, fdListFirstPage, fdListLastPage)
+		rec, srv := fdCursorServer(t, fdListLastPage)
 
 		var ids []string
 		for debt, err := range newTestFeeDebtsFacade(t, srv, false).All(context.Background(), fdOrgID, fdLedgerID, models.FeeDebtsListOpts{Limit: 1}) {
@@ -239,7 +239,7 @@ func TestFeeDebtsFacade_Pages(t *testing.T) {
 
 	t.Run("iteracao-de-dividas-encerra-no-cursor-repetido", func(t *testing.T) {
 		// The second page echoes the cursor it was sent as its next_cursor.
-		rec, srv := fdCursorServer(t, fdListFirstPage, fdListFirstPage)
+		rec, srv := fdCursorServer(t, fdListFirstPage)
 
 		pages := 0
 		for page, err := range newTestFeeDebtsFacade(t, srv, false).Pages(context.Background(), fdOrgID, fdLedgerID, models.FeeDebtsListOpts{Limit: 1}) {
@@ -254,7 +254,7 @@ func TestFeeDebtsFacade_Pages(t *testing.T) {
 	})
 
 	t.Run("iteracao-de-dividas-interrompida", func(t *testing.T) {
-		rec, srv := fdCursorServer(t, fdListFirstPage, fdListLastPage)
+		rec, srv := fdCursorServer(t, fdListLastPage)
 
 		for page, err := range newTestFeeDebtsFacade(t, srv, false).Pages(context.Background(), fdOrgID, fdLedgerID, models.FeeDebtsListOpts{Limit: 1}) {
 			require.NoError(t, err)
@@ -267,7 +267,7 @@ func TestFeeDebtsFacade_Pages(t *testing.T) {
 	})
 
 	t.Run("pages carry the pagination of each response", func(t *testing.T) {
-		_, srv := fdCursorServer(t, fdListFirstPage, fdListLastPage)
+		_, srv := fdCursorServer(t, fdListLastPage)
 
 		var cursors []string
 		for page, err := range newTestFeeDebtsFacade(t, srv, false).Pages(context.Background(), fdOrgID, fdLedgerID, models.FeeDebtsListOpts{Limit: 1}) {
@@ -333,7 +333,7 @@ func TestFeeDebtsFacade_Collect(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.method)
 		assert.Equal(t, fdCollectURL, req.path)
 		assert.Empty(t, req.raw)
-		assert.Equal(t, `{"accountAlias":"@debtor-1796077149","maxAmount":"1.00"}`, req.body)
+		assert.JSONEq(t, `{"accountAlias":"@debtor-1796077149","maxAmount":"1.00"}`, req.body)
 
 		tx := "01a22e8a-63c2-7d63-a90f-6eead7288ecc"
 		assert.Equal(t, &models.FeeDebtCollection{Collected: "1", TransactionID: &tx}, got)
@@ -347,7 +347,7 @@ func TestFeeDebtsFacade_Collect(t *testing.T) {
 		require.NoError(t, err)
 
 		req := rec.only(t)
-		assert.Equal(t, `{"accountAlias":"@debtor-1796077149"}`, req.body, "only the alias, and the key never in the body")
+		assert.JSONEq(t, `{"accountAlias":"@debtor-1796077149"}`, req.body, "only the alias, and the key never in the body")
 		assert.Equal(t, []string{"co-chave-1"}, req.header.Values("X-Idempotency"))
 	})
 
@@ -605,15 +605,15 @@ func TestFeeDebtsFacade_LocalRefusals(t *testing.T) {
 		call      func(ctx context.Context, f *feeDebtsFacade) (bool, error)
 		wantField string
 	}{
-		{"opcoes-de-dividas-invalidas: negative limit", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+		{"opcoes-de-dividas-invalidas: negative limit", func(ctx context.Context, f *feeDebtsFacade) (bool, error) { //nolint:misspell // Portuguese spec scenario name
 			got, err := f.List(ctx, fdOrgID, fdLedgerID, models.FeeDebtsListOpts{Limit: -1})
 			return got == nil, err
 		}, "limit"},
-		{"opcoes-de-dividas-invalidas: limit 101", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+		{"opcoes-de-dividas-invalidas: limit 101", func(ctx context.Context, f *feeDebtsFacade) (bool, error) { //nolint:misspell // Portuguese spec scenario name
 			got, err := f.List(ctx, fdOrgID, fdLedgerID, models.FeeDebtsListOpts{Limit: models.MaxLimit + 1})
 			return got == nil, err
 		}, "limit"},
-		{"opcoes-de-dividas-invalidas: balance key without alias", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+		{"opcoes-de-dividas-invalidas: balance key without alias", func(ctx context.Context, f *feeDebtsFacade) (bool, error) { //nolint:misspell // Portuguese spec scenario name
 			got, err := f.List(ctx, fdOrgID, fdLedgerID, models.FeeDebtsListOpts{BalanceKey: "default"})
 			return got == nil, err
 		}, "balance key"},
