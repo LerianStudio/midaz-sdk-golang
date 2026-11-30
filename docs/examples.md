@@ -212,8 +212,10 @@ tx, err := c.V2.Transactions.CreateDirect(ctx, orgID, ledgerID, pixInput)
 ```
 
 A malformed `scheme`, a `subType` over 50 bytes, an ID and an alias of the same
-route together, or an operation route alias without a route is refused before
-the request leaves. An alias that names no route comes back from the server as
+route together, a route alias shaped as a UUID (with or without hyphens), or an
+operation route alias without a route is refused before the request leaves. A
+transaction-level `OperationRouteAlias` needs a route only when some leg
+inherits it by naming no operation route of its own. An alias that names no route comes back from the server as
 `0579`. Send `SubType` only after Tracer and every ledger pod run a version that
 accepts it, Tracer first.
 
