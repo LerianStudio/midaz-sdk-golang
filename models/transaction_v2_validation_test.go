@@ -4,6 +4,7 @@
 package models
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -182,4 +183,208 @@ func TestUpdateTransactionDescriptionBoundIsTheSameOnBothSurfaces(t *testing.T) 
 			t.Fatalf("v1 must accept a description-only patch: %v", err)
 		}
 	})
+}
+
+// TestCreateTransactionV2Input_ContractFieldsValidation pins the local checks on
+// the optional /v2 create contract fields: one row per violation, each naming the
+// field it must point at (and, on a leg, the side and index), plus the rows the
+// server is known to accept and the SDK therefore must not refuse.
+//
+// Every row also asserts that Validate leaves the input as it found it: scheme
+// and subType are judged in their normalized form, but that form is a local copy
+// and the body carries the caller's value.
+func TestCreateTransactionV2Input_ContractFieldsValidation(t *testing.T) {
+	const routeUUID = "01a22d59-360f-7101-a5ab-f40526959073"
+
+	tests := []struct {
+		name       string
+		mut        func(*CreateTransactionV2Input)
+		wantFields []string // empty means Validate must accept the input
+	}{
+		{
+			name:       "scheme-invalido-recusado: space inside",
+			mut:        func(in *CreateTransactionV2Input) { in.Scheme = "pix br" },
+			wantFields: []string{"scheme"},
+		},
+		{
+			name:       "scheme-invalido-recusado: 51 characters",
+			mut:        func(in *CreateTransactionV2Input) { in.Scheme = strings.Repeat("A", 51) },
+			wantFields: []string{"scheme"},
+		},
+		{
+			name:       "subtype-longo-recusado: 51 bytes",
+			mut:        func(in *CreateTransactionV2Input) { in.SubType = strings.Repeat("a", 51) },
+			wantFields: []string{"subType"},
+		},
+		{
+			name:       "subtype-longo-recusado: 51 bytes after trimming",
+			mut:        func(in *CreateTransactionV2Input) { in.SubType = "  " + strings.Repeat("a", 51) + "  " },
+			wantFields: []string{"subType"},
+		},
+		{
+			// U+023A is 2 bytes and lower-cases to U+2C65, 3 bytes: 50 bytes as
+			// typed, 75 once lower-cased, which is the form the bound applies to.
+			name:       "subtype-longo-recusado: grows past 50 bytes when lower-cased",
+			mut:        func(in *CreateTransactionV2Input) { in.SubType = strings.Repeat("\u023A", 25) },
+			wantFields: []string{"subType"},
+		},
+		{
+			name: "id-e-alias-juntos-recusados: routeId and routeAlias",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteID = routeUUID
+				in.RouteAlias = "pix-in"
+			},
+			wantFields: []string{"routeAlias"},
+		},
+		{
+			name: "id-e-alias-juntos-recusados: operationRouteId and operationRouteAlias on the transaction",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteAlias = "pix-in"
+				in.OperationRouteID = routeUUID
+				in.OperationRouteAlias = "src"
+			},
+			wantFields: []string{"operationRouteAlias"},
+		},
+		{
+			name: "id-e-alias-juntos-recusados: operationRouteId and operationRouteAlias on a leg",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteID = routeUUID
+				in.Debits[0].OperationRouteID = routeUUID
+				in.Debits[0].OperationRouteAlias = "src"
+			},
+			wantFields: []string{"debits[0]", "operationRouteAlias"},
+		},
+		{
+			name:       "alias-fora-do-formato-recusado: space inside",
+			mut:        func(in *CreateTransactionV2Input) { in.RouteAlias = "pix in" },
+			wantFields: []string{"routeAlias"},
+		},
+		{
+			name:       "alias-fora-do-formato-recusado: shaped as a UUID",
+			mut:        func(in *CreateTransactionV2Input) { in.RouteAlias = routeUUID },
+			wantFields: []string{"routeAlias"},
+		},
+		{
+			name:       "alias-fora-do-formato-recusado: shaped as an upper-case UUID",
+			mut:        func(in *CreateTransactionV2Input) { in.RouteAlias = strings.ToUpper(routeUUID) },
+			wantFields: []string{"routeAlias"},
+		},
+		{
+			name:       "alias-fora-do-formato-recusado: 101 characters",
+			mut:        func(in *CreateTransactionV2Input) { in.RouteAlias = strings.Repeat("a", 101) },
+			wantFields: []string{"routeAlias"},
+		},
+		{
+			// Filled is tested without trimming: spaces are a value the caller set.
+			name:       "alias-fora-do-formato-recusado: only spaces",
+			mut:        func(in *CreateTransactionV2Input) { in.RouteAlias = "   " },
+			wantFields: []string{"routeAlias"},
+		},
+		{
+			name: "alias-fora-do-formato-recusado: operationRouteAlias on the transaction",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteID = routeUUID
+				in.OperationRouteAlias = "a b"
+			},
+			wantFields: []string{"operationRouteAlias"},
+		},
+		{
+			name: "alias-fora-do-formato-recusado: operationRouteAlias on a leg",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteID = routeUUID
+				in.Credits[0].OperationRouteAlias = "a b"
+			},
+			wantFields: []string{"credits[0]", "operationRouteAlias"},
+		},
+		{
+			name:       "alias-de-operacao-sem-rota-recusado: on the transaction",
+			mut:        func(in *CreateTransactionV2Input) { in.OperationRouteAlias = "src" },
+			wantFields: []string{"operationRouteAlias"},
+		},
+		{
+			name:       "alias-de-operacao-sem-rota-recusado: on a leg",
+			mut:        func(in *CreateTransactionV2Input) { in.Credits[0].OperationRouteAlias = "dst" },
+			wantFields: []string{"credits[0]", "operationRouteAlias"},
+		},
+		{
+			name: "metadata-de-perna-aninhada-recusada",
+			mut: func(in *CreateTransactionV2Input) {
+				in.Debits[0].Metadata = map[string]any{"a": map[string]any{"b": 1}}
+			},
+			wantFields: []string{"debits[0]", "metadata"},
+		},
+		{
+			name:       "excecao-de-bloqueio-invalida-recusada",
+			mut:        func(in *CreateTransactionV2Input) { in.AccountBlockExceptionID = "abc" },
+			wantFields: []string{"accountBlockExceptionId"},
+		},
+		{
+			name: "classificacao-em-caixa-livre-aceita",
+			mut: func(in *CreateTransactionV2Input) {
+				in.Scheme = " pix "
+				in.SubType = "Estorno Ção"
+			},
+		},
+		{
+			name: "classificacao-em-branco-aceita",
+			mut: func(in *CreateTransactionV2Input) {
+				in.Scheme = "   "
+				in.SubType = "   "
+			},
+		},
+		{
+			// U+212A (Kelvin sign) is 3 bytes and lower-cases to "k", 1 byte: 51
+			// bytes as typed, 17 once lower-cased, so the bound is met.
+			name:       "classificacao-em-caixa-livre-aceita: subType shrinks under 50 bytes when lower-cased",
+			mut:        func(in *CreateTransactionV2Input) { in.SubType = strings.Repeat("\u212A", 17) },
+			wantFields: nil,
+		},
+		{
+			name: "alias-de-operacao-com-rota-aceito: routeId with a leg alias",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteID = routeUUID
+				in.Debits[0].OperationRouteAlias = "src"
+			},
+		},
+		{
+			name: "alias-de-operacao-com-rota-aceito: routeAlias with transaction and leg aliases",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteAlias = "pix-in"
+				in.OperationRouteAlias = "src"
+				in.Credits[0].OperationRouteAlias = "dst"
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input, untouched := validV2Input(), validV2Input()
+			tt.mut(input)
+			tt.mut(untouched)
+
+			err := input.Validate()
+
+			if !reflect.DeepEqual(input, untouched) {
+				t.Fatalf("Validate rewrote the input:\n got %+v\nwant %+v", input, untouched)
+			}
+
+			if len(tt.wantFields) == 0 {
+				if err != nil {
+					t.Fatalf("Validate() = %v, want nil: the server accepts this body", err)
+				}
+
+				return
+			}
+
+			if err == nil {
+				t.Fatalf("Validate() = nil, want a failure naming %v", tt.wantFields)
+			}
+
+			for _, field := range tt.wantFields {
+				if !strings.Contains(err.Error(), field) {
+					t.Fatalf("Validate() = %v, want it to name %q", err, field)
+				}
+			}
+		})
+	}
 }
