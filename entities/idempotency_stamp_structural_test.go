@@ -59,6 +59,7 @@ var unstampedWrites = map[string]string{
 	"AssignAccountPlanV2":   "the server ignores the key on account plans; assigning the active plan again changes nothing, so the caller may repeat it",
 	"UnassignAccountPlanV2": "the server ignores the key on account plans; a resent unassign answers 404/0554 after the first one landed, so it is sent once",
 
+	"ChargeBillingV2":   "the server does not read the key on billing charge (a call sent with one answers as without it) and charges each package, account and period at most once, answering replayed for an account already charged (measured), so it is sent once and the caller may repeat it",
 	"CancelFeeChargeV2": "the server does not read the key on fee charge cancel and dedupes by the charge named in the path: a second cancel answers 200 with the same canceledAt (measured), so it is sent once and the caller may repeat it",
 }
 

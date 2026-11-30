@@ -5,7 +5,9 @@ package entities
 
 import (
 	"context"
+	"io"
 	"iter"
+	"net/http"
 	"strconv"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
@@ -56,6 +58,31 @@ type billingChargesFacade struct {
 // takes no idempotency gate: see the type doc.
 func newBillingChargesFacade(ledger *genledger.ClientWithResponses) *billingChargesFacade {
 	return &billingChargesFacade{ledger: ledger}
+}
+
+// Charge charges the maintenance fee of input.Period to one batch of accounts
+// and returns the batch: one item per account visited, HasMore and, while
+// accounts remain, NextCursor. It sends exactly one request; pass
+// result.NextCursor back with input.WithCursor to charge the next batch. The
+// SDK never fetches the next batch by itself.
+//
+// The body carries the period and only the optional fields the input sets. It
+// is sent once, without X-Idempotency: see the type doc. Repeating the call is
+// safe, because an account already charged answers replayed.
+func (f *billingChargesFacade) Charge(ctx context.Context, orgID, ledgerID string, input *models.ChargeBillingInput) (*models.BillingChargeResult, error) {
+	const operation = "V2.BillingCharges.Charge"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID); err != nil {
+		return nil, err
+	}
+
+	if err := validationErr(operation, input.Validate()); err != nil {
+		return nil, err
+	}
+
+	return writeJSON[models.BillingChargeResult](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.ledger.ChargeBillingV2WithBody(ctx, orgID, ledgerID, jsonContentType, body))
+	})
 }
 
 // List retrieves one cursor page of the recorded maintenance charges of a

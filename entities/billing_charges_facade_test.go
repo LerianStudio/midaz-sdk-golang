@@ -15,6 +15,7 @@ import (
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
 
 // Identifiers of the captured exchanges below.
@@ -190,4 +191,163 @@ func TestBillingChargesFacade_Pages(t *testing.T) {
 		assert.Equal(t, 1, errs)
 		assert.Empty(t, rec.all())
 	})
+}
+
+// newRetryingBillingChargesFacade builds the facade over a ledger client whose
+// retry engine is ENABLED, so a request that is retryable is retried. The
+// client gate is on, which must not matter to these keyless writes.
+func newRetryingBillingChargesFacade(t *testing.T, srv *httptest.Server) *billingChargesFacade {
+	t.Helper()
+
+	planes, err := newPlaneClients(planeClientsConfig{
+		ledgerURL: srv.URL,
+		tracerURL: srv.URL + "/v1",
+		auth: authRoundTripperConfig{
+			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
+		},
+		httpClient:   srv.Client(),
+		retryOptions: fastRetryOpts(),
+	})
+	require.NoError(t, err)
+
+	return newV2Services(planes.Ledger, true).BillingCharges
+}
+
+func TestBillingChargesFacade_Charge(t *testing.T) {
+	t.Run("primeiro-lote-com-contas-restantes", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, bcFirstBatchResponse)
+
+		result, err := newTestBillingChargesFacade(t, srv, false).Charge(context.Background(), bcOrgID, bcLedgerID,
+			models.NewChargeBillingInput("2026-11").WithBillingPackageID(bcPackageID).WithLimit(1))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPost, req.method)
+		assert.Equal(t, bcChargeURL, req.path)
+		assert.Empty(t, req.raw)
+		assert.Equal(t, bcFirstBatchRequest, req.body)
+
+		assert.Equal(t, "2026-11", result.Period)
+		assert.True(t, result.HasMore)
+		assert.Equal(t, bcBatchCursor, result.NextCursor)
+		require.Len(t, result.Items, 1)
+		assert.Equal(t, models.BillingChargeItemStatusPosted, result.Items[0].Status)
+		require.NotNil(t, result.Items[0].TransactionID)
+		assert.Equal(t, bcTxID, *result.Items[0].TransactionID)
+	})
+
+	t.Run("lote-seguinte-com-cursor", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, bcNextBatchResponse)
+
+		result, err := newTestBillingChargesFacade(t, srv, false).Charge(context.Background(), bcOrgID, bcLedgerID,
+			models.NewChargeBillingInput("2026-11").WithBillingPackageID(bcPackageID).WithLimit(1).WithCursor(bcBatchCursor))
+		require.NoError(t, err)
+
+		assert.Equal(t, bcNextBatchRequest, rec.only(t).body)
+		assert.False(t, result.HasMore)
+		assert.Empty(t, result.NextCursor)
+		require.Len(t, result.Items, 1)
+		assert.Equal(t, models.BillingChargeItemStatusRefused, result.Items[0].Status)
+	})
+
+	t.Run("corpo-de-cobranca-de-billing-enviado", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, bcAllPackagesResponse)
+
+		_, err := newTestBillingChargesFacade(t, srv, false).Charge(context.Background(), bcOrgID, bcLedgerID,
+			models.NewChargeBillingInput("2026-11"))
+		require.NoError(t, err)
+
+		assert.Equal(t, `{"period":"2026-11"}`, rec.only(t).body)
+	})
+
+	t.Run("conta-ja-cobrada-volta-replayed", func(t *testing.T) {
+		_, srv := newAPServer(t, http.StatusOK, bcReplayedResponse)
+
+		result, err := newTestBillingChargesFacade(t, srv, false).Charge(context.Background(), bcOrgID, bcLedgerID,
+			models.NewChargeBillingInput("2026-11").WithBillingPackageID(bcPackageID))
+		require.NoError(t, err)
+
+		require.Len(t, result.Items, 2)
+		assert.Equal(t, models.BillingChargeItemStatusReplayed, result.Items[0].Status)
+		require.NotNil(t, result.Items[0].TransactionID)
+		assert.Equal(t, bcTxID, *result.Items[0].TransactionID)
+	})
+
+	t.Run("item-sem-transacao", func(t *testing.T) {
+		_, srv := newAPServer(t, http.StatusOK, bcAllPackagesResponse)
+
+		result, err := newTestBillingChargesFacade(t, srv, false).Charge(context.Background(), bcOrgID, bcLedgerID,
+			models.NewChargeBillingInput("2026-11"))
+		require.NoError(t, err)
+
+		require.Len(t, result.Items, 3)
+		assert.Equal(t, models.BillingChargeItemStatusRefused, result.Items[1].Status)
+		assert.Equal(t, "0018", result.Items[1].Code)
+		assert.Nil(t, result.Items[1].TransactionID)
+		assert.Equal(t, models.BillingChargeItemStatusPosted, result.Items[2].Status)
+		assert.Nil(t, result.Items[2].TransactionID, "a posted item without transactionId is absent, not a pointer to an empty string")
+	})
+}
+
+// bcWrite is one of the two billing charge writes, with the 200 body the
+// server answers it with on success.
+type bcWrite struct {
+	name string
+	body string
+	call func(ctx context.Context, f *billingChargesFacade) error
+}
+
+func bcWrites() []bcWrite {
+	return []bcWrite{
+		{"Charge", bcFirstBatchResponse, func(ctx context.Context, f *billingChargesFacade) error {
+			_, err := f.Charge(ctx, bcOrgID, bcLedgerID, models.NewChargeBillingInput("2026-11").WithLimit(1))
+			return err
+		}},
+	}
+}
+
+func TestBillingChargesFacade_WritesSendNoIdempotencyKey(t *testing.T) {
+	configs := []struct {
+		name string
+		ctx  context.Context
+		gate bool
+	}{
+		{"billing-sem-chave-por-padrao", context.Background(), false},
+		{"billing-sem-chave-com-a-opcao-ligada", sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), 600), true},
+	}
+
+	for _, cfg := range configs {
+		for _, write := range bcWrites() {
+			t.Run(cfg.name+"/"+write.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusOK, write.body)
+
+				require.NoError(t, write.call(cfg.ctx, newTestBillingChargesFacade(t, srv, cfg.gate)))
+
+				req := rec.only(t)
+				assert.Empty(t, req.header.Values("X-Idempotency"), "billing charge writes never send X-Idempotency")
+				assert.Empty(t, req.header.Values("X-TTL"))
+			})
+		}
+	}
+}
+
+func TestBillingChargesFacade_WriteRetryIsNotAttempted(t *testing.T) {
+	t.Run("control: a read is retried on 503", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusServiceUnavailable, "")
+
+		_, err := newRetryingBillingChargesFacade(t, srv).List(context.Background(), bcOrgID, bcLedgerID, models.BillingChargesListOpts{Period: "2026-11"})
+		require.Error(t, err)
+		assert.Greater(t, len(rec.all()), 1, "the retry engine must be on, or the write rows prove nothing")
+	})
+
+	for _, write := range bcWrites() {
+		t.Run("escrita-de-billing-nao-e-repetida/"+write.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusServiceUnavailable, "")
+
+			err := write.call(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), newRetryingBillingChargesFacade(t, srv))
+			require.Error(t, err)
+			assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
+			assert.Len(t, rec.all(), 1, "a keyless billing charge write is sent exactly once")
+		})
+	}
 }
