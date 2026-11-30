@@ -20,13 +20,23 @@ import (
 // is: a derived exemption would quietly absorb the next write someone forgets to
 // stamp. Adding an entry here should cost a sentence of justification.
 //
-// Every exemption is TRACER-plane, compute-only, or a ledger account-plan
-// write. The ledger's money path has none: every write that can move a balance
-// stamps a key. The account-plan writes are configuration (they move no
-// balance), and the server ignores X-Idempotency on their routes — the same key
-// and body answer 409/0543 on a create instead of a replay — so a key would buy
-// nothing, while keeping them keyless is what stops the retry engine from
-// resending them.
+// Every exemption is TRACER-plane, compute-only, a ledger account-plan write,
+// or one of three fee operations that move a balance. The account-plan writes
+// are configuration (they move no balance), and the server ignores
+// X-Idempotency on their routes — the same key and body answer 409/0543 on a
+// create instead of a replay — so a key would buy nothing, while keeping them
+// keyless is what stops the retry engine from resending them.
+//
+// The three fee exemptions (ChargeBillingV2, CancelBillingChargeV2 and
+// CancelFeeChargeV2) act on balance-moving fee operations: a charge posts a
+// fee transaction or opens a fee debt, and a cancel reverts the transaction or
+// cancels the debt. They are exempt because
+// the server protects them from its own state without a key (design D4): the
+// billing charge charges each package, account and period at most once and
+// answers replayed, and a second cancel answers 200 with the same canceledAt.
+// Each entry states its own justification, separating what was measured from
+// what comes from the handler. Every other ledger write that can move a balance
+// stamps a key.
 //
 // The three ledger transaction lifecycle actions (commit / cancel / revert, on
 // both surfaces) are NOT listed here. They are not auto-idempotent — the ledger
