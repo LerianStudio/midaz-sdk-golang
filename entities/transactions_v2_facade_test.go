@@ -1359,3 +1359,92 @@ func TestTransactionsV2Facade_GetByIDSendsNoQueryAndReadsTheSameModel(t *testing
 	require.Len(t, got, len(cases))
 	assert.Equal(t, got[0], got[1], "a body with fees must deliver the same model as one without")
 }
+
+// The atomic batch exchange a Midaz ledger served on 2026-11-30: one direct item
+// carrying scheme, subType and debit-leg metadata. Both bodies are compacted to
+// one line and otherwise kept byte for byte.
+const (
+	capturedV2BatchContractFieldsRequestJSON  = `{"transactions":[{"action":"direct","order":1,"asset":"BRL","amount":"1","scheme":"pix","subType":"refund","debits":[{"alias":"@external/BRL","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","amount":"1","metadata":{"item":"1"}}],"credits":[{"alias":"@alice-11067","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","amount":"1"}]}]}`
+	capturedV2BatchContractFieldsResponseJSON = `{"transactions":[{"id":"01a22d8c-3543-762e-9965-c6816a8907c4","description":"","status":{"code":"CREATED","description":"CREATED"},"amount":"1","assetCode":"BRL","debit":["@external/BRL"],"credit":["@alice-11067"],"ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","feesSkipped":false,"tracerSkipped":false,"scheme":"PIX","subType":"refund","createdAt":"2026-11-30T17:41:33.123486677Z","updatedAt":"2026-11-30T17:41:33.123486947Z","deletedAt":null,"operations":[{"id":"01a22d8c-354b-7606-b3aa-d103758f1888","transactionId":"01a22d8c-3543-762e-9965-c6816a8907c4","description":"","type":"DEBIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"9","onHold":"0","version":11,"overdraftUsed":"0"},"balanceAfter":{"available":"10","onHold":"0","version":12,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-39c3-7147-9ff1-0e06f5e97839","accountAlias":"@external/BRL","balanceKey":"default","balanceId":"01a22d59-3b8f-791e-af57-ad05aac311b3","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"debit","createdAt":"2026-11-30T17:41:33.123486677Z","updatedAt":"2026-11-30T17:41:33.12348716Z","deletedAt":null,"metadata":{"item":"1"}},{"id":"01a22d8c-354b-7608-a29b-2b6748fe8aeb","transactionId":"01a22d8c-3543-762e-9965-c6816a8907c4","description":"","type":"CREDIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"8","onHold":"1","version":12,"overdraftUsed":"0"},"balanceAfter":{"available":"9","onHold":"1","version":13,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-3c22-799d-be08-0dbb3cfb2bac","accountAlias":"@alice-11067","balanceKey":"default","balanceId":"01a22d59-3d13-7406-9bd2-382f676f616a","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"credit","createdAt":"2026-11-30T17:41:33.123486677Z","updatedAt":"2026-11-30T17:41:33.12348716Z","deletedAt":null,"metadata":null}],"order":1,"fees":{"transactionId":"01a22d8c-3543-762e-9965-c6816a8907c4","recorded":false,"available":true,"items":[]}}]}`
+
+	// The organization and ledger the captured batch was created in.
+	capturedV2OrgID    = "01a22d59-360f-7101-a5ab-f40526959073"
+	capturedV2LedgerID = "01a22d59-37b3-7c57-bd0a-b53f58033dcf"
+)
+
+// TestTransactionsV2Facade_CreateBatch_CarriesTheContractFields pins
+// lote-com-campos-novos: a batch item takes the same optional fields as a single
+// create, flat beside action and order, and the batch answer decodes the
+// normalized classification and the operation metadata the server returns.
+func TestTransactionsV2Facade_CreateBatch_CarriesTheContractFields(t *testing.T) {
+	var (
+		requests int
+		body     []byte
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		body, _ = io.ReadAll(r.Body)
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(capturedV2BatchContractFieldsResponseJSON))
+	}))
+	defer srv.Close()
+
+	item := &models.CreateTransactionV2Input{
+		Asset:   "BRL",
+		Amount:  "1",
+		Scheme:  "pix",
+		SubType: "refund",
+		Debits:  []models.TransactionV2Leg{{Alias: "@external/BRL", Amount: "1", Metadata: map[string]any{"item": "1"}}},
+		Credits: []models.TransactionV2Leg{{Alias: "@alice-11067", Amount: "1"}},
+	}
+
+	got, err := newTestTransactionsV2Facade(t, srv).CreateBatch(context.Background(), capturedV2OrgID, capturedV2LedgerID,
+		[]models.TransactionBatchItemV2{{Action: models.TransactionBatchActionDirect, Order: 1, CreateTransactionV2Input: item}})
+	require.NoError(t, err)
+	require.Equal(t, 1, requests)
+
+	// The server's own record of the request it accepted; key order aside, the
+	// SDK must send exactly that.
+	assert.JSONEq(t, capturedV2BatchContractFieldsRequestJSON, string(body))
+
+	require.Len(t, got, 1)
+	assert.Equal(t, "PIX", got[0].Scheme, "the batch answer carries the server-normalized scheme")
+	assert.Equal(t, "refund", got[0].SubType)
+	require.Len(t, got[0].Operations, 2)
+	assert.Equal(t, map[string]any{"item": "1"}, got[0].Operations[0].Metadata,
+		"the debit operation carries the metadata of the leg that produced it")
+	assert.Nil(t, got[0].Operations[1].Metadata)
+}
+
+// TestTransactionsV2Facade_CreateBatch_RefusesAnItemWithRouteIDAndAlias pins
+// lote-com-item-invalido-recusado: every item runs the same local checks as a
+// single create, and the refusal names the item and the field before anything
+// is sent.
+func TestTransactionsV2Facade_CreateBatch_RefusesAnItemWithRouteIDAndAlias(t *testing.T) {
+	var requests int
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+
+	invalid := sampleV2Input()
+	invalid.RouteID = "01a22d59-360f-7101-a5ab-f40526959073"
+	invalid.RouteAlias = "pix-in"
+
+	_, err := newTestTransactionsV2Facade(t, srv).CreateBatch(context.Background(), txOrgID, txLedgerID, []models.TransactionBatchItemV2{
+		{Action: models.TransactionBatchActionDirect, Order: 1, CreateTransactionV2Input: sampleV2Input()},
+		{Action: models.TransactionBatchActionDirect, Order: 2, CreateTransactionV2Input: invalid},
+	})
+
+	require.Error(t, err)
+	assert.True(t, sdkerrors.IsValidationError(err), "err = %v, want a validation error", err)
+	assert.Contains(t, err.Error(), "transactions[1]", "the refusal must name the second item")
+	assert.Contains(t, err.Error(), "routeAlias", "the refusal must name the field")
+	assert.Zero(t, requests, "a locally refused batch must not reach the wire")
+}
