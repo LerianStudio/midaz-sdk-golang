@@ -469,22 +469,22 @@ const (
 // createdBy example).
 const specV2TransactionWithCreatedByJSON = `{"id":"01a22d8c-33ec-7828-9b9b-85b4684bd764","amount":"1","assetCode":"BRL","status":{"code":"APPROVED","description":"APPROVED"},"ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","feesSkipped":false,"tracerSkipped":false,"scheme":"PIX","subType":"instant","createdBy":"7f2c1e4a-0b1d-4c8e-9a53-2d6e5f1a9b30","createdAt":"2026-11-30T17:41:32.780535Z","updatedAt":"2026-11-30T17:41:32.799211Z"}`
 
-// TestTransactionV2_DecodesContractFields pins that the classification and the
-// creator the server returns survive the decode, that their absence or a null
-// reads as empty without disturbing the other fields, and that each operation
-// carries back the metadata of the leg that produced it.
-func TestTransactionV2_DecodesContractFields(t *testing.T) {
-	decode := func(t *testing.T, body string) TransactionV2 {
-		t.Helper()
+// decodeTransactionV2 decodes one served transaction body.
+func decodeTransactionV2(t *testing.T, body string) TransactionV2 {
+	t.Helper()
 
-		var tx TransactionV2
-		if err := json.Unmarshal([]byte(body), &tx); err != nil {
-			t.Fatalf("Unmarshal: %v", err)
-		}
-
-		return tx
+	var tx TransactionV2
+	if err := json.Unmarshal([]byte(body), &tx); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
 	}
 
+	return tx
+}
+
+// TestTransactionV2_DecodesContractFields pins that the classification and the
+// creator the server returns survive the decode, and that their absence or a
+// null reads as empty.
+func TestTransactionV2_DecodesContractFields(t *testing.T) {
 	classification := []struct {
 		name                       string
 		body                       string
@@ -506,7 +506,7 @@ func TestTransactionV2_DecodesContractFields(t *testing.T) {
 
 	for _, tt := range classification {
 		t.Run(tt.name, func(t *testing.T) {
-			tx := decode(t, tt.body)
+			tx := decodeTransactionV2(t, tt.body)
 
 			if tx.Scheme != tt.scheme || tx.SubType != tt.subType || tx.CreatedBy != tt.createdBy {
 				t.Fatalf("scheme=%q subType=%q createdBy=%q, want %q %q %q",
@@ -514,9 +514,13 @@ func TestTransactionV2_DecodesContractFields(t *testing.T) {
 			}
 		})
 	}
+}
 
+// TestTransactionV2_DecodesOtherFieldsWithoutClassification pins that a body
+// without the classification keys still decodes every other field as before.
+func TestTransactionV2_DecodesOtherFieldsWithoutClassification(t *testing.T) {
 	t.Run("leitura-sem-classificacao: other fields decode as before", func(t *testing.T) {
-		tx := decode(t, capturedV2DirectBlankClassificationJSON)
+		tx := decodeTransactionV2(t, capturedV2DirectBlankClassificationJSON)
 
 		if tx.ID != "01a22d8c-3465-7137-857d-1735e457a978" || tx.Amount != "1" || tx.AssetCode != "BRL" ||
 			tx.Status.Code != "CREATED" || tx.LedgerID != "01a22d59-37b3-7c57-bd0a-b53f58033dcf" {
@@ -531,9 +535,13 @@ func TestTransactionV2_DecodesContractFields(t *testing.T) {
 			t.Fatalf("operations = %+v, want two operations with no metadata", tx.Operations)
 		}
 	})
+}
 
+// TestTransactionV2_DecodesOperationMetadata pins that each operation carries
+// back the metadata of the leg that produced it.
+func TestTransactionV2_DecodesOperationMetadata(t *testing.T) {
 	t.Run("metadata-da-operacao-devolvida", func(t *testing.T) {
-		tx := decode(t, capturedV2DirectWithClassificationJSON)
+		tx := decodeTransactionV2(t, capturedV2DirectWithClassificationJSON)
 
 		want := []struct{ direction, perna string }{{"debit", "debito"}, {"credit", "credito"}}
 
