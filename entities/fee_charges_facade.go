@@ -33,7 +33,8 @@ import (
 //
 // Charge always carries X-Idempotency, which the server requires on this route.
 // The key comes from the input, then the context, then a generated one when the
-// client enables idempotency; when none resolves, or the resolved one is blank,
+// client enables idempotency; sdkctx.WithoutAutoIdempotency on the context
+// suppresses that generation. When none resolves, or the resolved one is blank,
 // Charge is refused locally and nothing is sent. With the key the server
 // answers a repeat with the recorded charge, so the SDK may retry a transient
 // failure. A generated key is new on every call: it protects a transport retry
@@ -79,15 +80,16 @@ const chargeKeyRequired = "IdempotencyKey is required: set ChargeServiceFeesInpu
 //
 // The idempotency key is required: it comes from input.IdempotencyKey, then the
 // context (sdkctx.WithIdempotencyKey), then a generated one when the client
-// enables idempotency. When none resolves, or the one that resolves is blank,
-// Charge returns a validation error naming IdempotencyKey and the three ways to
-// supply it, and sends nothing; a blank key does not fall through to the next
-// source. A generated key is new on every call, so it protects a transport
-// retry of this call but not a second call of the application: set a key of
-// your own to charge at most once. With the key a transient failure is retried.
-// A retry under a caller-supplied key that meets the first attempt still in
-// flight gets 409/0084, which is passed on; under a generated key the retry
-// layer retries that 409/0084 itself. X-TTL is not sent.
+// enables idempotency, unless the context carries
+// sdkctx.WithoutAutoIdempotency. When none resolves, or the one that resolves
+// is blank, Charge returns a validation error naming IdempotencyKey and the
+// three ways to supply it, and sends nothing; a blank key does not fall through
+// to the next source. A generated key is new on every call, so it protects a
+// transport retry of this call but not a second call of the application: set a
+// key of your own to charge at most once. With the key a transient failure is
+// retried. A retry under a caller-supplied key that meets the first attempt
+// still in flight gets 409/0084, which is passed on; under a generated key the
+// retry layer retries that 409/0084 itself. X-TTL is not sent.
 func (f *feeChargesFacade) Charge(ctx context.Context, orgID, ledgerID, accountID string, input *models.ChargeServiceFeesInput) (*models.FeeCharge, error) {
 	const operation = "V2.FeeCharges.Charge"
 
