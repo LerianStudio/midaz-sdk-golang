@@ -588,8 +588,8 @@ const (
 )
 
 // TestV2TransactionsListFiltersByParent pins the parent-transaction filter on
-// the /v2 transaction list: it reaches the wire as parent_transaction_id, on
-// every page of an iteration, and an unset filter leaves the query as it was.
+// the /v2 transaction list: it reaches the wire as parent_transaction_id and the
+// served reversal decodes with its parent.
 func TestV2TransactionsListFiltersByParent(t *testing.T) {
 	t.Run("listagem-v2-filtrada-por-pai", func(t *testing.T) {
 		var query url.Values
@@ -613,112 +613,121 @@ func TestV2TransactionsListFiltersByParent(t *testing.T) {
 			t.Fatalf("items = %+v, want the served reversal with parentTransactionId %s", page.Items, capturedParentTransactionID)
 		}
 	})
+}
 
-	t.Run("iteracao-v2-mantem-o-filtro", func(t *testing.T) {
-		iterations := []struct {
-			name string
-			walk func(f *transactionsV2Facade, opts models.TransactionsListOpts) error
-		}{
-			{"Pages", func(f *transactionsV2Facade, opts models.TransactionsListOpts) error {
-				for _, err := range f.Pages(context.Background(), v2Org, v2Ledger, opts) {
-					if err != nil {
-						return err
-					}
-				}
+// twoPageParentServer serves two cursor pages and records the
+// parent_transaction_id of every request it receives.
+func twoPageParentServer(t *testing.T, parents *[]string) *httptest.Server {
+	t.Helper()
 
-				return nil
-			}},
-			{"All", func(f *transactionsV2Facade, opts models.TransactionsListOpts) error {
-				for _, err := range f.All(context.Background(), v2Org, v2Ledger, opts) {
-					if err != nil {
-						return err
-					}
-				}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*parents = append(*parents, r.URL.Query().Get("parent_transaction_id"))
 
-				return nil
-			}},
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Query().Get("cursor") == "cur-2" {
+			_, _ = w.Write([]byte(`{"items":[{"id":"t-2","amount":"1"}],"limit":1}`))
+			return
 		}
 
-		for _, it := range iterations {
-			t.Run(it.name, func(t *testing.T) {
-				var parents []string
+		_, _ = w.Write([]byte(`{"items":[{"id":"t-1","amount":"1"}],"limit":1,"next_cursor":"cur-2"}`))
+	}))
+	t.Cleanup(srv.Close)
 
-				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					parents = append(parents, r.URL.Query().Get("parent_transaction_id"))
+	return srv
+}
 
-					w.Header().Set("Content-Type", "application/json")
+// TestV2TransactionsListIterationKeepsTheParentFilter pins that Pages and All
+// send the parent filter on every page they request.
+func TestV2TransactionsListIterationKeepsTheParentFilter(t *testing.T) {
+	opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: capturedParentTransactionID}}
 
-					if r.URL.Query().Get("cursor") == "cur-2" {
-						_, _ = w.Write([]byte(`{"items":[{"id":"t-2","amount":"1"}],"limit":1}`))
-						return
-					}
+	iterations := []struct {
+		name string
+		walk func(f *transactionsV2Facade) error
+	}{
+		{"Pages", func(f *transactionsV2Facade) error {
+			return firstSeqError(f.Pages(context.Background(), v2Org, v2Ledger, opts))
+		}},
+		{"All", func(f *transactionsV2Facade) error {
+			return firstSeqError(f.All(context.Background(), v2Org, v2Ledger, opts))
+		}},
+	}
 
-					_, _ = w.Write([]byte(`{"items":[{"id":"t-1","amount":"1"}],"limit":1,"next_cursor":"cur-2"}`))
-				}))
-				t.Cleanup(srv.Close)
+	for _, it := range iterations {
+		t.Run("iteracao-v2-mantem-o-filtro/"+it.name, func(t *testing.T) {
+			var parents []string
 
-				opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: capturedParentTransactionID}}
+			srv := twoPageParentServer(t, &parents)
 
-				if err := it.walk(newTransactionsV2Facade(newTestLedgerClient(t, srv), true), opts); err != nil {
-					t.Fatalf("%s: %v", it.name, err)
-				}
+			if err := it.walk(newTransactionsV2Facade(newTestLedgerClient(t, srv), true)); err != nil {
+				t.Fatalf("%s: %v", it.name, err)
+			}
 
-				if len(parents) != 2 || parents[0] != capturedParentTransactionID || parents[1] != capturedParentTransactionID {
-					t.Fatalf("parent_transaction_id per request = %q, want %s on both pages", parents, capturedParentTransactionID)
-				}
-			})
-		}
-	})
+			if len(parents) != 2 || parents[0] != capturedParentTransactionID || parents[1] != capturedParentTransactionID {
+				t.Fatalf("parent_transaction_id per request = %q, want %s on both pages", parents, capturedParentTransactionID)
+			}
+		})
+	}
+}
 
-	t.Run("listagem-sem-filtro-inalterada", func(t *testing.T) {
-		// The literal is what origin/develop sends for these opts: the generated
-		// client encodes the query in key order, and the metadata editor
-		// re-encodes it the same way.
-		const want = "cursor=CUR&end_date=2026-01-31&limit=10&metadata.orderId=abc-123&sort_order=desc&start_date=2026-01-01"
+// rawQueryServer answers an empty page and records the raw query it received.
+func rawQueryServer(t *testing.T, raw *string) *httptest.Server {
+	t.Helper()
 
-		opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{MetadataKey: "orderId", MetadataValue: "abc-123"}}
-		opts.Limit = 10
-		opts.Cursor = "CUR"
-		opts.SortDirection = models.SortDescending
-		opts.StartDate = "2026-01-01"
-		opts.EndDate = "2026-01-31"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*raw = r.URL.RawQuery
 
-		surfaces := []struct {
-			name string
-			list func(srv *httptest.Server) error
-		}{
-			{"V2", func(srv *httptest.Server) error {
-				_, err := newTransactionsV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
-				return err
-			}},
-			{"V1", func(srv *httptest.Server) error {
-				_, err := newTransactionsFacade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
-				return err
-			}},
-		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	}))
+	t.Cleanup(srv.Close)
 
-		for _, surface := range surfaces {
-			t.Run(surface.name, func(t *testing.T) {
-				var raw string
+	return srv
+}
 
-				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					raw = r.URL.RawQuery
+// TestV2TransactionsListUnchangedWithoutParent pins that, without the parent
+// filter, both transaction lists send the query they sent before.
+func TestV2TransactionsListUnchangedWithoutParent(t *testing.T) {
+	// The literal is what origin/develop sends for these opts: the generated
+	// client encodes the query in key order, and the metadata editor re-encodes
+	// it the same way.
+	const want = "cursor=CUR&end_date=2026-01-31&limit=10&metadata.orderId=abc-123&sort_order=desc&start_date=2026-01-01"
 
-					w.Header().Set("Content-Type", "application/json")
-					_, _ = w.Write([]byte(`{"items":[]}`))
-				}))
-				t.Cleanup(srv.Close)
+	opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{MetadataKey: "orderId", MetadataValue: "abc-123"}}
+	opts.Limit = 10
+	opts.Cursor = "CUR"
+	opts.SortDirection = models.SortDescending
+	opts.StartDate = "2026-01-01"
+	opts.EndDate = "2026-01-31"
 
-				if err := surface.list(srv); err != nil {
-					t.Fatalf("List: %v", err)
-				}
+	surfaces := []struct {
+		name string
+		list func(srv *httptest.Server) error
+	}{
+		{"V2", func(srv *httptest.Server) error {
+			_, err := newTransactionsV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+			return err
+		}},
+		{"V1", func(srv *httptest.Server) error {
+			_, err := newTransactionsFacade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+			return err
+		}},
+	}
 
-				if raw != want {
-					t.Fatalf("query = %q, want %q", raw, want)
-				}
-			})
-		}
-	})
+	for _, surface := range surfaces {
+		t.Run("listagem-sem-filtro-inalterada/"+surface.name, func(t *testing.T) {
+			var raw string
+
+			if err := surface.list(rawQueryServer(t, &raw)); err != nil {
+				t.Fatalf("List: %v", err)
+			}
+
+			if raw != want {
+				t.Fatalf("query = %q, want %q", raw, want)
+			}
+		})
+	}
 }
 
 // TestV2TransactionsListCombinesParentWithOtherNarrowing pins that the parent
