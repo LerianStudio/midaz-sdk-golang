@@ -148,6 +148,20 @@ func TestFeeDebtsFacade_List(t *testing.T) {
 		assert.Equal(t, url.Values{"status": {"written_off"}, "origin_type": {"loan_package"}}, rec.only(t).query)
 	})
 
+	for _, body := range []string{`{"items":null,"limit":10}`, `{"items":[],"limit":10}`} {
+		t.Run("empty page "+body, func(t *testing.T) {
+			_, srv := newAPServer(t, http.StatusOK, body)
+
+			list, err := newTestFeeDebtsFacade(t, srv, false).List(context.Background(), fdOrgID, fdLedgerID, models.FeeDebtsListOpts{})
+			require.NoError(t, err)
+
+			assert.NotNil(t, list.Items, "an empty page reads as an empty, non-nil slice")
+			assert.Empty(t, list.Items)
+			assert.Equal(t, 10, list.Pagination.Limit)
+			assert.Nil(t, list.OpenTotal)
+		})
+	}
+
 	t.Run("balance key and cursor", func(t *testing.T) {
 		rec, srv := newAPServer(t, http.StatusOK, fdListLastPage)
 
