@@ -97,6 +97,12 @@ func TestFeeDebtList_DecodesCaptured(t *testing.T) {
 		assert.Equal(t, 10, list.Pagination.Limit)
 	})
 
+	t.Run("null total is absent", func(t *testing.T) {
+		list := decodeCaptured[FeeDebtList](t, `{"items":[],"limit":10,"openTotal":null}`)
+
+		assert.Nil(t, list.OpenTotal, "an openTotal null is absent, not a pointer to an empty string")
+	})
+
 	t.Run("total zero is present, not absent", func(t *testing.T) {
 		list := decodeCaptured[FeeDebtList](t, capturedFeeDebtListZeroOpenTotal)
 
