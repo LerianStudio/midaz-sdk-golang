@@ -494,17 +494,43 @@ const (
 var transactionSchemePattern = regexp.MustCompile(`^[A-Z0-9_-]{1,50}$`)
 
 // routeAliasPattern is the form the server requires of routeAlias and of
-// operationRouteAlias, at the transaction level and on a leg. An alias that
-// also reads as a UUID is refused separately, by isValidRouteAlias.
+// operationRouteAlias, at the transaction level and on a leg. Its source is the
+// server's RouteAliasAcceptedPattern. An alias that also reads as a UUID is
+// refused separately, by isValidRouteAlias.
 var routeAliasPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
 
 // routeAliasRule is the refusal text shared by every route alias field.
-const routeAliasRule = "must be 1 to 100 letters, digits, '_' or '-', and must not be a UUID"
+const routeAliasRule = "must be 1 to 100 letters, digits, '_' or '-', and must not be a UUID, with or without hyphens"
+
+// unhyphenatedUUIDLength is the length of a UUID spelled as bare hexadecimal.
+const unhyphenatedUUIDLength = 32
 
 // isValidRouteAlias reports whether alias has the route-alias form and is not
 // shaped as a UUID, which the server would read as an identifier.
 func isValidRouteAlias(alias string) bool {
-	return routeAliasPattern.MatchString(alias) && !validation.IsValidUUID(alias)
+	return routeAliasPattern.MatchString(alias) && !isRouteAliasUUIDShaped(alias)
+}
+
+// isRouteAliasUUIDShaped reports whether alias reads as a UUID to the server,
+// which parses it with uuid.Parse: the hyphenated form in any case, and also
+// 32 hexadecimal digits without hyphens in any case. The braced and urn forms
+// uuid.Parse also reads carry characters routeAliasPattern already refuses.
+func isRouteAliasUUIDShaped(alias string) bool {
+	if validation.IsValidUUID(alias) {
+		return true
+	}
+
+	if len(alias) != unhyphenatedUUIDLength {
+		return false
+	}
+
+	for _, c := range alias {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", c) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // appendV2ClassificationErrors checks scheme and subType in the form the server
