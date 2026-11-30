@@ -14,6 +14,10 @@
 //     SDK generate a random UUID per create, update and delete request instead;
 //     commit, cancel and revert carry a key only when you supply one, and the
 //     V2.AccountPlans writes never carry one and are never retried automatically.
+//     V2.FeeCharges.Charge always carries one and is refused locally without
+//     it; V2.FeeDebts.Collect carries one only when supplied or generated; the
+//     V2.BillingCharges.Charge and the two fee cancels never carry one and are
+//     never retried by the retry layer.
 //
 //  2. Explicit caller-supplied key (recommended for at-least-once
 //     producers): pass a stable key via [sdkctx.WithIdempotencyKey]
