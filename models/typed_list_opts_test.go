@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -727,4 +728,44 @@ func TestTransactionsListOpts_MetadataFilter(t *testing.T) {
 	t.Run("unset is valid", func(t *testing.T) {
 		require.NoError(t, TransactionsListOpts{}.Validate())
 	})
+}
+
+// TestTransactionsListOpts_ParentTransactionFilter pins the format check on the
+// parent-transaction filter. It runs in Validate, which every transaction list
+// and count calls first, so a value that is not a UUID is refused on every
+// surface before anything is sent. Where the filter is honoured or refused is
+// asserted against the facades in entities.
+func TestTransactionsListOpts_ParentTransactionFilter(t *testing.T) {
+	refused := []struct {
+		name  string
+		value string
+	}{
+		{"filtro-por-pai-invalido-recusado: abc", "abc"},
+		{"filtro-por-pai-invalido-recusado: only spaces", "   "},
+		{"filtro-por-pai-invalido-recusado: padded UUID", " 01a22d8c-33ec-7828-9b9b-85b4684bd764 "},
+	}
+
+	for _, tt := range refused {
+		t.Run(tt.name, func(t *testing.T) {
+			err := TransactionsListOpts{Filters: TransactionsFilters{ParentTransactionID: tt.value}}.Validate()
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), "ParentTransactionID", "the refusal must name the filter")
+		})
+	}
+
+	accepted := []struct {
+		name  string
+		value string
+	}{
+		{"UUID", "01a22d8c-33ec-7828-9b9b-85b4684bd764"},
+		{"upper-case UUID", "01A22D8C-33EC-7828-9B9B-85B4684BD764"},
+		{"unset", ""},
+	}
+
+	for _, tt := range accepted {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, TransactionsListOpts{Filters: TransactionsFilters{ParentTransactionID: tt.value}}.Validate())
+		})
+	}
 }
