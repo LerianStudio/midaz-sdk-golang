@@ -1545,3 +1545,90 @@ func TestTransactionsV2Facade_CreateRelaysServerRefusals(t *testing.T) {
 		})
 	}
 }
+
+// TestTransactionsCountRefusesTheParentFilter pins the parent filter on the two
+// counts: refused on both surfaces before anything is sent (the /v2 count would
+// accept it and return the unnarrowed total), while the filters the counts and
+// lists already refused keep the exact error they had, and the declared count
+// filters still reach the wire without it.
+func TestTransactionsCountRefusesTheParentFilter(t *testing.T) {
+	const parentID = "01a22d8c-33ec-7828-9b9b-85b4684bd764"
+
+	t.Run("filtro-por-pai-recusado-na-contagem", func(t *testing.T) {
+		var requests int
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+
+			w.Header().Set("X-Total-Count", "14")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: parentID}}
+
+		assertCountRefuses(t, "Transactions.Count", "ParentTransactionID", func() (int, error) {
+			return newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
+		})
+		assertCountRefuses(t, "V2.Transactions.Count", "ParentTransactionID", func() (int, error) {
+			return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
+		})
+
+		if requests != 0 {
+			t.Fatalf("issued %d requests; the parent filter must be refused before the wire", requests)
+		}
+	})
+
+	t.Run("demais-filtros-inalterados", func(t *testing.T) {
+		const (
+			listRefusal = ": the transaction list does not narrow by Status on either surface; it honours only the " +
+				"metadata predicate and the date range, so sending these would return every transaction in the " +
+				"ledger unfiltered. Narrow client-side, carry the identifier in metadata, or use Count for Status " +
+				"and Route — noting that Count with no date range counts TODAY only, not the whole ledger"
+			countRefusal = ": the transaction count does not narrow by AssetCode on either surface; it honours only " +
+				"Status, Route and the date range, so sending these would return a count of every transaction in " +
+				"the window rather than the narrowed one. Count the narrowed set client-side from List, or drop the filter"
+		)
+
+		var (
+			requests int
+			query    string
+		)
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests++
+			query = r.URL.RawQuery
+
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-Total-Count", "7")
+			_, _ = w.Write([]byte(`{"items":[]}`))
+		}))
+		defer srv.Close()
+
+		status := models.TransactionsListOpts{Filters: models.TransactionsFilters{Status: "APPROVED"}}
+		asset := models.TransactionsListOpts{Filters: models.TransactionsFilters{AssetCode: "USD"}}
+
+		_, err := newTestTransactionsFacade(t, srv).List(context.Background(), txOrgID, txLedgerID, status)
+		require.EqualError(t, err, "validation error during Transactions.List"+listRefusal)
+
+		_, err = newTestTransactionsV2Facade(t, srv).List(context.Background(), txOrgID, txLedgerID, status)
+		require.EqualError(t, err, "validation error during V2.Transactions.List"+listRefusal)
+
+		_, err = newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, asset)
+		require.EqualError(t, err, "validation error during Transactions.Count"+countRefusal)
+
+		_, err = newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, asset)
+		require.EqualError(t, err, "validation error during V2.Transactions.Count"+countRefusal)
+
+		require.Zero(t, requests, "a refused filter must not reach the wire")
+
+		honoured := models.TransactionsListOpts{Filters: models.TransactionsFilters{Status: "APPROVED", Route: "cashin"}}
+
+		got, err := newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, honoured)
+		require.NoError(t, err)
+		assert.Equal(t, 7, got)
+		assert.Contains(t, query, "status=APPROVED")
+		assert.Contains(t, query, "route=cashin")
+		assert.NotContains(t, query, "parent_transaction_id")
+	})
+}
