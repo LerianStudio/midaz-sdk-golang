@@ -378,11 +378,52 @@ A V2 leg carries **exactly one** value expression: an explicit `Amount`, or a `S
 
 `CreateTransactionV2Input.Skip` (`*models.TransactionV2Skip{Fees, Tracer}`) opts one create out of the fee engine, the Tracer, or both, on all four V2 creates. Nil sends no `skip`; `&models.TransactionV2Skip{}` sends `"skip":{}`, which the server reads as no skip; a set flag sends only that flag. The server honours a flag only when the ledger's override policy allows it (`Ledgers.UpdateSettings` with `models.NewUpdateLedgerSettingsInput().WithAllowFeeSkip(true)` / `WithAllowTracerSkip(true)`) and otherwise refuses the create with `0490` (`errors.IsSkipNotPermitted`). The response's `FeesSkipped` / `TracerSkipped` report what actually ran.
 
+#### Optional contract fields on a V2 create
+
+`models.CreateTransactionV2Input` takes these optional fields on all four V2 creates, on each `CreateBatch` item and on the two cross-ledger creates. Each is omitted from the body when empty, so a caller who fills none of them sends the same body as before.
+
+| Field | JSON | Where | What it is |
+|---|---|---|---|
+| `Scheme` | `scheme` | transaction | payment scheme, for example `PIX`, `WIRE`, `CARD` or `CRYPTO` |
+| `SubType` | `subType` | transaction | subType, for example `instant` or `refund` |
+| `RouteAlias` | `routeAlias` | transaction | alias of the transaction route, the alternative to `RouteID` |
+| `OperationRouteAlias` | `operationRouteAlias` | transaction and each leg | alias of the operation route link, the alternative to `OperationRouteID` |
+| `AccountBlockExceptionID` | `accountBlockExceptionId` | transaction | single-use account-block exception (UUID) that authorizes one debit out of a blocked account |
+| `Metadata` | `metadata` | each leg (`models.TransactionV2Leg`) | flat attributes stored on the operation the leg produces |
+
+**ID or alias, not both.** Each level takes the route ID or the route alias: `RouteID` or `RouteAlias` on the transaction, `OperationRouteID` or `OperationRouteAlias` on the transaction and on each leg. An operation route alias, at either level, is resolved inside the transaction route, so it MUST come with `RouteID` or `RouteAlias` on the transaction.
+
+**Values travel as typed.** The SDK checks `Scheme` and `SubType` in the form the server normalizes them to, but sends the caller's value unchanged: `" pix "` leaves as `" pix "`. The server trims and upper-cases the scheme, trims and lower-cases the subType, and the transaction it returns carries that normalized form. A value of only spaces is accepted and treated by the server as absent. The caller's input is not modified, leg metadata included.
+
+Refused locally, before the request leaves, as a validation error naming the field (and, on a leg, `debits[i]` or `credits[i]`):
+
+- `Scheme` that, trimmed and upper-cased, is not 1 to 50 characters of `A-Z`, `0-9`, `_` or `-`.
+- `SubType` longer than 50 bytes once trimmed and lower-cased (the byte count is taken after lower-casing, which can change it).
+- A route ID and its alias filled together, on the transaction or on a leg.
+- `RouteAlias` or `OperationRouteAlias` that is not 1 to 100 letters, digits, `_` or `-`, or that is shaped as a UUID. A value of only spaces counts as filled and is refused.
+- `OperationRouteAlias`, on the transaction or on any leg, without `RouteID` or `RouteAlias` on the transaction.
+- Leg `Metadata` that breaks the rule the transaction `Metadata` follows (nested values, empty or over-long keys, `.` or a leading `$` in a key).
+- `AccountBlockExceptionID` that is not a UUID.
+
+Left to the server, because they depend on ledger state or on the action; the refusal comes back as the API error with its status and code:
+
+| Code | Status | When |
+|---|---|---|
+| `0579` | 404 | `RouteAlias` names no transaction route in the organization |
+| `0508` | 422 | the account-block exception does not exist, expired, was already used, or does not cover this debit |
+| `0509` | 400 | `AccountBlockExceptionID` sent on the hold action |
+| `0512` | 400 | leg metadata carries a key the ledger reserves, such as `feeLeg` |
+| `0053` | 400 | a ledger that predates a field refuses the body as carrying an unexpected field |
+
+**Rollout of `SubType`:** send it only after Tracer and every ledger pod run a version that accepts it, Tracer first. Until then the ledger refuses the body with `0053`.
+
 A create the Tracer refuses (enforce mode) is refused before any balance moves with `0177` (limit exceeded), `0531` (rule asked for review or could not be evaluated), `0532` (reservation request rejected) or `0535` (rule denied), all matched by `errors.IsTransactionReservationDenied`. midaz emits these only as a 422, which the SDK's retry transport does not retry.
 
 On a transaction that belongs to a cross-ledger group, V2 `Commit`, `Cancel` and `Revert` act on the whole group and the server answers with the group; the SDK returns the member the call addressed (for `Revert`, the reversal whose `ParentTransactionID` is that transaction), and a group without it is a response-decode error naming the group.
 
 `models.TransactionV2` is not `models.Transaction` with fields added: it drops four V1 fields the surface does not serve (`chartOfAccountsGroupName`, `route`, `source`, `destination`), carries two V1 dropped (`FeesSkipped`, `TracerSkipped`), and names the participating aliases `Debit`/`Credit` rather than `Source`/`Destination`.
+
+On every operation that returns a `models.TransactionV2` (the creates, the batch, the cross-ledger groups, `Get`, `List`, the lifecycle actions), it also decodes `Scheme` (upper case), `SubType` (lower case) and `CreatedBy` (the user id or client id that created it) when the server sends them. Each is empty when the transaction declared none, when the ledger does not record creators, or when the server does not serve the field. Each `OperationV2.Metadata` carries the metadata of the leg that produced it.
 
 Structured splits (multiple sources or destinations in one transaction) are multiple `Debits` / `Credits` entries on V2, and multiple `Distribute.To` entries on the V1 send payload. There is no dedicated DSL endpoint on either.
 
@@ -713,6 +754,9 @@ None of the four fee/billing inputs carries a ledger: the ledger is a path segme
 - `models.Account.HolderID` (`*string`) and `models.Account.HolderCheckSkipped` (`bool`) - decode-only, populated **only** by `/v2` endpoints. `/v1` withholds both keys by server contract, so on a `/v1` response `HolderID` is always nil and `HolderCheckSkipped` always false — neither says anything about the account. Account create and update carry no counterpart.
 - `models.Account.ClosedAt` (`*time.Time`) - decode-only, on both `/v1` and `/v2`: the instant the account was closed, nil while it is open. A movement touching a closed account is refused by the ledger with 0519, so a caller can check this field first.
 - `models.TransactionV2Leg.Description` (`string`) - optional per-leg note, distinct from the transaction-level description, refused above 256 characters before the request leaves.
+- `models.TransactionV2Leg.Metadata` (`map[string]any`) and `models.TransactionV2Leg.OperationRouteAlias` (`string`) - optional per-leg metadata and operation route alias; see "Optional contract fields on a V2 create" under Transactions.
+- `models.CreateTransactionV2Input.Scheme`, `SubType`, `RouteAlias`, `OperationRouteAlias` and `AccountBlockExceptionID` (`string`) - optional create fields, sent as typed; see the same section.
+- `models.TransactionV2.Scheme`, `SubType` and `CreatedBy` (`string`) - decode-only: the classification as the server normalized it and the creator, empty when absent or null.
 
 ## Correlation contract package
 
