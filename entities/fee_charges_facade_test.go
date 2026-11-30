@@ -9,12 +9,15 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
 
 // Identifiers of the captured exchanges below.
@@ -229,5 +232,266 @@ func TestFeeChargesFacade_Pages(t *testing.T) {
 		got := rec.all()
 		require.Len(t, got, 1)
 		assert.Equal(t, strconv.Itoa(2), got[0].query.Get("page"))
+	})
+}
+
+// newRetryingFeeChargesFacade builds the facade over a ledger client whose
+// retry engine is ENABLED, so a request that is retryable is retried.
+func newRetryingFeeChargesFacade(t *testing.T, srv *httptest.Server, enableIdempotency bool) *feeChargesFacade {
+	t.Helper()
+
+	planes, err := newPlaneClients(planeClientsConfig{
+		ledgerURL: srv.URL,
+		tracerURL: srv.URL + "/v1",
+		auth: authRoundTripperConfig{
+			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
+		},
+		httpClient:   srv.Client(),
+		retryOptions: fastRetryOpts(),
+	})
+	require.NoError(t, err)
+
+	return newV2Services(planes.Ledger, enableIdempotency).FeeCharges
+}
+
+func TestFeeChargesFacade_Charge(t *testing.T) {
+	t.Run("cobranca-paga", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, fcChargePaidResponse)
+
+		charge, err := newTestFeeChargesFacade(t, srv, false).Charge(context.Background(), fcOrgID, fcLedgerID, fcAccountID,
+			models.NewChargeServiceFeesInput("EXTRATO").
+				WithDescription("Tarifas de servico de novembro").
+				WithIdempotencyKey("fc-pago-1796077149"))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPost, req.method)
+		assert.Equal(t, fcChargesURL, req.path)
+		assert.Empty(t, req.raw)
+		assert.Equal(t, fcChargePaidRequest, req.body)
+		assert.Equal(t, []string{"fc-pago-1796077149"}, req.header.Values("X-Idempotency"))
+		assert.Empty(t, req.header.Values("X-TTL"))
+
+		assert.Equal(t, fcChargeID, charge.ID)
+		require.Len(t, charge.Items, 1)
+		assert.Equal(t, models.FeeChargeItemOutcomeCharged, charge.Items[0].Outcome)
+		assert.Equal(t, "3", charge.TotalAmount)
+		assert.Equal(t, "2026-11", charge.Period)
+		assert.Equal(t, []string{"01a22e8a-5db7-7462-a6f1-bf2b178332d9"}, charge.FeeTransactionIDs)
+		assert.Nil(t, charge.CanceledAt)
+	})
+
+	t.Run("corpo-de-cobranca-enviado", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, fcChargePaidResponse)
+
+		_, err := newTestFeeChargesFacade(t, srv, false).Charge(context.Background(), fcOrgID, fcLedgerID, fcAccountID,
+			models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("fc-1"))
+		require.NoError(t, err)
+
+		assert.Equal(t, `{"serviceCodes":["EXTRATO"]}`, rec.only(t).body, "only the codes, and the key never in the body")
+	})
+
+	t.Run("cobranca-sem-transacao", func(t *testing.T) {
+		_, srv := newAPServer(t, http.StatusCreated, fcChargeDeferredResponse)
+
+		charge, err := newTestFeeChargesFacade(t, srv, false).Charge(context.Background(), fcOrgID, fcLedgerID, fcAccountID,
+			models.NewChargeServiceFeesInput("SEGUNDA_VIA").WithIdempotencyKey("fc-2"))
+		require.NoError(t, err)
+
+		assert.NotNil(t, charge.FeeTransactionIDs)
+		assert.Empty(t, charge.FeeTransactionIDs)
+		assert.Equal(t, models.FeeChargeStatusDeferred, charge.Status)
+	})
+
+	t.Run("conta-sem-plano", func(t *testing.T) {
+		_, srv := newAPServer(t, http.StatusCreated, fcChargeWithoutPlanResponse)
+
+		charge, err := newTestFeeChargesFacade(t, srv, false).Charge(context.Background(), fcOrgID, fcLedgerID, fcAccountID,
+			models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("fc-3"))
+		require.NoError(t, err)
+
+		assert.Empty(t, charge.AccountPlanID)
+		assert.Equal(t, "0", charge.TotalAmount)
+		require.Len(t, charge.Items, 1)
+		assert.Equal(t, models.FeeChargeItemOutcomeNotCovered, charge.Items[0].Outcome)
+	})
+
+	t.Run("item quota", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, fcChargeQuotaResponse)
+
+		charge, err := newTestFeeChargesFacade(t, srv, false).Charge(context.Background(), fcOrgID, fcLedgerID, fcAccountID,
+			models.NewChargeServiceFeesInput("TALAO", "TALAO").WithIdempotencyKey("fc-4"))
+		require.NoError(t, err)
+
+		assert.Equal(t, `{"serviceCodes":["TALAO","TALAO"]}`, rec.only(t).body)
+		require.Len(t, charge.Items, 2)
+		assert.Equal(t, models.FeeChargeItemOutcomeQuota, charge.Items[0].Outcome)
+		assert.Equal(t, models.FeeChargeItemOutcomeCharged, charge.Items[1].Outcome)
+	})
+}
+
+func TestFeeChargesFacade_ChargeIdempotency(t *testing.T) {
+	charge := func(t *testing.T, ctx context.Context, gate bool, input *models.ChargeServiceFeesInput) (*apServer, *models.FeeCharge, error) {
+		t.Helper()
+
+		rec, srv := newAPServer(t, http.StatusCreated, fcChargePaidResponse)
+		got, err := newTestFeeChargesFacade(t, srv, gate).Charge(ctx, fcOrgID, fcLedgerID, fcAccountID, input)
+
+		return rec, got, err
+	}
+
+	t.Run("chave-do-input", func(t *testing.T) {
+		rec, _, err := charge(t, sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), false,
+			models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("input-key"))
+		require.NoError(t, err)
+
+		assert.Equal(t, []string{"input-key"}, rec.only(t).header.Values("X-Idempotency"))
+	})
+
+	t.Run("chave-do-contexto", func(t *testing.T) {
+		rec, _, err := charge(t, sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), false,
+			models.NewChargeServiceFeesInput("EXTRATO"))
+		require.NoError(t, err)
+
+		assert.Equal(t, []string{"ctx-key"}, rec.only(t).header.Values("X-Idempotency"))
+	})
+
+	t.Run("chave-gerada-com-a-opcao-ligada", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, fcChargePaidResponse)
+		facade := newTestFeeChargesFacade(t, srv, true)
+
+		for range 2 {
+			_, err := facade.Charge(context.Background(), fcOrgID, fcLedgerID, fcAccountID, models.NewChargeServiceFeesInput("EXTRATO"))
+			require.NoError(t, err)
+		}
+
+		got := rec.all()
+		require.Len(t, got, 2)
+
+		first, second := got[0].header.Get("X-Idempotency"), got[1].header.Get("X-Idempotency")
+		assert.NotEmpty(t, first)
+		assert.NotEmpty(t, second)
+		assert.NotEqual(t, first, second, "a generated key is new on every call")
+	})
+
+	t.Run("X-TTL is never sent", func(t *testing.T) {
+		ctx := sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), 600)
+
+		rec, _, err := charge(t, ctx, true, models.NewChargeServiceFeesInput("EXTRATO"))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, []string{"ctx-key"}, req.header.Values("X-Idempotency"))
+		assert.Empty(t, req.header.Values("X-TTL"), "the server reads no X-TTL on this route")
+	})
+
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		gate bool
+	}{
+		{"cobranca-sem-chave-recusada", context.Background(), false},
+		{"generation suppressed by the context", sdkctx.WithoutAutoIdempotency(context.Background()), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec, got, err := charge(t, tc.ctx, tc.gate, models.NewChargeServiceFeesInput("EXTRATO"))
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), "missing required parameter: IdempotencyKey")
+			assert.Nil(t, got)
+			assert.Empty(t, rec.all(), "a charge without a key must never reach the server")
+		})
+	}
+}
+
+func TestFeeChargesFacade_ChargeRefusalOrder(t *testing.T) {
+	// Path ids are checked first, then the input, then the key.
+	tests := []struct {
+		name    string
+		account string
+		input   *models.ChargeServiceFeesInput
+		want    string
+	}{
+		{"path id before input", "", nil, "missing required parameter: accountID"},
+		{"nil input before key", fcAccountID, nil, "input cannot be nil"},
+		{"input before key", fcAccountID, models.NewChargeServiceFeesInput(), "serviceCodes"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusCreated, fcChargePaidResponse)
+
+			var err error
+
+			require.NotPanics(t, func() {
+				_, err = newTestFeeChargesFacade(t, srv, false).Charge(context.Background(), fcOrgID, fcLedgerID, tt.account, tt.input)
+			})
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), tt.want)
+			assert.NotContains(t, err.Error(), "IdempotencyKey")
+			assert.Empty(t, rec.all())
+		})
+	}
+}
+
+func TestFeeChargesFacade_ChargeRetry(t *testing.T) {
+	t.Run("cobranca-repetida-com-a-mesma-chave", func(t *testing.T) {
+		var calls atomic.Int32
+
+		rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+			if calls.Add(1) == 1 {
+				return http.StatusServiceUnavailable, ""
+			}
+
+			return http.StatusCreated, fcChargePaidResponse
+		})
+
+		charge, err := newRetryingFeeChargesFacade(t, srv, false).Charge(context.Background(), fcOrgID, fcLedgerID, fcAccountID,
+			models.NewChargeServiceFeesInput("EXTRATO").WithDescription("Tarifas de servico de novembro").WithIdempotencyKey("fc-pago-1796077149"))
+		require.NoError(t, err)
+		assert.Equal(t, fcChargeID, charge.ID)
+
+		got := rec.all()
+		require.Len(t, got, 2)
+
+		for _, req := range got {
+			assert.Equal(t, []string{"fc-pago-1796077149"}, req.header.Values("X-Idempotency"))
+			assert.Equal(t, fcChargePaidRequest, req.body)
+		}
+	})
+
+	t.Run("a generated key retries its own 409/0084", func(t *testing.T) {
+		var calls atomic.Int32
+
+		rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+			if calls.Add(1) == 1 {
+				return http.StatusConflict, fcErrKeyInUse
+			}
+
+			return http.StatusCreated, fcChargePaidResponse
+		})
+
+		_, err := newRetryingFeeChargesFacade(t, srv, true).Charge(context.Background(), fcOrgID, fcLedgerID, fcAccountID,
+			models.NewChargeServiceFeesInput("EXTRATO"))
+		require.NoError(t, err)
+
+		got := rec.all()
+		require.Len(t, got, 2)
+		assert.Equal(t, got[0].header.Values("X-Idempotency"), got[1].header.Values("X-Idempotency"))
+	})
+
+	t.Run("a caller key passes 409/0084 on", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusConflict, fcErrKeyInUse)
+
+		got, err := newRetryingFeeChargesFacade(t, srv, false).Charge(context.Background(), fcOrgID, fcLedgerID, fcAccountID,
+			models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("fc-1"))
+		require.Error(t, err)
+		assert.Nil(t, got)
+
+		var sdkErr *sdkerrors.Error
+		require.ErrorAs(t, err, &sdkErr)
+		assert.Equal(t, "0084", sdkErr.APICode)
+		assert.Len(t, rec.all(), 1)
 	})
 }

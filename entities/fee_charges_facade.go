@@ -5,11 +5,14 @@ package entities
 
 import (
 	"context"
+	"io"
 	"iter"
+	"net/http"
 	"strconv"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
 // feeChargesFacade is the hand-written facade over the generated
@@ -58,6 +61,41 @@ type feeChargesFacade struct {
 // newFeeChargesFacade wires the facade over a ledger plane client.
 func newFeeChargesFacade(ledger *genledger.ClientWithResponses, enableIdempotency bool) *feeChargesFacade {
 	return &feeChargesFacade{ledger: ledger, enableIdempotency: enableIdempotency}
+}
+
+// Charge charges the service codes of the input to an account, one unit per
+// occurrence, against the account's plan, and returns the recorded charge.
+//
+// The idempotency key is required: it comes from input.IdempotencyKey, then
+// the context (sdkctx.WithIdempotencyKey), then a generated one when the
+// client enables idempotency. When none resolves, Charge returns a validation
+// error naming IdempotencyKey and sends nothing. A generated key is new on
+// every call, so it protects a transport retry of this call but not a second
+// call of the application: set a key of your own to charge at most once. With
+// the key a transient failure is retried; a retry that meets the first attempt
+// still in flight gets 409/0084, which is passed on. X-TTL is not sent.
+func (f *feeChargesFacade) Charge(ctx context.Context, orgID, ledgerID, accountID string, input *models.ChargeServiceFeesInput) (*models.FeeCharge, error) {
+	const operation = "V2.FeeCharges.Charge"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "accountID", accountID); err != nil {
+		return nil, err
+	}
+
+	if err := validationErr(operation, input.Validate()); err != nil {
+		return nil, err
+	}
+
+	// The server reads no X-TTL on this route, so the resolved TTL is dropped.
+	key, _, mark := resolveIdempotency(ctx, input.IdempotencyKey, f.enableIdempotency)
+	if key == "" {
+		return nil, errors.NewMissingParameterError(operation, "IdempotencyKey")
+	}
+
+	params := &genledger.ChargeServiceFeesV2Params{XIdempotency: key}
+
+	return writeJSON[models.FeeCharge](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.ledger.ChargeServiceFeesV2WithBody(ctx, orgID, ledgerID, accountID, params, jsonContentType, body, mark...))
+	})
 }
 
 // List retrieves one page of the fee charges of an account, newest first.
