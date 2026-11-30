@@ -565,6 +565,13 @@ func appendV2ClassificationErrors(errs *validation.FieldErrors, scheme, subType 
 // A field counts as filled when it is not empty, WITHOUT trimming: a value of
 // only spaces is a value the caller set, and the server reads it as one.
 func appendV2RouteErrors(errs *validation.FieldErrors, input *CreateTransactionV2Input) {
+	appendV2RouteFormErrors(errs, input)
+	appendV2OperationAliasWithoutRouteErrors(errs, input)
+}
+
+// appendV2RouteFormErrors checks the transaction-level route fields on their
+// own: an ID and its alias filled together, and the alias format.
+func appendV2RouteFormErrors(errs *validation.FieldErrors, input *CreateTransactionV2Input) {
 	if input.RouteID != "" && input.RouteAlias != "" {
 		errs.Append("routeAlias", "cannot be sent with routeId; send the ID or the alias, not both")
 	}
@@ -580,7 +587,12 @@ func appendV2RouteErrors(errs *validation.FieldErrors, input *CreateTransactionV
 	if input.OperationRouteAlias != "" && !isValidRouteAlias(input.OperationRouteAlias) {
 		errs.Append("operationRouteAlias", routeAliasRule)
 	}
+}
 
+// appendV2OperationAliasWithoutRouteErrors refuses an operation route alias
+// that has no transaction route to resolve in: on any leg, and on the
+// transaction when a leg inherits it.
+func appendV2OperationAliasWithoutRouteErrors(errs *validation.FieldErrors, input *CreateTransactionV2Input) {
 	if input.RouteID != "" || input.RouteAlias != "" {
 		return
 	}
@@ -686,9 +698,30 @@ func (leg TransactionV2Leg) validate() error {
 		return fmt.Errorf("description must not exceed %d characters", maxTransactionDescriptionLength)
 	}
 
-	// What the leg can judge on its own about its operation route and metadata.
-	// Whether an operation route alias has a transaction route to resolve in
-	// depends on the transaction, so Validate checks that part.
+	if err := leg.validateOperationRouteAndMetadata(); err != nil {
+		return err
+	}
+
+	hasAmount := leg.Amount != ""
+	hasShare := leg.Share != nil
+
+	switch {
+	case hasAmount && hasShare:
+		return errors.New("a leg carries either amount or share, never both")
+	case !hasAmount && !hasShare:
+		return errors.New("a leg must carry either amount or share")
+	case hasAmount:
+		return validatePositiveDecimalString(leg.Amount)
+	default:
+		return leg.Share.validate()
+	}
+}
+
+// validateOperationRouteAndMetadata is what the leg can judge on its own about
+// its operation route and metadata. Whether an operation route alias has a
+// transaction route to resolve in depends on the transaction, so Validate
+// checks that part.
+func (leg TransactionV2Leg) validateOperationRouteAndMetadata() error {
 	if leg.OperationRouteID != "" && leg.OperationRouteAlias != "" {
 		return errors.New("operationRouteAlias cannot be sent with operationRouteId; send the ID or the alias, not both")
 	}
@@ -705,19 +738,7 @@ func (leg TransactionV2Leg) validate() error {
 		}
 	}
 
-	hasAmount := leg.Amount != ""
-	hasShare := leg.Share != nil
-
-	switch {
-	case hasAmount && hasShare:
-		return errors.New("a leg carries either amount or share, never both")
-	case !hasAmount && !hasShare:
-		return errors.New("a leg must carry either amount or share")
-	case hasAmount:
-		return validatePositiveDecimalString(leg.Amount)
-	default:
-		return leg.Share.validate()
-	}
+	return nil
 }
 
 // validate enforces the two share bounds.
