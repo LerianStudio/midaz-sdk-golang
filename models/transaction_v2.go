@@ -272,8 +272,8 @@ type CreateTransactionV2Input struct {
 	RouteID string `json:"routeId,omitempty"`
 
 	// RouteAlias is the optional alias of the TRANSACTION route, the alternative
-	// to RouteID: 1 to 100 letters, digits, '_' or '-', and not shaped as a UUID.
-	// Fill RouteID or RouteAlias, not both. The server resolves the alias to the
+	// to RouteID: 1 to 100 letters, digits, '_' or '-', and not shaped as a UUID,
+	// with or without hyphens. Fill RouteID or RouteAlias, not both. The server resolves the alias to the
 	// route's UUID, so the transaction it returns answers RouteID; an alias that
 	// names no route is refused by the server (code 0579).
 	RouteAlias string `json:"routeAlias,omitempty"`
