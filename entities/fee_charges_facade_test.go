@@ -515,6 +515,30 @@ func TestFeeChargesFacade_ChargeRetry(t *testing.T) {
 		}
 	})
 
+	t.Run("a generated key is retried with the same key and body", func(t *testing.T) {
+		var calls atomic.Int32
+
+		rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+			if calls.Add(1) == 1 {
+				return http.StatusServiceUnavailable, ""
+			}
+
+			return http.StatusCreated, fcChargePaidResponse
+		})
+
+		charge, err := newRetryingFeeChargesFacade(t, srv, true).Charge(context.Background(), fcOrgID, fcLedgerID, fcAccountID,
+			models.NewChargeServiceFeesInput("EXTRATO").WithDescription("Tarifas de servico de novembro"))
+		require.NoError(t, err)
+		assert.Equal(t, fcChargeID, charge.ID)
+
+		got := rec.all()
+		require.Len(t, got, 2)
+		assert.NotEmpty(t, got[0].header.Get("X-Idempotency"))
+		assert.Equal(t, got[0].header.Values("X-Idempotency"), got[1].header.Values("X-Idempotency"))
+		assert.Equal(t, fcChargePaidRequest, got[0].body)
+		assert.Equal(t, got[0].body, got[1].body)
+	})
+
 	t.Run("a generated key retries its own 409/0084", func(t *testing.T) {
 		var calls atomic.Int32
 
@@ -623,20 +647,20 @@ func fcOperations() []fcOperation {
 	charge := [4]string{"orgID", "ledgerID", "accountID", "id"}
 
 	return []fcOperation{
-		{"Charge", account, func(ctx context.Context, f *feeChargesFacade, org, ledger, account, _ string) (bool, error) {
-			got, err := f.Charge(ctx, org, ledger, account, models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("fc-1"))
+		{"Charge", account, func(ctx context.Context, f *feeChargesFacade, org, ledger, accountID, _ string) (bool, error) {
+			got, err := f.Charge(ctx, org, ledger, accountID, models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("fc-1"))
 			return got == nil, err
 		}},
-		{"List", account, func(ctx context.Context, f *feeChargesFacade, org, ledger, account, _ string) (bool, error) {
-			got, err := f.List(ctx, org, ledger, account, models.FeeChargesListOpts{})
+		{"List", account, func(ctx context.Context, f *feeChargesFacade, org, ledger, accountID, _ string) (bool, error) {
+			got, err := f.List(ctx, org, ledger, accountID, models.FeeChargesListOpts{})
 			return got == nil, err
 		}},
-		{"Get", charge, func(ctx context.Context, f *feeChargesFacade, org, ledger, account, id string) (bool, error) {
-			got, err := f.Get(ctx, org, ledger, account, id)
+		{"Get", charge, func(ctx context.Context, f *feeChargesFacade, org, ledger, accountID, id string) (bool, error) {
+			got, err := f.Get(ctx, org, ledger, accountID, id)
 			return got == nil, err
 		}},
-		{"Cancel", charge, func(ctx context.Context, f *feeChargesFacade, org, ledger, account, id string) (bool, error) {
-			got, err := f.Cancel(ctx, org, ledger, account, id)
+		{"Cancel", charge, func(ctx context.Context, f *feeChargesFacade, org, ledger, accountID, id string) (bool, error) {
+			got, err := f.Cancel(ctx, org, ledger, accountID, id)
 			return got == nil, err
 		}},
 	}
