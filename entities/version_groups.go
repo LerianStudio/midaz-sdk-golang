@@ -214,6 +214,13 @@ type V2Services struct {
 	// resolves; Cancel never sends it and is never retried automatically.
 	// Full reference: docs/mapping/external_apis.md, section FeeCharges.
 	FeeCharges *feeChargesFacade
+
+	// BillingCharges charges the maintenance fee of a period one batch of
+	// accounts per call, and lists and cancels the recorded charges. /v2 only;
+	// the SDK follows the Midaz 4.6.0 contract. Its writes never send
+	// X-Idempotency and are never retried automatically.
+	// Full reference: docs/mapping/external_apis.md, section BillingCharges.
+	BillingCharges *billingChargesFacade
 }
 
 // newV1Services wires every V1 ledger accessor over one plane client.
@@ -264,5 +271,6 @@ func newV2Services(ledger *genledger.ClientWithResponses, enableIdempotency bool
 		AccountPlans:        newAccountPlansFacade(ledger),
 		FeeDebts:            newFeeDebtsFacade(ledger, enableIdempotency),
 		FeeCharges:          newFeeChargesFacade(ledger, enableIdempotency),
+		BillingCharges:      newBillingChargesFacade(ledger),
 	}
 }
