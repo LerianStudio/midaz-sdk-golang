@@ -284,9 +284,11 @@ type CreateTransactionV2Input struct {
 
 	// OperationRouteAlias is the optional alias of the default OPERATION route
 	// link, the alternative to OperationRouteID, in the same format as
-	// RouteAlias. Fill OperationRouteID or OperationRouteAlias, not both. It is
-	// resolved inside the transaction route, so RouteID or RouteAlias MUST be
-	// filled as well. A leg's own operation route overrides it for that leg.
+	// RouteAlias. Fill OperationRouteID or OperationRouteAlias, not both. A
+	// leg's own operation route overrides it for that leg. It is resolved inside
+	// the transaction route for the legs that inherit it, so when any leg names
+	// no operation route of its own, RouteID or RouteAlias MUST be filled as
+	// well. When every leg names its own, the server discards it unresolved.
 	OperationRouteAlias string `json:"operationRouteAlias,omitempty"`
 
 	// Metadata holds flat custom attributes. Values must be flat — no nesting.
@@ -436,7 +438,8 @@ type TransactionV2Share struct {
 // For the optional contract fields it checks only what the body alone decides
 // and the contract fixes: the normalized form of Scheme and SubType, an ID and
 // an alias of the same route filled together, the route alias format, an
-// operation route alias without a transaction route, flat leg metadata and the
+// operation route alias without a transaction route (on a leg, or on the
+// transaction when a leg inherits it), flat leg metadata and the
 // UUID format of AccountBlockExceptionID. It MUST NOT rewrite any of them: the
 // body carries the caller's values as given. What depends on ledger state or on
 // the action is left to the server: an alias that names no route (0579), an
@@ -526,9 +529,10 @@ func appendV2ClassificationErrors(errs *validation.FieldErrors, scheme, subType 
 }
 
 // appendV2RouteErrors checks the transaction-level route fields and the one
-// leg rule that needs the transaction: an operation route alias, at either
-// level, is resolved inside the transaction route, so it requires RouteID or
-// RouteAlias.
+// leg rule that needs the transaction: an operation route alias is resolved
+// inside the transaction route, so it requires RouteID or RouteAlias. On a leg
+// that holds always; on the transaction it holds only when some leg inherits
+// the alias by naming no operation route of its own.
 //
 // A field counts as filled when it is not empty, WITHOUT trimming: a value of
 // only spaces is a value the caller set, and the server reads it as one.
@@ -555,8 +559,11 @@ func appendV2RouteErrors(errs *validation.FieldErrors, input *CreateTransactionV
 
 	const withoutRoute = "requires routeId or routeAlias on the transaction: an operation route alias is resolved inside a transaction route"
 
-	if input.OperationRouteAlias != "" {
-		errs.Append("operationRouteAlias", withoutRoute)
+	// The transaction-level alias is resolved only for the legs that inherit
+	// it. When every leg names its own operation route the server discards it
+	// unresolved and accepts the body, so it is refused only when a leg inherits.
+	if input.OperationRouteAlias != "" && anyV2LegInheritsOperationRoute(input) {
+		errs.Append("operationRouteAlias", withoutRoute+", and a leg without its own operation route inherits it")
 	}
 
 	for _, side := range []struct {
@@ -569,6 +576,20 @@ func appendV2RouteErrors(errs *validation.FieldErrors, input *CreateTransactionV
 			}
 		}
 	}
+}
+
+// anyV2LegInheritsOperationRoute reports whether some leg names no operation
+// route of its own, and therefore takes the transaction-level one.
+func anyV2LegInheritsOperationRoute(input *CreateTransactionV2Input) bool {
+	for _, legs := range [][]TransactionV2Leg{input.Debits, input.Credits} {
+		for _, leg := range legs {
+			if leg.OperationRouteID == "" && leg.OperationRouteAlias == "" {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // appendV2SideErrors validates one side's leg array, naming each failure by the
