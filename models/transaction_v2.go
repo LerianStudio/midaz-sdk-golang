@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation/core"
 )
@@ -272,8 +274,10 @@ type CreateTransactionV2Input struct {
 	RouteID string `json:"routeId,omitempty"`
 
 	// RouteAlias is the optional alias of the TRANSACTION route, the alternative
-	// to RouteID: 1 to 100 letters, digits, '_' or '-', and not shaped as a UUID,
-	// with or without hyphens. Fill RouteID or RouteAlias, not both. The server
+	// to RouteID: 1 to 100 letters, digits, '_' or '-', and not read as a UUID
+	// by uuid.Parse, which the server uses (the hyphenated form, 32 hexadecimal
+	// digits, or 38 characters around a hyphenated UUID, in any case). Fill
+	// RouteID or RouteAlias, not both. The server
 	// resolves the alias to the route's UUID, so the transaction it returns
 	// answers RouteID; an alias that names no route is refused by the server
 	// (code 0579).
@@ -504,35 +508,20 @@ var routeAliasPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
 // routeAliasRule is the refusal text shared by every route alias field.
 const routeAliasRule = "must be 1 to 100 letters, digits, '_' or '-', and must not be a UUID, with or without hyphens"
 
-// unhyphenatedUUIDLength is the length of a UUID spelled as bare hexadecimal.
-const unhyphenatedUUIDLength = 32
-
 // isValidRouteAlias reports whether alias has the route-alias form and is not
-// shaped as a UUID, which the server would read as an identifier.
+// read as a UUID. The UUID check is the server's own: it parses the alias with
+// uuid.Parse and refuses the alias when that succeeds, which covers the
+// hyphenated form and 32 hexadecimal digits in any case, and also any 38-byte
+// value whose middle 36 bytes are a hyphenated UUID, whatever its first and
+// last byte.
 func isValidRouteAlias(alias string) bool {
-	return routeAliasPattern.MatchString(alias) && !isRouteAliasUUIDShaped(alias)
-}
-
-// isRouteAliasUUIDShaped reports whether alias reads as a UUID to the server,
-// which parses it with uuid.Parse: the hyphenated form in any case, and also
-// 32 hexadecimal digits without hyphens in any case. The braced and urn forms
-// uuid.Parse also reads carry characters routeAliasPattern already refuses.
-func isRouteAliasUUIDShaped(alias string) bool {
-	if validation.IsValidUUID(alias) {
-		return true
-	}
-
-	if len(alias) != unhyphenatedUUIDLength {
+	if !routeAliasPattern.MatchString(alias) {
 		return false
 	}
 
-	for _, c := range alias {
-		if !strings.ContainsRune("0123456789abcdefABCDEF", c) {
-			return false
-		}
-	}
+	_, err := uuid.Parse(alias)
 
-	return true
+	return err != nil
 }
 
 // appendV2ClassificationErrors checks scheme and subType in the form the server
