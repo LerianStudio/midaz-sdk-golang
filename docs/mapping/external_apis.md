@@ -429,11 +429,21 @@ Structured splits (multiple sources or destinations in one transaction) are mult
 
 #### What a transaction list can narrow by
 
-The date range, the sort direction, and **one metadata predicate** — nothing else, on either surface.
+The date range, the sort direction, and **one metadata predicate** on either surface, plus the parent transaction filter on `/v2` only (below).
 
 Six `TransactionsFilters` fields — `Status`, `AssetCode`, `Reference`, `SourceAccount`, `DestinationAccount`, `Route` — are **refused before the request is built**, naming every one the caller set. The ledger never honored them: both list routes call the same server function, which parses `status` and `asset_code` and then discards them (`ToCursorPagination` returns only limit/cursor/sort_order/start_date/end_date), and never parses the other four at all. Setting one previously returned the whole unfiltered ledger with a nil error, which is why refusal replaced it in v5. `Status` and `Route` remain honored by `Count`.
 
 The metadata pair (`Filters.MetadataKey` + `MetadataValue`, rendered as `metadata.<key>=<value>`) is the only content filter that survives, which is why a correlation identifier belongs in transaction metadata at create time — useful for lost-response recovery where the Midaz transaction id was never received. Only one metadata predicate is honored per request (not AND-combinable). Metadata keys are not indexed by default; for a hot correlation key, create the index via `MetadataIndexes.Create(ctx, "transaction", input)` to avoid a backend collection scan at scale.
+
+`Filters.ParentTransactionID` narrows the list to the transactions whose parent is that transaction, such as the reversal `Revert` created. It MUST be a UUID; any other value is refused by `TransactionsListOpts.Validate` on every surface, before anything is sent. Where it is honoured and where it is refused:
+
+| Surface | Behavior |
+|---|---|
+| `V2.Transactions.List`, `Pages`, `All` | sent as `parent_transaction_id` on every page request |
+| `V1.Transactions.List`, `Pages`, `All` | refused locally with a validation error naming `ParentTransactionID` and pointing at `V2.Transactions.List`; nothing is sent |
+| `V1.Transactions.Count`, `V2.Transactions.Count` | refused locally with a validation error naming `ParentTransactionID`; nothing is sent. The `/v1` count declares no such parameter and the `/v2` count returns the same total with or without it |
+
+Lists are eventually consistent: right after a `Revert` the reversal may take a moment to appear, so an empty page means retry, not "no reversal". Without the filter, the query of both lists is unchanged.
 
 ### Count method behavior
 
