@@ -8,12 +8,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
 
 // Identifiers of the captured exchanges below.
@@ -41,6 +44,18 @@ const (
 	fdListFirstPage = `{"items":[{"id":"01a22e8a-5e8a-75b1-b53b-05c737e4249a:from:0:debit","organizationId":"01a22e8a-5bdf-7f09-ba81-3805d490fe3c","ledgerId":"01a22e8a-5bed-7103-84d4-e2ef6e701c11","debtorBalance":"@poor-1796077149#default","creditBalance":"@fees-1796077149#default","originTransactionId":"01a22e8a-5e8a-75b1-b53b-05c737e4249a","origin":{"type":"fee_charge","id":"3d8933f6-af56-5aa2-9843-d36f6bf02f49"},"assetCode":"BRL","seq":1,"openedAmount":"5","remaining":"5","entries":[{"kind":"opened","transactionId":"01a22e8a-5e8a-75b1-b53b-05c737e4249a","postingRef":"from:0:debit","amount":"5","appliedAt":"2026-11-30T22:19:09.855Z"}],"openedAt":"2026-11-30T22:19:09.855Z","createdAt":"2026-11-30T22:19:09.855Z","updatedAt":"2026-11-30T22:19:09.855Z"}],"limit":1,"next_cursor":"eyJpZCI6Il9pZDowMWEyMmU4YS01ZThhLTc1YjEtYjUzYi0wNWM3MzdlNDI0OWE6ZnJvbTowOmRlYml0IiwiZGlyZWN0aW9uIjoibmV4dCJ9"}`
 	// GET fee-debts?limit=1&cursor=..., 200, last page without next_cursor
 	fdListLastPage = `{"items":[{"id":"01a22e8a-5fee-7211-932e-544ce4e19b2a:from:0:debit","organizationId":"01a22e8a-5bdf-7f09-ba81-3805d490fe3c","ledgerId":"01a22e8a-5bed-7103-84d4-e2ef6e701c11","debtorBalance":"@poor2-1796077149#default","creditBalance":"@fees-1796077149#default","originTransactionId":"01a22e8a-5fee-7211-932e-544ce4e19b2a","origin":{"type":"billing_charge","id":"f391abb3-f71c-5024-884b-19231ba2ef92"},"assetCode":"BRL","seq":1,"openedAmount":"4","remaining":"0","entries":[{"kind":"opened","transactionId":"01a22e8a-5fee-7211-932e-544ce4e19b2a","postingRef":"from:0:debit","amount":"4","appliedAt":"2026-11-30T22:19:10.207Z"},{"kind":"canceled","transactionId":"01a22e8a-60b5-76b6-8a5e-7e3580429c79","amount":"4","appliedAt":"2026-11-30T22:19:10.403Z"}],"openedAt":"2026-11-30T22:19:10.207Z","createdAt":"2026-11-30T22:19:10.207Z","updatedAt":"2026-11-30T22:19:10.403Z"}],"limit":1,"prev_cursor":"eyJpZCI6Il9pZDowMWEyMmU4YS01ZmVlLTcyMTEtOTMyZS01NDRjZTRlMTliMmE6ZnJvbTowOmRlYml0IiwiZGlyZWN0aW9uIjoicHJldiJ9"}`
+	// POST fee-debts/collect {"accountAlias":"@debtor-1796077149","maxAmount":"1.00"}, 200
+	fdCollectWithCapResponse = `{"collected":"1","transactionId":"01a22e8a-63c2-7d63-a90f-6eead7288ecc"}`
+	// POST fee-debts/collect on an account without debts, 200
+	fdCollectNothingResponse = `{"collected":"0"}`
+	// POST fee-debts/collect, same key and another maxAmount, 409/0084
+	fdErrKeyInUse = `{"type":"https://errors.lerian.studio/v1/0084","title":"Duplicate Idempotency Key","status":409,"detail":"The idempotency key co-chave-1796077149 is held by a request that is still processing or by a different request. To retry the same request, wait and retry with the same key. Use a new key only for a different request.","code":"0084","entityType":"CreateOrCheckTransactionIdempotency"}`
+	// GET fee-debts/{id} of a debt that does not exist, 404/0007
+	fdErrDebtNotFound = `{"type":"https://errors.lerian.studio/v1/0007","title":"Entity Not Found","status":404,"detail":"No entity was found for the given ID. Please make sure to use the correct ID for the entity you are trying to manage.","code":"0007","entityType":"FeeDebt"}`
+	// POST fee-debts/collect for an account that does not exist, 404/0007
+	fdErrAccountNotFound = `{"type":"https://errors.lerian.studio/v1/0007","title":"Entity Not Found","status":404,"detail":"No entity was found for the given ID. Please make sure to use the correct ID for the entity you are trying to manage.","code":"0007","entityType":"Balance"}`
+	// GET fee-debts?status=nao_existe, 400/0082
+	fdErrInvalidQuery = `{"type":"https://errors.lerian.studio/v1/0082","title":"Invalid Query Parameter","status":400,"detail":"One or more query parameters are in an incorrect format. Please check the following parameters 'status' and ensure they meet the required format before trying again.","code":"0082","entityType":"FeeDebt"}`
 	// GET fee-debts/{id}, 200
 	fdGetResponse = `{"id":"01a22e8a-5e8a-75b1-b53b-05c737e4249a:from:0:debit","organizationId":"01a22e8a-5bdf-7f09-ba81-3805d490fe3c","ledgerId":"01a22e8a-5bed-7103-84d4-e2ef6e701c11","debtorBalance":"@poor-1796077149#default","creditBalance":"@fees-1796077149#default","originTransactionId":"01a22e8a-5e8a-75b1-b53b-05c737e4249a","origin":{"type":"fee_charge","id":"3d8933f6-af56-5aa2-9843-d36f6bf02f49"},"assetCode":"BRL","seq":1,"openedAmount":"5","remaining":"5","entries":[{"kind":"opened","transactionId":"01a22e8a-5e8a-75b1-b53b-05c737e4249a","postingRef":"from:0:debit","amount":"5","appliedAt":"2026-11-30T22:19:09.855Z"}],"openedAt":"2026-11-30T22:19:09.855Z","createdAt":"2026-11-30T22:19:09.855Z","updatedAt":"2026-11-30T22:19:09.855Z"}`
 )
@@ -254,7 +269,7 @@ func TestFeeDebtsFacade_Pages(t *testing.T) {
 				return http.StatusOK, fdListFirstPage
 			}
 
-			return http.StatusNotFound, apErrPlanNotFound
+			return http.StatusNotFound, fdErrDebtNotFound
 		})
 
 		var errs int
@@ -267,4 +282,247 @@ func TestFeeDebtsFacade_Pages(t *testing.T) {
 		assert.Equal(t, 1, errs)
 		assert.Len(t, rec.all(), 2)
 	})
+}
+
+const fdDebtorAlias = "@debtor-1796077149"
+
+// newRetryingFeeDebtsFacade builds the facade over a ledger client whose retry
+// engine is ENABLED, so a request that is retryable is retried.
+func newRetryingFeeDebtsFacade(t *testing.T, srv *httptest.Server, enableIdempotency bool) *feeDebtsFacade {
+	t.Helper()
+
+	planes, err := newPlaneClients(planeClientsConfig{
+		ledgerURL: srv.URL,
+		tracerURL: srv.URL + "/v1",
+		auth: authRoundTripperConfig{
+			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
+		},
+		httpClient:   srv.Client(),
+		retryOptions: fastRetryOpts(),
+	})
+	require.NoError(t, err)
+
+	return newV2Services(planes.Ledger, enableIdempotency).FeeDebts
+}
+
+func TestFeeDebtsFacade_Collect(t *testing.T) {
+	t.Run("coleta-com-teto", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fdCollectWithCapResponse)
+
+		got, err := newTestFeeDebtsFacade(t, srv, false).Collect(context.Background(), fdOrgID, fdLedgerID,
+			models.NewCollectFeeDebtsInput(fdDebtorAlias).WithMaxAmount("1.00"))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPost, req.method)
+		assert.Equal(t, fdCollectURL, req.path)
+		assert.Empty(t, req.raw)
+		assert.Equal(t, `{"accountAlias":"@debtor-1796077149","maxAmount":"1.00"}`, req.body)
+
+		tx := "01a22e8a-63c2-7d63-a90f-6eead7288ecc"
+		assert.Equal(t, &models.FeeDebtCollection{Collected: "1", TransactionID: &tx}, got)
+	})
+
+	t.Run("corpo-de-coleta-enviado", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fdCollectWithCapResponse)
+
+		_, err := newTestFeeDebtsFacade(t, srv, false).Collect(context.Background(), fdOrgID, fdLedgerID,
+			models.NewCollectFeeDebtsInput(fdDebtorAlias).WithIdempotencyKey("co-chave-1"))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, `{"accountAlias":"@debtor-1796077149"}`, req.body, "only the alias, and the key never in the body")
+		assert.Equal(t, []string{"co-chave-1"}, req.header.Values("X-Idempotency"))
+	})
+
+	t.Run("coleta-sem-nada-a-coletar", func(t *testing.T) {
+		_, srv := newAPServer(t, http.StatusOK, fdCollectNothingResponse)
+
+		got, err := newTestFeeDebtsFacade(t, srv, false).Collect(context.Background(), fdOrgID, fdLedgerID,
+			models.NewCollectFeeDebtsInput("@noplan-1796077149"))
+		require.NoError(t, err)
+
+		assert.Equal(t, "0", got.Collected)
+		assert.Nil(t, got.TransactionID, "a response without transactionId must decode as absent")
+	})
+}
+
+func TestFeeDebtsFacade_CollectIdempotency(t *testing.T) {
+	t.Run("coleta-sem-chave-por-padrao", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fdCollectWithCapResponse)
+
+		_, err := newTestFeeDebtsFacade(t, srv, false).Collect(context.Background(), fdOrgID, fdLedgerID,
+			models.NewCollectFeeDebtsInput(fdDebtorAlias))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Empty(t, req.header.Values("X-Idempotency"))
+		assert.Empty(t, req.header.Values("X-TTL"))
+	})
+
+	t.Run("a TTL without a key sends neither header", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fdCollectWithCapResponse)
+
+		_, err := newTestFeeDebtsFacade(t, srv, false).Collect(sdkctx.WithIdempotencyTTL(context.Background(), 600), fdOrgID, fdLedgerID,
+			models.NewCollectFeeDebtsInput(fdDebtorAlias))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Empty(t, req.header.Values("X-Idempotency"))
+		assert.Empty(t, req.header.Values("X-TTL"))
+	})
+
+	t.Run("coleta-com-chave-do-input", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fdCollectWithCapResponse)
+		ctx := sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), 600)
+
+		_, err := newTestFeeDebtsFacade(t, srv, true).Collect(ctx, fdOrgID, fdLedgerID,
+			models.NewCollectFeeDebtsInput(fdDebtorAlias).WithIdempotencyKey("input-key"))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, []string{"input-key"}, req.header.Values("X-Idempotency"))
+		assert.Equal(t, []string{"600"}, req.header.Values("X-TTL"))
+	})
+
+	t.Run("key from the context", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fdCollectWithCapResponse)
+
+		_, err := newTestFeeDebtsFacade(t, srv, false).Collect(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), fdOrgID, fdLedgerID,
+			models.NewCollectFeeDebtsInput(fdDebtorAlias))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, []string{"ctx-key"}, req.header.Values("X-Idempotency"))
+		assert.Empty(t, req.header.Values("X-TTL"))
+	})
+
+	t.Run("coleta-com-chave-gerada", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fdCollectWithCapResponse)
+		facade := newTestFeeDebtsFacade(t, srv, true)
+
+		for range 2 {
+			_, err := facade.Collect(context.Background(), fdOrgID, fdLedgerID, models.NewCollectFeeDebtsInput(fdDebtorAlias))
+			require.NoError(t, err)
+		}
+
+		got := rec.all()
+		require.Len(t, got, 2)
+
+		first, second := got[0].header.Get("X-Idempotency"), got[1].header.Get("X-Idempotency")
+		assert.NotEmpty(t, first)
+		assert.NotEmpty(t, second)
+		assert.NotEqual(t, first, second, "a generated key is new on every call")
+	})
+
+	t.Run("generation suppressed by the context", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fdCollectWithCapResponse)
+
+		_, err := newTestFeeDebtsFacade(t, srv, true).Collect(sdkctx.WithoutAutoIdempotency(context.Background()), fdOrgID, fdLedgerID,
+			models.NewCollectFeeDebtsInput(fdDebtorAlias))
+		require.NoError(t, err)
+
+		assert.Empty(t, rec.only(t).header.Values("X-Idempotency"))
+	})
+}
+
+func TestFeeDebtsFacade_CollectRetry(t *testing.T) {
+	t.Run("control: a read is retried on 503", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusServiceUnavailable, "")
+
+		_, err := newRetryingFeeDebtsFacade(t, srv, false).Get(context.Background(), fdOrgID, fdLedgerID, fdDebtID)
+		require.Error(t, err)
+		assert.Greater(t, len(rec.all()), 1, "the retry engine must be on, or the write rows prove nothing")
+	})
+
+	t.Run("coleta-sem-chave-nao-e-repetida", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusServiceUnavailable, "")
+
+		got, err := newRetryingFeeDebtsFacade(t, srv, false).Collect(context.Background(), fdOrgID, fdLedgerID,
+			models.NewCollectFeeDebtsInput(fdDebtorAlias))
+		require.Error(t, err)
+		assert.Nil(t, got)
+		assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
+		assert.Len(t, rec.all(), 1, "a keyless collection is sent exactly once")
+	})
+
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		gate bool
+		in   *models.CollectFeeDebtsInput
+	}{
+		{"coleta-com-chave-e-repetida", context.Background(), false, models.NewCollectFeeDebtsInput(fdDebtorAlias).WithIdempotencyKey("co-chave-1")},
+		{"generated key is retried", context.Background(), true, models.NewCollectFeeDebtsInput(fdDebtorAlias)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+
+			rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+				if calls.Add(1) == 1 {
+					return http.StatusServiceUnavailable, ""
+				}
+
+				return http.StatusOK, fdCollectWithCapResponse
+			})
+
+			got, err := newRetryingFeeDebtsFacade(t, srv, tc.gate).Collect(tc.ctx, fdOrgID, fdLedgerID, tc.in)
+			require.NoError(t, err)
+			assert.Equal(t, "1", got.Collected)
+
+			reqs := rec.all()
+			require.Len(t, reqs, 2)
+			assert.NotEmpty(t, reqs[0].header.Get("X-Idempotency"))
+			assert.Equal(t, reqs[0].header.Values("X-Idempotency"), reqs[1].header.Values("X-Idempotency"), "the retry carries the same key")
+			assert.Equal(t, reqs[0].body, reqs[1].body, "the retry carries the same body")
+		})
+	}
+}
+
+func TestFeeDebtsFacade_CollectConflictRetryFollowsTheMark(t *testing.T) {
+	// A 409/0084 is retried only under the key the SDK minted for this call: the
+	// claim is then this call's own earlier attempt. Under a caller's key the
+	// claim may be another request, so the conflict is passed on.
+	tests := []struct {
+		name      string
+		gate      bool
+		in        *models.CollectFeeDebtsInput
+		wantCalls int
+		wantErr   bool
+	}{
+		{"generated key retries its own claim", true, models.NewCollectFeeDebtsInput(fdDebtorAlias), 2, false},
+		{"caller key passes the conflict on", false, models.NewCollectFeeDebtsInput(fdDebtorAlias).WithIdempotencyKey("co-chave-1"), 1, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls atomic.Int32
+
+			rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+				if calls.Add(1) == 1 {
+					return http.StatusConflict, fdErrKeyInUse
+				}
+
+				return http.StatusOK, fdCollectWithCapResponse
+			})
+
+			got, err := newRetryingFeeDebtsFacade(t, srv, tt.gate).Collect(context.Background(), fdOrgID, fdLedgerID, tt.in)
+			assert.Len(t, rec.all(), tt.wantCalls)
+
+			if !tt.wantErr {
+				require.NoError(t, err)
+				assert.Equal(t, "1", got.Collected)
+
+				return
+			}
+
+			require.Error(t, err)
+			assert.Nil(t, got)
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, http.StatusConflict, sdkerrors.GetStatusCode(err))
+			assert.Equal(t, "0084", sdkErr.APICode)
+		})
+	}
 }

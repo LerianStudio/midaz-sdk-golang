@@ -6,7 +6,9 @@ package entities
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"iter"
+	"net/http"
 	"strconv"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
@@ -128,6 +130,43 @@ func (f *feeDebtsFacade) Get(ctx context.Context, orgID, ledgerID, id string) (*
 	resp, err := f.ledger.GetFeeDebtV2(ctx, orgID, ledgerID, id)
 
 	return readOne[models.FeeDebt](operation, resp, err)
+}
+
+// Collect settles the open fee debts of a debtor balance from its available
+// funds, oldest first, up to input.MaxAmount, in one transaction, and returns
+// what was collected. Collected is "0" and TransactionID nil when nothing was
+// settled.
+//
+// The body carries the account alias and only the optional fields the input
+// sets. X-Idempotency is sent only when a key resolves (input, then context,
+// then a generated one when the client enables idempotency), with X-TTL when
+// the context sets it; then a repeat answers the first collection and the SDK
+// may retry a transient failure. Without a key each call collects again and is
+// sent once. See the type doc.
+func (f *feeDebtsFacade) Collect(ctx context.Context, orgID, ledgerID string, input *models.CollectFeeDebtsInput) (*models.FeeDebtCollection, error) {
+	const operation = "V2.FeeDebts.Collect"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID); err != nil {
+		return nil, err
+	}
+
+	if err := validationErr(operation, input.Validate()); err != nil {
+		return nil, err
+	}
+
+	key, ttl, mark := resolveIdempotency(ctx, input.IdempotencyKey, f.enableIdempotency)
+
+	// Without a key the params stay nil: no X-Idempotency, no X-TTL, and the
+	// retry layer sends the keyless write once.
+	var params *genledger.CollectFeeDebtsV2Params
+	if key != "" {
+		params = &genledger.CollectFeeDebtsV2Params{}
+		applyIdempotency(&params.XIdempotency, &params.XTTL, key, ttl)
+	}
+
+	return writeJSON[models.FeeDebtCollection](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.ledger.CollectFeeDebtsV2WithBody(ctx, orgID, ledgerID, params, jsonContentType, body, mark...))
+	})
 }
 
 // feeDebtsListParams renders the fee debt listing options into the generated
