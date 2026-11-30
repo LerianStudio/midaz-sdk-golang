@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -556,5 +558,59 @@ func TestBillingChargesFacade_EmptySuccessBody(t *testing.T) {
 				assert.True(t, isNil, "the result must be nil alongside the error")
 			})
 		}
+	}
+}
+
+// bcCountingTransportError fails every request with err, like
+// transportErrorRoundTripper, and counts the attempts that reached it.
+type bcCountingTransportError struct {
+	err      error
+	attempts *atomic.Int32
+}
+
+func (r bcCountingTransportError) RoundTrip(*http.Request) (*http.Response, error) {
+	r.attempts.Add(1)
+
+	return nil, r.err
+}
+
+// newBillingChargesOverFailingTransport builds the real plane chain (retry RT
+// -> auth RT -> generated client) with the retry engine ENABLED over a
+// transport that resets every connection.
+func newBillingChargesOverFailingTransport(t *testing.T, attempts *atomic.Int32) *billingChargesFacade {
+	t.Helper()
+
+	planes, err := newPlaneClients(planeClientsConfig{
+		ledgerURL: "http://ledger.test",
+		tracerURL: "http://tracer.test/v1",
+		auth: authRoundTripperConfig{
+			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
+		},
+		httpClient:   &http.Client{Transport: bcCountingTransportError{err: syscall.ECONNRESET, attempts: attempts}},
+		retryOptions: fastRetryOpts(),
+	})
+	require.NoError(t, err)
+
+	return newV2Services(planes.Ledger, true).BillingCharges
+}
+
+func TestBillingChargesFacade_TransportFailureIsNotRetried(t *testing.T) {
+	t.Run("control: a read is retried on a reset connection", func(t *testing.T) {
+		var attempts atomic.Int32
+
+		_, err := newBillingChargesOverFailingTransport(t, &attempts).List(context.Background(), bcOrgID, bcLedgerID,
+			models.BillingChargesListOpts{Period: "2026-11"})
+		require.Error(t, err)
+		assert.Greater(t, attempts.Load(), int32(1), "the retry engine must retry this failure, or the write rows prove nothing")
+	})
+
+	for _, write := range bcWrites() {
+		t.Run("escrita-de-billing-nao-e-repetida/transport/"+write.name, func(t *testing.T) {
+			var attempts atomic.Int32
+
+			err := write.call(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), newBillingChargesOverFailingTransport(t, &attempts))
+			require.Error(t, err)
+			assert.Equal(t, int32(1), attempts.Load(), "a keyless billing charge write reaches the transport exactly once")
+		})
 	}
 }
