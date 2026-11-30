@@ -268,6 +268,91 @@ func TestUpdateTransactionV2Input_Validate(t *testing.T) {
 	}
 }
 
+// TestCreateTransactionV2Input_ContractFieldsJSON pins the exact body the new
+// optional create fields produce, and that an input which leaves them empty
+// sends none of their keys. The values travel exactly as the caller typed them:
+// the SDK checks the normalized form of scheme and subType but never rewrites
+// them, so " pix " leaves as " pix ".
+func TestCreateTransactionV2Input_ContractFieldsJSON(t *testing.T) {
+	const (
+		debitLeg  = `{"alias":"@src","organizationId":"11111111-1111-1111-1111-111111111111","ledgerId":"22222222-2222-2222-2222-222222222222","amount":"100"}`
+		creditLeg = `{"alias":"@dst","organizationId":"11111111-1111-1111-1111-111111111111","ledgerId":"22222222-2222-2222-2222-222222222222","amount":"100"}`
+		legsJSON  = `"debits":[` + debitLeg + `],"credits":[` + creditLeg + `]`
+		routeUUID = "01a22d59-360f-7101-a5ab-f40526959073"
+	)
+
+	tests := []struct {
+		name string
+		mut  func(*CreateTransactionV2Input)
+		want string
+	}{
+		{
+			name: "scheme-e-subtype-enviados",
+			mut: func(in *CreateTransactionV2Input) {
+				in.Scheme = " pix "
+				in.SubType = " Instant "
+			},
+			want: `{"asset":"USD","amount":"100",` + legsJSON + `,"scheme":" pix ","subType":" Instant "}`,
+		},
+		{
+			name: "aliases-de-rota-enviados",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteAlias = "pix-in"
+				in.OperationRouteAlias = "src"
+				in.Credits[0].OperationRouteAlias = "dst"
+			},
+			want: `{"asset":"USD","amount":"100","debits":[` + debitLeg + `],"credits":[` +
+				`{"alias":"@dst","organizationId":"11111111-1111-1111-1111-111111111111","ledgerId":"22222222-2222-2222-2222-222222222222","amount":"100","operationRouteAlias":"dst"}` +
+				`],"routeAlias":"pix-in","operationRouteAlias":"src"}`,
+		},
+		{
+			name: "metadata-de-perna-enviada",
+			mut: func(in *CreateTransactionV2Input) {
+				in.Debits[0].Metadata = map[string]any{"perna": "debito"}
+			},
+			want: `{"asset":"USD","amount":"100","debits":[` +
+				`{"alias":"@src","organizationId":"11111111-1111-1111-1111-111111111111","ledgerId":"22222222-2222-2222-2222-222222222222","amount":"100","metadata":{"perna":"debito"}}` +
+				`],"credits":[` + creditLeg + `]}`,
+		},
+		{
+			name: "excecao-de-bloqueio-enviada",
+			mut: func(in *CreateTransactionV2Input) {
+				in.AccountBlockExceptionID = routeUUID
+			},
+			want: `{"asset":"USD","amount":"100",` + legsJSON + `,"accountBlockExceptionId":"` + routeUUID + `"}`,
+		},
+		{
+			name: "classificacao-ausente-omitida",
+			mut:  func(*CreateTransactionV2Input) {},
+			want: `{"asset":"USD","amount":"100",` + legsJSON + `}`,
+		},
+		{
+			name: "aliases-ausentes-omitidos",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteID = routeUUID
+				in.OperationRouteID = routeUUID
+			},
+			want: `{"asset":"USD","amount":"100",` + legsJSON + `,"routeId":"` + routeUUID + `","operationRouteId":"` + routeUUID + `"}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := validV2Input()
+			tt.mut(input)
+
+			raw, err := json.Marshal(input)
+			if err != nil {
+				t.Fatalf("Marshal: %v", err)
+			}
+
+			if string(raw) != tt.want {
+				t.Fatalf("body =\n%s\nwant\n%s", raw, tt.want)
+			}
+		})
+	}
+}
+
 // crossLedgerDirectGroupJSON is the 201 the Midaz ledger served to a direct create
 // whose debit and credit legs named two ledgers of one organization. It is kept
 // byte for byte, extra fields included (order, fees, per-transaction groupId),
