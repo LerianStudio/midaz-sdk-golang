@@ -1448,3 +1448,100 @@ func TestTransactionsV2Facade_CreateBatch_RefusesAnItemWithRouteIDAndAlias(t *te
 	assert.Contains(t, err.Error(), "routeAlias", "the refusal must name the field")
 	assert.Zero(t, requests, "a locally refused batch must not reach the wire")
 }
+
+// Refusals a Midaz ledger served on 2026-11-30 to /v2 creates, compacted to one
+// line and otherwise kept byte for byte. Each depends on ledger state or on the
+// action, so the SDK sends the request and hands the refusal back.
+const (
+	capturedV2Refusal0509ExceptionOnHoldJSON   = `{"type":"https://errors.lerian.studio/v1/0509","title":"Account Block Exception Not Supported","status":400,"detail":"The 'accountBlockExceptionId' field is not accepted on the hold operation. Please present it on the direct, commit or revert operation instead.","code":"0509","entityType":"Transaction"}`
+	capturedV2Refusal0512ReservedLegKeyJSON    = `{"type":"https://errors.lerian.studio/v1/0512","title":"Reserved Metadata Key","status":400,"detail":"The metadata key feeLeg is reserved by the ledger, which writes it itself. Please remove it from your request and try again.","errors":[{"message":"Key: 'CreateTransactionV2Request.debits[0].metadata[feeLeg]' Error:Field validation for 'metadata[feeLeg]' failed on the 'noreservedkey' tag","location":"debits[0].metadata[feeLeg]"}],"code":"0512"}`
+	capturedV2Refusal0579RouteAliasUnknownJSON = `{"type":"https://errors.lerian.studio/v1/0579","title":"Transaction Route Alias Not Found","status":404,"detail":"No transaction route with the alias 'pix-in' exists in this organization. Please verify the routeAlias and try again.","errors":[{"message":"No transaction route with the alias 'pix-in' exists in this organization. Please verify the routeAlias and try again.","location":"routeAlias"}],"code":"0579","entityType":"TransactionRoute"}`
+	capturedV2Refusal0508ExceptionInvalidJSON  = `{"type":"https://errors.lerian.studio/v1/0508","title":"Invalid Account Block Exception","status":422,"detail":"The 'accountBlockExceptionId' presented does not exist, has expired or has already been used, or does not authorize this transaction's source account and debited amount. Please create a new exception and try again.","code":"0508","entityType":"Transaction"}`
+
+	// capturedV2Refusal0053UnexpectedFieldJSON was served for a body carrying
+	// "scheme":"". A ledger that predates the field is expected to answer a
+	// filled scheme with the same code; that case itself was not captured.
+	capturedV2Refusal0053UnexpectedFieldJSON = `{"type":"https://errors.lerian.studio/v1/0053","title":"Unexpected Fields in the Request","status":400,"detail":"The request body contains more fields than expected. Please send only the allowed fields as per the documentation. The unexpected fields are listed in the fields object.","errors":[{"message":"unexpected field","location":"scheme"}],"code":"0053"}`
+)
+
+// TestTransactionsV2Facade_CreateRelaysServerRefusals pins the refusals the SDK
+// deliberately leaves to the server: the request leaves once, and the error the
+// caller gets back keeps the served status and code.
+func TestTransactionsV2Facade_CreateRelaysServerRefusals(t *testing.T) {
+	const exception = "01a22d59-360f-7101-a5ab-f40526959073"
+
+	direct := func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+		_, err := f.CreateDirect(ctx, txOrgID, txLedgerID, in)
+		return err
+	}
+
+	tests := []struct {
+		name     string
+		status   int
+		body     string
+		wantCode string
+		mut      func(*models.CreateTransactionV2Input)
+		create   func(context.Context, *transactionsV2Facade, *models.CreateTransactionV2Input) error
+	}{
+		{
+			name: "excecao-de-bloqueio-no-hold-repassada", status: http.StatusBadRequest,
+			body: capturedV2Refusal0509ExceptionOnHoldJSON, wantCode: "0509",
+			mut: func(in *models.CreateTransactionV2Input) { in.AccountBlockExceptionID = exception },
+			create: func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+				_, err := f.CreateHold(ctx, txOrgID, txLedgerID, in)
+				return err
+			},
+		},
+		{
+			name: "chave-reservada-repassada", status: http.StatusBadRequest,
+			body: capturedV2Refusal0512ReservedLegKeyJSON, wantCode: "0512",
+			mut:    func(in *models.CreateTransactionV2Input) { in.Debits[0].Metadata = map[string]any{"feeLeg": "x"} },
+			create: direct,
+		},
+		{
+			name: "alias-inexistente-repassado", status: http.StatusNotFound,
+			body: capturedV2Refusal0579RouteAliasUnknownJSON, wantCode: "0579",
+			mut:    func(in *models.CreateTransactionV2Input) { in.RouteAlias = "pix-in" },
+			create: direct,
+		},
+		{
+			name: "excecao-invalida-repassada", status: http.StatusUnprocessableEntity,
+			body: capturedV2Refusal0508ExceptionInvalidJSON, wantCode: "0508",
+			mut:    func(in *models.CreateTransactionV2Input) { in.AccountBlockExceptionID = exception },
+			create: direct,
+		},
+		{
+			name: "servidor-sem-o-campo", status: http.StatusBadRequest,
+			body: capturedV2Refusal0053UnexpectedFieldJSON, wantCode: "0053",
+			mut:    func(in *models.CreateTransactionV2Input) { in.Scheme = "PIX" },
+			create: direct,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests int
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				requests++
+
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			input := sampleV2Input()
+			tt.mut(input)
+
+			err := tt.create(context.Background(), newTestTransactionsV2Facade(t, srv), input)
+			require.Error(t, err)
+			assert.Equal(t, 1, requests, "the SDK leaves this refusal to the server, so the request must leave")
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, tt.status, sdkerrors.GetStatusCode(err))
+			assert.Equal(t, tt.wantCode, sdkErr.APICode)
+		})
+	}
+}
