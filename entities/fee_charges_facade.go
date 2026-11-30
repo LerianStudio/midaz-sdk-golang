@@ -1,0 +1,132 @@
+// Copyright 2025 Lerian Studio
+// SPDX-License-Identifier: Elastic-2.0
+
+package entities
+
+import (
+	"context"
+	"iter"
+	"strconv"
+
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+)
+
+// feeChargesFacade is the hand-written facade over the generated
+// genledger.ClientWithResponses for the service fee charges of an account:
+// charging service codes against the account's plan, listing, reading and
+// canceling the charges. The public surface is models.* plus *errors.Error;
+// the generated types never leak.
+//
+// # Server versions
+//
+// The SDK follows the Midaz 4.6.0 contract of these routes, served on /v2
+// only. Against a server without them the SDK passes the 404 on; this was not
+// executed against an older server. The facade does not check the server
+// version before calling.
+//
+// # Idempotency
+//
+// Charge always carries X-Idempotency, which the server requires on this
+// route. The key comes from the input, then the context, then a generated one
+// when the client enables idempotency; when none resolves, Charge is refused
+// locally and nothing is sent. With the key the server answers a repeat with
+// the recorded charge, so the SDK may retry a transient failure. A generated
+// key is new on every call: it protects a transport retry of one call, not a
+// second call of the application, so set a key of your own to charge at most
+// once. A retry may meet the first attempt still in flight and get 409/0084,
+// which is passed on. X-TTL is not sent: the server does not read it here.
+//
+// Cancel never carries X-Idempotency, in any configuration: the server does not
+// read it on this route and answers a second cancel from the charge's state
+// (200 with the same canceledAt). Being keyless, Cancel is sent once and a
+// timeout or a 5xx is not retried; the caller may repeat it safely.
+//
+// # Pagination
+//
+// The listing is PAGE-paginated, newest first, and carries no total, so
+// Pagination.HasMore() does not apply. The iterators start at page 1 (or
+// opts.Page) and stop on the first page shorter than the limit the server
+// echoes, like accountPlansFacade.Pages.
+type feeChargesFacade struct {
+	ledger *genledger.ClientWithResponses
+	// enableIdempotency gates the auto-generated X-Idempotency key on Charge;
+	// an explicit or context-supplied key stamps regardless.
+	enableIdempotency bool
+}
+
+// newFeeChargesFacade wires the facade over a ledger plane client.
+func newFeeChargesFacade(ledger *genledger.ClientWithResponses, enableIdempotency bool) *feeChargesFacade {
+	return &feeChargesFacade{ledger: ledger, enableIdempotency: enableIdempotency}
+}
+
+// List retrieves one page of the fee charges of an account, newest first.
+//
+// The response carries no total, so Pagination.HasMore() does not apply on
+// this listing: iterate with Pages or All, which stop on the first short page.
+func (f *feeChargesFacade) List(ctx context.Context, orgID, ledgerID, accountID string, opts models.FeeChargesListOpts) (*models.ListResponse[models.FeeCharge], error) {
+	const operation = "V2.FeeCharges.List"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "accountID", accountID); err != nil {
+		return nil, err
+	}
+
+	if err := opts.Validate(); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readList drains and closes the body via readRawResponse.
+	resp, err := f.ledger.ListFeeChargesV2(ctx, orgID, ledgerID, accountID, feeChargesListParams(opts))
+
+	return readList[models.FeeCharge](operation, resp, err)
+}
+
+// Pages yields one page of fee charges per iteration, starting at page 1 (or
+// opts.Page) and stopping on the first page shorter than the limit.
+func (f *feeChargesFacade) Pages(ctx context.Context, orgID, ledgerID, accountID string, opts models.FeeChargesListOpts) iter.Seq2[*models.ListResponse[models.FeeCharge], error] {
+	return shortPageSeq(ctx, opts,
+		func(o *models.FeeChargesListOpts) *int { return &o.Page },
+		func(o models.FeeChargesListOpts) (*models.ListResponse[models.FeeCharge], error) {
+			return f.List(ctx, orgID, ledgerID, accountID, o)
+		})
+}
+
+// All yields every fee charge of an account across pages.
+func (f *feeChargesFacade) All(ctx context.Context, orgID, ledgerID, accountID string, opts models.FeeChargesListOpts) iter.Seq2[models.FeeCharge, error] {
+	return flattenPages(f.Pages(ctx, orgID, ledgerID, accountID, opts))
+}
+
+// Get reads one fee charge of an account. A canceled charge carries
+// CanceledAt; an active one has it nil.
+func (f *feeChargesFacade) Get(ctx context.Context, orgID, ledgerID, accountID, id string) (*models.FeeCharge, error) {
+	const operation = "V2.FeeCharges.Get"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "accountID", accountID, "id", id); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.GetFeeChargeV2(ctx, orgID, ledgerID, accountID, id)
+
+	return readOne[models.FeeCharge](operation, resp, err)
+}
+
+// feeChargesListParams renders the fee charge listing options into the
+// generated params; a field is set only when the option is.
+func feeChargesListParams(opts models.FeeChargesListOpts) *genledger.ListFeeChargesV2Params {
+	params := &genledger.ListFeeChargesV2Params{}
+
+	if opts.Limit > 0 {
+		params.Limit = strPtr(strconv.Itoa(opts.Limit))
+	}
+
+	if opts.Page > 0 {
+		params.Page = strPtr(strconv.Itoa(opts.Page))
+	}
+
+	if opts.Period != "" {
+		params.Period = strPtr(opts.Period)
+	}
+
+	return params
+}

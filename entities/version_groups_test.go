@@ -78,7 +78,7 @@ func TestVersionGroups_MembershipMatchesServerSurface(t *testing.T) {
 			absent: []string{
 				"Holders", "Instruments", "Encryption", "Composition",
 				"ProtectionAudit", "BillingPackages", "FeePackages", "FeeEstimates",
-				"BillingCalculations", "AccountPlans", "FeeDebts",
+				"BillingCalculations", "AccountPlans", "FeeDebts", "FeeCharges",
 			},
 			absentW: "Midaz removed this family from, or never served it on, /v1; a V1 accessor for it would 404",
 		},
@@ -96,6 +96,7 @@ func TestVersionGroups_MembershipMatchesServerSurface(t *testing.T) {
 				"AccountPlans",
 				// /v2 only; the SDK follows the Midaz 4.6.0 contract.
 				"FeeDebts",
+				"FeeCharges",
 			},
 			absent:  []string{"AssetRates"},
 			absentW: "/v2 dropped asset rates; they are V1-only",
