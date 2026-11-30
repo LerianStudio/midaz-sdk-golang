@@ -575,3 +575,148 @@ func idsOfPage[T any](page *models.ListResponse[T], err error, id func(T) string
 
 	return ids, page.Pagination, nil
 }
+
+// capturedV2ListByParentJSON is the page a Midaz ledger served on 2026-11-30 to
+// GET /v2/.../transactions?limit=10&parent_transaction_id=<parent>: the one
+// reversal a Revert created. Compacted to one line, otherwise byte for byte.
+const capturedV2ListByParentJSON = `{"items":[{"id":"01a22d8c-36e5-731d-a124-09573faede3b","parentTransactionId":"01a22d8c-33ec-7828-9b9b-85b4684bd764","description":"captura 11067","status":{"code":"APPROVED","description":"APPROVED"},"amount":"1","assetCode":"BRL","debit":["@alice-11067"],"credit":["@external/BRL"],"ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","feesSkipped":false,"tracerSkipped":false,"scheme":"PIX","subType":"instant","createdAt":"2026-11-30T17:41:33.541204Z","updatedAt":"2026-11-30T17:41:33.545382Z","deletedAt":null,"operations":[{"id":"01a22d8c-36eb-7de1-ac3a-813ed4a7a02d","transactionId":"01a22d8c-36e5-731d-a124-09573faede3b","description":"captura 11067","type":"DEBIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"9","onHold":"1","version":13,"overdraftUsed":"0"},"balanceAfter":{"available":"8","onHold":"1","version":14,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-3c22-799d-be08-0dbb3cfb2bac","accountAlias":"@alice-11067","balanceKey":"default","balanceId":"01a22d59-3d13-7406-9bd2-382f676f616a","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"debit","createdAt":"2026-11-30T17:41:33.541204Z","updatedAt":"2026-11-30T17:41:33.545382Z","deletedAt":null,"metadata":{"perna":"credito"}},{"id":"01a22d8c-36eb-7de3-8597-dbafd06e04df","transactionId":"01a22d8c-36e5-731d-a124-09573faede3b","description":"captura 11067","type":"CREDIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"10","onHold":"0","version":12,"overdraftUsed":"0"},"balanceAfter":{"available":"9","onHold":"0","version":13,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-39c3-7147-9ff1-0e06f5e97839","accountAlias":"@external/BRL","balanceKey":"default","balanceId":"01a22d59-3b8f-791e-af57-ad05aac311b3","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"credit","createdAt":"2026-11-30T17:41:33.541204Z","updatedAt":"2026-11-30T17:41:33.545382Z","deletedAt":null,"metadata":{"perna":"debito"}}]}],"limit":10}`
+
+// The parent the captured page was filtered by, and the reversal it served.
+const (
+	capturedParentTransactionID   = "01a22d8c-33ec-7828-9b9b-85b4684bd764"
+	capturedReversalTransactionID = "01a22d8c-36e5-731d-a124-09573faede3b"
+)
+
+// TestV2TransactionsListFiltersByParent pins the parent-transaction filter on
+// the /v2 transaction list: it reaches the wire as parent_transaction_id, on
+// every page of an iteration, and an unset filter leaves the query as it was.
+func TestV2TransactionsListFiltersByParent(t *testing.T) {
+	t.Run("listagem-v2-filtrada-por-pai", func(t *testing.T) {
+		var query url.Values
+
+		srv := queryCapturingServer(t, &query, capturedV2ListByParentJSON)
+
+		opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: capturedParentTransactionID}}
+		opts.Limit = 10
+
+		page, err := newTransactionsV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		if got := query.Get("parent_transaction_id"); got != capturedParentTransactionID {
+			t.Fatalf("parent_transaction_id = %q, want %q", got, capturedParentTransactionID)
+		}
+
+		if len(page.Items) != 1 || page.Items[0].ID != capturedReversalTransactionID ||
+			page.Items[0].ParentTransactionID != capturedParentTransactionID {
+			t.Fatalf("items = %+v, want the served reversal with parentTransactionId %s", page.Items, capturedParentTransactionID)
+		}
+	})
+
+	t.Run("iteracao-v2-mantem-o-filtro", func(t *testing.T) {
+		iterations := []struct {
+			name string
+			walk func(f *transactionsV2Facade, opts models.TransactionsListOpts) error
+		}{
+			{"Pages", func(f *transactionsV2Facade, opts models.TransactionsListOpts) error {
+				for _, err := range f.Pages(context.Background(), v2Org, v2Ledger, opts) {
+					if err != nil {
+						return err
+					}
+				}
+
+				return nil
+			}},
+			{"All", func(f *transactionsV2Facade, opts models.TransactionsListOpts) error {
+				for _, err := range f.All(context.Background(), v2Org, v2Ledger, opts) {
+					if err != nil {
+						return err
+					}
+				}
+
+				return nil
+			}},
+		}
+
+		for _, it := range iterations {
+			t.Run(it.name, func(t *testing.T) {
+				var parents []string
+
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					parents = append(parents, r.URL.Query().Get("parent_transaction_id"))
+
+					w.Header().Set("Content-Type", "application/json")
+
+					if r.URL.Query().Get("cursor") == "cur-2" {
+						_, _ = w.Write([]byte(`{"items":[{"id":"t-2","amount":"1"}],"limit":1}`))
+						return
+					}
+
+					_, _ = w.Write([]byte(`{"items":[{"id":"t-1","amount":"1"}],"limit":1,"next_cursor":"cur-2"}`))
+				}))
+				t.Cleanup(srv.Close)
+
+				opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: capturedParentTransactionID}}
+
+				if err := it.walk(newTransactionsV2Facade(newTestLedgerClient(t, srv), true), opts); err != nil {
+					t.Fatalf("%s: %v", it.name, err)
+				}
+
+				if len(parents) != 2 || parents[0] != capturedParentTransactionID || parents[1] != capturedParentTransactionID {
+					t.Fatalf("parent_transaction_id per request = %q, want %s on both pages", parents, capturedParentTransactionID)
+				}
+			})
+		}
+	})
+
+	t.Run("listagem-sem-filtro-inalterada", func(t *testing.T) {
+		// The literal is what origin/develop sends for these opts: the generated
+		// client encodes the query in key order, and the metadata editor
+		// re-encodes it the same way.
+		const want = "cursor=CUR&end_date=2026-01-31&limit=10&metadata.orderId=abc-123&sort_order=desc&start_date=2026-01-01"
+
+		opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{MetadataKey: "orderId", MetadataValue: "abc-123"}}
+		opts.Limit = 10
+		opts.Cursor = "CUR"
+		opts.SortDirection = models.SortDescending
+		opts.StartDate = "2026-01-01"
+		opts.EndDate = "2026-01-31"
+
+		surfaces := []struct {
+			name string
+			list func(srv *httptest.Server) error
+		}{
+			{"V2", func(srv *httptest.Server) error {
+				_, err := newTransactionsV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+				return err
+			}},
+			{"V1", func(srv *httptest.Server) error {
+				_, err := newTransactionsFacade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+				return err
+			}},
+		}
+
+		for _, surface := range surfaces {
+			t.Run(surface.name, func(t *testing.T) {
+				var raw string
+
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					raw = r.URL.RawQuery
+
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"items":[]}`))
+				}))
+				t.Cleanup(srv.Close)
+
+				if err := surface.list(srv); err != nil {
+					t.Fatalf("List: %v", err)
+				}
+
+				if raw != want {
+					t.Fatalf("query = %q, want %q", raw, want)
+				}
+			})
+		}
+	})
+}
