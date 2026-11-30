@@ -687,6 +687,13 @@ func WithErrorBodyExposure(enabled bool) Option {
 // or with a key in the context, and are never retried automatically; the
 // server ignores the key on those routes.
 //
+// Fee families: V2.FeeCharges.Charge always sends a key and is refused locally
+// without one (this option supplies a generated key, new per call);
+// V2.FeeDebts.Collect sends one only when supplied or generated;
+// V2.BillingCharges.Charge, V2.FeeCharges.Cancel and V2.BillingCharges.Cancel
+// never send one, with this option on or with a key in the context, and are
+// never retried by the retry layer.
+//
 // Parameters:
 //   - enabled: Whether to enable automatic idempotency-key generation
 //

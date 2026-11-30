@@ -82,7 +82,11 @@
 // unblock create sends a key derived from the request; the ledger dedupes other transaction, holder and instrument creates by body); with
 // [WithIdempotency](true) the SDK emits a random X-Idempotency header per create,
 // update and delete request, except the V2.AccountPlans writes, which never send
-// a key and are never retried automatically. Override per-call via
+// a key and are never retried automatically. V2.FeeCharges.Charge always sends a
+// key and is refused locally without one (the option supplies a generated key,
+// new per call); V2.FeeDebts.Collect sends one only when supplied or generated;
+// V2.BillingCharges.Charge and the two fee cancels never send one, not even a
+// context key, and are never retried by the retry layer. Override per-call via
 // [github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx.WithIdempotencyKey]
 // (caller-supplied key) or
 // [github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx.WithoutAutoIdempotency]
