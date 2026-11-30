@@ -4,6 +4,8 @@
 package models
 
 import (
+	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -168,4 +170,68 @@ type FeeDebtCollection struct {
 	// TransactionID is the transaction recording the settlement; nil when
 	// nothing was collected.
 	TransactionID *string `json:"transactionId,omitempty"`
+}
+
+// FeeDebtList is a page of a fee debt listing together with OpenTotal, what
+// the debtor balance owes over all its open debts, not only this page.
+//
+// The listing is CURSOR-paginated, oldest first; the embedded ListResponse
+// carries the items and the pagination (limit, next_cursor, prev_cursor).
+type FeeDebtList struct {
+	ListResponse[FeeDebt]
+
+	// OpenTotal is what the debtor balance owes over all its open debts, each
+	// counting at most its opened amount. The server sends it only when the
+	// listing is narrowed to one account (AccountAlias), and then "0" when
+	// nothing is owed; it is nil otherwise, which is distinct from zero.
+	OpenTotal *string `json:"openTotal,omitempty"`
+}
+
+// UnmarshalJSON decodes the items and the pagination the same way
+// ListResponse does, and openTotal beside them. Without it the UnmarshalJSON
+// promoted from the embedded ListResponse would drop openTotal.
+func (l *FeeDebtList) UnmarshalJSON(data []byte) error {
+	if l == nil {
+		return errors.New("fee debt list receiver cannot be nil")
+	}
+
+	var page ListResponse[FeeDebt]
+	if err := json.Unmarshal(data, &page); err != nil {
+		return err
+	}
+
+	var extra struct {
+		OpenTotal *string `json:"openTotal"`
+	}
+	if err := json.Unmarshal(data, &extra); err != nil {
+		return err
+	}
+
+	*l = FeeDebtList{ListResponse: page, OpenTotal: extra.OpenTotal}
+
+	return nil
+}
+
+// MarshalJSON encodes the embedded ListResponse as ListResponse does and adds
+// openTotal when it is set. Without it the MarshalJSON promoted from the
+// embedded ListResponse would drop OpenTotal.
+func (l FeeDebtList) MarshalJSON() ([]byte, error) {
+	body, err := l.ListResponse.MarshalJSON()
+	if err != nil || l.OpenTotal == nil {
+		return body, err
+	}
+
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, err
+	}
+
+	openTotal, err := json.Marshal(*l.OpenTotal)
+	if err != nil {
+		return nil, err
+	}
+
+	fields["openTotal"] = openTotal
+
+	return json.Marshal(fields)
 }
