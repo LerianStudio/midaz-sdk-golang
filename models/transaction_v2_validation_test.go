@@ -296,6 +296,14 @@ func TestCreateTransactionV2Input_ContractFieldsValidation(t *testing.T) {
 			wantField: "routeAlias", wantRule: ruleAliasFormat,
 		},
 		{
+			// uuid.Parse also reads 38 bytes whose middle 36 are a hyphenated
+			// UUID, without checking the first and last byte, so the server reads
+			// this as a UUID even though both ends are letters the alias allows.
+			name:      "alias-fora-do-formato-recusado: 38 characters wrapping a hyphenated UUID",
+			mut:       func(in *CreateTransactionV2Input) { in.RouteAlias = "x01a22d59-360f-7101-a5ab-f40526959073x" },
+			wantField: "routeAlias", wantRule: ruleAliasFormat,
+		},
+		{
 			name:      "alias-fora-do-formato-recusado: 32 upper-case hexadecimal digits without hyphens",
 			mut:       func(in *CreateTransactionV2Input) { in.RouteAlias = "01A22D59360F7101A5ABF40526959073" },
 			wantField: "routeAlias", wantRule: ruleAliasFormat,
@@ -394,6 +402,12 @@ func TestCreateTransactionV2Input_ContractFieldsValidation(t *testing.T) {
 			// 32 characters, but not all hexadecimal, so not a UUID to uuid.Parse.
 			name: "alias de 32 caracteres que nao sao todos hex aceito",
 			mut:  func(in *CreateTransactionV2Input) { in.RouteAlias = "01a22d59360f7101a5abf4052695907g" },
+		},
+		{
+			// 38 characters whose middle 36 are not a UUID, so uuid.Parse refuses
+			// it and the server takes it as an alias.
+			name: "alias de 38 caracteres que nao embrulha um UUID aceito",
+			mut:  func(in *CreateTransactionV2Input) { in.RouteAlias = "pix-in-route-alias-with-38-characters1" },
 		},
 		{
 			name: "alias-de-operacao-com-rota-aceito: routeId with a leg alias",
