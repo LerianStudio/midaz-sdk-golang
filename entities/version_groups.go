@@ -201,6 +201,12 @@ type V2Services struct {
 	// Its writes never send X-Idempotency and are never retried automatically.
 	// Full reference: docs/mapping/external_apis.md, section AccountPlans.
 	AccountPlans *accountPlansFacade
+
+	// FeeDebts lists, reads and collects fee debts. /v2 only; the SDK follows
+	// the Midaz 4.6.0 contract. Collect sends X-Idempotency only when a key
+	// resolves and is retried automatically only then.
+	// Full reference: docs/mapping/external_apis.md, section FeeDebts.
+	FeeDebts *feeDebtsFacade
 }
 
 // newV1Services wires every V1 ledger accessor over one plane client.
@@ -249,5 +255,6 @@ func newV2Services(ledger *genledger.ClientWithResponses, enableIdempotency bool
 		FeeEstimates:        newFeeEstimateFacade(ledger),
 		BillingCalculations: newBillingCalculateFacade(ledger),
 		AccountPlans:        newAccountPlansFacade(ledger),
+		FeeDebts:            newFeeDebtsFacade(ledger, enableIdempotency),
 	}
 }

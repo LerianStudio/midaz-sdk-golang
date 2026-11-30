@@ -66,4 +66,8 @@ func TestFacadeIdempotencyGateThreadsAndIsolates(t *testing.T) {
 	if !newBillingPackagesFacade(nil, true).enableIdempotency {
 		t.Fatal("billing packages gate not threaded")
 	}
+
+	if !newFeeDebtsFacade(nil, true).enableIdempotency || newFeeDebtsFacade(nil, false).enableIdempotency {
+		t.Fatal("fee debts gate not threaded")
+	}
 }
