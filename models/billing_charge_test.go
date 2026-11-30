@@ -59,6 +59,9 @@ const (
 	capturedBillingPackageA = "01a22e8a-5d40-72b9-ac68-04830ab16073"
 	capturedBillingPackageB = "01a22e8a-5d4e-7506-98db-234c08ee7725"
 	capturedBillingTx       = "01a22e8a-5f3d-765f-a3cd-8f8b3f246bc7"
+
+	// capturedBillingFirstCursor is the nextCursor of capturedBillingFirstBatch.
+	capturedBillingFirstCursor = "eyJpZCI6ImNoYXJnZTowMWEyMmU4YS01ZDQwLTcyYjktYWM2OC0wNDgzMGFiMTYwNzM6MDFhMjJlOGEtNWMyZS03M2ZjLTllYWYtZWY1MDU5NWM0MTEwIiwiZGlyZWN0aW9uIjoibmV4dCJ9"
 )
 
 func TestBillingChargeResult_DecodesCaptured(t *testing.T) {
@@ -78,7 +81,7 @@ func TestBillingChargeResult_DecodesCaptured(t *testing.T) {
 				AssetCode:        "BRL",
 			}},
 			HasMore:    true,
-			NextCursor: "eyJpZCI6ImNoYXJnZTowMWEyMmU4YS01ZDQwLTcyYjktYWM2OC0wNDgzMGFiMTYwNzM6MDFhMjJlOGEtNWMyZS03M2ZjLTllYWYtZWY1MDU5NWM0MTEwIiwiZGlyZWN0aW9uIjoibmV4dCJ9",
+			NextCursor: capturedBillingFirstCursor,
 		}, result)
 	})
 
@@ -191,8 +194,6 @@ func TestBillingCharge_DecodesUnknownStatus(t *testing.T) {
 	require.Len(t, result.Items, 1)
 	assert.Equal(t, BillingChargeItemStatus("queued"), result.Items[0].Status)
 }
-
-const capturedBillingFirstCursor = "eyJpZCI6ImNoYXJnZTowMWEyMmU4YS01ZDQwLTcyYjktYWM2OC0wNDgzMGFiMTYwNzM6MDFhMjJlOGEtNWMyZS03M2ZjLTllYWYtZWY1MDU5NWM0MTEwIiwiZGlyZWN0aW9uIjoibmV4dCJ9"
 
 func TestChargeBillingInput_Validate(t *testing.T) {
 	// input-de-billing-invalido-recusado
@@ -353,6 +354,13 @@ func TestBillingChargesListOpts_ToQueryParams(t *testing.T) {
 			BillingChargesListOpts{Period: "2026-11", Limit: 1, BillingPackageID: capturedBillingPackageA},
 			map[string]string{"period": "2026-11", "limit": "1", "billingPackageId": capturedBillingPackageA},
 		},
+		{
+			"package id alone",
+			BillingChargesListOpts{BillingPackageID: capturedBillingPackageA},
+			map[string]string{"billingPackageId": capturedBillingPackageA},
+		},
+		{"limit zero is not sent", BillingChargesListOpts{Period: "2026-11", Limit: 0}, map[string]string{"period": "2026-11"}},
+		{"negative limit is not sent", BillingChargesListOpts{Period: "2026-11", Limit: -1}, map[string]string{"period": "2026-11"}},
 		{
 			"with cursor",
 			BillingChargesListOpts{Period: "2026-11", Limit: 1, Cursor: "eyJpZCI6Il9pZCJ9"},
