@@ -273,9 +273,10 @@ type CreateTransactionV2Input struct {
 
 	// RouteAlias is the optional alias of the TRANSACTION route, the alternative
 	// to RouteID: 1 to 100 letters, digits, '_' or '-', and not shaped as a UUID,
-	// with or without hyphens. Fill RouteID or RouteAlias, not both. The server resolves the alias to the
-	// route's UUID, so the transaction it returns answers RouteID; an alias that
-	// names no route is refused by the server (code 0579).
+	// with or without hyphens. Fill RouteID or RouteAlias, not both. The server
+	// resolves the alias to the route's UUID, so the transaction it returns
+	// answers RouteID; an alias that names no route is refused by the server
+	// (code 0579).
 	RouteAlias string `json:"routeAlias,omitempty"`
 
 	// OperationRouteID is the optional default OPERATION route UUID. A leg's own
@@ -490,8 +491,9 @@ const (
 )
 
 // transactionSchemePattern is the form the server requires of a scheme after
-// trimming and upper-casing it.
-var transactionSchemePattern = regexp.MustCompile(`^[A-Z0-9_-]{1,50}$`)
+// trimming and upper-casing it. Its bound comes from maxTransactionSchemeLength,
+// so the pattern and the refusal message cannot disagree.
+var transactionSchemePattern = regexp.MustCompile(fmt.Sprintf(`^[A-Z0-9_-]{1,%d}$`, maxTransactionSchemeLength))
 
 // routeAliasPattern is the form the server requires of routeAlias and of
 // operationRouteAlias, at the transaction level and on a leg. Its source is the
