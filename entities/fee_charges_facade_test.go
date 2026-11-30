@@ -495,3 +495,63 @@ func TestFeeChargesFacade_ChargeRetry(t *testing.T) {
 		assert.Len(t, rec.all(), 1)
 	})
 }
+
+func TestFeeChargesFacade_Cancel(t *testing.T) {
+	t.Run("cancelamento-de-cobranca", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fcCancelResponse)
+
+		charge, err := newTestFeeChargesFacade(t, srv, false).Cancel(context.Background(), fcOrgID, fcLedgerID, fcAccountID, fcChargeID)
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPost, req.method)
+		assert.Equal(t, fcCancelURL, req.path)
+		assert.Empty(t, req.raw)
+		assert.Empty(t, req.body, "the cancel carries no body")
+
+		assert.Equal(t, fcChargeID, charge.ID)
+		require.NotNil(t, charge.CanceledAt)
+		assert.Equal(t, "2026-11-30T22:19:09.981Z", charge.CanceledAt.Format("2006-01-02T15:04:05.000Z"))
+	})
+
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		gate bool
+	}{
+		{"without key by default", context.Background(), false},
+		{"cancelamento-de-cobranca-sem-chave", sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), 600), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusOK, fcCancelResponse)
+
+			_, err := newTestFeeChargesFacade(t, srv, tc.gate).Cancel(tc.ctx, fcOrgID, fcLedgerID, fcAccountID, fcChargeID)
+			require.NoError(t, err)
+
+			req := rec.only(t)
+			assert.Empty(t, req.header.Values("X-Idempotency"), "a fee charge cancel never sends X-Idempotency")
+			assert.Empty(t, req.header.Values("X-TTL"))
+		})
+	}
+}
+
+func TestFeeChargesFacade_CancelRetry(t *testing.T) {
+	t.Run("control: a read is retried on 503", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusServiceUnavailable, "")
+
+		_, err := newRetryingFeeChargesFacade(t, srv, true).Get(context.Background(), fcOrgID, fcLedgerID, fcAccountID, fcChargeID)
+		require.Error(t, err)
+		assert.Greater(t, len(rec.all()), 1, "the retry engine must be on, or the cancel row proves nothing")
+	})
+
+	t.Run("cancelamento-de-cobranca-nao-e-repetido", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusServiceUnavailable, "")
+
+		got, err := newRetryingFeeChargesFacade(t, srv, true).Cancel(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"),
+			fcOrgID, fcLedgerID, fcAccountID, fcChargeID)
+		require.Error(t, err)
+		assert.Nil(t, got)
+		assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
+		assert.Len(t, rec.all(), 1, "a keyless fee charge cancel is sent exactly once")
+	})
+}

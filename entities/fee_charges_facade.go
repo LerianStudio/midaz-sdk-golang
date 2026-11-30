@@ -149,6 +149,25 @@ func (f *feeChargesFacade) Get(ctx context.Context, orgID, ledgerID, accountID, 
 	return readOne[models.FeeCharge](operation, resp, err)
 }
 
+// Cancel cancels a recorded fee charge of an account and returns it with
+// CanceledAt. The request carries no body and never X-Idempotency, in any
+// configuration: the server does not read the key here and answers a second
+// cancel from the charge's state (200 with the same canceledAt). Being
+// keyless, it is sent once and a timeout or a 5xx is not retried; the caller
+// may repeat it safely.
+func (f *feeChargesFacade) Cancel(ctx context.Context, orgID, ledgerID, accountID, id string) (*models.FeeCharge, error) {
+	const operation = "V2.FeeCharges.Cancel"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "accountID", accountID, "id", id); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.CancelFeeChargeV2(ctx, orgID, ledgerID, accountID, id)
+
+	return readOne[models.FeeCharge](operation, resp, err)
+}
+
 // feeChargesListParams renders the fee charge listing options into the
 // generated params; a field is set only when the option is.
 func feeChargesListParams(opts models.FeeChargesListOpts) *genledger.ListFeeChargesV2Params {
