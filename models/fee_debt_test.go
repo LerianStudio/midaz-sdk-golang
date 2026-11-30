@@ -186,3 +186,127 @@ func TestFeeDebtList_MarshalKeepsOpenTotal(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(body), "openTotal")
 }
+
+func TestFeeDebt_DecodesCaptured(t *testing.T) {
+	t.Run("leitura-de-divida", func(t *testing.T) {
+		debt := decodeCaptured[FeeDebt](t, capturedFeeDebtRead)
+
+		appliedAt := mustTime(t, "2026-11-30T22:19:09.855Z")
+		assert.Equal(t, FeeDebt{
+			ID:                  capturedFeeDebtID,
+			OrganizationID:      "01a22e8a-5bdf-7f09-ba81-3805d490fe3c",
+			LedgerID:            "01a22e8a-5bed-7103-84d4-e2ef6e701c11",
+			DebtorBalance:       "@poor-1796077149#default",
+			CreditBalance:       "@fees-1796077149#default",
+			OriginTransactionID: "01a22e8a-5e8a-75b1-b53b-05c737e4249a",
+			Origin: &FeeDebtOrigin{
+				Type: FeeDebtOriginTypeFeeCharge,
+				ID:   "3d8933f6-af56-5aa2-9843-d36f6bf02f49",
+			},
+			AssetCode:    "BRL",
+			Seq:          1,
+			OpenedAmount: "5",
+			Remaining:    "5",
+			Entries: []FeeDebtEntry{{
+				Kind:          FeeDebtEntryKindOpened,
+				TransactionID: "01a22e8a-5e8a-75b1-b53b-05c737e4249a",
+				PostingRef:    "from:0:debit",
+				Amount:        "5",
+				AppliedAt:     appliedAt,
+			}},
+			OpenedAt:  &appliedAt,
+			CreatedAt: appliedAt,
+			UpdatedAt: appliedAt,
+		}, debt)
+		assert.Empty(t, debt.FeePackageID, "a missing feePackageId key decodes as empty")
+	})
+
+	t.Run("settled entries of a collection", func(t *testing.T) {
+		debt := decodeCaptured[FeeDebt](t, capturedFeeDebtSettledByCollection)
+
+		assert.Equal(t, "2", debt.Remaining)
+		require.Len(t, debt.Entries, 4)
+		for _, entry := range debt.Entries[1:] {
+			assert.Equal(t, FeeDebtEntryKindSettled, entry.Kind)
+			assert.Equal(t, "collect", entry.PostingRef)
+			assert.Equal(t, "1", entry.Amount)
+		}
+	})
+
+	t.Run("settled entry of a credit", func(t *testing.T) {
+		debt := decodeCaptured[FeeDebt](t, capturedFeeDebtSettledByCredit)
+
+		assert.Equal(t, "0", debt.Remaining)
+		require.Len(t, debt.Entries, 2)
+		assert.Equal(t, FeeDebtEntryKindSettled, debt.Entries[1].Kind)
+		assert.Equal(t, "to:0:credit:collect", debt.Entries[1].PostingRef)
+	})
+
+	t.Run("lancamento-sem-referencia", func(t *testing.T) {
+		// The body is derived from a real capture: see
+		// derivedFeeDebtSettledWithoutPostingRef.
+		debt := decodeCaptured[FeeDebt](t, derivedFeeDebtSettledWithoutPostingRef)
+
+		require.Len(t, debt.Entries, 4)
+		assert.Equal(t, "from:0:debit", debt.Entries[0].PostingRef)
+		for _, entry := range debt.Entries[1:] {
+			assert.Equal(t, FeeDebtEntryKindSettled, entry.Kind)
+			assert.Empty(t, entry.PostingRef, "a missing postingRef key decodes as empty")
+		}
+	})
+
+	t.Run("canceled entry without postingRef", func(t *testing.T) {
+		debt := decodeCaptured[FeeDebt](t, capturedFeeDebtCanceled)
+
+		assert.Equal(t, "0", debt.Remaining)
+		require.NotNil(t, debt.Origin)
+		assert.Equal(t, FeeDebtOriginTypeBillingCharge, debt.Origin.Type)
+		require.Len(t, debt.Entries, 2)
+		assert.Equal(t, FeeDebtEntry{
+			Kind:          FeeDebtEntryKindCanceled,
+			TransactionID: "01a22e8a-60b5-76b6-8a5e-7e3580429c79",
+			Amount:        "4",
+			AppliedAt:     mustTime(t, "2026-11-30T22:19:10.403Z"),
+		}, debt.Entries[1])
+	})
+
+	t.Run("divida-sem-origem", func(t *testing.T) {
+		// The body is derived from a real capture: see derivedFeeDebtWithoutOrigin.
+		debt := decodeCaptured[FeeDebt](t, derivedFeeDebtWithoutOrigin)
+
+		assert.Nil(t, debt.Origin)
+		assert.Equal(t, "00000000-0000-0000-0000-0000000000fe", debt.FeePackageID)
+	})
+
+	t.Run("missing openedAt is absent", func(t *testing.T) {
+		debt := decodeCaptured[FeeDebt](t, `{"id":"x:from:0:debit"}`)
+
+		assert.Nil(t, debt.OpenedAt)
+	})
+}
+
+func TestFeeDebt_DecodesUnknownKindAndOrigin(t *testing.T) {
+	debt := decodeCaptured[FeeDebt](t,
+		`{"origin":{"type":"loan_package","id":"p"},"entries":[{"kind":"written_off"}]}`)
+
+	require.NotNil(t, debt.Origin)
+	assert.Equal(t, FeeDebtOriginType("loan_package"), debt.Origin.Type)
+	require.Len(t, debt.Entries, 1)
+	assert.Equal(t, FeeDebtEntryKind("written_off"), debt.Entries[0].Kind)
+}
+
+func TestFeeDebtCollection_DecodesCaptured(t *testing.T) {
+	t.Run("coleta-com-teto", func(t *testing.T) {
+		collection := decodeCaptured[FeeDebtCollection](t, capturedFeeDebtCollectionWithCap)
+
+		tx := "01a22e8a-63c2-7d63-a90f-6eead7288ecc"
+		assert.Equal(t, FeeDebtCollection{Collected: "1", TransactionID: &tx}, collection)
+	})
+
+	t.Run("coleta-sem-nada-a-coletar", func(t *testing.T) {
+		collection := decodeCaptured[FeeDebtCollection](t, capturedFeeDebtCollectionNothing)
+
+		assert.Equal(t, "0", collection.Collected)
+		assert.Nil(t, collection.TransactionID, "a missing transactionId is absent, not a pointer to an empty string")
+	})
+}
