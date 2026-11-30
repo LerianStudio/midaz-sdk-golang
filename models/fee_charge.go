@@ -60,7 +60,7 @@ const (
 
 // FeeCharge is a service fee charge of an account: the service codes charged
 // against the account's plan, the total and the fee transactions posted.
-// Midaz serves fee charges from 4.6.0 on the /v2 surface.
+// The SDK follows the Midaz 4.6.0 contract of this route, served on /v2 only.
 type FeeCharge struct {
 	// ID is the charge identifier.
 	ID string `json:"id"`
