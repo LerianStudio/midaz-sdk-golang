@@ -434,7 +434,8 @@ func (f *transactionsFacade) Get(ctx context.Context, orgID, ledgerID, transacti
 // generated GetAllTransactionsParams exposes only the cursor/limit/sort/date
 // slots, and the metadata predicate rides as a query-param request editor.
 // Since v4.6.0 it also declares a parent_transaction_id slot, which the facade
-// leaves unset.
+// leaves unset: Filters.ParentTransactionID is refused here and honoured only by
+// V2.Transactions.List.
 //
 // The six transaction filters (asset_code/status/reference/source_account/
 // destination_account/route) are REFUSED here, exactly as on /v2. They never
@@ -474,6 +475,16 @@ func (f *transactionsFacade) List(ctx context.Context, orgID, ledgerID string, o
 		return nil, err
 	}
 
+	// The parent filter is a /v2 list feature in this SDK. Refusing it here,
+	// rather than dropping it, keeps a caller from reading the whole ledger as
+	// the reversals of one transaction. Pages and All call List, so they refuse
+	// it too.
+	if opts.Filters.ParentTransactionID != "" {
+		return nil, errors.NewValidationError(operation,
+			"the /v1 transaction list does not narrow by ParentTransactionID; use V2.Transactions.List, "+
+				"which sends it as parent_transaction_id", nil)
+	}
+
 	//nolint:bodyclose // readList drains and closes the body via readRawResponse.
 	resp, err := f.ledger.GetAllTransactions(ctx, orgID, ledgerID, listTransactionsParams(opts), metadataFilterEditors(opts)...)
 
@@ -481,7 +492,8 @@ func (f *transactionsFacade) List(ctx context.Context, orgID, ledgerID string, o
 }
 
 // Pages yields one cursor page per iteration, advancing by the response
-// next_cursor until it is empty.
+// next_cursor until it is empty. It refuses what List refuses, including
+// Filters.ParentTransactionID; use V2.Transactions.Pages for that filter.
 func (f *transactionsFacade) Pages(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) iter.Seq2[*models.ListResponse[models.Transaction], error] {
 	return func(yield func(*models.ListResponse[models.Transaction], error) bool) {
 		current := opts
@@ -517,14 +529,17 @@ func (f *transactionsFacade) Pages(ctx context.Context, orgID, ledgerID string, 
 }
 
 // All yields every transaction across cursor pages, transparently advancing
-// pagination via the server-issued next_cursor.
+// pagination via the server-issued next_cursor. Like Pages, it refuses
+// Filters.ParentTransactionID; use V2.Transactions.All for that filter.
 func (f *transactionsFacade) All(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) iter.Seq2[models.Transaction, error] {
 	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
 }
 
 // Count returns the number of transactions matching the count-endpoint filters
-// (status/route/date-range). The endpoint is HEAD .../transactions/metrics/count
-// and reports the total in the X-Total-Count header; the count params struct
+// (status/route/date-range); every other filter, Filters.ParentTransactionID
+// included, is refused before the request is sent. The endpoint is HEAD
+// .../transactions/metrics/count and reports the total in the X-Total-Count
+// header; the count params struct
 // mirrors exactly the four filters the endpoint honors, so no editor injection
 // is needed. A missing/blank/non-integer/negative header is an error, never a
 // silent zero.

@@ -6,9 +6,12 @@ package models
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation/core"
@@ -93,6 +96,21 @@ type TransactionV2 struct {
 
 	// RouteID is the UUID of the transaction route that shaped it.
 	RouteID string `json:"routeId,omitempty"`
+
+	// Scheme is the payment scheme the transaction declared, as the server
+	// normalized it: trimmed and upper-cased. Empty when none was declared or
+	// the server does not serve the field.
+	Scheme string `json:"scheme,omitempty"`
+
+	// SubType is the subType the transaction declared, as the server normalized
+	// it: trimmed and lower-cased. Empty when none was declared or the server
+	// does not serve the field.
+	SubType string `json:"subType,omitempty"`
+
+	// CreatedBy is the authenticated caller that created the transaction: a
+	// person's user id or an application's client id. Empty when the ledger
+	// does not record creators.
+	CreatedBy string `json:"createdBy,omitempty"`
 
 	// FeesSkipped reports that the fee engine did not run for this transaction.
 	// /v1 dropped this field; /v2 keeps it.
@@ -255,12 +273,59 @@ type CreateTransactionV2Input struct {
 	// RouteID is the optional TRANSACTION route UUID.
 	RouteID string `json:"routeId,omitempty"`
 
+	// RouteAlias is the optional alias of the TRANSACTION route, the alternative
+	// to RouteID: 1 to 100 letters, digits, '_' or '-', and not read as a UUID
+	// by uuid.Parse, which the server uses (the hyphenated form, 32 hexadecimal
+	// digits, or 38 characters around a hyphenated UUID, in any case). Fill
+	// RouteID or RouteAlias, not both. The server
+	// resolves the alias to the route's UUID, so the transaction it returns
+	// answers RouteID; an alias that names no route is refused by the server
+	// (code 0579).
+	RouteAlias string `json:"routeAlias,omitempty"`
+
 	// OperationRouteID is the optional default OPERATION route UUID. A leg's own
 	// OperationRouteID overrides it for that leg.
 	OperationRouteID string `json:"operationRouteId,omitempty"`
 
+	// OperationRouteAlias is the optional alias of the default OPERATION route
+	// link, the alternative to OperationRouteID, in the same format as
+	// RouteAlias. Fill OperationRouteID or OperationRouteAlias, not both. A
+	// leg's own operation route overrides it for that leg. It is resolved inside
+	// the transaction route for the legs that inherit it, so when any leg names
+	// no operation route of its own, RouteID or RouteAlias MUST be filled as
+	// well. When every leg names its own, the server discards it unresolved.
+	OperationRouteAlias string `json:"operationRouteAlias,omitempty"`
+
 	// Metadata holds flat custom attributes. Values must be flat — no nesting.
 	Metadata map[string]any `json:"metadata,omitempty"`
+
+	// Scheme is the optional payment scheme of the transaction, for example
+	// PIX, WIRE, CARD or CRYPTO. After trimming and upper-casing it must be 1 to
+	// 50 characters of A-Z, 0-9, '_' or '-'. The SDK checks that form locally but
+	// sends the value exactly as given; the server normalizes it and the
+	// transaction it returns carries the normalized form. A value of only spaces
+	// is accepted and treated by the server as absent.
+	Scheme string `json:"scheme,omitempty"`
+
+	// SubType is the optional subType of the transaction, for example instant
+	// or refund. After trimming and lower-casing it must be at most 50 bytes.
+	// The SDK checks that form locally but sends the value exactly as given; the
+	// server normalizes it and the transaction it returns carries the
+	// normalized form. A value of only spaces is accepted and treated by the
+	// server as absent.
+	//
+	// Rollout: send SubType only after Tracer and every ledger pod run a
+	// version that accepts it, Tracer first. A ledger that predates the field
+	// refuses the whole body with code 0053.
+	SubType string `json:"subType,omitempty"`
+
+	// AccountBlockExceptionID is the optional single-use account-block
+	// exception, a UUID. It authorizes one debit of an exact amount out of a
+	// blocked source account and is consumed on use. The SDK checks only its
+	// UUID format: the server refuses it on the hold action (code 0509) and
+	// refuses an exception that does not exist, expired, was already used or
+	// does not cover this debit (code 0508).
+	AccountBlockExceptionID string `json:"accountBlockExceptionId,omitempty"`
 
 	// Skip carries the per-call control opt-outs. Nil omits it from the wire.
 	Skip *TransactionV2Skip `json:"skip,omitempty"`
@@ -328,9 +393,22 @@ type TransactionV2Leg struct {
 	// OperationRouteID overrides the request-level operation route for this leg.
 	OperationRouteID string `json:"operationRouteId,omitempty"`
 
+	// OperationRouteAlias is the alternative to OperationRouteID: the alias of
+	// this leg's operation route link, in the format of
+	// CreateTransactionV2Input.RouteAlias. Fill OperationRouteID or
+	// OperationRouteAlias, not both. It is resolved inside the transaction
+	// route, so the transaction MUST carry RouteID or RouteAlias.
+	OperationRouteAlias string `json:"operationRouteAlias,omitempty"`
+
 	// Description is this leg's own human-readable note, distinct from the
 	// transaction-level Description. Optional, at most 256 characters.
 	Description string `json:"description,omitempty"`
+
+	// Metadata holds flat custom attributes stored on the operation this leg
+	// produces, under the same rules as the transaction metadata. The fee keys
+	// the ledger reserves, such as feeLeg, are refused by the server (code
+	// 0512), not by the SDK.
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 // TransactionV2Share expresses a leg's value as a percentage of the transaction
@@ -361,6 +439,17 @@ type TransactionV2Share struct {
 // metadata. What it deliberately does NOT check is whether each side's legs sum
 // to the total — that needs the resolved per-leg values a share expression only
 // yields server-side, and a client-side half-answer would refuse valid bodies.
+//
+// For the optional contract fields it checks only what the body alone decides
+// and the contract fixes: the normalized form of Scheme and SubType, an ID and
+// an alias of the same route filled together, the route alias format, an
+// operation route alias without a transaction route (on a leg, or on the
+// transaction when a leg inherits it), flat leg metadata and the
+// UUID format of AccountBlockExceptionID. It MUST NOT rewrite any of them: the
+// body carries the caller's values as given. What depends on ledger state or on
+// the action is left to the server: an alias that names no route (0579), an
+// exception that is not valid (0508) or is sent on a hold (0509), and metadata
+// keys the ledger reserves (0512).
 func (input *CreateTransactionV2Input) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -385,7 +474,151 @@ func (input *CreateTransactionV2Input) Validate() error {
 		}
 	}
 
+	appendV2ClassificationErrors(&errs, input.Scheme, input.SubType)
+	appendV2RouteErrors(&errs, input)
+
+	if input.AccountBlockExceptionID != "" && !validation.IsValidUUID(input.AccountBlockExceptionID) {
+		errs.Append("accountBlockExceptionId", "must be a valid UUID")
+	}
+
 	return errs.OrNil()
+}
+
+// Classification and route-alias bounds the server publishes and enforces on the
+// /v2 create body.
+const (
+	// maxTransactionSchemeLength bounds the normalized scheme, in characters.
+	maxTransactionSchemeLength = 50
+
+	// maxTransactionSubTypeBytes bounds the normalized subType, in BYTES.
+	maxTransactionSubTypeBytes = 50
+)
+
+// transactionSchemePattern is the form the server requires of a scheme after
+// trimming and upper-casing it. Its bound comes from maxTransactionSchemeLength,
+// so the pattern and the refusal message cannot disagree.
+var transactionSchemePattern = regexp.MustCompile(fmt.Sprintf(`^[A-Z0-9_-]{1,%d}$`, maxTransactionSchemeLength))
+
+// routeAliasPattern is the form the server requires of routeAlias and of
+// operationRouteAlias, at the transaction level and on a leg. Its source is the
+// server's RouteAliasAcceptedPattern. An alias that also reads as a UUID is
+// refused separately, by isValidRouteAlias.
+var routeAliasPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,100}$`)
+
+// routeAliasRule is the refusal text shared by every route alias field.
+const routeAliasRule = "must be 1 to 100 letters, digits, '_' or '-', and must not be a UUID, with or without hyphens"
+
+// isValidRouteAlias reports whether alias has the route-alias form and is not
+// read as a UUID. The UUID check is the server's own: it parses the alias with
+// uuid.Parse and refuses the alias when that succeeds, which covers the
+// hyphenated form and 32 hexadecimal digits in any case, and also any 38-byte
+// value whose middle 36 bytes are a hyphenated UUID, whatever its first and
+// last byte.
+func isValidRouteAlias(alias string) bool {
+	if !routeAliasPattern.MatchString(alias) {
+		return false
+	}
+
+	_, err := uuid.Parse(alias)
+
+	return err != nil
+}
+
+// appendV2ClassificationErrors checks scheme and subType in the form the server
+// normalizes them to, without rewriting either.
+//
+// The normalized form is a local copy that is judged and discarded: the body
+// carries the caller's value byte for byte, and the server applies its own
+// normalization. A value of only spaces normalizes to empty, which the server
+// treats as absent, so it is accepted here too. The subType bound is measured
+// AFTER lower-casing because lower-casing can change the byte count.
+func appendV2ClassificationErrors(errs *validation.FieldErrors, scheme, subType string) {
+	if normalized := strings.TrimSpace(scheme); normalized != "" &&
+		!transactionSchemePattern.MatchString(strings.ToUpper(normalized)) {
+		errs.Append("scheme", fmt.Sprintf(
+			"must be 1 to %d characters of A-Z, 0-9, '_' or '-' after trimming and upper-casing", maxTransactionSchemeLength))
+	}
+
+	if len(strings.ToLower(strings.TrimSpace(subType))) > maxTransactionSubTypeBytes {
+		errs.Append("subType", fmt.Sprintf(
+			"must be at most %d bytes after trimming and lower-casing", maxTransactionSubTypeBytes))
+	}
+}
+
+// appendV2RouteErrors checks the transaction-level route fields and the one
+// leg rule that needs the transaction: an operation route alias is resolved
+// inside the transaction route, so it requires RouteID or RouteAlias. On a leg
+// that holds always; on the transaction it holds only when some leg inherits
+// the alias by naming no operation route of its own.
+//
+// A field counts as filled when it is not empty, WITHOUT trimming: a value of
+// only spaces is a value the caller set, and the server reads it as one.
+func appendV2RouteErrors(errs *validation.FieldErrors, input *CreateTransactionV2Input) {
+	appendV2RouteFormErrors(errs, input)
+	appendV2OperationAliasWithoutRouteErrors(errs, input)
+}
+
+// appendV2RouteFormErrors checks the transaction-level route fields on their
+// own: an ID and its alias filled together, and the alias format.
+func appendV2RouteFormErrors(errs *validation.FieldErrors, input *CreateTransactionV2Input) {
+	if input.RouteID != "" && input.RouteAlias != "" {
+		errs.Append("routeAlias", "cannot be sent with routeId; send the ID or the alias, not both")
+	}
+
+	if input.OperationRouteID != "" && input.OperationRouteAlias != "" {
+		errs.Append("operationRouteAlias", "cannot be sent with operationRouteId; send the ID or the alias, not both")
+	}
+
+	if input.RouteAlias != "" && !isValidRouteAlias(input.RouteAlias) {
+		errs.Append("routeAlias", routeAliasRule)
+	}
+
+	if input.OperationRouteAlias != "" && !isValidRouteAlias(input.OperationRouteAlias) {
+		errs.Append("operationRouteAlias", routeAliasRule)
+	}
+}
+
+// appendV2OperationAliasWithoutRouteErrors refuses an operation route alias
+// that has no transaction route to resolve in: on any leg, and on the
+// transaction when a leg inherits it.
+func appendV2OperationAliasWithoutRouteErrors(errs *validation.FieldErrors, input *CreateTransactionV2Input) {
+	if input.RouteID != "" || input.RouteAlias != "" {
+		return
+	}
+
+	const withoutRoute = "requires routeId or routeAlias on the transaction: an operation route alias is resolved inside a transaction route"
+
+	// The transaction-level alias is resolved only for the legs that inherit
+	// it. When every leg names its own operation route the server discards it
+	// unresolved and accepts the body, so it is refused only when a leg inherits.
+	if input.OperationRouteAlias != "" && anyV2LegInheritsOperationRoute(input) {
+		errs.Append("operationRouteAlias", withoutRoute+", and a leg without its own operation route inherits it")
+	}
+
+	for _, side := range []struct {
+		name string
+		legs []TransactionV2Leg
+	}{{"debits", input.Debits}, {"credits", input.Credits}} {
+		for i, leg := range side.legs {
+			if leg.OperationRouteAlias != "" {
+				errs.Append(fmt.Sprintf("%s[%d]", side.name, i), "operationRouteAlias "+withoutRoute)
+			}
+		}
+	}
+}
+
+// anyV2LegInheritsOperationRoute reports whether some leg names no operation
+// route of its own, and therefore takes the transaction-level one.
+func anyV2LegInheritsOperationRoute(input *CreateTransactionV2Input) bool {
+	for _, legs := range [][]TransactionV2Leg{input.Debits, input.Credits} {
+		for _, leg := range legs {
+			if leg.OperationRouteID == "" && leg.OperationRouteAlias == "" {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // appendV2SideErrors validates one side's leg array, naming each failure by the
@@ -415,6 +648,8 @@ const aliasSeparator = "#"
 
 // validate enforces the per-leg obligations: an alias free of the composite
 // separator, a complete scope, and exactly one value expression.
+// It also refuses an operation route ID and alias filled together, a malformed
+// operation route alias, and metadata the transaction metadata rule refuses.
 func (leg TransactionV2Leg) validate() error {
 	if leg.Alias == "" {
 		return errors.New("alias is required")
@@ -452,6 +687,10 @@ func (leg TransactionV2Leg) validate() error {
 		return fmt.Errorf("description must not exceed %d characters", maxTransactionDescriptionLength)
 	}
 
+	if err := leg.validateOperationRouteAndMetadata(); err != nil {
+		return err
+	}
+
 	hasAmount := leg.Amount != ""
 	hasShare := leg.Share != nil
 
@@ -465,6 +704,30 @@ func (leg TransactionV2Leg) validate() error {
 	default:
 		return leg.Share.validate()
 	}
+}
+
+// validateOperationRouteAndMetadata is what the leg can judge on its own about
+// its operation route and metadata. Whether an operation route alias has a
+// transaction route to resolve in depends on the transaction, so Validate
+// checks that part.
+func (leg TransactionV2Leg) validateOperationRouteAndMetadata() error {
+	if leg.OperationRouteID != "" && leg.OperationRouteAlias != "" {
+		return errors.New("operationRouteAlias cannot be sent with operationRouteId; send the ID or the alias, not both")
+	}
+
+	if leg.OperationRouteAlias != "" && !isValidRouteAlias(leg.OperationRouteAlias) {
+		return errors.New("operationRouteAlias " + routeAliasRule)
+	}
+
+	// The same rule the transaction metadata follows. Keys the ledger reserves
+	// for itself are not listed here: that list is the server's to keep.
+	if len(leg.Metadata) > 0 {
+		if err := core.ValidateMetadata(leg.Metadata); err != nil {
+			return fmt.Errorf("metadata invalid: %w", err)
+		}
+	}
+
+	return nil
 }
 
 // validate enforces the two share bounds.

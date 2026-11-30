@@ -237,7 +237,7 @@ func metadataFilterEditors(opts models.TransactionsListOpts) []genledger.Request
 func listTransactionsV2Params(opts models.TransactionsListOpts) *genledger.GetAllTransactionsV2Params {
 	v1 := listTransactionsParams(opts)
 
-	return &genledger.GetAllTransactionsV2Params{
+	params := &genledger.GetAllTransactionsV2Params{
 		Metadata:  v1.Metadata,
 		Limit:     v1.Limit,
 		StartDate: v1.StartDate,
@@ -245,6 +245,15 @@ func listTransactionsV2Params(opts models.TransactionsListOpts) *genledger.GetAl
 		SortOrder: v1.SortOrder,
 		Cursor:    v1.Cursor,
 	}
+
+	// Filled straight from opts, not copied from the /v1 params: the /v1 list
+	// refuses this filter, so its slot stays unset there. Left nil when unset so
+	// the query keeps no parent_transaction_id key.
+	if opts.Filters.ParentTransactionID != "" {
+		params.ParentTransactionId = strPtr(opts.Filters.ParentTransactionID)
+	}
+
+	return params
 }
 
 // countTransactionsV2Params renders the V2 query set for this list.

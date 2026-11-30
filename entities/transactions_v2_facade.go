@@ -535,8 +535,10 @@ func (f *transactionsV2Facade) Get(ctx context.Context, orgID, ledgerID, transac
 
 // List retrieves one cursor page of transactions under an org+ledger.
 //
-// Only the metadata predicate and the date range narrow the result set. Asking
-// for any other narrowing is REFUSED here rather than sent and ignored, which is
+// The metadata predicate, the date range and Filters.ParentTransactionID narrow
+// the result set; the parent filter is sent as parent_transaction_id on List
+// and on every page Pages and All request. Asking for any other narrowing is
+// REFUSED here rather than sent and ignored, which is
 // the position operationsV2Facade.ListOperations already takes for its own
 // filters: a filter with no wire slot is worse than an absent one, because the
 // caller reads a full unfiltered result set as if it had been narrowed. On a
@@ -546,12 +548,14 @@ func (f *transactionsV2Facade) Get(ctx context.Context, orgID, ledgerID, transac
 // The /v1 list refuses the same six, for the same reason and on the same
 // evidence: both routes call ONE server function (transaction_handler.go:500 and
 // transaction_v2_mirror_handler.go:148 both invoke handler.getAllTransactions),
-// so the two surfaces cannot differ here. See V1.Transactions.List for the full
-// handler trace.
+// so the two surfaces cannot differ on those. See V1.Transactions.List for the
+// full handler trace. The one difference is the SDK's: the /v1 list also
+// refuses Filters.ParentTransactionID, which this list sends.
 //
 // Count is unaffected on both surfaces: countTransactionsByFilters and its /v2
 // twin DO declare status and route, so those two filters are honoured there.
-// Note what Count's default window is before reaching for it — see Count.
+// Count refuses Filters.ParentTransactionID on both surfaces. Note what Count's
+// default window is before reaching for it — see Count.
 func (f *transactionsV2Facade) List(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) (*models.ListResponse[models.TransactionV2], error) {
 	const operation = "V2.Transactions.List"
 
@@ -610,6 +614,9 @@ func refuseUndeclaredListFilters(operation string, filters models.TransactionsFi
 		return nil
 	}
 
+	// The text is kept as it was for compatibility: callers and tests match it.
+	// It predates the parent filter, which the /v2 list also honours
+	// (Filters.ParentTransactionID) and which never reaches this refusal.
 	return errors.NewValidationError(operation, fmt.Sprintf(
 		"the transaction list does not narrow by %s on either surface; it honours only the "+
 			"metadata predicate and the date range, so sending these would return every "+
@@ -644,6 +651,10 @@ func refuseUndeclaredCountFilters(operation string, filters models.TransactionsF
 		// The predicate is named by its key alone: Validate has already refused a
 		// half-set pair, so a set key means a caller asking for metadata narrowing.
 		{"MetadataKey", filters.MetadataKey},
+		// The /v1 count declares no parent_transaction_id, and the /v2 count
+		// accepts it but returns the same total with or without it, so on both
+		// surfaces it would be reported as honoured while counting everything.
+		{"ParentTransactionID", filters.ParentTransactionID},
 	}
 
 	var named []string
@@ -669,7 +680,8 @@ func refuseUndeclaredCountFilters(operation string, filters models.TransactionsF
 }
 
 // Pages yields one cursor page per iteration, advancing by the response
-// next_cursor until it is empty.
+// next_cursor until it is empty. Every page request carries the same filters,
+// Filters.ParentTransactionID included.
 func (f *transactionsV2Facade) Pages(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) iter.Seq2[*models.ListResponse[models.TransactionV2], error] {
 	return cursorSeq(ctx, opts,
 		func(o *models.TransactionsListOpts) *string { return &o.Cursor },
@@ -678,7 +690,8 @@ func (f *transactionsV2Facade) Pages(ctx context.Context, orgID, ledgerID string
 		})
 }
 
-// All yields every transaction across cursor pages.
+// All yields every transaction across cursor pages, with the filters of
+// Pages, Filters.ParentTransactionID included.
 func (f *transactionsV2Facade) All(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) iter.Seq2[models.TransactionV2, error] {
 	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
 }
@@ -854,7 +867,8 @@ func (f *transactionsV2Facade) Cancel(ctx context.Context, orgID, ledgerID, tran
 
 // Count returns the number of transactions matching the count-endpoint filters.
 // Only status, route and the date range are honoured there; cursor, limit and
-// sort do not apply to a count.
+// sort do not apply to a count. Every other filter, Filters.ParentTransactionID
+// included, is refused before the request is sent.
 //
 // THE DEFAULT WINDOW IS TODAY, NOT THE WHOLE LEDGER. The SDK omits the dates
 // when opts leaves them unset, and the server then fills them in with the

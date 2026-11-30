@@ -5,6 +5,7 @@ package entities
 
 import (
 	"context"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -394,6 +395,87 @@ func TestTransactionCountStillRefusesAMalformedDate(t *testing.T) {
 					t.Fatalf("%q must be a validation error, got %v", bad, err)
 				}
 			}
+		})
+	}
+}
+
+// parentFilterUUID is a well-formed parent transaction id for the refusal tests.
+const parentFilterUUID = "01a22d8c-33ec-7828-9b9b-85b4684bd764"
+
+// firstSeqError drains an iterator and returns the first error it yields.
+func firstSeqError[T any](seq iter.Seq2[T, error]) error {
+	for _, err := range seq {
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// assertParentRefusedOnV1 checks one /v1 refusal of the parent filter: a
+// validation error naming the filter and the /v2 list, and no request sent.
+func assertParentRefusedOnV1(t *testing.T, err error, reached bool) {
+	t.Helper()
+
+	if err == nil {
+		t.Fatal("the /v1 list must refuse the parent filter, not send or drop it")
+	}
+
+	if !sdkerrors.IsValidationError(err) {
+		t.Fatalf("want a validation error, got %v", err)
+	}
+
+	for _, want := range []string{"ParentTransactionID", "V2.Transactions.List"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("the refusal must name %s, got %v", want, err)
+		}
+	}
+
+	if reached {
+		t.Fatal("the request must not leave the SDK")
+	}
+}
+
+// TestTransactionsListRefusesTheParentFilterOnV1 pins that the /v1 list, and the
+// two iterators built on it, refuse the parent filter before any request is
+// built, naming the filter and pointing at the /v2 list that honours it.
+func TestTransactionsListRefusesTheParentFilterOnV1(t *testing.T) {
+	opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: parentFilterUUID}}
+
+	calls := []struct {
+		name string
+		call func(f *transactionsFacade) error
+	}{
+		{"List", func(f *transactionsFacade) error {
+			_, err := f.List(context.Background(), txOrgID, txLedgerID, opts)
+			return err
+		}},
+		{"Pages", func(f *transactionsFacade) error {
+			return firstSeqError(f.Pages(context.Background(), txOrgID, txLedgerID, opts))
+		}},
+		{"All", func(f *transactionsFacade) error {
+			return firstSeqError(f.All(context.Background(), txOrgID, txLedgerID, opts))
+		}},
+	}
+
+	for _, tt := range calls {
+		t.Run("filtro-por-pai-recusado-na-v1/"+tt.name, func(t *testing.T) {
+			var reached bool
+
+			err := tt.call(newTestTransactionsFacade(t, pageServer(t, &reached, nil)))
+			assertParentRefusedOnV1(t, err, reached)
+		})
+	}
+}
+
+// TestTransactionsListRefusesAMalformedParentFilter pins that a parent filter
+// that is not a UUID is refused on both list surfaces before anything is sent.
+func TestTransactionsListRefusesAMalformedParentFilter(t *testing.T) {
+	for _, surface := range listFilterSurfaces {
+		t.Run("filtro-por-pai-invalido-recusado/"+surface.name, func(t *testing.T) {
+			assertFilterRefused(t, surface, func(f *models.TransactionsFilters) { f.ParentTransactionID = "abc" },
+				"ParentTransactionID")
 		})
 	}
 }

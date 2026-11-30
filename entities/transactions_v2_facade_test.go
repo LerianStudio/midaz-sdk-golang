@@ -1359,3 +1359,422 @@ func TestTransactionsV2Facade_GetByIDSendsNoQueryAndReadsTheSameModel(t *testing
 	require.Len(t, got, len(cases))
 	assert.Equal(t, got[0], got[1], "a body with fees must deliver the same model as one without")
 }
+
+// The atomic batch exchange a Midaz ledger served on 2026-11-30: one direct item
+// carrying scheme, subType and debit-leg metadata. Both bodies are compacted to
+// one line and otherwise kept byte for byte.
+const (
+	capturedV2BatchContractFieldsRequestJSON  = `{"transactions":[{"action":"direct","order":1,"asset":"BRL","amount":"1","scheme":"pix","subType":"refund","debits":[{"alias":"@external/BRL","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","amount":"1","metadata":{"item":"1"}}],"credits":[{"alias":"@alice-11067","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","amount":"1"}]}]}`
+	capturedV2BatchContractFieldsResponseJSON = `{"transactions":[{"id":"01a22d8c-3543-762e-9965-c6816a8907c4","description":"","status":{"code":"CREATED","description":"CREATED"},"amount":"1","assetCode":"BRL","debit":["@external/BRL"],"credit":["@alice-11067"],"ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","feesSkipped":false,"tracerSkipped":false,"scheme":"PIX","subType":"refund","createdAt":"2026-11-30T17:41:33.123486677Z","updatedAt":"2026-11-30T17:41:33.123486947Z","deletedAt":null,"operations":[{"id":"01a22d8c-354b-7606-b3aa-d103758f1888","transactionId":"01a22d8c-3543-762e-9965-c6816a8907c4","description":"","type":"DEBIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"9","onHold":"0","version":11,"overdraftUsed":"0"},"balanceAfter":{"available":"10","onHold":"0","version":12,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-39c3-7147-9ff1-0e06f5e97839","accountAlias":"@external/BRL","balanceKey":"default","balanceId":"01a22d59-3b8f-791e-af57-ad05aac311b3","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"debit","createdAt":"2026-11-30T17:41:33.123486677Z","updatedAt":"2026-11-30T17:41:33.12348716Z","deletedAt":null,"metadata":{"item":"1"}},{"id":"01a22d8c-354b-7608-a29b-2b6748fe8aeb","transactionId":"01a22d8c-3543-762e-9965-c6816a8907c4","description":"","type":"CREDIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"8","onHold":"1","version":12,"overdraftUsed":"0"},"balanceAfter":{"available":"9","onHold":"1","version":13,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-3c22-799d-be08-0dbb3cfb2bac","accountAlias":"@alice-11067","balanceKey":"default","balanceId":"01a22d59-3d13-7406-9bd2-382f676f616a","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"credit","createdAt":"2026-11-30T17:41:33.123486677Z","updatedAt":"2026-11-30T17:41:33.12348716Z","deletedAt":null,"metadata":null}],"order":1,"fees":{"transactionId":"01a22d8c-3543-762e-9965-c6816a8907c4","recorded":false,"available":true,"items":[]}}]}`
+
+	// The organization and ledger the captured batch was created in.
+	capturedV2OrgID    = "01a22d59-360f-7101-a5ab-f40526959073"
+	capturedV2LedgerID = "01a22d59-37b3-7c57-bd0a-b53f58033dcf"
+)
+
+// TestTransactionsV2Facade_CreateBatch_CarriesTheContractFields pins
+// lote-com-campos-novos: a batch item takes the same optional fields as a single
+// create, flat beside action and order, and the batch answer decodes the
+// normalized classification and the operation metadata the server returns.
+func TestTransactionsV2Facade_CreateBatch_CarriesTheContractFields(t *testing.T) {
+	var (
+		requests int
+		body     []byte
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		body, _ = io.ReadAll(r.Body)
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(capturedV2BatchContractFieldsResponseJSON))
+	}))
+	defer srv.Close()
+
+	item := &models.CreateTransactionV2Input{
+		Asset:   "BRL",
+		Amount:  "1",
+		Scheme:  "pix",
+		SubType: "refund",
+		Debits:  []models.TransactionV2Leg{{Alias: "@external/BRL", Amount: "1", Metadata: map[string]any{"item": "1"}}},
+		Credits: []models.TransactionV2Leg{{Alias: "@alice-11067", Amount: "1"}},
+	}
+
+	got, err := newTestTransactionsV2Facade(t, srv).CreateBatch(context.Background(), capturedV2OrgID, capturedV2LedgerID,
+		[]models.TransactionBatchItemV2{{Action: models.TransactionBatchActionDirect, Order: 1, CreateTransactionV2Input: item}})
+	require.NoError(t, err)
+	require.Equal(t, 1, requests)
+
+	// The server's own record of the request it accepted; key order aside, the
+	// SDK must send exactly that.
+	assert.JSONEq(t, capturedV2BatchContractFieldsRequestJSON, string(body))
+
+	require.Len(t, got, 1)
+	assert.Equal(t, "PIX", got[0].Scheme, "the batch answer carries the server-normalized scheme")
+	assert.Equal(t, "refund", got[0].SubType)
+	require.Len(t, got[0].Operations, 2)
+	assert.Equal(t, map[string]any{"item": "1"}, got[0].Operations[0].Metadata,
+		"the debit operation carries the metadata of the leg that produced it")
+	assert.Nil(t, got[0].Operations[1].Metadata)
+}
+
+// TestTransactionsV2Facade_CreateBatch_RefusesAnItemWithRouteIDAndAlias pins
+// lote-com-item-invalido-recusado: every item runs the same local checks as a
+// single create, and the refusal names the item and the field before anything
+// is sent.
+func TestTransactionsV2Facade_CreateBatch_RefusesAnItemWithRouteIDAndAlias(t *testing.T) {
+	var requests int
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+
+	invalid := sampleV2Input()
+	invalid.RouteID = "01a22d59-360f-7101-a5ab-f40526959073"
+	invalid.RouteAlias = "pix-in"
+
+	_, err := newTestTransactionsV2Facade(t, srv).CreateBatch(context.Background(), txOrgID, txLedgerID, []models.TransactionBatchItemV2{
+		{Action: models.TransactionBatchActionDirect, Order: 1, CreateTransactionV2Input: sampleV2Input()},
+		{Action: models.TransactionBatchActionDirect, Order: 2, CreateTransactionV2Input: invalid},
+	})
+
+	require.Error(t, err)
+	assert.True(t, sdkerrors.IsValidationError(err), "err = %v, want a validation error", err)
+	assert.Contains(t, err.Error(), "transactions[1]", "the refusal must name the second item")
+	assert.Contains(t, err.Error(), "routeAlias", "the refusal must name the field")
+	assert.Zero(t, requests, "a locally refused batch must not reach the wire")
+}
+
+// Refusals a Midaz ledger served on 2026-11-30 to /v2 creates, compacted to one
+// line and otherwise kept byte for byte. Each depends on ledger state or on the
+// action, so the SDK sends the request and hands the refusal back.
+const (
+	capturedV2Refusal0509ExceptionOnHoldJSON   = `{"type":"https://errors.lerian.studio/v1/0509","title":"Account Block Exception Not Supported","status":400,"detail":"The 'accountBlockExceptionId' field is not accepted on the hold operation. Please present it on the direct, commit or revert operation instead.","code":"0509","entityType":"Transaction"}`
+	capturedV2Refusal0512ReservedLegKeyJSON    = `{"type":"https://errors.lerian.studio/v1/0512","title":"Reserved Metadata Key","status":400,"detail":"The metadata key feeLeg is reserved by the ledger, which writes it itself. Please remove it from your request and try again.","errors":[{"message":"Key: 'CreateTransactionV2Request.debits[0].metadata[feeLeg]' Error:Field validation for 'metadata[feeLeg]' failed on the 'noreservedkey' tag","location":"debits[0].metadata[feeLeg]"}],"code":"0512"}`
+	capturedV2Refusal0579RouteAliasUnknownJSON = `{"type":"https://errors.lerian.studio/v1/0579","title":"Transaction Route Alias Not Found","status":404,"detail":"No transaction route with the alias 'pix-in' exists in this organization. Please verify the routeAlias and try again.","errors":[{"message":"No transaction route with the alias 'pix-in' exists in this organization. Please verify the routeAlias and try again.","location":"routeAlias"}],"code":"0579","entityType":"TransactionRoute"}`
+	capturedV2Refusal0508ExceptionInvalidJSON  = `{"type":"https://errors.lerian.studio/v1/0508","title":"Invalid Account Block Exception","status":422,"detail":"The 'accountBlockExceptionId' presented does not exist, has expired or has already been used, or does not authorize this transaction's source account and debited amount. Please create a new exception and try again.","code":"0508","entityType":"Transaction"}`
+
+	// capturedV2Refusal0053UnexpectedFieldJSON was served for a body carrying
+	// "scheme":"". A ledger that predates the field is expected to answer a
+	// filled scheme with the same code; that case itself was not captured.
+	capturedV2Refusal0053UnexpectedFieldJSON = `{"type":"https://errors.lerian.studio/v1/0053","title":"Unexpected Fields in the Request","status":400,"detail":"The request body contains more fields than expected. Please send only the allowed fields as per the documentation. The unexpected fields are listed in the fields object.","errors":[{"message":"unexpected field","location":"scheme"}],"code":"0053"}`
+)
+
+// TestTransactionsV2Facade_CreateRelaysServerRefusals pins the refusals the SDK
+// deliberately leaves to the server: the request leaves once, and the error the
+// caller gets back keeps the served status and code.
+func TestTransactionsV2Facade_CreateRelaysServerRefusals(t *testing.T) {
+	const exception = "01a22d59-360f-7101-a5ab-f40526959073"
+
+	direct := func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+		_, err := f.CreateDirect(ctx, txOrgID, txLedgerID, in)
+		return err
+	}
+
+	tests := []struct {
+		name     string
+		status   int
+		body     string
+		wantCode string
+		mut      func(*models.CreateTransactionV2Input)
+		create   func(context.Context, *transactionsV2Facade, *models.CreateTransactionV2Input) error
+	}{
+		{
+			name: "excecao-de-bloqueio-no-hold-repassada", status: http.StatusBadRequest,
+			body: capturedV2Refusal0509ExceptionOnHoldJSON, wantCode: "0509",
+			mut: func(in *models.CreateTransactionV2Input) { in.AccountBlockExceptionID = exception },
+			create: func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+				_, err := f.CreateHold(ctx, txOrgID, txLedgerID, in)
+				return err
+			},
+		},
+		{
+			name: "chave-reservada-repassada", status: http.StatusBadRequest,
+			body: capturedV2Refusal0512ReservedLegKeyJSON, wantCode: "0512",
+			mut:    func(in *models.CreateTransactionV2Input) { in.Debits[0].Metadata = map[string]any{"feeLeg": "x"} },
+			create: direct,
+		},
+		{
+			name: "alias-inexistente-repassado", status: http.StatusNotFound,
+			body: capturedV2Refusal0579RouteAliasUnknownJSON, wantCode: "0579",
+			mut:    func(in *models.CreateTransactionV2Input) { in.RouteAlias = "pix-in" },
+			create: direct,
+		},
+		{
+			name: "excecao-invalida-repassada", status: http.StatusUnprocessableEntity,
+			body: capturedV2Refusal0508ExceptionInvalidJSON, wantCode: "0508",
+			mut:    func(in *models.CreateTransactionV2Input) { in.AccountBlockExceptionID = exception },
+			create: direct,
+		},
+		{
+			name: "servidor-sem-o-campo", status: http.StatusBadRequest,
+			body: capturedV2Refusal0053UnexpectedFieldJSON, wantCode: "0053",
+			mut:    func(in *models.CreateTransactionV2Input) { in.Scheme = "PIX" },
+			create: direct,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests int
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				requests++
+
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			input := sampleV2Input()
+			tt.mut(input)
+
+			err := tt.create(context.Background(), newTestTransactionsV2Facade(t, srv), input)
+			require.Error(t, err)
+			assert.Equal(t, 1, requests, "the SDK leaves this refusal to the server, so the request must leave")
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, tt.status, sdkerrors.GetStatusCode(err))
+			assert.Equal(t, tt.wantCode, sdkErr.APICode)
+		})
+	}
+}
+
+// TestTransactionsCountRefusesTheParentFilter pins the parent filter on the two
+// counts: refused on both surfaces before anything is sent, whether well formed
+// (the /v2 count would accept it and return the unnarrowed total) or not a UUID.
+func TestTransactionsCountRefusesTheParentFilter(t *testing.T) {
+	const parentID = "01a22d8c-33ec-7828-9b9b-85b4684bd764"
+
+	t.Run("filtro-por-pai-recusado-na-contagem", func(t *testing.T) {
+		var requests int
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+
+			w.Header().Set("X-Total-Count", "14")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: parentID}}
+
+		assertCountRefuses(t, "Transactions.Count", "ParentTransactionID", func() (int, error) {
+			return newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
+		})
+		assertCountRefuses(t, "V2.Transactions.Count", "ParentTransactionID", func() (int, error) {
+			return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
+		})
+
+		if requests != 0 {
+			t.Fatalf("issued %d requests; the parent filter must be refused before the wire", requests)
+		}
+	})
+
+	t.Run("filtro-por-pai-invalido-recusado", func(t *testing.T) {
+		var requests int
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+
+			w.Header().Set("X-Total-Count", "14")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: "abc"}}
+
+		assertCountRefuses(t, "Transactions.Count", "ParentTransactionID", func() (int, error) {
+			return newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
+		})
+		assertCountRefuses(t, "V2.Transactions.Count", "ParentTransactionID", func() (int, error) {
+			return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
+		})
+
+		if requests != 0 {
+			t.Fatalf("issued %d requests; a malformed parent filter must be refused before the wire", requests)
+		}
+	})
+}
+
+// TestTransactionsRefusedFiltersKeepTheirError pins that the parent filter left
+// the filters the lists and counts already refused exactly as they were: the
+// same error text, also when the parent filter is set beside them, and the
+// declared count filters still reach the wire without parent_transaction_id.
+func TestTransactionsRefusedFiltersKeepTheirError(t *testing.T) {
+	const parentID = "01a22d8c-33ec-7828-9b9b-85b4684bd764"
+
+	t.Run("demais-filtros-inalterados", func(t *testing.T) {
+		const (
+			listRefusal = ": the transaction list does not narrow by Status on either surface; it honours only the " +
+				"metadata predicate and the date range, so sending these would return every transaction in the " +
+				"ledger unfiltered. Narrow client-side, carry the identifier in metadata, or use Count for Status " +
+				"and Route — noting that Count with no date range counts TODAY only, not the whole ledger"
+			countRefusal = ": the transaction count does not narrow by AssetCode on either surface; it honours only " +
+				"Status, Route and the date range, so sending these would return a count of every transaction in " +
+				"the window rather than the narrowed one. Count the narrowed set client-side from List, or drop the filter"
+		)
+
+		var (
+			requests int
+			query    string
+		)
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests++
+			query = r.URL.RawQuery
+
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-Total-Count", "7")
+			_, _ = w.Write([]byte(`{"items":[]}`))
+		}))
+		defer srv.Close()
+
+		status := models.TransactionsListOpts{Filters: models.TransactionsFilters{Status: "APPROVED"}}
+		asset := models.TransactionsListOpts{Filters: models.TransactionsFilters{AssetCode: "USD"}}
+
+		_, err := newTestTransactionsFacade(t, srv).List(context.Background(), txOrgID, txLedgerID, status)
+		require.EqualError(t, err, "validation error during Transactions.List"+listRefusal)
+
+		_, err = newTestTransactionsV2Facade(t, srv).List(context.Background(), txOrgID, txLedgerID, status)
+		require.EqualError(t, err, "validation error during V2.Transactions.List"+listRefusal)
+
+		_, err = newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, asset)
+		require.EqualError(t, err, "validation error during Transactions.Count"+countRefusal)
+
+		_, err = newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, asset)
+		require.EqualError(t, err, "validation error during V2.Transactions.Count"+countRefusal)
+
+		// Beside the parent filter, the list still names only Status: its
+		// refusal runs first and its text is unchanged.
+		statusAndParent := status
+		statusAndParent.Filters.ParentTransactionID = parentID
+
+		_, err = newTestTransactionsFacade(t, srv).List(context.Background(), txOrgID, txLedgerID, statusAndParent)
+		require.EqualError(t, err, "validation error during Transactions.List"+listRefusal)
+
+		_, err = newTestTransactionsV2Facade(t, srv).List(context.Background(), txOrgID, txLedgerID, statusAndParent)
+		require.EqualError(t, err, "validation error during V2.Transactions.List"+listRefusal)
+
+		// The count names every refused filter it was given, the parent filter
+		// after the ones it refused before.
+		assetAndParent := asset
+		assetAndParent.Filters.ParentTransactionID = parentID
+
+		for _, surface := range []struct {
+			name  string
+			count func() (int, error)
+		}{
+			{"Transactions.Count", func() (int, error) {
+				return newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, assetAndParent)
+			}},
+			{"V2.Transactions.Count", func() (int, error) {
+				return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, assetAndParent)
+			}},
+		} {
+			_, err = surface.count()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "does not narrow by AssetCode, ParentTransactionID on either surface", surface.name)
+		}
+
+		require.Zero(t, requests, "a refused filter must not reach the wire")
+
+		honoured := models.TransactionsListOpts{Filters: models.TransactionsFilters{Status: "APPROVED", Route: "cashin"}}
+
+		got, err := newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, honoured)
+		require.NoError(t, err)
+		assert.Equal(t, 7, got)
+		assert.Contains(t, query, "status=APPROVED")
+		assert.Contains(t, query, "route=cashin")
+		assert.NotContains(t, query, "parent_transaction_id")
+	})
+}
+
+// TestTransactionsV2Facade_CreateRefusesContractFieldViolationsLocally pins that
+// the local checks on the optional create fields run through every create path,
+// not only in the model: each violation comes back as a validation error and no
+// request reaches the server, on the four single-ledger creates and on the two
+// cross-ledger creates, which validate the same input.
+func TestTransactionsV2Facade_CreateRefusesContractFieldViolationsLocally(t *testing.T) {
+	const routeUUID = "01a22d59-360f-7101-a5ab-f40526959073"
+
+	violations := []struct {
+		name string
+		mut  func(*models.CreateTransactionV2Input)
+	}{
+		{"scheme-invalido-recusado", func(in *models.CreateTransactionV2Input) { in.Scheme = "pix br" }},
+		{"subtype-longo-recusado", func(in *models.CreateTransactionV2Input) { in.SubType = strings.Repeat("a", 51) }},
+		{"id-e-alias-juntos-recusados", func(in *models.CreateTransactionV2Input) {
+			in.RouteID = routeUUID
+			in.RouteAlias = "pix-in"
+		}},
+		{"alias-fora-do-formato-recusado", func(in *models.CreateTransactionV2Input) { in.RouteAlias = "pix in" }},
+		{"alias-de-operacao-sem-rota-recusado", func(in *models.CreateTransactionV2Input) {
+			in.Credits[0].OperationRouteAlias = "dst"
+		}},
+		{"metadata-de-perna-aninhada-recusada", func(in *models.CreateTransactionV2Input) {
+			in.Debits[0].Metadata = map[string]any{"a": map[string]any{"b": 1}}
+		}},
+		{"excecao-de-bloqueio-invalida-recusada", func(in *models.CreateTransactionV2Input) { in.AccountBlockExceptionID = "abc" }},
+	}
+
+	creates := []struct {
+		name  string
+		input func() *models.CreateTransactionV2Input
+		call  func(context.Context, *transactionsV2Facade, *models.CreateTransactionV2Input) error
+	}{
+		{"CreateDirect", sampleV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateDirect(ctx, txOrgID, txLedgerID, in)
+			return err
+		}},
+		{"CreateHold", sampleV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateHold(ctx, txOrgID, txLedgerID, in)
+			return err
+		}},
+		{"CreateBlock", sampleV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateBlock(ctx, txOrgID, txLedgerID, in)
+			return err
+		}},
+		{"CreateUnblock", sampleV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateUnblock(ctx, txOrgID, txLedgerID, in)
+			return err
+		}},
+		{"CreateDirectCrossLedger", sampleCrossLedgerV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateDirectCrossLedger(ctx, in)
+			return err
+		}},
+		{"CreateHoldCrossLedger", sampleCrossLedgerV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateHoldCrossLedger(ctx, in)
+			return err
+		}},
+	}
+
+	for _, v := range violations {
+		for _, c := range creates {
+			t.Run(v.name+"/"+c.name, func(t *testing.T) {
+				var requests int
+
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					requests++
+
+					w.WriteHeader(http.StatusCreated)
+				}))
+				defer srv.Close()
+
+				input := c.input()
+				v.mut(input)
+
+				err := c.call(context.Background(), newTestTransactionsV2Facade(t, srv), input)
+				require.Error(t, err)
+				assert.True(t, sdkerrors.IsValidationError(err), "err = %v, want a validation error", err)
+				assert.Zero(t, requests, "a locally refused create must not reach the wire")
+			})
+		}
+	}
+}

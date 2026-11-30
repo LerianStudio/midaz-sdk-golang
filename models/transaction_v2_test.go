@@ -268,6 +268,91 @@ func TestUpdateTransactionV2Input_Validate(t *testing.T) {
 	}
 }
 
+// TestCreateTransactionV2Input_ContractFieldsJSON pins the exact body the new
+// optional create fields produce, and that an input which leaves them empty
+// sends none of their keys. The values travel exactly as the caller typed them:
+// the SDK checks the normalized form of scheme and subType but never rewrites
+// them, so " pix " leaves as " pix ".
+func TestCreateTransactionV2Input_ContractFieldsJSON(t *testing.T) {
+	const (
+		debitLeg  = `{"alias":"@src","organizationId":"11111111-1111-1111-1111-111111111111","ledgerId":"22222222-2222-2222-2222-222222222222","amount":"100"}`
+		creditLeg = `{"alias":"@dst","organizationId":"11111111-1111-1111-1111-111111111111","ledgerId":"22222222-2222-2222-2222-222222222222","amount":"100"}`
+		legsJSON  = `"debits":[` + debitLeg + `],"credits":[` + creditLeg + `]`
+		routeUUID = "01a22d59-360f-7101-a5ab-f40526959073"
+	)
+
+	tests := []struct {
+		name string
+		mut  func(*CreateTransactionV2Input)
+		want string
+	}{
+		{
+			name: "scheme-e-subtype-enviados",
+			mut: func(in *CreateTransactionV2Input) {
+				in.Scheme = " pix "
+				in.SubType = " Instant "
+			},
+			want: `{"asset":"USD","amount":"100",` + legsJSON + `,"scheme":" pix ","subType":" Instant "}`,
+		},
+		{
+			name: "aliases-de-rota-enviados",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteAlias = "pix-in"
+				in.OperationRouteAlias = "src"
+				in.Credits[0].OperationRouteAlias = "dst"
+			},
+			want: `{"asset":"USD","amount":"100","debits":[` + debitLeg + `],"credits":[` +
+				`{"alias":"@dst","organizationId":"11111111-1111-1111-1111-111111111111","ledgerId":"22222222-2222-2222-2222-222222222222","amount":"100","operationRouteAlias":"dst"}` +
+				`],"routeAlias":"pix-in","operationRouteAlias":"src"}`,
+		},
+		{
+			name: "metadata-de-perna-enviada",
+			mut: func(in *CreateTransactionV2Input) {
+				in.Debits[0].Metadata = map[string]any{"perna": "debito"}
+			},
+			want: `{"asset":"USD","amount":"100","debits":[` +
+				`{"alias":"@src","organizationId":"11111111-1111-1111-1111-111111111111","ledgerId":"22222222-2222-2222-2222-222222222222","amount":"100","metadata":{"perna":"debito"}}` +
+				`],"credits":[` + creditLeg + `]}`,
+		},
+		{
+			name: "excecao-de-bloqueio-enviada",
+			mut: func(in *CreateTransactionV2Input) {
+				in.AccountBlockExceptionID = routeUUID
+			},
+			want: `{"asset":"USD","amount":"100",` + legsJSON + `,"accountBlockExceptionId":"` + routeUUID + `"}`,
+		},
+		{
+			name: "classificacao-ausente-omitida",
+			mut:  func(*CreateTransactionV2Input) {},
+			want: `{"asset":"USD","amount":"100",` + legsJSON + `}`,
+		},
+		{
+			name: "aliases-ausentes-omitidos",
+			mut: func(in *CreateTransactionV2Input) {
+				in.RouteID = routeUUID
+				in.OperationRouteID = routeUUID
+			},
+			want: `{"asset":"USD","amount":"100",` + legsJSON + `,"routeId":"` + routeUUID + `","operationRouteId":"` + routeUUID + `"}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := validV2Input()
+			tt.mut(input)
+
+			raw, err := json.Marshal(input)
+			if err != nil {
+				t.Fatalf("Marshal: %v", err)
+			}
+
+			if string(raw) != tt.want {
+				t.Fatalf("body =\n%s\nwant\n%s", raw, tt.want)
+			}
+		})
+	}
+}
+
 // crossLedgerDirectGroupJSON is the 201 the Midaz ledger served to a direct create
 // whose debit and credit legs named two ledgers of one organization. It is kept
 // byte for byte, extra fields included (order, fees, per-transaction groupId),
@@ -359,4 +444,117 @@ func checkServedTransaction(t *testing.T, i int, got TransactionV2, want servedT
 	if got.Status.Code != want.status {
 		t.Errorf("Transactions[%d].Status.Code = %q, want %q", i, got.Status.Code, want.status)
 	}
+}
+
+// Responses a Midaz ledger served on 2026-11-30 (auth off, creator recording
+// off), compacted to one line and otherwise kept byte for byte, extra fields
+// included (fees), so the decode is pinned against what the server sends.
+const (
+	// capturedV2DirectWithClassificationJSON answered a direct create that sent
+	// scheme " pix ", subType " Instant " and metadata on both legs.
+	capturedV2DirectWithClassificationJSON = `{"id":"01a22d8c-33ec-7828-9b9b-85b4684bd764","description":"captura 11067","status":{"code":"CREATED","description":"CREATED"},"amount":"1","assetCode":"BRL","debit":["@external/BRL"],"credit":["@alice-11067"],"ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","feesSkipped":false,"tracerSkipped":false,"scheme":"PIX","subType":"instant","createdAt":"2026-11-30T17:41:32.780535073Z","updatedAt":"2026-11-30T17:41:32.799211966Z","deletedAt":null,"operations":[{"id":"01a22d8c-3405-70c6-b16f-43af1212ae85","transactionId":"01a22d8c-33ec-7828-9b9b-85b4684bd764","description":"captura 11067","type":"DEBIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"7","onHold":"0","version":9,"overdraftUsed":"0"},"balanceAfter":{"available":"8","onHold":"0","version":10,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-39c3-7147-9ff1-0e06f5e97839","accountAlias":"@external/BRL","balanceKey":"default","balanceId":"01a22d59-3b8f-791e-af57-ad05aac311b3","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"debit","createdAt":"2026-11-30T17:41:32.780535073Z","updatedAt":"2026-11-30T17:41:32.799212081Z","deletedAt":null,"metadata":{"perna":"debito"}},{"id":"01a22d8c-3405-70ca-b3cf-74ce67cc91bb","transactionId":"01a22d8c-33ec-7828-9b9b-85b4684bd764","description":"captura 11067","type":"CREDIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"7","onHold":"0","version":9,"overdraftUsed":"0"},"balanceAfter":{"available":"8","onHold":"0","version":10,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-3c22-799d-be08-0dbb3cfb2bac","accountAlias":"@alice-11067","balanceKey":"default","balanceId":"01a22d59-3d13-7406-9bd2-382f676f616a","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"credit","createdAt":"2026-11-30T17:41:32.780535073Z","updatedAt":"2026-11-30T17:41:32.799212081Z","deletedAt":null,"metadata":{"perna":"credito"}}],"fees":{"transactionId":"01a22d8c-33ec-7828-9b9b-85b4684bd764","recorded":false,"available":true,"items":[]}}`
+
+	// capturedV2DirectBlankClassificationJSON answered a direct create that sent
+	// scheme and subType as only spaces, which the server treats as absent.
+	capturedV2DirectBlankClassificationJSON = `{"id":"01a22d8c-3465-7137-857d-1735e457a978","description":"","status":{"code":"CREATED","description":"CREATED"},"amount":"1","assetCode":"BRL","debit":["@external/BRL"],"credit":["@alice-11067"],"ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","feesSkipped":false,"tracerSkipped":false,"createdAt":"2026-11-30T17:41:32.901080805Z","updatedAt":"2026-11-30T17:41:32.907576909Z","deletedAt":null,"operations":[{"id":"01a22d8c-346f-7041-8248-3528e529f6c1","transactionId":"01a22d8c-3465-7137-857d-1735e457a978","description":"","type":"DEBIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"8","onHold":"0","version":10,"overdraftUsed":"0"},"balanceAfter":{"available":"9","onHold":"0","version":11,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-39c3-7147-9ff1-0e06f5e97839","accountAlias":"@external/BRL","balanceKey":"default","balanceId":"01a22d59-3b8f-791e-af57-ad05aac311b3","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"debit","createdAt":"2026-11-30T17:41:32.901080805Z","updatedAt":"2026-11-30T17:41:32.907577019Z","deletedAt":null,"metadata":null},{"id":"01a22d8c-346f-7043-8ea5-a34539831ca6","transactionId":"01a22d8c-3465-7137-857d-1735e457a978","description":"","type":"CREDIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"8","onHold":"0","version":10,"overdraftUsed":"0"},"balanceAfter":{"available":"9","onHold":"0","version":11,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-3c22-799d-be08-0dbb3cfb2bac","accountAlias":"@alice-11067","balanceKey":"default","balanceId":"01a22d59-3d13-7406-9bd2-382f676f616a","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"credit","createdAt":"2026-11-30T17:41:32.901080805Z","updatedAt":"2026-11-30T17:41:32.907577019Z","deletedAt":null,"metadata":null}],"fees":{"transactionId":"01a22d8c-3465-7137-857d-1735e457a978","recorded":false,"available":true,"items":[]}}`
+
+	// capturedV2GetWithClassificationJSON answered the read of the first
+	// transaction.
+	capturedV2GetWithClassificationJSON = `{"id":"01a22d8c-33ec-7828-9b9b-85b4684bd764","description":"captura 11067","status":{"code":"APPROVED","description":"APPROVED"},"amount":"1","assetCode":"BRL","debit":["@external/BRL"],"credit":["@alice-11067"],"ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","feesSkipped":false,"tracerSkipped":false,"scheme":"PIX","subType":"instant","createdAt":"2026-11-30T17:41:32.780535Z","updatedAt":"2026-11-30T17:41:32.799211Z","deletedAt":null,"operations":[{"id":"01a22d8c-3405-70c6-b16f-43af1212ae85","transactionId":"01a22d8c-33ec-7828-9b9b-85b4684bd764","description":"captura 11067","type":"DEBIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"7","onHold":"0","version":9,"overdraftUsed":"0"},"balanceAfter":{"available":"8","onHold":"0","version":10,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-39c3-7147-9ff1-0e06f5e97839","accountAlias":"@external/BRL","balanceKey":"default","balanceId":"01a22d59-3b8f-791e-af57-ad05aac311b3","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"debit","createdAt":"2026-11-30T17:41:32.780535Z","updatedAt":"2026-11-30T17:41:32.799212Z","deletedAt":null,"metadata":{"perna":"debito"}},{"id":"01a22d8c-3405-70ca-b3cf-74ce67cc91bb","transactionId":"01a22d8c-33ec-7828-9b9b-85b4684bd764","description":"captura 11067","type":"CREDIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"7","onHold":"0","version":9,"overdraftUsed":"0"},"balanceAfter":{"available":"8","onHold":"0","version":10,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-3c22-799d-be08-0dbb3cfb2bac","accountAlias":"@alice-11067","balanceKey":"default","balanceId":"01a22d59-3d13-7406-9bd2-382f676f616a","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"credit","createdAt":"2026-11-30T17:41:32.780535Z","updatedAt":"2026-11-30T17:41:32.799212Z","deletedAt":null,"metadata":{"perna":"credito"}}],"fees":{"transactionId":"01a22d8c-33ec-7828-9b9b-85b4684bd764","recorded":false,"available":true,"items":[]}}`
+)
+
+// specV2TransactionWithCreatedByJSON is NOT captured: the ledger the captures
+// came from does not record creators, so createdBy was never served. It is
+// written from the vendored ledger spec (TransactionV2 response schema and its
+// createdBy example).
+const specV2TransactionWithCreatedByJSON = `{"id":"01a22d8c-33ec-7828-9b9b-85b4684bd764","amount":"1","assetCode":"BRL","status":{"code":"APPROVED","description":"APPROVED"},"ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","feesSkipped":false,"tracerSkipped":false,"scheme":"PIX","subType":"instant","createdBy":"7f2c1e4a-0b1d-4c8e-9a53-2d6e5f1a9b30","createdAt":"2026-11-30T17:41:32.780535Z","updatedAt":"2026-11-30T17:41:32.799211Z"}`
+
+// decodeTransactionV2 decodes one served transaction body.
+func decodeTransactionV2(t *testing.T, body string) TransactionV2 {
+	t.Helper()
+
+	var tx TransactionV2
+	if err := json.Unmarshal([]byte(body), &tx); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+
+	return tx
+}
+
+// TestTransactionV2_DecodesContractFields pins that the classification and the
+// creator the server returns survive the decode, and that their absence or a
+// null reads as empty.
+func TestTransactionV2_DecodesContractFields(t *testing.T) {
+	classification := []struct {
+		name                       string
+		body                       string
+		scheme, subType, createdBy string
+	}{
+		{"leitura-com-classificacao: create response", capturedV2DirectWithClassificationJSON, "PIX", "instant", ""},
+		{"leitura-com-classificacao: read response", capturedV2GetWithClassificationJSON, "PIX", "instant", ""},
+		{
+			"leitura-com-classificacao: createdBy from the spec, not captured", specV2TransactionWithCreatedByJSON,
+			"PIX", "instant", "7f2c1e4a-0b1d-4c8e-9a53-2d6e5f1a9b30",
+		},
+		{"leitura-sem-classificacao: keys absent", capturedV2DirectBlankClassificationJSON, "", "", ""},
+		{
+			"leitura-sem-classificacao: keys null",
+			`{"id":"01a22d8c-3465-7137-857d-1735e457a978","amount":"1","assetCode":"BRL","status":{"code":"CREATED"},"scheme":null,"subType":null,"createdBy":null}`,
+			"", "", "",
+		},
+	}
+
+	for _, tt := range classification {
+		t.Run(tt.name, func(t *testing.T) {
+			tx := decodeTransactionV2(t, tt.body)
+
+			if tx.Scheme != tt.scheme || tx.SubType != tt.subType || tx.CreatedBy != tt.createdBy {
+				t.Fatalf("scheme=%q subType=%q createdBy=%q, want %q %q %q",
+					tx.Scheme, tx.SubType, tx.CreatedBy, tt.scheme, tt.subType, tt.createdBy)
+			}
+		})
+	}
+}
+
+// TestTransactionV2_DecodesOtherFieldsWithoutClassification pins that a body
+// without the classification keys still decodes every other field as before.
+func TestTransactionV2_DecodesOtherFieldsWithoutClassification(t *testing.T) {
+	t.Run("leitura-sem-classificacao: other fields decode as before", func(t *testing.T) {
+		tx := decodeTransactionV2(t, capturedV2DirectBlankClassificationJSON)
+
+		if tx.ID != "01a22d8c-3465-7137-857d-1735e457a978" || tx.Amount != "1" || tx.AssetCode != "BRL" ||
+			tx.Status.Code != "CREATED" || tx.LedgerID != "01a22d59-37b3-7c57-bd0a-b53f58033dcf" {
+			t.Fatalf("decoded = %+v, want the served id, amount, asset, status and ledger", tx)
+		}
+
+		if len(tx.Debit) != 1 || tx.Debit[0] != "@external/BRL" || len(tx.Credit) != 1 || tx.Credit[0] != "@alice-11067" {
+			t.Fatalf("debit=%v credit=%v, want the served alias lists", tx.Debit, tx.Credit)
+		}
+
+		if len(tx.Operations) != 2 || tx.Operations[0].Metadata != nil || tx.Operations[1].Metadata != nil {
+			t.Fatalf("operations = %+v, want two operations with no metadata", tx.Operations)
+		}
+	})
+}
+
+// TestTransactionV2_DecodesOperationMetadata pins that each operation carries
+// back the metadata of the leg that produced it.
+func TestTransactionV2_DecodesOperationMetadata(t *testing.T) {
+	t.Run("metadata-da-operacao-devolvida", func(t *testing.T) {
+		tx := decodeTransactionV2(t, capturedV2DirectWithClassificationJSON)
+
+		want := []struct{ direction, perna string }{{"debit", "debito"}, {"credit", "credito"}}
+
+		if len(tx.Operations) != len(want) {
+			t.Fatalf("len(Operations) = %d, want %d", len(tx.Operations), len(want))
+		}
+
+		for i, w := range want {
+			op := tx.Operations[i]
+			if op.Direction != w.direction || op.Metadata["perna"] != w.perna {
+				t.Errorf("Operations[%d] direction=%q metadata=%v, want %q with perna=%q",
+					i, op.Direction, op.Metadata, w.direction, w.perna)
+			}
+		}
+	})
 }
