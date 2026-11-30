@@ -37,8 +37,11 @@ import (
 // the recorded charge, so the SDK may retry a transient failure. A generated
 // key is new on every call: it protects a transport retry of one call, not a
 // second call of the application, so set a key of your own to charge at most
-// once. A retry may meet the first attempt still in flight and get 409/0084,
-// which is passed on. X-TTL is not sent: the server does not read it here.
+// once. A retry under a caller-supplied key (input or context) may meet the
+// first attempt still in flight and get 409/0084, which is passed on; under a
+// key the SDK generated, the retry layer retries that 409/0084 itself, because
+// the claim is the call's own earlier attempt. X-TTL is not sent: the server
+// does not read it here.
 //
 // Cancel never carries X-Idempotency, in any configuration: the server does not
 // read it on this route and answers a second cancel from the charge's state
@@ -72,8 +75,10 @@ func newFeeChargesFacade(ledger *genledger.ClientWithResponses, enableIdempotenc
 // error naming IdempotencyKey and sends nothing. A generated key is new on
 // every call, so it protects a transport retry of this call but not a second
 // call of the application: set a key of your own to charge at most once. With
-// the key a transient failure is retried; a retry that meets the first attempt
-// still in flight gets 409/0084, which is passed on. X-TTL is not sent.
+// the key a transient failure is retried. A retry under a caller-supplied key
+// that meets the first attempt still in flight gets 409/0084, which is passed
+// on; under a generated key the retry layer retries that 409/0084 itself.
+// X-TTL is not sent.
 func (f *feeChargesFacade) Charge(ctx context.Context, orgID, ledgerID, accountID string, input *models.ChargeServiceFeesInput) (*models.FeeCharge, error) {
 	const operation = "V2.FeeCharges.Charge"
 
