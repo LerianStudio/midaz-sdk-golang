@@ -492,7 +492,8 @@ func (f *transactionsFacade) List(ctx context.Context, orgID, ledgerID string, o
 }
 
 // Pages yields one cursor page per iteration, advancing by the response
-// next_cursor until it is empty.
+// next_cursor until it is empty. It refuses what List refuses, including
+// Filters.ParentTransactionID; use V2.Transactions.Pages for that filter.
 func (f *transactionsFacade) Pages(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) iter.Seq2[*models.ListResponse[models.Transaction], error] {
 	return func(yield func(*models.ListResponse[models.Transaction], error) bool) {
 		current := opts
@@ -528,14 +529,17 @@ func (f *transactionsFacade) Pages(ctx context.Context, orgID, ledgerID string, 
 }
 
 // All yields every transaction across cursor pages, transparently advancing
-// pagination via the server-issued next_cursor.
+// pagination via the server-issued next_cursor. Like Pages, it refuses
+// Filters.ParentTransactionID; use V2.Transactions.All for that filter.
 func (f *transactionsFacade) All(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) iter.Seq2[models.Transaction, error] {
 	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
 }
 
 // Count returns the number of transactions matching the count-endpoint filters
-// (status/route/date-range). The endpoint is HEAD .../transactions/metrics/count
-// and reports the total in the X-Total-Count header; the count params struct
+// (status/route/date-range); every other filter, Filters.ParentTransactionID
+// included, is refused before the request is sent. The endpoint is HEAD
+// .../transactions/metrics/count and reports the total in the X-Total-Count
+// header; the count params struct
 // mirrors exactly the four filters the endpoint honors, so no editor injection
 // is needed. A missing/blank/non-integer/negative header is an error, never a
 // silent zero.
