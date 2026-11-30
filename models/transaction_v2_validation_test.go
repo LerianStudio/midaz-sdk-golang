@@ -434,27 +434,35 @@ func TestCreateTransactionV2Input_ContractFieldsValidation(t *testing.T) {
 				t.Fatalf("Validate rewrote the input:\n got %+v\nwant %+v", input, untouched)
 			}
 
-			if tt.wantField == "" {
-				if err != nil {
-					t.Fatalf("Validate() = %v, want nil: the server accepts this body", err)
-				}
-
-				return
-			}
-
-			var fieldErrs *validation.FieldErrors
-			if !errors.As(err, &fieldErrs) {
-				t.Fatalf("Validate() = %v (%T), want *validation.FieldErrors naming %q", err, err, tt.wantField)
-			}
-
-			got := fieldErrs.Errs()
-			if len(got) != 1 {
-				t.Fatalf("Validate() = %v, want exactly one error, on %q", err, tt.wantField)
-			}
-
-			if got[0].Field != tt.wantField || !strings.Contains(got[0].Message, tt.wantRule) {
-				t.Fatalf("Validate() = %q %q, want field %q with %q", got[0].Field, got[0].Message, tt.wantField, tt.wantRule)
-			}
+			assertSingleFieldError(t, err, tt.wantField, tt.wantRule)
 		})
+	}
+}
+
+// assertSingleFieldError checks a Validate result: nil when wantField is empty,
+// otherwise exactly one field error, on wantField, carrying wantRule.
+func assertSingleFieldError(t *testing.T, err error, wantField, wantRule string) {
+	t.Helper()
+
+	if wantField == "" {
+		if err != nil {
+			t.Fatalf("Validate() = %v, want nil: the server accepts this body", err)
+		}
+
+		return
+	}
+
+	var fieldErrs *validation.FieldErrors
+	if !errors.As(err, &fieldErrs) {
+		t.Fatalf("Validate() = %v (%T), want *validation.FieldErrors naming %q", err, err, wantField)
+	}
+
+	got := fieldErrs.Errs()
+	if len(got) != 1 {
+		t.Fatalf("Validate() = %v, want exactly one error, on %q", err, wantField)
+	}
+
+	if got[0].Field != wantField || !strings.Contains(got[0].Message, wantRule) {
+		t.Fatalf("Validate() = %q %q, want field %q with %q", got[0].Field, got[0].Message, wantField, wantRule)
 	}
 }
