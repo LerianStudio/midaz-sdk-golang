@@ -644,6 +644,10 @@ func refuseUndeclaredCountFilters(operation string, filters models.TransactionsF
 		// The predicate is named by its key alone: Validate has already refused a
 		// half-set pair, so a set key means a caller asking for metadata narrowing.
 		{"MetadataKey", filters.MetadataKey},
+		// The /v1 count declares no parent_transaction_id, and the /v2 count
+		// accepts it but returns the same total with or without it, so on both
+		// surfaces it would be reported as honoured while counting everything.
+		{"ParentTransactionID", filters.ParentTransactionID},
 	}
 
 	var named []string
