@@ -59,9 +59,9 @@ var unstampedWrites = map[string]string{
 	"AssignAccountPlanV2":   "the server ignores the key on account plans; assigning the active plan again changes nothing, so the caller may repeat it",
 	"UnassignAccountPlanV2": "the server ignores the key on account plans; a resent unassign answers 404/0554 after the first one landed, so it is sent once",
 
-	"ChargeBillingV2":       "the server does not read the key on billing charge (a call sent with one answers as without it) and charges each package, account and period at most once, answering replayed for an account already charged (measured), so it is sent once and the caller may repeat it",
-	"CancelBillingChargeV2": "the server does not read the key on billing charge cancel and dedupes by the charge named in the path: a second cancel answers 200 with the same canceledAt (measured), so it is sent once and the caller may repeat it",
-	"CancelFeeChargeV2":     "the server does not read the key on fee charge cancel and dedupes by the charge named in the path: a second cancel answers 200 with the same canceledAt (measured), so it is sent once and the caller may repeat it",
+	"ChargeBillingV2":       "the handler does not read the key (design D4), and measured: a call sent with one answered as one sent without it; measured too: the server charges each package, account and period at most once and answers replayed for an account already charged, so it is sent once and the caller may repeat it",
+	"CancelBillingChargeV2": "the handler does not read the key (design D4, not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so it is sent once and the caller may repeat it",
+	"CancelFeeChargeV2":     "the handler does not read the key (design D4, not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so it is sent once and the caller may repeat it",
 }
 
 // idempotencyHelpers are the calls that put a key on the wire. A facade that
