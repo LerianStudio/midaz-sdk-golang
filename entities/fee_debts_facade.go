@@ -4,7 +4,14 @@
 package entities
 
 import (
+	"context"
+	"encoding/json"
+	"iter"
+	"strconv"
+
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
 // feeDebtsFacade is the hand-written facade over the generated
@@ -44,4 +51,114 @@ type feeDebtsFacade struct {
 // newFeeDebtsFacade wires the facade over a ledger plane client.
 func newFeeDebtsFacade(ledger *genledger.ClientWithResponses, enableIdempotency bool) *feeDebtsFacade {
 	return &feeDebtsFacade{ledger: ledger, enableIdempotency: enableIdempotency}
+}
+
+// List retrieves one cursor page of the fee debts of a ledger, with OpenTotal
+// when opts narrow the listing to one account.
+//
+// The body is the ledger's list envelope plus openTotal, so it decodes into
+// models.FeeDebtList after the same refusals every list read makes
+// (guardListBody): a 2xx with an empty body, null or {} is an error, not an
+// empty page.
+func (f *feeDebtsFacade) List(ctx context.Context, orgID, ledgerID string, opts models.FeeDebtsListOpts) (*models.FeeDebtList, error) {
+	const operation = "V2.FeeDebts.List"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID); err != nil {
+		return nil, err
+	}
+
+	if err := opts.Validate(); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
+	httpResp, body, err := readRawResponse(f.ledger.ListFeeDebtsV2(ctx, orgID, ledgerID, feeDebtsListParams(opts)))
+	if err != nil {
+		return nil, transportErr(operation, err)
+	}
+
+	if err := guardListBody(operation, httpResp.StatusCode, body, httpResp); err != nil {
+		return nil, err
+	}
+
+	var list models.FeeDebtList
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, errors.NewResponseDecodeError(operation, httpResp.StatusCode, err)
+	}
+
+	if list.Items == nil {
+		list.Items = []models.FeeDebt{}
+	}
+
+	return &list, nil
+}
+
+// Pages yields one cursor page of fee debts per iteration, following
+// next_cursor and stopping when it comes back empty or equal to the one sent.
+// OpenTotal is a total of the account, not of a page, so it is only on List.
+func (f *feeDebtsFacade) Pages(ctx context.Context, orgID, ledgerID string, opts models.FeeDebtsListOpts) iter.Seq2[*models.ListResponse[models.FeeDebt], error] {
+	return cursorSeq(ctx, opts,
+		func(o *models.FeeDebtsListOpts) *string { return &o.Cursor },
+		func(current models.FeeDebtsListOpts) (*models.ListResponse[models.FeeDebt], error) {
+			list, err := f.List(ctx, orgID, ledgerID, current)
+			if err != nil {
+				return nil, err
+			}
+
+			return &list.ListResponse, nil
+		})
+}
+
+// All yields every fee debt across cursor pages.
+func (f *feeDebtsFacade) All(ctx context.Context, orgID, ledgerID string, opts models.FeeDebtsListOpts) iter.Seq2[models.FeeDebt, error] {
+	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
+}
+
+// Get reads one fee debt. Its id is not a UUID: it is the origin transaction
+// id and the fee debit posting, as <transactionId>:from:0:debit, and it is sent
+// in the path as the listing returns it.
+func (f *feeDebtsFacade) Get(ctx context.Context, orgID, ledgerID, id string) (*models.FeeDebt, error) {
+	const operation = "V2.FeeDebts.Get"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "id", id); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.GetFeeDebtV2(ctx, orgID, ledgerID, id)
+
+	return readOne[models.FeeDebt](operation, resp, err)
+}
+
+// feeDebtsListParams renders the fee debt listing options into the generated
+// params; a field is set only when the option is. Status and OriginType are
+// passed as given.
+func feeDebtsListParams(opts models.FeeDebtsListOpts) *genledger.ListFeeDebtsV2Params {
+	params := &genledger.ListFeeDebtsV2Params{}
+
+	if opts.AccountAlias != "" {
+		params.AccountAlias = strPtr(opts.AccountAlias)
+	}
+
+	if opts.BalanceKey != "" {
+		params.BalanceKey = strPtr(opts.BalanceKey)
+	}
+
+	if opts.Status != "" {
+		params.Status = strPtr(string(opts.Status))
+	}
+
+	if opts.OriginType != "" {
+		params.OriginType = strPtr(string(opts.OriginType))
+	}
+
+	if opts.Limit > 0 {
+		params.Limit = strPtr(strconv.Itoa(opts.Limit))
+	}
+
+	if opts.Cursor != "" {
+		params.Cursor = strPtr(opts.Cursor)
+	}
+
+	return params
 }
