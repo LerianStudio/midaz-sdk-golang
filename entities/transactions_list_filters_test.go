@@ -397,3 +397,77 @@ func TestTransactionCountStillRefusesAMalformedDate(t *testing.T) {
 		})
 	}
 }
+
+// parentFilterUUID is a well-formed parent transaction id for the refusal tests.
+const parentFilterUUID = "01a22d8c-33ec-7828-9b9b-85b4684bd764"
+
+// TestTransactionsListRefusesTheParentFilterOnV1 pins that the /v1 list, and the
+// two iterators built on it, refuse the parent filter before any request is
+// built, naming the filter and pointing at the /v2 list that honours it.
+func TestTransactionsListRefusesTheParentFilterOnV1(t *testing.T) {
+	opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: parentFilterUUID}}
+
+	calls := []struct {
+		name string
+		call func(f *transactionsFacade) error
+	}{
+		{"List", func(f *transactionsFacade) error {
+			_, err := f.List(context.Background(), txOrgID, txLedgerID, opts)
+			return err
+		}},
+		{"Pages", func(f *transactionsFacade) error {
+			for _, err := range f.Pages(context.Background(), txOrgID, txLedgerID, opts) {
+				if err != nil {
+					return err
+				}
+			}
+
+			return nil
+		}},
+		{"All", func(f *transactionsFacade) error {
+			for _, err := range f.All(context.Background(), txOrgID, txLedgerID, opts) {
+				if err != nil {
+					return err
+				}
+			}
+
+			return nil
+		}},
+	}
+
+	for _, tt := range calls {
+		t.Run("filtro-por-pai-recusado-na-v1/"+tt.name, func(t *testing.T) {
+			var reached bool
+
+			err := tt.call(newTestTransactionsFacade(t, pageServer(t, &reached, nil)))
+			if err == nil {
+				t.Fatal("the /v1 list must refuse the parent filter, not send or drop it")
+			}
+
+			if !sdkerrors.IsValidationError(err) {
+				t.Fatalf("want a validation error, got %v", err)
+			}
+
+			for _, want := range []string{"ParentTransactionID", "V2.Transactions.List"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("the refusal must name %s, got %v", want, err)
+				}
+			}
+
+			if reached {
+				t.Fatal("the request must not leave the SDK")
+			}
+		})
+	}
+}
+
+// TestTransactionsListRefusesAMalformedParentFilter pins that a parent filter
+// that is not a UUID is refused on both list surfaces before anything is sent.
+func TestTransactionsListRefusesAMalformedParentFilter(t *testing.T) {
+	for _, surface := range listFilterSurfaces {
+		t.Run("filtro-por-pai-invalido-recusado/"+surface.name, func(t *testing.T) {
+			assertFilterRefused(t, surface, func(f *models.TransactionsFilters) { f.ParentTransactionID = "abc" },
+				"ParentTransactionID")
+		})
+	}
+}
