@@ -165,7 +165,8 @@ type BillingChargeItem struct {
 // The server schema is closed, so every optional field is omitted when unset.
 // The server does not read X-Idempotency on this route: it charges each
 // package, account and period at most once, answering replayed for an account
-// already charged. The SDK sends no key and does not retry the call.
+// already charged. The SDK sends no key, and the retry layer does not resend
+// the call.
 type ChargeBillingInput struct {
 	// Period is the period to charge, as YYYY-MM, not later than the current
 	// month (UTC). Required.

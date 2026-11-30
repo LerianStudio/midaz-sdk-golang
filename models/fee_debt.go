@@ -363,7 +363,8 @@ type CollectFeeDebtsInput struct {
 	// from the call context, then generated when the client enables
 	// idempotency; X-TTL is sent when the context sets it. With a key, a retry
 	// returns the first collection and the SDK may retry the call; without
-	// one, every call is a new collection and the call is sent once.
+	// one, every call is a new collection and the retry layer does not resend
+	// it.
 	IdempotencyKey string `json:"-"`
 }
 
