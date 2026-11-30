@@ -391,7 +391,7 @@ A V2 leg carries **exactly one** value expression: an explicit `Amount`, or a `S
 | `AccountBlockExceptionID` | `accountBlockExceptionId` | transaction | single-use account-block exception (UUID) that authorizes one debit out of a blocked account |
 | `Metadata` | `metadata` | each leg (`models.TransactionV2Leg`) | flat attributes stored on the operation the leg produces |
 
-**ID or alias, not both.** Each level takes the route ID or the route alias: `RouteID` or `RouteAlias` on the transaction, `OperationRouteID` or `OperationRouteAlias` on the transaction and on each leg. An operation route alias, at either level, is resolved inside the transaction route, so it MUST come with `RouteID` or `RouteAlias` on the transaction.
+**ID or alias, not both.** Each level takes the route ID or the route alias: `RouteID` or `RouteAlias` on the transaction, `OperationRouteID` or `OperationRouteAlias` on the transaction and on each leg. An operation route alias is resolved inside the transaction route. On a leg it MUST come with `RouteID` or `RouteAlias` on the transaction. On the transaction it MUST come with one of them only when some leg inherits it, that is, names neither `OperationRouteID` nor `OperationRouteAlias` of its own; when every leg names its own, the server discards the transaction-level alias unresolved and accepts the body.
 
 **Values travel as typed.** The SDK checks `Scheme` and `SubType` in the form the server normalizes them to, but sends the caller's value unchanged: `" pix "` leaves as `" pix "`. The server trims and upper-cases the scheme, trims and lower-cases the subType, and the transaction it returns carries that normalized form. A value of only spaces is accepted and treated by the server as absent. The caller's input is not modified, leg metadata included.
 
@@ -400,9 +400,9 @@ Refused locally, before the request leaves, as a validation error naming the fie
 - `Scheme` that, trimmed and upper-cased, is not 1 to 50 characters of `A-Z`, `0-9`, `_` or `-`.
 - `SubType` longer than 50 bytes once trimmed and lower-cased (the byte count is taken after lower-casing, which can change it).
 - A route ID and its alias filled together, on the transaction or on a leg.
-- `RouteAlias` or `OperationRouteAlias` that is not 1 to 100 letters, digits, `_` or `-`, or that is shaped as a UUID. A value of only spaces counts as filled and is refused.
-- `OperationRouteAlias`, on the transaction or on any leg, without `RouteID` or `RouteAlias` on the transaction.
-- Leg `Metadata` that breaks the rule the transaction `Metadata` follows (nested values, empty or over-long keys, `.` or a leading `$` in a key).
+- `RouteAlias` or `OperationRouteAlias` that is not 1 to 100 letters, digits, `_` or `-`, or that is shaped as a UUID, with or without hyphens (32 hexadecimal digits in any case are read as a UUID by the server). A value of only spaces counts as filled and is refused.
+- `OperationRouteAlias` on a leg without `RouteID` or `RouteAlias` on the transaction, and `OperationRouteAlias` on the transaction without either of them when a leg inherits it.
+- Leg `Metadata` that breaks the rule the transaction `Metadata` follows (nested values, empty or over-long keys, `.` or a leading `$` in a key). A value that is an array passes this local check, as it does on the transaction metadata, and is refused by the server.
 - `AccountBlockExceptionID` that is not a UUID.
 
 Left to the server, because they depend on ledger state or on the action; the refusal comes back as the API error with its status and code:
