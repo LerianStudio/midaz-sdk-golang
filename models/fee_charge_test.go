@@ -202,7 +202,7 @@ func TestChargeServiceFeesInput_ValidateAccepts(t *testing.T) {
 		{"100 service codes", NewChargeServiceFeesInput(hundred...)},
 		{"description of 256 characters", NewChargeServiceFeesInput("EXTRATO").WithDescription(strings.Repeat("a", 256))},
 		{"description of 256 multibyte characters", NewChargeServiceFeesInput("EXTRATO").WithDescription(strings.Repeat("ç", 256))},
-		{"without idempotency key", NewChargeServiceFeesInput("EXTRATO")},
+		{"every optional field", NewChargeServiceFeesInput("EXTRATO").WithDescription("d").WithMetadata(map[string]any{"canal": "app"}).WithIdempotencyKey("key")},
 	}
 
 	for _, tt := range tests {
@@ -287,6 +287,9 @@ func TestFeeChargesListOpts_Validate(t *testing.T) {
 		{"month 13", FeeChargesListOpts{Period: "2026-13"}, "period must be YYYY-MM"},
 		{"one-digit month", FeeChargesListOpts{Period: "2026-1"}, "period must be YYYY-MM"},
 		{"full date", FeeChargesListOpts{Period: "2026-11-01"}, "period must be YYYY-MM"},
+		{"month 00", FeeChargesListOpts{Period: "2026-00"}, "period must be YYYY-MM"},
+		{"leading space", FeeChargesListOpts{Period: " 2026-11"}, "period must be YYYY-MM"},
+		{"trailing space", FeeChargesListOpts{Period: "2026-11 "}, "period must be YYYY-MM"},
 		{"garbage", FeeChargesListOpts{Period: "xx"}, "period must be YYYY-MM"},
 	}
 
