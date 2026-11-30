@@ -207,6 +207,39 @@ func TestFeeChargesFacade_Pages(t *testing.T) {
 		assert.Len(t, rec.all(), 1, "stopping on the first page makes no further request")
 	})
 
+	t.Run("an exact multiple of the limit ends on an empty page", func(t *testing.T) {
+		// Page 2 reuses the captured full page 1 with its page number changed,
+		// and page 3 is the empty page the server answers past the last charge.
+		page2 := strings.Replace(fcListPage1Response, `"page":1`, `"page":2`, 1)
+		require.NotEqual(t, fcListPage1Response, page2)
+
+		rec, srv := newAPServerFunc(t, func(r *http.Request) (int, string) {
+			switch r.URL.Query().Get("page") {
+			case "1":
+				return http.StatusOK, fcListPage1Response
+			case "2":
+				return http.StatusOK, page2
+			default:
+				return http.StatusOK, `{"items":[],"limit":2,"page":3}`
+			}
+		})
+
+		items := 0
+		for _, err := range newTestFeeChargesFacade(t, srv, false).All(context.Background(), fcOrgID, fcLedgerID, fcAccountID, models.FeeChargesListOpts{
+			PageListOpts: models.PageListOpts{Limit: 2},
+		}) {
+			require.NoError(t, err)
+
+			items++
+		}
+
+		assert.Equal(t, 4, items, "every item of the two full pages is delivered")
+
+		got := rec.all()
+		require.Len(t, got, 3)
+		assert.Equal(t, "3", got[2].query.Get("page"))
+	})
+
 	t.Run("stops when the server echoes no limit", func(t *testing.T) {
 		rec, srv := newAPServer(t, http.StatusOK, `{"items":[`+fcGetResponse+`],"page":1}`)
 

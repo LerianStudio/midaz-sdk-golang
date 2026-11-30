@@ -131,8 +131,10 @@ func (f *feeChargesFacade) List(ctx context.Context, orgID, ledgerID, accountID 
 	return readList[models.FeeCharge](operation, resp, err)
 }
 
-// Pages yields one page of fee charges per iteration, starting at page 1 (or
-// opts.Page) and stopping on the first page shorter than the limit.
+// Pages yields one page of fee charges per iteration. It starts at page 1, or
+// at opts.Page when set, and stops on the first page shorter than the limit
+// the server echoes. When the number of charges is an exact multiple of the
+// limit, one extra request returns the empty page that ends the iteration.
 func (f *feeChargesFacade) Pages(ctx context.Context, orgID, ledgerID, accountID string, opts models.FeeChargesListOpts) iter.Seq2[*models.ListResponse[models.FeeCharge], error] {
 	return shortPageSeq(ctx, opts,
 		func(o *models.FeeChargesListOpts) *int { return &o.Page },
