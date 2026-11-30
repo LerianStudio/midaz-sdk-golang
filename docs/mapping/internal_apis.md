@@ -17,7 +17,7 @@ The SDK does not currently use the older `apiClient`, `httpClient`, or per-resou
 
 ### Facade layer
 
-Ledger-plane accessors are grouped by the server version that serves them: `V1Services` (14 members) and `V2Services` (23). Both groups are held on `Entity` **by value**, not by pointer — a hand-rolled zero-value `&Entity{}` is legal, and with a value group its members are simply nil there, so the idiomatic `e != nil && e.V1.Accounts != nil` guard holds. A pointer group would panic one level below what that check can see.
+Ledger-plane accessors are grouped by the server version that serves them: `V1Services` (14 members) and `V2Services` (26). Both groups are held on `Entity` **by value**, not by pointer — a hand-rolled zero-value `&Entity{}` is legal, and with a value group its members are simply nil there, so the idiomatic `e != nil && e.V1.Accounts != nil` guard holds. A pointer group would panic one level below what that check can see.
 
 Every accessor is a concrete facade struct (`*accountsFacade`, `*accountsV2Facade`, ...) over the generated ledger plane client (`internal/genledger.ClientWithResponses`). Tracer-plane accessors (`Rules`, `Limits`, `Validations`, `Reservations`, `AuditEvents`) stay flat on `Entity` over `internal/gentracer` — the Tracer serves one surface and versions itself in its base URL.
 
