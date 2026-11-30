@@ -40,18 +40,21 @@ type TransactionsListOpts struct {
 // endpoint, so treat the field docs below as the contract:
 //
 //   - List, BOTH surfaces: the metadata predicate and the inherited date range
-//     are the only narrowing the ledger applies. Setting any other field here is
-//     REFUSED with a validation error naming it, because the ledger would return
-//     every transaction and a caller reads that as a narrowed result. /v1 and
-//     /v2 behave identically because they are literally the same server
-//     function: transaction_handler.go:500 and
-//     transaction_v2_mirror_handler.go:148 both call handler.getAllTransactions.
+//     narrow the result, and on /v2 only, ParentTransactionID as well. Setting
+//     any other field here is REFUSED with a validation error naming it, because
+//     the ledger would return every transaction and a caller reads that as a
+//     narrowed result. Apart from ParentTransactionID, /v1 and /v2 behave
+//     identically because they are literally the same server function:
+//     transaction_handler.go:500 and transaction_v2_mirror_handler.go:148 both
+//     call handler.getAllTransactions. The SDK sends ParentTransactionID only on
+//     the /v2 list and refuses it on the /v1 list.
 //   - Count, BOTH surfaces: Status and Route, plus the date range
 //     (countTransactionsByFilters declares both filters). Every OTHER field —
-//     AssetCode, Reference, SourceAccount, DestinationAccount, and the metadata
-//     predicate — is REFUSED here too, for the same reason it is on List: the
-//     count endpoint declares no parameter for any of them, so they would be
-//     dropped and the caller would read an unnarrowed count as a narrowed one.
+//     AssetCode, Reference, SourceAccount, DestinationAccount, the metadata
+//     predicate and ParentTransactionID — is REFUSED here too, for the same
+//     reason it is on List: the count endpoint would drop it (the /v2 count
+//     accepts parent_transaction_id and returns the same total without it), so
+//     the caller would read an unnarrowed count as a narrowed one.
 //     Count with NO date range counts TODAY only, not the whole ledger: the
 //     server defaults an absent start_date to today 00:00:00 UTC and an absent
 //     end_date to today 23:59:59 UTC (count_transactions_by_filters.go:63-65 and
@@ -60,15 +63,13 @@ type TransactionsListOpts struct {
 //     ends are inclusive, so 2026-01-01 through 2026-01-31 covers all of January.
 //
 // Read together: Status and Route are honoured on Count and refused on List; the
-// metadata predicate is honoured on List and refused on Count; AssetCode,
-// Reference, SourceAccount and DestinationAccount are refused everywhere.
+// metadata predicate is honoured on List and refused on Count; ParentTransactionID
+// is honoured on the /v2 List only and refused on the /v1 List and on Count;
+// AssetCode, Reference, SourceAccount and DestinationAccount are refused
+// everywhere.
 //
 // Narrow client-side, carry the identifier in metadata, or use Count for Status
 // and Route, rather than relying on the refused fields here.
-//
-// ParentTransactionID is the one exception to "the same on both surfaces": the
-// /v2 List honours it, and the /v1 List and both Counts refuse it. See its field
-// doc.
 type TransactionsFilters struct {
 	// AssetCode is REFUSED by every transaction surface — List and Count, on both
 	// server versions. It narrows nothing.
@@ -129,8 +130,10 @@ type TransactionsFilters struct {
 	MetadataValue string
 
 	// ParentTransactionID narrows the list to the transactions whose parent is
-	// that transaction, such as the reversal a Revert created. It MUST be a UUID;
-	// any other value is refused by Validate on every surface.
+	// that transaction, such as the reversal a Revert created. It MUST be a UUID
+	// in its 36-character hyphenated form (either letter case); any other value,
+	// the 32-digit form without hyphens included, is refused by Validate on every
+	// surface.
 	//
 	// Honored ONLY by the /v2 List (and its Pages and All), where it travels as
 	// parent_transaction_id. REFUSED by the /v1 List, Pages and All, which point
