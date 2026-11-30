@@ -6,7 +6,10 @@ package models
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
+
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
 // FeeDebtStatus narrows a fee debt listing by what remains of each debt.
@@ -234,4 +237,95 @@ func (l FeeDebtList) MarshalJSON() ([]byte, error) {
 	fields["openTotal"] = openTotal
 
 	return json.Marshal(fields)
+}
+
+// FeeDebtsListOpts is the typed options struct for listing the fee debts of a
+// ledger and their iterators.
+//
+// Fee debts are CURSOR-paginated, oldest first, and narrowed to one debtor
+// balance in settlement order when AccountAlias is set. The listing accepts no
+// sort or date range, which is why this type does not embed CursorListOpts.
+//
+// Status and OriginType are passed to the server as given, so a value a newer
+// server accepts is not refused by the SDK; the server refuses an unknown one.
+//
+// FeeDebtsListOpts is a value type. Concurrent-safe by construction — the
+// entity layer never mutates a caller's opts.
+type FeeDebtsListOpts struct {
+	// AccountAlias narrows the listing to the debts of this debtor account and
+	// makes the response carry OpenTotal. Empty lists every debtor.
+	AccountAlias string
+
+	// BalanceKey narrows the listing to one balance of AccountAlias; it
+	// requires AccountAlias. Empty is the server default ("default").
+	BalanceKey string
+
+	// Status narrows by what remains of each debt. Empty lists both.
+	Status FeeDebtStatus
+
+	// OriginType narrows by the mechanism that opened each debt. Empty lists
+	// every origin.
+	OriginType FeeDebtOriginType
+
+	// Limit is the maximum number of items per page. Zero falls back to the
+	// server default (10); values above MaxLimit are refused by Validate.
+	Limit int
+
+	// Cursor is the server-issued opaque pagination token. Empty means the
+	// first page.
+	Cursor string
+}
+
+// Validate enforces SDK-side preconditions on FeeDebtsListOpts: a limit from 0
+// to MaxLimit and a BalanceKey only together with an AccountAlias. Status and
+// OriginType are not checked.
+func (o FeeDebtsListOpts) Validate() error {
+	const operation = "FeeDebtsListOpts.Validate"
+
+	if err := validateCursorLimitSort(operation, CursorListOpts{Limit: o.Limit}); err != nil {
+		return err
+	}
+
+	if o.BalanceKey != "" && o.AccountAlias == "" {
+		return sdkerrors.NewValidationError(operation, "balance key requires an account alias", nil)
+	}
+
+	return nil
+}
+
+// ToQueryParams renders a FeeDebtsListOpts into the wire query map.
+//
+// Exported because the entity layer in package entities calls it. Treat as an
+// internal contract; not part of the user-facing API.
+//
+// Only the keys the endpoint documents are emitted: account_alias,
+// balance_key, status, origin_type, limit and cursor.
+func (o FeeDebtsListOpts) ToQueryParams() map[string]string {
+	params := make(map[string]string)
+
+	if o.AccountAlias != "" {
+		params["account_alias"] = o.AccountAlias
+	}
+
+	if o.BalanceKey != "" {
+		params["balance_key"] = o.BalanceKey
+	}
+
+	if o.Status != "" {
+		params["status"] = string(o.Status)
+	}
+
+	if o.OriginType != "" {
+		params["origin_type"] = string(o.OriginType)
+	}
+
+	if o.Limit > 0 {
+		params[QueryParamLimit] = strconv.Itoa(o.Limit)
+	}
+
+	if o.Cursor != "" {
+		params[QueryParamCursor] = o.Cursor
+	}
+
+	return params
 }

@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
 // The literals below are response bodies captured from a local Midaz ledger
@@ -309,4 +311,69 @@ func TestFeeDebtCollection_DecodesCaptured(t *testing.T) {
 		assert.Equal(t, "0", collection.Collected)
 		assert.Nil(t, collection.TransactionID, "a missing transactionId is absent, not a pointer to an empty string")
 	})
+}
+
+func TestFeeDebtsListOpts_Validate(t *testing.T) {
+	// opcoes-de-dividas-invalidas: negative limit, limit above the maximum and a
+	// balance key without an account alias are refused.
+	tests := []struct {
+		name    string
+		opts    FeeDebtsListOpts
+		wantErr string
+	}{
+		{"zero value", FeeDebtsListOpts{}, ""},
+		{"limit at max", FeeDebtsListOpts{Limit: MaxLimit}, ""},
+		{"balance key with alias", FeeDebtsListOpts{AccountAlias: "@poor", BalanceKey: "default"}, ""},
+		{"unknown status passed through", FeeDebtsListOpts{Status: "written_off"}, ""},
+		{"unknown origin type passed through", FeeDebtsListOpts{OriginType: "loan_package"}, ""},
+		{"negative limit", FeeDebtsListOpts{Limit: -1}, "limit must be non-negative"},
+		{"limit 101", FeeDebtsListOpts{Limit: 101}, "limit exceeds maximum"},
+		{"balance key without alias", FeeDebtsListOpts{BalanceKey: "default"}, "balance key requires an account alias"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.opts.Validate()
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
+}
+
+func TestFeeDebtsListOpts_ToQueryParams(t *testing.T) {
+	tests := []struct {
+		name string
+		opts FeeDebtsListOpts
+		want map[string]string
+	}{
+		{"listagem-de-dividas-sem-opcoes", FeeDebtsListOpts{}, map[string]string{}},
+		{
+			"listagem-de-dividas",
+			FeeDebtsListOpts{AccountAlias: "@poor-1796077149", Status: FeeDebtStatusOpen, OriginType: FeeDebtOriginTypeFeeCharge, Limit: 1},
+			map[string]string{"account_alias": "@poor-1796077149", "status": "open", "origin_type": "fee_charge", "limit": "1"},
+		},
+		{
+			"filtro-desconhecido-repassado",
+			FeeDebtsListOpts{OriginType: "loan_package"},
+			map[string]string{"origin_type": "loan_package"},
+		},
+		{
+			"balance key and cursor",
+			FeeDebtsListOpts{AccountAlias: "@poor", BalanceKey: "savings", Cursor: "eyJpZCI6Il9pZCJ9"},
+			map[string]string{"account_alias": "@poor", "balance_key": "savings", "cursor": "eyJpZCI6Il9pZCJ9"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.opts.ToQueryParams())
+		})
+	}
 }
