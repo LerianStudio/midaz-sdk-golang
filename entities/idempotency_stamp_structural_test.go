@@ -28,15 +28,16 @@ import (
 // keyless is what stops the retry engine from resending them.
 //
 // The three fee exemptions (ChargeBillingV2, CancelBillingChargeV2 and
-// CancelFeeChargeV2) act on balance-moving fee operations: a charge posts a
-// fee transaction or opens a fee debt, and a cancel reverts the transaction or
-// cancels the debt. They are exempt because
-// the server protects them from its own state without a key (design D4): the
-// billing charge charges each package, account and period at most once and
-// answers replayed, and a second cancel answers 200 with the same canceledAt.
-// Each entry states its own justification, separating what was measured from
-// what comes from the handler. Every other ledger write that can move a balance
-// stamps a key.
+// CancelFeeChargeV2) act on balance-moving fee operations: a charge posts a fee
+// transaction or opens a fee debt, and a cancel reverts the transaction or
+// cancels the debt. They are exempt because the server protects them from its
+// own state without a key: the billing charge charges each package, account and
+// period at most once and answers replayed, and a second cancel answers 200
+// with the same canceledAt. Each entry states its own justification, separating
+// what was measured from what comes from the handler. Every other ledger write
+// that can move a balance goes through an idempotency helper: some always carry
+// a key, and others carry one only when a key resolves, such as the lifecycle
+// actions below and FeeDebts.Collect.
 //
 // The three ledger transaction lifecycle actions (commit / cancel / revert, on
 // both surfaces) are NOT listed here. They are not auto-idempotent — the ledger
@@ -69,9 +70,9 @@ var unstampedWrites = map[string]string{
 	"AssignAccountPlanV2":   "the server ignores the key on account plans; assigning the active plan again changes nothing, so the caller may repeat it",
 	"UnassignAccountPlanV2": "the server ignores the key on account plans; a resent unassign answers 404/0554 after the first one landed, so it is sent once",
 
-	"ChargeBillingV2":       "the handler does not read the key (design D4); measured once: one call sent with a key on an already-charged period answered as the keyless call did; measured too: a repeated period answers replayed for an account already charged; the contract records each charge durably before it posts and charges each package, account and period at most once, so it is sent once by the retry layer and the caller may repeat it",
-	"CancelBillingChargeV2": "the handler does not read the key (design D4, not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so it is sent once and the caller may repeat it",
-	"CancelFeeChargeV2":     "the handler does not read the key (design D4, not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so it is sent once and the caller may repeat it",
+	"ChargeBillingV2":       "the handler does not read the key; measured once: one call sent with a key on an already-charged period answered as the keyless call did; measured too: a repeated period answers replayed for an account already charged; the contract records each charge durably before it posts and charges each package, account and period at most once, so the retry layer does not resend it and the caller may repeat it",
+	"CancelBillingChargeV2": "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
+	"CancelFeeChargeV2":     "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
 }
 
 // idempotencyHelpers are the calls that put a key on the wire. A facade that
