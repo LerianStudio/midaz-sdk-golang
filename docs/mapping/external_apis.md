@@ -400,7 +400,7 @@ Refused locally, before the request leaves, as a validation error naming the fie
 - `Scheme` that, trimmed and upper-cased, is not 1 to 50 characters of `A-Z`, `0-9`, `_` or `-`.
 - `SubType` longer than 50 bytes once trimmed and lower-cased (the byte count is taken after lower-casing, which can change it).
 - A route ID and its alias filled together, on the transaction or on a leg.
-- `RouteAlias` or `OperationRouteAlias` that is not 1 to 100 letters, digits, `_` or `-`, or that is shaped as a UUID, with or without hyphens (32 hexadecimal digits in any case are read as a UUID by the server). A value of only spaces counts as filled and is refused.
+- `RouteAlias` or `OperationRouteAlias` that is not 1 to 100 letters, digits, `_` or `-`, or that the server reads as a UUID: the SDK runs the same `uuid.Parse` the server does, which reads the hyphenated form, 32 hexadecimal digits, and any 38 characters whose middle 36 are a hyphenated UUID, in any case. A value of only spaces counts as filled and is refused.
 - `OperationRouteAlias` on a leg without `RouteID` or `RouteAlias` on the transaction, and `OperationRouteAlias` on the transaction without either of them when a leg inherits it.
 - Leg `Metadata` that breaks the rule the transaction `Metadata` follows (nested values, empty or over-long keys, `.` or a leading `$` in a key). A value that is an array passes this local check, as it does on the transaction metadata, and is refused by the server.
 - `AccountBlockExceptionID` that is not a UUID.
