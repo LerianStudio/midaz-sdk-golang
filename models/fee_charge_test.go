@@ -239,7 +239,7 @@ func TestChargeServiceFeesInput_JSON(t *testing.T) {
 		body, err := json.Marshal(input)
 		require.NoError(t, err)
 
-		assert.Equal(t, `{"serviceCodes":["EXTRATO"]}`, string(body))
+		assert.JSONEq(t, `{"serviceCodes":["EXTRATO"]}`, string(body))
 	})
 
 	t.Run("matches the captured request with description", func(t *testing.T) {
@@ -266,12 +266,13 @@ func TestChargeServiceFeesInput_JSON(t *testing.T) {
 		body, err := json.Marshal(NewChargeServiceFeesInput("TALAO", "TALAO"))
 		require.NoError(t, err)
 
-		assert.Equal(t, `{"serviceCodes":["TALAO","TALAO"]}`, string(body))
+		assert.JSONEq(t, `{"serviceCodes":["TALAO","TALAO"]}`, string(body))
 	})
 }
 
 func TestFeeChargesListOpts_Validate(t *testing.T) {
-	// opcoes-de-listagem-invalidas: month 13 and limit 101 are refused.
+	//nolint:misspell // Portuguese spec scenario name: opcoes-de-listagem-invalidas.
+	// Month 13 and limit 101 are refused.
 	tests := []struct {
 		name    string
 		opts    FeeChargesListOpts

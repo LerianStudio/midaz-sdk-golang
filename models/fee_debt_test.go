@@ -339,8 +339,9 @@ func TestFeeDebtCollection_DecodesCaptured(t *testing.T) {
 }
 
 func TestFeeDebtsListOpts_Validate(t *testing.T) {
-	// opcoes-de-dividas-invalidas: negative limit, limit above the maximum and a
-	// balance key without an account alias are refused.
+	//nolint:misspell // Portuguese spec scenario name: opcoes-de-dividas-invalidas.
+	// A negative limit, a limit above the maximum and a balance key without an
+	// account alias are refused.
 	tests := []struct {
 		name    string
 		opts    FeeDebtsListOpts
@@ -488,7 +489,7 @@ func TestCollectFeeDebtsInput_JSON(t *testing.T) {
 			body, err := json.Marshal(tt.input)
 			require.NoError(t, err)
 
-			assert.Equal(t, tt.want, string(body))
+			assert.JSONEq(t, tt.want, string(body))
 		})
 	}
 }

@@ -299,7 +299,7 @@ func TestChargeBillingInput_JSON(t *testing.T) {
 			body, err := json.Marshal(tt.input)
 			require.NoError(t, err)
 
-			assert.Equal(t, tt.want, string(body))
+			assert.JSONEq(t, tt.want, string(body))
 		})
 	}
 }
