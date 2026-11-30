@@ -4,7 +4,22 @@
 package models
 
 import (
+	"errors"
+	"slices"
+	"strconv"
 	"time"
+	"unicode/utf8"
+
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
+)
+
+const (
+	// maxFeeChargeServiceCodes is the most service codes one charge accepts.
+	maxFeeChargeServiceCodes = 100
+
+	// maxFeeChargeDescriptionLength is the longest charge description, in
+	// characters.
+	maxFeeChargeDescriptionLength = 256
 )
 
 // FeeChargeStatus is the status of a service fee charge and of each of its
@@ -125,4 +140,100 @@ type FeeChargeItem struct {
 	// Status is FeeChargeStatusDeferred when the fee is deferrable, and
 	// FeeChargeStatusApproved otherwise.
 	Status FeeChargeStatus `json:"status"`
+}
+
+// ChargeServiceFeesInput is the payload for charging service fees to an
+// account. Each occurrence of a code in ServiceCodes is one unit.
+//
+// The server schema is closed, so every optional field is omitted when unset.
+// IdempotencyKey is not part of the body: it travels as the X-Idempotency
+// header, which the server requires on this operation.
+type ChargeServiceFeesInput struct {
+	// ServiceCodes are the service codes to charge, one unit per occurrence,
+	// from 1 to 100. Required.
+	ServiceCodes []string `json:"serviceCodes"`
+
+	// Description is the optional charge description, up to 256 characters.
+	Description string `json:"description,omitempty"`
+
+	// Metadata is the optional charge metadata. The key feeChargeId is reserved
+	// by the server.
+	Metadata map[string]any `json:"metadata,omitempty"`
+
+	// IdempotencyKey is the caller-supplied key of the charge, unique per
+	// account. It travels as the X-Idempotency HEADER, never in the body, which
+	// is why it is excluded from the wire shape. The key is taken from this
+	// field, then from the call context, then generated when the client enables
+	// idempotency; without any of them the charge is refused locally. A
+	// generated key is new on every call, so it protects a transport retry of
+	// the same call but not a second call of the application: set a key of your
+	// own to charge at most once.
+	IdempotencyKey string `json:"-"`
+}
+
+// NewChargeServiceFeesInput builds a service fee charge payload for the given
+// service codes, one unit per occurrence. The codes are copied.
+func NewChargeServiceFeesInput(serviceCodes ...string) *ChargeServiceFeesInput {
+	return &ChargeServiceFeesInput{ServiceCodes: slices.Clone(serviceCodes)}
+}
+
+// WithDescription sets the optional charge description.
+func (input *ChargeServiceFeesInput) WithDescription(description string) *ChargeServiceFeesInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Description = description
+
+	return input
+}
+
+// WithMetadata sets the optional charge metadata. The map is copied.
+func (input *ChargeServiceFeesInput) WithMetadata(metadata map[string]any) *ChargeServiceFeesInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Metadata = cloneAnyMap(metadata)
+
+	return input
+}
+
+// WithIdempotencyKey sets the idempotency key of the charge, sent as the
+// X-Idempotency header.
+func (input *ChargeServiceFeesInput) WithIdempotencyKey(key string) *ChargeServiceFeesInput {
+	if input == nil {
+		return nil
+	}
+
+	input.IdempotencyKey = key
+
+	return input
+}
+
+// Validate enforces what the contract declares for a charge payload: from 1 to
+// 100 service codes and a description of at most 256 characters. Whether a
+// code is declared by the account's plan, and every other rule that depends on
+// server state, is left to the server. The idempotency key is checked by the
+// facade, after it is resolved from the input, the context or the client.
+func (input *ChargeServiceFeesInput) Validate() error {
+	if input == nil {
+		return errors.New("input cannot be nil")
+	}
+
+	var errs validation.FieldErrors
+
+	switch {
+	case len(input.ServiceCodes) == 0:
+		errs.Append("serviceCodes", "at least one service code is required")
+	case len(input.ServiceCodes) > maxFeeChargeServiceCodes:
+		errs.Append("serviceCodes", "must not exceed "+strconv.Itoa(maxFeeChargeServiceCodes)+" items")
+	}
+
+	// Counted in RUNES, not bytes, to match the server's maxLength.
+	if utf8.RuneCountInString(input.Description) > maxFeeChargeDescriptionLength {
+		errs.Append("description", "must not exceed "+strconv.Itoa(maxFeeChargeDescriptionLength)+" characters")
+	}
+
+	return errs.OrNil()
 }

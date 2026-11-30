@@ -4,6 +4,8 @@
 package models
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -147,4 +149,121 @@ func TestFeeCharge_DecodesUnknownStatusAndOutcome(t *testing.T) {
 	require.Len(t, charge.Items, 1)
 	assert.Equal(t, FeeChargeItemOutcome("waived"), charge.Items[0].Outcome)
 	assert.Equal(t, FeeChargeStatus("HELD"), charge.Items[0].Status)
+}
+
+func TestChargeServiceFeesInput_Validate(t *testing.T) {
+	tooMany := make([]string, maxFeeChargeServiceCodes+1)
+	for i := range tooMany {
+		tooMany[i] = "EXTRATO"
+	}
+
+	// input-de-cobranca-invalido-recusado
+	tests := []struct {
+		name      string
+		input     *ChargeServiceFeesInput
+		wantField string
+	}{
+		{"no service codes", NewChargeServiceFeesInput(), "serviceCodes"},
+		{"empty service codes", &ChargeServiceFeesInput{ServiceCodes: []string{}}, "serviceCodes"},
+		{"101 service codes", NewChargeServiceFeesInput(tooMany...), "serviceCodes"},
+		{"description of 257 characters", NewChargeServiceFeesInput("EXTRATO").WithDescription(strings.Repeat("a", 257)), "description"},
+		{"description of 257 multibyte characters", NewChargeServiceFeesInput("EXTRATO").WithDescription(strings.Repeat("ç", 257)), "description"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.input.Validate()
+			require.Error(t, err)
+			assert.Equal(t, []string{tt.wantField}, accountPlanFieldErrors(t, err))
+		})
+	}
+}
+
+func TestChargeServiceFeesInput_ValidateRejectsNil(t *testing.T) {
+	var input *ChargeServiceFeesInput
+
+	require.EqualError(t, input.Validate(), "input cannot be nil")
+}
+
+func TestChargeServiceFeesInput_ValidateAccepts(t *testing.T) {
+	hundred := make([]string, maxFeeChargeServiceCodes)
+	for i := range hundred {
+		hundred[i] = "EXTRATO"
+	}
+
+	tests := []struct {
+		name  string
+		input *ChargeServiceFeesInput
+	}{
+		{"one service code", NewChargeServiceFeesInput("EXTRATO")},
+		{"repeated service codes", NewChargeServiceFeesInput("TALAO", "TALAO")},
+		{"100 service codes", NewChargeServiceFeesInput(hundred...)},
+		{"description of 256 characters", NewChargeServiceFeesInput("EXTRATO").WithDescription(strings.Repeat("a", 256))},
+		{"description of 256 multibyte characters", NewChargeServiceFeesInput("EXTRATO").WithDescription(strings.Repeat("ç", 256))},
+		{"without idempotency key", NewChargeServiceFeesInput("EXTRATO")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.NoError(t, tt.input.Validate())
+		})
+	}
+}
+
+func TestChargeServiceFeesInput_BuildersOnNil(t *testing.T) {
+	var input *ChargeServiceFeesInput
+
+	assert.Nil(t, input.WithDescription("d"))
+	assert.Nil(t, input.WithMetadata(map[string]any{"canal": "app"}))
+	assert.Nil(t, input.WithIdempotencyKey("key"))
+}
+
+func TestChargeServiceFeesInput_BuildersCopyArguments(t *testing.T) {
+	codes := []string{"EXTRATO"}
+	metadata := map[string]any{"canal": "app"}
+
+	input := NewChargeServiceFeesInput(codes...).WithMetadata(metadata)
+	codes[0] = "TALAO"
+	metadata["canal"] = "web"
+
+	assert.Equal(t, []string{"EXTRATO"}, input.ServiceCodes)
+	assert.Equal(t, map[string]any{"canal": "app"}, input.Metadata)
+}
+
+func TestChargeServiceFeesInput_JSON(t *testing.T) {
+	t.Run("corpo-de-cobranca-enviado", func(t *testing.T) {
+		input := NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("fc-pago-1")
+
+		body, err := json.Marshal(input)
+		require.NoError(t, err)
+
+		assert.Equal(t, `{"serviceCodes":["EXTRATO"]}`, string(body))
+	})
+
+	t.Run("matches the captured request with description", func(t *testing.T) {
+		input := NewChargeServiceFeesInput("EXTRATO").
+			WithDescription("Tarifas de servico de novembro").
+			WithIdempotencyKey("fc-pago-1")
+
+		body, err := json.Marshal(input)
+		require.NoError(t, err)
+
+		assert.JSONEq(t, `{"serviceCodes":["EXTRATO"],"description":"Tarifas de servico de novembro"}`, string(body))
+	})
+
+	t.Run("matches the captured request with metadata", func(t *testing.T) {
+		input := NewChargeServiceFeesInput("EXTRATO").WithMetadata(map[string]any{"canal": "app"})
+
+		body, err := json.Marshal(input)
+		require.NoError(t, err)
+
+		assert.JSONEq(t, `{"serviceCodes":["EXTRATO"],"metadata":{"canal":"app"}}`, string(body))
+	})
+
+	t.Run("repeated codes are sent once per unit", func(t *testing.T) {
+		body, err := json.Marshal(NewChargeServiceFeesInput("TALAO", "TALAO"))
+		require.NoError(t, err)
+
+		assert.Equal(t, `{"serviceCodes":["TALAO","TALAO"]}`, string(body))
+	})
 }
