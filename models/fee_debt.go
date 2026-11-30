@@ -7,10 +7,17 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 )
+
+// maxFeeDebtCollectFieldLength is the longest account alias and balance key a
+// collection accepts, in characters.
+const maxFeeDebtCollectFieldLength = 100
 
 // FeeDebtStatus narrows a fee debt listing by what remains of each debt.
 type FeeDebtStatus string
@@ -328,4 +335,99 @@ func (o FeeDebtsListOpts) ToQueryParams() map[string]string {
 	}
 
 	return params
+}
+
+// CollectFeeDebtsInput is the payload for collecting a balance's open fee
+// debts from its available funds, oldest first, in one transaction.
+//
+// The server schema is closed, so every optional field is omitted when unset.
+// IdempotencyKey is not part of the body: it travels as the X-Idempotency
+// header.
+type CollectFeeDebtsInput struct {
+	// AccountAlias is the alias of the debtor account, up to 100 characters.
+	// Required.
+	AccountAlias string `json:"accountAlias"`
+
+	// BalanceKey is the key of the debtor balance, up to 100 characters. Empty
+	// is the default balance.
+	BalanceKey string `json:"balanceKey,omitempty"`
+
+	// MaxAmount is the most the collection may settle, greater than zero, as a
+	// decimal string (for example "1.00"). Empty collects everything the
+	// balance owes. Its format is checked by the server.
+	MaxAmount string `json:"maxAmount,omitempty"`
+
+	// IdempotencyKey is the caller-supplied key of the collection. It travels
+	// as the X-Idempotency HEADER, never in the body, which is why it is
+	// excluded from the wire shape. The key is taken from this field, then
+	// from the call context, then generated when the client enables
+	// idempotency; X-TTL is sent when the context sets it. With a key, a retry
+	// returns the first collection and the SDK may retry the call; without
+	// one, every call is a new collection and the call is sent once.
+	IdempotencyKey string `json:"-"`
+}
+
+// NewCollectFeeDebtsInput builds a collection payload for the debtor account.
+func NewCollectFeeDebtsInput(accountAlias string) *CollectFeeDebtsInput {
+	return &CollectFeeDebtsInput{AccountAlias: accountAlias}
+}
+
+// WithBalanceKey sets the key of the debtor balance.
+func (input *CollectFeeDebtsInput) WithBalanceKey(balanceKey string) *CollectFeeDebtsInput {
+	if input == nil {
+		return nil
+	}
+
+	input.BalanceKey = balanceKey
+
+	return input
+}
+
+// WithMaxAmount caps what the collection may settle.
+func (input *CollectFeeDebtsInput) WithMaxAmount(maxAmount string) *CollectFeeDebtsInput {
+	if input == nil {
+		return nil
+	}
+
+	input.MaxAmount = maxAmount
+
+	return input
+}
+
+// WithIdempotencyKey sets the idempotency key of the collection, sent as the
+// X-Idempotency header.
+func (input *CollectFeeDebtsInput) WithIdempotencyKey(key string) *CollectFeeDebtsInput {
+	if input == nil {
+		return nil
+	}
+
+	input.IdempotencyKey = key
+
+	return input
+}
+
+// Validate enforces what the contract declares for a collection payload: an
+// account alias of at most 100 characters and a balance key of at most 100
+// characters. The format of MaxAmount and every rule that depends on server
+// state are left to the server.
+func (input *CollectFeeDebtsInput) Validate() error {
+	if input == nil {
+		return errors.New("input cannot be nil")
+	}
+
+	var errs validation.FieldErrors
+
+	// Lengths are counted in RUNES, not bytes, to match the server's maxLength.
+	switch {
+	case strings.TrimSpace(input.AccountAlias) == "":
+		errs.Append("accountAlias", "is required")
+	case utf8.RuneCountInString(input.AccountAlias) > maxFeeDebtCollectFieldLength:
+		errs.Append("accountAlias", "must not exceed "+strconv.Itoa(maxFeeDebtCollectFieldLength)+" characters")
+	}
+
+	if utf8.RuneCountInString(input.BalanceKey) > maxFeeDebtCollectFieldLength {
+		errs.Append("balanceKey", "must not exceed "+strconv.Itoa(maxFeeDebtCollectFieldLength)+" characters")
+	}
+
+	return errs.OrNil()
 }

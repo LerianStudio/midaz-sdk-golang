@@ -5,6 +5,7 @@ package models
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -374,6 +375,96 @@ func TestFeeDebtsListOpts_ToQueryParams(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, tt.opts.ToQueryParams())
+		})
+	}
+}
+
+func TestCollectFeeDebtsInput_Validate(t *testing.T) {
+	// input-de-coleta-invalido-recusado
+	tests := []struct {
+		name      string
+		input     *CollectFeeDebtsInput
+		wantField string
+	}{
+		{"no alias", NewCollectFeeDebtsInput(""), "accountAlias"},
+		{"blank alias", NewCollectFeeDebtsInput("  "), "accountAlias"},
+		{"alias of 101 characters", NewCollectFeeDebtsInput("@" + strings.Repeat("a", 100)), "accountAlias"},
+		{"alias of 101 multibyte characters", NewCollectFeeDebtsInput(strings.Repeat("ç", 101)), "accountAlias"},
+		{"balance key of 101 characters", NewCollectFeeDebtsInput("@debtor").WithBalanceKey(strings.Repeat("b", 101)), "balanceKey"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.input.Validate()
+			require.Error(t, err)
+			assert.Equal(t, []string{tt.wantField}, accountPlanFieldErrors(t, err))
+		})
+	}
+}
+
+func TestCollectFeeDebtsInput_ValidateRejectsNil(t *testing.T) {
+	var input *CollectFeeDebtsInput
+
+	require.EqualError(t, input.Validate(), "input cannot be nil")
+}
+
+func TestCollectFeeDebtsInput_ValidateAccepts(t *testing.T) {
+	tests := []struct {
+		name  string
+		input *CollectFeeDebtsInput
+	}{
+		{"only alias", NewCollectFeeDebtsInput("@debtor")},
+		{"alias of 100 characters", NewCollectFeeDebtsInput("@" + strings.Repeat("a", 99))},
+		{"alias of 100 multibyte characters", NewCollectFeeDebtsInput(strings.Repeat("ç", 100))},
+		{"balance key of 100 characters", NewCollectFeeDebtsInput("@debtor").WithBalanceKey(strings.Repeat("b", 100))},
+		{"max amount format left to the server", NewCollectFeeDebtsInput("@debtor").WithMaxAmount("abc")},
+		{"every optional field", NewCollectFeeDebtsInput("@debtor").WithBalanceKey("default").WithMaxAmount("1.00").WithIdempotencyKey("key")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.NoError(t, tt.input.Validate())
+		})
+	}
+}
+
+func TestCollectFeeDebtsInput_BuildersOnNil(t *testing.T) {
+	var input *CollectFeeDebtsInput
+
+	assert.Nil(t, input.WithBalanceKey("default"))
+	assert.Nil(t, input.WithMaxAmount("1.00"))
+	assert.Nil(t, input.WithIdempotencyKey("key"))
+}
+
+func TestCollectFeeDebtsInput_JSON(t *testing.T) {
+	tests := []struct {
+		name  string
+		input *CollectFeeDebtsInput
+		want  string
+	}{
+		{
+			"corpo-de-coleta-enviado",
+			NewCollectFeeDebtsInput("@debtor-1796077149").WithIdempotencyKey("co-chave-1796077149"),
+			`{"accountAlias":"@debtor-1796077149"}`,
+		},
+		{
+			"coleta-com-teto",
+			NewCollectFeeDebtsInput("@debtor-1796077149").WithMaxAmount("1.00"),
+			`{"accountAlias":"@debtor-1796077149","maxAmount":"1.00"}`,
+		},
+		{
+			"with balance key",
+			NewCollectFeeDebtsInput("@debtor").WithBalanceKey("savings").WithMaxAmount("1.00").WithIdempotencyKey("key"),
+			`{"accountAlias":"@debtor","balanceKey":"savings","maxAmount":"1.00"}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body, err := json.Marshal(tt.input)
+			require.NoError(t, err)
+
+			assert.Equal(t, tt.want, string(body))
 		})
 	}
 }
