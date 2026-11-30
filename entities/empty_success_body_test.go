@@ -706,3 +706,62 @@ func assertAccountPlanEmptyBodyRefused(t *testing.T, name string, status int, bo
 		t.Fatalf("%s must return a nil result with the error, never a zero model", name)
 	}
 }
+
+// feeDebtsReads are the three fee debt operations that answer with a body: the
+// listing through guardListBody, the read through readOne and the collection
+// through writeJSON. The rows pin that each one refuses a 2xx with no resource
+// and hands back a nil result rather than a zero model or an empty page.
+var feeDebtsReads = []struct {
+	name   string
+	status int
+	call   func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name:   "V2.FeeDebts.List",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newFeeDebtsFacade(newTestLedgerClient(t, srv), false).List(context.Background(), txOrgID, txLedgerID, models.FeeDebtsListOpts{})
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.FeeDebts.Get",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newFeeDebtsFacade(newTestLedgerClient(t, srv), false).Get(context.Background(), txOrgID, txLedgerID, txID)
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.FeeDebts.Collect",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newFeeDebtsFacade(newTestLedgerClient(t, srv), false).Collect(context.Background(), txOrgID, txLedgerID,
+				models.NewCollectFeeDebtsInput("@debtor"))
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnFeeDebts runs every no-resource shape against
+// the three fee debt operations that return a body.
+func TestEmptySuccessBodyIsRefusedOnFeeDebts(t *testing.T) {
+	for _, op := range feeDebtsReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
+			}
+		})
+	}
+}

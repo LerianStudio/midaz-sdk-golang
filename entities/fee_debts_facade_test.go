@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -523,6 +525,220 @@ func TestFeeDebtsFacade_CollectConflictRetryFollowsTheMark(t *testing.T) {
 			require.ErrorAs(t, err, &sdkErr)
 			assert.Equal(t, http.StatusConflict, sdkerrors.GetStatusCode(err))
 			assert.Equal(t, "0084", sdkErr.APICode)
+		})
+	}
+}
+
+// fdOperation is one of the three facade operations, called with three path
+// values in the order its path takes them.
+type fdOperation struct {
+	name   string
+	params [3]string
+	call   func(ctx context.Context, f *feeDebtsFacade, org, ledger, id string) (bool, error)
+}
+
+func fdOperations() []fdOperation {
+	ledger := [3]string{"orgID", "ledgerID", ""}
+
+	return []fdOperation{
+		{"List", ledger, func(ctx context.Context, f *feeDebtsFacade, org, ledger, _ string) (bool, error) {
+			got, err := f.List(ctx, org, ledger, models.FeeDebtsListOpts{})
+			return got == nil, err
+		}},
+		{"Get", [3]string{"orgID", "ledgerID", "id"}, func(ctx context.Context, f *feeDebtsFacade, org, ledger, id string) (bool, error) {
+			got, err := f.Get(ctx, org, ledger, id)
+			return got == nil, err
+		}},
+		{"Collect", ledger, func(ctx context.Context, f *feeDebtsFacade, org, ledger, _ string) (bool, error) {
+			got, err := f.Collect(ctx, org, ledger, models.NewCollectFeeDebtsInput(fdDebtorAlias))
+			return got == nil, err
+		}},
+	}
+}
+
+func TestFeeDebtsFacade_PathIDRefusals(t *testing.T) {
+	// identificador-invalido-em-fee-debts
+	valid := [3]string{fdOrgID, fdLedgerID, fdDebtID}
+
+	for _, op := range fdOperations() {
+		for position, param := range op.params {
+			if param == "" {
+				continue
+			}
+
+			for _, bad := range []string{"", "..", "a/b", "a%2Fb", " " + valid[position]} {
+				t.Run(op.name+"/"+param+"="+strconv.Quote(bad), func(t *testing.T) {
+					rec, srv := newAPServer(t, http.StatusOK, fdGetResponse)
+
+					values := valid
+					values[position] = bad
+
+					isNil, err := op.call(context.Background(), newTestFeeDebtsFacade(t, srv, true), values[0], values[1], values[2])
+					require.Error(t, err)
+					assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+					assert.Contains(t, err.Error(), param)
+					assert.True(t, isNil)
+					assert.Empty(t, rec.all(), "a refused path id must never reach the server")
+				})
+			}
+		}
+	}
+}
+
+func TestFeeDebtsFacade_LocalRefusals(t *testing.T) {
+	tests := []struct {
+		name      string
+		call      func(ctx context.Context, f *feeDebtsFacade) (bool, error)
+		wantField string
+	}{
+		{"opcoes-de-dividas-invalidas: negative limit", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.List(ctx, fdOrgID, fdLedgerID, models.FeeDebtsListOpts{Limit: -1})
+			return got == nil, err
+		}, "limit"},
+		{"opcoes-de-dividas-invalidas: limit 101", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.List(ctx, fdOrgID, fdLedgerID, models.FeeDebtsListOpts{Limit: models.MaxLimit + 1})
+			return got == nil, err
+		}, "limit"},
+		{"opcoes-de-dividas-invalidas: balance key without alias", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.List(ctx, fdOrgID, fdLedgerID, models.FeeDebtsListOpts{BalanceKey: "default"})
+			return got == nil, err
+		}, "balance key"},
+		{"input-de-coleta-invalido-recusado: nil input", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.Collect(ctx, fdOrgID, fdLedgerID, nil)
+			return got == nil, err
+		}, "input cannot be nil"},
+		{"input-de-coleta-invalido-recusado: no alias", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.Collect(ctx, fdOrgID, fdLedgerID, models.NewCollectFeeDebtsInput(""))
+			return got == nil, err
+		}, "accountAlias"},
+		{"input-de-coleta-invalido-recusado: alias of 101 characters", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.Collect(ctx, fdOrgID, fdLedgerID, models.NewCollectFeeDebtsInput("@"+strings.Repeat("a", 100)))
+			return got == nil, err
+		}, "accountAlias"},
+		{"input-de-coleta-invalido-recusado: balance key of 101 characters", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.Collect(ctx, fdOrgID, fdLedgerID, models.NewCollectFeeDebtsInput(fdDebtorAlias).WithBalanceKey(strings.Repeat("b", 101)))
+			return got == nil, err
+		}, "balanceKey"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusOK, fdCollectWithCapResponse)
+
+			var isNil bool
+
+			var err error
+
+			require.NotPanics(t, func() {
+				isNil, err = tt.call(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), newTestFeeDebtsFacade(t, srv, true))
+			})
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), tt.wantField)
+			assert.True(t, isNil)
+			assert.Empty(t, rec.all(), "a locally refused call must never reach the server")
+		})
+	}
+}
+
+func TestFeeDebtsFacade_IteratorsRefuseInvalidOptions(t *testing.T) {
+	rec, srv := newAPServer(t, http.StatusOK, fdListFirstPage)
+
+	var errs int
+	for _, err := range newTestFeeDebtsFacade(t, srv, false).All(context.Background(), fdOrgID, fdLedgerID, models.FeeDebtsListOpts{Limit: -1}) {
+		require.Error(t, err)
+		assert.True(t, sdkerrors.IsValidationError(err))
+
+		errs++
+	}
+
+	assert.Equal(t, 1, errs)
+	assert.Empty(t, rec.all())
+}
+
+func TestFeeDebtsFacade_ServerRefusalsKeepStatusAndCode(t *testing.T) {
+	// recusa-do-servidor-em-fee-debts
+	tests := []struct {
+		name     string
+		status   int
+		body     string
+		wantCode string
+		call     func(ctx context.Context, f *feeDebtsFacade) (bool, error)
+	}{
+		{"debt not found", http.StatusNotFound, fdErrDebtNotFound, "0007", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.Get(ctx, fdOrgID, fdLedgerID, fdDebtID)
+			return got == nil, err
+		}},
+		{"account not found", http.StatusNotFound, fdErrAccountNotFound, "0007", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.Collect(ctx, fdOrgID, fdLedgerID, models.NewCollectFeeDebtsInput(fdDebtorAlias))
+			return got == nil, err
+		}},
+		{"invalid query parameter", http.StatusBadRequest, fdErrInvalidQuery, "0082", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.List(ctx, fdOrgID, fdLedgerID, models.FeeDebtsListOpts{Status: "nao_existe"})
+			return got == nil, err
+		}},
+		{"key in use by another request", http.StatusConflict, fdErrKeyInUse, "0084", func(ctx context.Context, f *feeDebtsFacade) (bool, error) {
+			got, err := f.Collect(ctx, fdOrgID, fdLedgerID, models.NewCollectFeeDebtsInput(fdDebtorAlias).WithMaxAmount("0.50").WithIdempotencyKey("co-chave-1"))
+			return got == nil, err
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, tt.status, tt.body)
+
+			isNil, err := tt.call(context.Background(), newTestFeeDebtsFacade(t, srv, false))
+			require.Error(t, err)
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, tt.status, sdkerrors.GetStatusCode(err))
+			assert.Equal(t, tt.wantCode, sdkErr.APICode)
+			assert.True(t, isNil)
+			assert.Len(t, rec.all(), 1)
+		})
+	}
+}
+
+func TestFeeDebtsFacade_ServerWithoutTheRoute(t *testing.T) {
+	// servidor-sem-a-rota-de-fee-debts: inferred, not executed against an older
+	// server; the SDK passes the 404 on.
+	for _, op := range fdOperations() {
+		t.Run(op.name, func(t *testing.T) {
+			_, srv := newAPServer(t, http.StatusNotFound, "")
+
+			isNil, err := op.call(context.Background(), newTestFeeDebtsFacade(t, srv, false), fdOrgID, fdLedgerID, fdDebtID)
+			require.Error(t, err)
+			assert.Equal(t, http.StatusNotFound, sdkerrors.GetStatusCode(err))
+			assert.True(t, isNil)
+		})
+	}
+}
+
+func TestFeeDebtsFacade_EmptySuccessBody(t *testing.T) {
+	// corpo-vazio-em-fee-debts: a 2xx without the resource is an error with a
+	// nil result, never a zero model or an empty page.
+	for _, op := range fdOperations() {
+		for _, body := range []string{"", "null", "{}"} {
+			t.Run(op.name+"/"+strconv.Quote(body), func(t *testing.T) {
+				_, srv := newAPServer(t, http.StatusOK, body)
+
+				isNil, err := op.call(context.Background(), newTestFeeDebtsFacade(t, srv, false), fdOrgID, fdLedgerID, fdDebtID)
+				require.Error(t, err)
+				assert.True(t, sdkerrors.IsResponseDecodeError(err), "want a response-decode error, got %v", err)
+				assert.True(t, isNil, "the result must be nil alongside the error")
+			})
+		}
+	}
+
+	for _, body := range []string{"[]", `"page"`, `{"items":{}}`} {
+		t.Run("List refuses "+strconv.Quote(body), func(t *testing.T) {
+			_, srv := newAPServer(t, http.StatusOK, body)
+
+			got, err := newTestFeeDebtsFacade(t, srv, false).List(context.Background(), fdOrgID, fdLedgerID, models.FeeDebtsListOpts{})
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsResponseDecodeError(err), "want a response-decode error, got %v", err)
+			assert.Nil(t, got)
 		})
 	}
 }
