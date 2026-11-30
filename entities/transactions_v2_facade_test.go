@@ -1632,3 +1632,86 @@ func TestTransactionsCountRefusesTheParentFilter(t *testing.T) {
 		assert.NotContains(t, query, "parent_transaction_id")
 	})
 }
+
+// TestTransactionsV2Facade_CreateRefusesContractFieldViolationsLocally pins that
+// the local checks on the optional create fields run through every create path,
+// not only in the model: each violation comes back as a validation error and no
+// request reaches the server, on the four single-ledger creates and on the two
+// cross-ledger creates, which validate the same input.
+func TestTransactionsV2Facade_CreateRefusesContractFieldViolationsLocally(t *testing.T) {
+	const routeUUID = "01a22d59-360f-7101-a5ab-f40526959073"
+
+	violations := []struct {
+		name string
+		mut  func(*models.CreateTransactionV2Input)
+	}{
+		{"scheme-invalido-recusado", func(in *models.CreateTransactionV2Input) { in.Scheme = "pix br" }},
+		{"subtype-longo-recusado", func(in *models.CreateTransactionV2Input) { in.SubType = strings.Repeat("a", 51) }},
+		{"id-e-alias-juntos-recusados", func(in *models.CreateTransactionV2Input) {
+			in.RouteID = routeUUID
+			in.RouteAlias = "pix-in"
+		}},
+		{"alias-fora-do-formato-recusado", func(in *models.CreateTransactionV2Input) { in.RouteAlias = "pix in" }},
+		{"alias-de-operacao-sem-rota-recusado", func(in *models.CreateTransactionV2Input) {
+			in.Credits[0].OperationRouteAlias = "dst"
+		}},
+		{"metadata-de-perna-aninhada-recusada", func(in *models.CreateTransactionV2Input) {
+			in.Debits[0].Metadata = map[string]any{"a": map[string]any{"b": 1}}
+		}},
+		{"excecao-de-bloqueio-invalida-recusada", func(in *models.CreateTransactionV2Input) { in.AccountBlockExceptionID = "abc" }},
+	}
+
+	creates := []struct {
+		name  string
+		input func() *models.CreateTransactionV2Input
+		call  func(context.Context, *transactionsV2Facade, *models.CreateTransactionV2Input) error
+	}{
+		{"CreateDirect", sampleV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateDirect(ctx, txOrgID, txLedgerID, in)
+			return err
+		}},
+		{"CreateHold", sampleV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateHold(ctx, txOrgID, txLedgerID, in)
+			return err
+		}},
+		{"CreateBlock", sampleV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateBlock(ctx, txOrgID, txLedgerID, in)
+			return err
+		}},
+		{"CreateUnblock", sampleV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateUnblock(ctx, txOrgID, txLedgerID, in)
+			return err
+		}},
+		{"CreateDirectCrossLedger", sampleCrossLedgerV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateDirectCrossLedger(ctx, in)
+			return err
+		}},
+		{"CreateHoldCrossLedger", sampleCrossLedgerV2Input, func(ctx context.Context, f *transactionsV2Facade, in *models.CreateTransactionV2Input) error {
+			_, err := f.CreateHoldCrossLedger(ctx, in)
+			return err
+		}},
+	}
+
+	for _, v := range violations {
+		for _, c := range creates {
+			t.Run(v.name+"/"+c.name, func(t *testing.T) {
+				var requests int
+
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					requests++
+
+					w.WriteHeader(http.StatusCreated)
+				}))
+				defer srv.Close()
+
+				input := c.input()
+				v.mut(input)
+
+				err := c.call(context.Background(), newTestTransactionsV2Facade(t, srv), input)
+				require.Error(t, err)
+				assert.True(t, sdkerrors.IsValidationError(err), "err = %v, want a validation error", err)
+				assert.Zero(t, requests, "a locally refused create must not reach the wire")
+			})
+		}
+	}
+}
