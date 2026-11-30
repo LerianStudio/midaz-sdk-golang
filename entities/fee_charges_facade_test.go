@@ -386,19 +386,39 @@ func TestFeeChargesFacade_ChargeIdempotency(t *testing.T) {
 		assert.Empty(t, req.header.Values("X-TTL"), "the server reads no X-TTL on this route")
 	})
 
+	// A blank key, from the input or the context, refuses the charge like a
+	// missing one: it is not sent, and it does not fall through to the next
+	// source.
 	for _, tc := range []struct {
-		name string
-		ctx  context.Context
-		gate bool
+		name  string
+		ctx   context.Context
+		gate  bool
+		input *models.ChargeServiceFeesInput
 	}{
-		{"cobranca-sem-chave-recusada", context.Background(), false},
-		{"generation suppressed by the context", sdkctx.WithoutAutoIdempotency(context.Background()), true},
+		{"cobranca-sem-chave-recusada", context.Background(), false, models.NewChargeServiceFeesInput("EXTRATO")},
+		{"generation suppressed by the context", sdkctx.WithoutAutoIdempotency(context.Background()), true, models.NewChargeServiceFeesInput("EXTRATO")},
+		{"blank input key beside a context key", sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), false,
+			models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("  ")},
+		{"blank input key with generation on", sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), true,
+			models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("  ")},
+		{"blank context key", sdkctx.WithIdempotencyKey(context.Background(), "  "), false, models.NewChargeServiceFeesInput("EXTRATO")},
+		{"blank context key with generation on", sdkctx.WithIdempotencyKey(context.Background(), "  "), true, models.NewChargeServiceFeesInput("EXTRATO")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rec, got, err := charge(t, tc.ctx, tc.gate, models.NewChargeServiceFeesInput("EXTRATO"))
+			rec, got, err := charge(t, tc.ctx, tc.gate, tc.input)
 			require.Error(t, err)
 			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
-			assert.Contains(t, err.Error(), "missing required parameter: IdempotencyKey")
+
+			for _, want := range []string{
+				"IdempotencyKey is required",
+				"ChargeServiceFeesInput.IdempotencyKey",
+				"WithIdempotencyKey",
+				"sdkctx.WithIdempotencyKey",
+				"midaz.WithIdempotency(true)",
+			} {
+				assert.Contains(t, err.Error(), want)
+			}
+
 			assert.Nil(t, got)
 			assert.Empty(t, rec.all(), "a charge without a key must never reach the server")
 		})

@@ -9,6 +9,7 @@ import (
 	"iter"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
@@ -30,18 +31,18 @@ import (
 //
 // # Idempotency
 //
-// Charge always carries X-Idempotency, which the server requires on this
-// route. The key comes from the input, then the context, then a generated one
-// when the client enables idempotency; when none resolves, Charge is refused
-// locally and nothing is sent. With the key the server answers a repeat with
-// the recorded charge, so the SDK may retry a transient failure. A generated
-// key is new on every call: it protects a transport retry of one call, not a
-// second call of the application, so set a key of your own to charge at most
-// once. A retry under a caller-supplied key (input or context) may meet the
-// first attempt still in flight and get 409/0084, which is passed on; under a
-// key the SDK generated, the retry layer retries that 409/0084 itself, because
-// the claim is the call's own earlier attempt. X-TTL is not sent: the server
-// does not read it here.
+// Charge always carries X-Idempotency, which the server requires on this route.
+// The key comes from the input, then the context, then a generated one when the
+// client enables idempotency; when none resolves, or the resolved one is blank,
+// Charge is refused locally and nothing is sent. With the key the server
+// answers a repeat with the recorded charge, so the SDK may retry a transient
+// failure. A generated key is new on every call: it protects a transport retry
+// of one call, not a second call of the application, so set a key of your own
+// to charge at most once. A retry under a caller-supplied key (input or
+// context) may meet the first attempt still in flight and get 409/0084, which
+// is passed on; under a key the SDK generated, the retry layer retries that
+// 409/0084 itself, because the claim is the call's own earlier attempt. X-TTL
+// is not sent: the server does not read it here.
 //
 // Cancel never carries X-Idempotency, in any configuration: the server does not
 // read it on this route and answers a second cancel from the charge's state
@@ -66,19 +67,25 @@ func newFeeChargesFacade(ledger *genledger.ClientWithResponses, enableIdempotenc
 	return &feeChargesFacade{ledger: ledger, enableIdempotency: enableIdempotency}
 }
 
+// chargeKeyRequired is the message of the local refusal of a fee charge
+// without an idempotency key.
+const chargeKeyRequired = "IdempotencyKey is required: set ChargeServiceFeesInput.IdempotencyKey (WithIdempotencyKey), " +
+	"put a key on the context with sdkctx.WithIdempotencyKey, or enable client idempotency with midaz.WithIdempotency(true)"
+
 // Charge charges the service codes of the input to an account, one unit per
 // occurrence, against the account's plan, and returns the recorded charge.
 //
-// The idempotency key is required: it comes from input.IdempotencyKey, then
-// the context (sdkctx.WithIdempotencyKey), then a generated one when the
-// client enables idempotency. When none resolves, Charge returns a validation
-// error naming IdempotencyKey and sends nothing. A generated key is new on
-// every call, so it protects a transport retry of this call but not a second
-// call of the application: set a key of your own to charge at most once. With
-// the key a transient failure is retried. A retry under a caller-supplied key
-// that meets the first attempt still in flight gets 409/0084, which is passed
-// on; under a generated key the retry layer retries that 409/0084 itself.
-// X-TTL is not sent.
+// The idempotency key is required: it comes from input.IdempotencyKey, then the
+// context (sdkctx.WithIdempotencyKey), then a generated one when the client
+// enables idempotency. When none resolves, or the one that resolves is blank,
+// Charge returns a validation error naming IdempotencyKey and the three ways to
+// supply it, and sends nothing; a blank key does not fall through to the next
+// source. A generated key is new on every call, so it protects a transport
+// retry of this call but not a second call of the application: set a key of
+// your own to charge at most once. With the key a transient failure is retried.
+// A retry under a caller-supplied key that meets the first attempt still in
+// flight gets 409/0084, which is passed on; under a generated key the retry
+// layer retries that 409/0084 itself. X-TTL is not sent.
 func (f *feeChargesFacade) Charge(ctx context.Context, orgID, ledgerID, accountID string, input *models.ChargeServiceFeesInput) (*models.FeeCharge, error) {
 	const operation = "V2.FeeCharges.Charge"
 
@@ -92,8 +99,8 @@ func (f *feeChargesFacade) Charge(ctx context.Context, orgID, ledgerID, accountI
 
 	// The server reads no X-TTL on this route, so the resolved TTL is dropped.
 	key, _, mark := resolveIdempotency(ctx, input.IdempotencyKey, f.enableIdempotency)
-	if key == "" {
-		return nil, errors.NewMissingParameterError(operation, "IdempotencyKey")
+	if strings.TrimSpace(key) == "" {
+		return nil, errors.NewValidationError(operation, chargeKeyRequired, nil)
 	}
 
 	params := &genledger.ChargeServiceFeesV2Params{XIdempotency: key}
