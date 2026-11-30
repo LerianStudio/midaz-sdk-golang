@@ -1,0 +1,171 @@
+// Copyright 2025 Lerian Studio
+// SPDX-License-Identifier: Elastic-2.0
+
+package models
+
+import (
+	"time"
+)
+
+// FeeDebtStatus narrows a fee debt listing by what remains of each debt.
+type FeeDebtStatus string
+
+const (
+	// FeeDebtStatusOpen lists the debts whose remaining amount is above zero.
+	FeeDebtStatusOpen FeeDebtStatus = "open"
+
+	// FeeDebtStatusSettled lists every other debt: paid or canceled in full.
+	FeeDebtStatusSettled FeeDebtStatus = "settled"
+)
+
+// FeeDebtOriginType is the mechanism whose fee opened a fee debt. Decoding
+// accepts any value, so an origin a newer server adds reads as its raw string.
+type FeeDebtOriginType string
+
+const (
+	// FeeDebtOriginTypeFeePackage is a fee of a fee package charged on a
+	// transaction.
+	FeeDebtOriginTypeFeePackage FeeDebtOriginType = "fee_package"
+
+	// FeeDebtOriginTypeAccountPlan is a fee of the debtor's account plan
+	// charged on a transaction.
+	FeeDebtOriginTypeAccountPlan FeeDebtOriginType = "account_plan"
+
+	// FeeDebtOriginTypeFeeCharge is a service fee charged through the fee
+	// charges of an account.
+	FeeDebtOriginTypeFeeCharge FeeDebtOriginType = "fee_charge"
+
+	// FeeDebtOriginTypeBillingCharge is a maintenance fee charged through a
+	// billing charge, identified by the charge.
+	FeeDebtOriginTypeBillingCharge FeeDebtOriginType = "billing_charge"
+
+	// FeeDebtOriginTypeBillingPackage is a maintenance fee charged before the
+	// ledger recorded billing charges, identified by the package.
+	FeeDebtOriginTypeBillingPackage FeeDebtOriginType = "billing_package"
+)
+
+// FeeDebtEntryKind is the kind of a recorded change of a fee debt. Decoding
+// accepts any value, so a kind a newer server adds reads as its raw string.
+type FeeDebtEntryKind string
+
+const (
+	// FeeDebtEntryKindOpened is the opening of the debt.
+	FeeDebtEntryKindOpened FeeDebtEntryKind = "opened"
+
+	// FeeDebtEntryKindSettled is a payment of the debt, by a later credit or a
+	// collection.
+	FeeDebtEntryKindSettled FeeDebtEntryKind = "settled"
+
+	// FeeDebtEntryKindCanceled is the cancellation of what stayed open, when
+	// the charge that opened the debt is canceled.
+	FeeDebtEntryKindCanceled FeeDebtEntryKind = "canceled"
+
+	// FeeDebtEntryKindRefunded is a refund recorded on the debt.
+	FeeDebtEntryKindRefunded FeeDebtEntryKind = "refunded"
+
+	// FeeDebtEntryKindReopened is a reopening recorded on the debt.
+	FeeDebtEntryKindReopened FeeDebtEntryKind = "reopened"
+)
+
+// FeeDebt is the share of a deferrable fee a debtor balance could not fund,
+// owed to a fee account and settled by the debtor's later credits or by a
+// collection. The SDK follows the Midaz 4.6.0 contract of this route, served
+// on /v2 only.
+type FeeDebt struct {
+	// ID is the debt identifier: the origin transaction id and the fee debit
+	// posting the debt opened in, as <transactionId>:from:0:debit. It is not a
+	// UUID.
+	ID string `json:"id"`
+
+	// OrganizationID is the organization that owns the ledger.
+	OrganizationID string `json:"organizationId"`
+
+	// LedgerID is the ledger of the debt.
+	LedgerID string `json:"ledgerId"`
+
+	// DebtorBalance is the debtor balance, as alias#key.
+	DebtorBalance string `json:"debtorBalance"`
+
+	// CreditBalance is the fee account balance the debt pays, as alias#key.
+	CreditBalance string `json:"creditBalance"`
+
+	// OriginTransactionID is the transaction that opened the debt.
+	OriginTransactionID string `json:"originTransactionId"`
+
+	// Origin is the mechanism whose fee opened the debt; nil when the server
+	// sends none. The contract leaves it absent on a debt recorded before the
+	// ledger kept the origin that carries no FeePackageID; such a debt with a
+	// FeePackageID reads as of origin fee_package.
+	Origin *FeeDebtOrigin `json:"origin,omitempty"`
+
+	// FeePackageID is the fee package that charged the fee; empty unless a fee
+	// package opened the debt.
+	FeePackageID string `json:"feePackageId,omitempty"`
+
+	// AssetCode is the asset of the debt.
+	AssetCode string `json:"assetCode"`
+
+	// Seq is the settlement order among the debtor's debts, oldest first.
+	Seq int `json:"seq"`
+
+	// OpenedAmount is the amount the debt opened with, as the server
+	// serializes it (for example "5").
+	OpenedAmount string `json:"openedAmount"`
+
+	// Remaining is what is still owed, as the server serializes it; "0" once
+	// the debt is paid or canceled in full.
+	Remaining string `json:"remaining"`
+
+	// Entries are the recorded changes of the debt, oldest first.
+	Entries []FeeDebtEntry `json:"entries"`
+
+	// OpenedAt is when the debt opened; nil when the server does not send it.
+	OpenedAt *time.Time `json:"openedAt,omitempty"`
+
+	// CreatedAt is when the earliest recorded change was applied.
+	CreatedAt time.Time `json:"createdAt"`
+
+	// UpdatedAt is when the latest recorded change was applied.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// FeeDebtOrigin is the mechanism whose fee opened a fee debt.
+type FeeDebtOrigin struct {
+	// Type is the kind of mechanism.
+	Type FeeDebtOriginType `json:"type"`
+
+	// ID identifies the fee package, account plan, fee charge, billing charge
+	// or billing package that Type names.
+	ID string `json:"id"`
+}
+
+// FeeDebtEntry is one recorded change of a fee debt.
+type FeeDebtEntry struct {
+	// Kind is the kind of change.
+	Kind FeeDebtEntryKind `json:"kind"`
+
+	// TransactionID is the transaction that recorded the change.
+	TransactionID string `json:"transactionId"`
+
+	// PostingRef is the posting of the transaction the change refers to (for
+	// example "from:0:debit" or "collect"); empty when the server sends none,
+	// as on a canceled entry.
+	PostingRef string `json:"postingRef,omitempty"`
+
+	// Amount is the amount of the change, as the server serializes it.
+	Amount string `json:"amount"`
+
+	// AppliedAt is when the change was applied.
+	AppliedAt time.Time `json:"appliedAt"`
+}
+
+// FeeDebtCollection is the outcome of collecting a balance's open fee debts.
+type FeeDebtCollection struct {
+	// Collected is the amount settled, as the server serializes it; "0" when
+	// nothing was collected.
+	Collected string `json:"collected"`
+
+	// TransactionID is the transaction recording the settlement; nil when
+	// nothing was collected.
+	TransactionID *string `json:"transactionId,omitempty"`
+}
