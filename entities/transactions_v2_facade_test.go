@@ -1547,10 +1547,8 @@ func TestTransactionsV2Facade_CreateRelaysServerRefusals(t *testing.T) {
 }
 
 // TestTransactionsCountRefusesTheParentFilter pins the parent filter on the two
-// counts: refused on both surfaces before anything is sent (the /v2 count would
-// accept it and return the unnarrowed total), while the filters the counts and
-// lists already refused keep the exact error they had, and the declared count
-// filters still reach the wire without it.
+// counts: refused on both surfaces before anything is sent, whether well formed
+// (the /v2 count would accept it and return the unnarrowed total) or not a UUID.
 func TestTransactionsCountRefusesTheParentFilter(t *testing.T) {
 	const parentID = "01a22d8c-33ec-7828-9b9b-85b4684bd764"
 
@@ -1578,6 +1576,39 @@ func TestTransactionsCountRefusesTheParentFilter(t *testing.T) {
 			t.Fatalf("issued %d requests; the parent filter must be refused before the wire", requests)
 		}
 	})
+
+	t.Run("filtro-por-pai-invalido-recusado", func(t *testing.T) {
+		var requests int
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+
+			w.Header().Set("X-Total-Count", "14")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: "abc"}}
+
+		assertCountRefuses(t, "Transactions.Count", "ParentTransactionID", func() (int, error) {
+			return newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
+		})
+		assertCountRefuses(t, "V2.Transactions.Count", "ParentTransactionID", func() (int, error) {
+			return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
+		})
+
+		if requests != 0 {
+			t.Fatalf("issued %d requests; a malformed parent filter must be refused before the wire", requests)
+		}
+	})
+}
+
+// TestTransactionsRefusedFiltersKeepTheirError pins that the parent filter left
+// the filters the lists and counts already refused exactly as they were: the
+// same error text, also when the parent filter is set beside them, and the
+// declared count filters still reach the wire without parent_transaction_id.
+func TestTransactionsRefusedFiltersKeepTheirError(t *testing.T) {
+	const parentID = "01a22d8c-33ec-7828-9b9b-85b4684bd764"
 
 	t.Run("demais-filtros-inalterados", func(t *testing.T) {
 		const (
@@ -1619,6 +1650,38 @@ func TestTransactionsCountRefusesTheParentFilter(t *testing.T) {
 
 		_, err = newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, asset)
 		require.EqualError(t, err, "validation error during V2.Transactions.Count"+countRefusal)
+
+		// Beside the parent filter, the list still names only Status: its
+		// refusal runs first and its text is unchanged.
+		statusAndParent := status
+		statusAndParent.Filters.ParentTransactionID = parentID
+
+		_, err = newTestTransactionsFacade(t, srv).List(context.Background(), txOrgID, txLedgerID, statusAndParent)
+		require.EqualError(t, err, "validation error during Transactions.List"+listRefusal)
+
+		_, err = newTestTransactionsV2Facade(t, srv).List(context.Background(), txOrgID, txLedgerID, statusAndParent)
+		require.EqualError(t, err, "validation error during V2.Transactions.List"+listRefusal)
+
+		// The count names every refused filter it was given, the parent filter
+		// after the ones it refused before.
+		assetAndParent := asset
+		assetAndParent.Filters.ParentTransactionID = parentID
+
+		for _, surface := range []struct {
+			name  string
+			count func() (int, error)
+		}{
+			{"Transactions.Count", func() (int, error) {
+				return newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, assetAndParent)
+			}},
+			{"V2.Transactions.Count", func() (int, error) {
+				return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, assetAndParent)
+			}},
+		} {
+			_, err = surface.count()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "does not narrow by AssetCode, ParentTransactionID on either surface", surface.name)
+		}
 
 		require.Zero(t, requests, "a refused filter must not reach the wire")
 
