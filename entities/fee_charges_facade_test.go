@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -554,4 +555,213 @@ func TestFeeChargesFacade_CancelRetry(t *testing.T) {
 		assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
 		assert.Len(t, rec.all(), 1, "a keyless fee charge cancel is sent exactly once")
 	})
+}
+
+// fcOperation is one of the four facade operations, called with four path
+// values in the order its path takes them.
+type fcOperation struct {
+	name   string
+	params [4]string
+	call   func(ctx context.Context, f *feeChargesFacade, org, ledger, account, id string) (bool, error)
+}
+
+func fcOperations() []fcOperation {
+	account := [4]string{"orgID", "ledgerID", "accountID", ""}
+	charge := [4]string{"orgID", "ledgerID", "accountID", "id"}
+
+	return []fcOperation{
+		{"Charge", account, func(ctx context.Context, f *feeChargesFacade, org, ledger, account, _ string) (bool, error) {
+			got, err := f.Charge(ctx, org, ledger, account, models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("fc-1"))
+			return got == nil, err
+		}},
+		{"List", account, func(ctx context.Context, f *feeChargesFacade, org, ledger, account, _ string) (bool, error) {
+			got, err := f.List(ctx, org, ledger, account, models.FeeChargesListOpts{})
+			return got == nil, err
+		}},
+		{"Get", charge, func(ctx context.Context, f *feeChargesFacade, org, ledger, account, id string) (bool, error) {
+			got, err := f.Get(ctx, org, ledger, account, id)
+			return got == nil, err
+		}},
+		{"Cancel", charge, func(ctx context.Context, f *feeChargesFacade, org, ledger, account, id string) (bool, error) {
+			got, err := f.Cancel(ctx, org, ledger, account, id)
+			return got == nil, err
+		}},
+	}
+}
+
+func TestFeeChargesFacade_PathIDRefusals(t *testing.T) {
+	// identificador-invalido-em-fee-charges
+	valid := [4]string{fcOrgID, fcLedgerID, fcAccountID, fcChargeID}
+
+	for _, op := range fcOperations() {
+		for position, param := range op.params {
+			if param == "" {
+				continue
+			}
+
+			for _, bad := range []string{"", "..", "a/b", "a%2Fb", " " + valid[position]} {
+				t.Run(op.name+"/"+param+"="+strconv.Quote(bad), func(t *testing.T) {
+					rec, srv := newAPServer(t, http.StatusOK, fcGetResponse)
+
+					values := valid
+					values[position] = bad
+
+					isNil, err := op.call(context.Background(), newTestFeeChargesFacade(t, srv, true), values[0], values[1], values[2], values[3])
+					require.Error(t, err)
+					assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+					assert.Contains(t, err.Error(), param)
+					assert.True(t, isNil)
+					assert.Empty(t, rec.all(), "a refused path id must never reach the server")
+				})
+			}
+		}
+	}
+}
+
+func TestFeeChargesFacade_LocalRefusals(t *testing.T) {
+	tooMany := make([]string, 101)
+	for i := range tooMany {
+		tooMany[i] = "EXTRATO"
+	}
+
+	tests := []struct {
+		name      string
+		call      func(ctx context.Context, f *feeChargesFacade) (bool, error)
+		wantField string
+	}{
+		{"input-de-cobranca-invalido-recusado: nil input", func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+			got, err := f.Charge(ctx, fcOrgID, fcLedgerID, fcAccountID, nil)
+			return got == nil, err
+		}, "input cannot be nil"},
+		{"input-de-cobranca-invalido-recusado: no service codes", func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+			got, err := f.Charge(ctx, fcOrgID, fcLedgerID, fcAccountID, models.NewChargeServiceFeesInput())
+			return got == nil, err
+		}, "serviceCodes"},
+		{"input-de-cobranca-invalido-recusado: 101 service codes", func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+			got, err := f.Charge(ctx, fcOrgID, fcLedgerID, fcAccountID, models.NewChargeServiceFeesInput(tooMany...))
+			return got == nil, err
+		}, "serviceCodes"},
+		{"input-de-cobranca-invalido-recusado: description of 257 characters", func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+			got, err := f.Charge(ctx, fcOrgID, fcLedgerID, fcAccountID, models.NewChargeServiceFeesInput("EXTRATO").WithDescription(strings.Repeat("a", 257)))
+			return got == nil, err
+		}, "description"},
+		{"opcoes-de-listagem-invalidas: period 2026-13", func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+			got, err := f.List(ctx, fcOrgID, fcLedgerID, fcAccountID, models.FeeChargesListOpts{Period: "2026-13"})
+			return got == nil, err
+		}, "period"},
+		{"opcoes-de-listagem-invalidas: limit 101", func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+			got, err := f.List(ctx, fcOrgID, fcLedgerID, fcAccountID, models.FeeChargesListOpts{PageListOpts: models.PageListOpts{Limit: 101}})
+			return got == nil, err
+		}, "limit"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusCreated, fcChargePaidResponse)
+
+			var isNil bool
+
+			var err error
+
+			require.NotPanics(t, func() {
+				isNil, err = tt.call(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), newTestFeeChargesFacade(t, srv, true))
+			})
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), tt.wantField)
+			assert.True(t, isNil)
+			assert.Empty(t, rec.all(), "a locally refused call must never reach the server")
+		})
+	}
+}
+
+func TestFeeChargesFacade_IteratorsRefuseInvalidOptions(t *testing.T) {
+	rec, srv := newAPServer(t, http.StatusOK, fcListPage1Response)
+
+	var errs int
+	for _, err := range newTestFeeChargesFacade(t, srv, false).All(context.Background(), fcOrgID, fcLedgerID, fcAccountID, models.FeeChargesListOpts{Period: "2026-13"}) {
+		require.Error(t, err)
+		assert.True(t, sdkerrors.IsValidationError(err))
+
+		errs++
+	}
+
+	assert.Equal(t, 1, errs)
+	assert.Empty(t, rec.all())
+}
+
+func TestFeeChargesFacade_ServerRefusalsKeepStatusAndCode(t *testing.T) {
+	// recusa-do-servidor-em-fee-charges
+	chargeCall := func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+		got, err := f.Charge(ctx, fcOrgID, fcLedgerID, fcAccountID, models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("fc-1"))
+		return got == nil, err
+	}
+
+	tests := []struct {
+		name     string
+		status   int
+		body     string
+		wantCode string
+		call     func(ctx context.Context, f *feeChargesFacade) (bool, error)
+	}{
+		{"unknown service code", http.StatusUnprocessableEntity, fcErrUnknownServiceCode, "0549", chargeCall},
+		{"key in use by another request", http.StatusConflict, fcErrKeyInUse, "0084", chargeCall},
+		{"unknown field", http.StatusBadRequest, fcErrUnknownField, "0053", chargeCall},
+		{"charge not found on read", http.StatusNotFound, fcErrChargeNotFound, "0007", func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+			got, err := f.Get(ctx, fcOrgID, fcLedgerID, fcAccountID, fcChargeID)
+			return got == nil, err
+		}},
+		{"charge not found on cancel", http.StatusNotFound, fcErrChargeNotFound, "0007", func(ctx context.Context, f *feeChargesFacade) (bool, error) {
+			got, err := f.Cancel(ctx, fcOrgID, fcLedgerID, fcAccountID, fcChargeID)
+			return got == nil, err
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, tt.status, tt.body)
+
+			isNil, err := tt.call(context.Background(), newTestFeeChargesFacade(t, srv, false))
+			require.Error(t, err)
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, tt.status, sdkerrors.GetStatusCode(err))
+			assert.Equal(t, tt.wantCode, sdkErr.APICode)
+			assert.True(t, isNil)
+			assert.Len(t, rec.all(), 1)
+		})
+	}
+}
+
+func TestFeeChargesFacade_ServerWithoutTheRoute(t *testing.T) {
+	// servidor-sem-a-rota-de-fee-charges: inferred, not executed against an
+	// older server; the SDK passes the 404 on.
+	for _, op := range fcOperations() {
+		t.Run(op.name, func(t *testing.T) {
+			_, srv := newAPServer(t, http.StatusNotFound, "")
+
+			isNil, err := op.call(context.Background(), newTestFeeChargesFacade(t, srv, false), fcOrgID, fcLedgerID, fcAccountID, fcChargeID)
+			require.Error(t, err)
+			assert.Equal(t, http.StatusNotFound, sdkerrors.GetStatusCode(err))
+			assert.True(t, isNil)
+		})
+	}
+}
+
+func TestFeeChargesFacade_EmptySuccessBody(t *testing.T) {
+	// corpo-vazio-em-fee-charges: a 2xx without the charge is an error with a
+	// nil result, never a zero model; the listing is refused the same way.
+	for _, op := range fcOperations() {
+		for _, body := range []string{"", "null", "{}"} {
+			t.Run(op.name+"/"+strconv.Quote(body), func(t *testing.T) {
+				_, srv := newAPServer(t, http.StatusOK, body)
+
+				isNil, err := op.call(context.Background(), newTestFeeChargesFacade(t, srv, false), fcOrgID, fcLedgerID, fcAccountID, fcChargeID)
+				require.Error(t, err)
+				assert.True(t, sdkerrors.IsResponseDecodeError(err), "want a response-decode error, got %v", err)
+				assert.True(t, isNil, "the result must be nil alongside the error")
+			})
+		}
+	}
 }

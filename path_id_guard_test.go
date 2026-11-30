@@ -233,6 +233,23 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 			_, err := c.V2.FeeDebts.Collect(ctx, "", "led-1", models.NewCollectFeeDebtsInput("@debtor"))
 			return err
 		}},
+		{"fee charges listing", "accountID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeCharges.List(ctx, "org-1", "led-1", "", models.FeeChargesListOpts{})
+			return err
+		}},
+		{"fee charges", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeCharges.Get(ctx, "org-1", "led-1", "acc-1", "")
+			return err
+		}},
+		{"fee charge", "accountID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeCharges.Charge(ctx, "org-1", "led-1", "",
+				models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("k-1"))
+			return err
+		}},
+		{"fee charge cancel", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeCharges.Cancel(ctx, "org-1", "led-1", "acc-1", "")
+			return err
+		}},
 
 		// --- Tracer surface ---
 		{"rules", "id", func(ctx context.Context, c *Client) error {
