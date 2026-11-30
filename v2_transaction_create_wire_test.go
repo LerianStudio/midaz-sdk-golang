@@ -309,3 +309,164 @@ func TestV2TransactionCreateSkip(t *testing.T) {
 		require.True(t, sdkerrors.IsSkipNotPermitted(err), "want 0490 as IsSkipNotPermitted, got %v", err)
 	})
 }
+
+// TestV2TransactionCreateContractFields pins the optional contract fields on the
+// body of all four create actions, as the caller typed them. The action is not
+// consulted: accountBlockExceptionId travels on hold too, because refusing it
+// there is the server's call (0509), not the SDK's.
+func TestV2TransactionCreateContractFields(t *testing.T) {
+	const (
+		orgID     = "11111111-1111-1111-1111-111111111111"
+		ledgerID  = "22222222-2222-2222-2222-222222222222"
+		exception = "01a22d59-360f-7101-a5ab-f40526959073"
+		scope     = `"organizationId":"` + orgID + `","ledgerId":"` + ledgerID + `"`
+	)
+
+	newInput := func() *models.CreateTransactionV2Input {
+		return &models.CreateTransactionV2Input{
+			Asset:   "USD",
+			Amount:  "10",
+			Debits:  []models.TransactionV2Leg{{Alias: "@src", Amount: "10"}},
+			Credits: []models.TransactionV2Leg{{Alias: "@dst", Amount: "10"}},
+		}
+	}
+
+	scenarios := []struct {
+		name string
+		mut  func(*models.CreateTransactionV2Input)
+		want string
+	}{
+		{
+			name: "scheme-e-subtype-enviados",
+			mut: func(in *models.CreateTransactionV2Input) {
+				in.Scheme = " pix "
+				in.SubType = " Instant "
+			},
+			want: `{"asset":"USD","amount":"10",` +
+				`"debits":[{"alias":"@src",` + scope + `,"amount":"10"}],` +
+				`"credits":[{"alias":"@dst",` + scope + `,"amount":"10"}],` +
+				`"scheme":" pix ","subType":" Instant "}`,
+		},
+		{
+			name: "aliases-de-rota-enviados",
+			mut: func(in *models.CreateTransactionV2Input) {
+				in.RouteAlias = "pix-in"
+				in.OperationRouteAlias = "src"
+				in.Credits[0].OperationRouteAlias = "dst"
+			},
+			want: `{"asset":"USD","amount":"10",` +
+				`"debits":[{"alias":"@src",` + scope + `,"amount":"10"}],` +
+				`"credits":[{"alias":"@dst",` + scope + `,"amount":"10","operationRouteAlias":"dst"}],` +
+				`"routeAlias":"pix-in","operationRouteAlias":"src"}`,
+		},
+		{
+			name: "metadata-de-perna-enviada",
+			mut: func(in *models.CreateTransactionV2Input) {
+				in.Debits[0].Metadata = map[string]any{"perna": "debito"}
+			},
+			want: `{"asset":"USD","amount":"10",` +
+				`"debits":[{"alias":"@src",` + scope + `,"amount":"10","metadata":{"perna":"debito"}}],` +
+				`"credits":[{"alias":"@dst",` + scope + `,"amount":"10"}]}`,
+		},
+		{
+			name: "excecao-de-bloqueio-enviada",
+			mut: func(in *models.CreateTransactionV2Input) {
+				in.AccountBlockExceptionID = exception
+			},
+			want: `{"asset":"USD","amount":"10",` +
+				`"debits":[{"alias":"@src",` + scope + `,"amount":"10"}],` +
+				`"credits":[{"alias":"@dst",` + scope + `,"amount":"10"}],` +
+				`"accountBlockExceptionId":"` + exception + `"}`,
+		},
+	}
+
+	for _, action := range v2CreateActions {
+		for _, sc := range scenarios {
+			t.Run(sc.name+"/"+action.name, func(t *testing.T) {
+				var (
+					requests int
+					gotPath  string
+					gotBody  []byte
+				)
+
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					requests++
+					gotPath = r.URL.Path
+					gotBody, _ = io.ReadAll(r.Body)
+
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusCreated)
+					_, _ = w.Write([]byte(`{"id":"33333333-3333-3333-3333-333333333333","status":{"code":"APPROVED"}}`))
+				}))
+				defer srv.Close()
+
+				c, err := New(WithConfig(createTestConfig(t)), WithBaseURL(srv.URL))
+				require.NoError(t, err)
+
+				input := newInput()
+				sc.mut(input)
+
+				require.NoError(t, action.call(context.Background(), c, orgID, ledgerID, input))
+				require.Equal(t, 1, requests)
+				require.Equal(t, action.wantPath, gotPath)
+				require.Equal(t, sc.want, string(gotBody),
+					"the body must carry the new fields exactly as the caller typed them, and nothing else new")
+			})
+		}
+	}
+}
+
+// TestV2TransactionCreateDoesNotMutateCallerInputWithContractFields extends the
+// no-mutation guard to the new fields: scheme and subType are checked in their
+// normalized form, and legs are copied shallowly, so a leg's metadata map is
+// shared with the caller. Neither the values nor that map may change.
+func TestV2TransactionCreateDoesNotMutateCallerInputWithContractFields(t *testing.T) {
+	newInput := func() *models.CreateTransactionV2Input {
+		return &models.CreateTransactionV2Input{
+			Asset:   "USD",
+			Amount:  "10",
+			Scheme:  " Pix ",
+			SubType: " Instant ",
+			Debits: []models.TransactionV2Leg{{
+				Alias: "@src", Amount: "10", Metadata: map[string]any{"perna": "debito", "seq": 1},
+			}},
+			Credits: []models.TransactionV2Leg{{
+				Alias: "@dst", Amount: "10", Metadata: map[string]any{"perna": "credito"},
+			}},
+		}
+	}
+
+	for _, action := range v2CreateActions {
+		t.Run(action.name, func(t *testing.T) {
+			var gotBody []byte
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotBody, _ = io.ReadAll(r.Body)
+
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(`{"id":"33333333-3333-3333-3333-333333333333","status":{"code":"APPROVED"}}`))
+			}))
+			defer srv.Close()
+
+			c, err := New(WithConfig(createTestConfig(t)), WithBaseURL(srv.URL))
+			require.NoError(t, err)
+
+			input := newInput()
+			require.NoError(t, action.call(context.Background(), c,
+				"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", input))
+
+			require.Equal(t, newInput(), input,
+				"the caller's input, leg metadata included, must come back exactly as it was handed in")
+
+			var wire struct {
+				Scheme  string `json:"scheme"`
+				SubType string `json:"subType"`
+			}
+
+			require.NoError(t, json.Unmarshal(gotBody, &wire), "body: %s", gotBody)
+			require.Equal(t, " Pix ", wire.Scheme, "the SDK checks the normalized scheme but sends the caller's")
+			require.Equal(t, " Instant ", wire.SubType, "the SDK checks the normalized subType but sends the caller's")
+		})
+	}
+}
