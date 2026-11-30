@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
 // The literals below are response bodies captured from a local Midaz ledger
@@ -266,4 +268,72 @@ func TestChargeServiceFeesInput_JSON(t *testing.T) {
 
 		assert.Equal(t, `{"serviceCodes":["TALAO","TALAO"]}`, string(body))
 	})
+}
+
+func TestFeeChargesListOpts_Validate(t *testing.T) {
+	// opcoes-de-listagem-invalidas: month 13 and limit 101 are refused.
+	tests := []struct {
+		name    string
+		opts    FeeChargesListOpts
+		wantErr string
+	}{
+		{"zero value", FeeChargesListOpts{}, ""},
+		{"limit at max", FeeChargesListOpts{PageListOpts: PageListOpts{Limit: MaxLimit}}, ""},
+		{"valid period", FeeChargesListOpts{Period: "2026-11"}, ""},
+		{"limit, page and period", FeeChargesListOpts{PageListOpts: PageListOpts{Limit: 2, Page: 2}, Period: "2026-11"}, ""},
+		{"limit 101", FeeChargesListOpts{PageListOpts: PageListOpts{Limit: 101}}, "limit exceeds maximum"},
+		{"negative limit", FeeChargesListOpts{PageListOpts: PageListOpts{Limit: -1}}, "limit must be non-negative"},
+		{"negative page", FeeChargesListOpts{PageListOpts: PageListOpts{Page: -1}}, "page must be non-negative"},
+		{"month 13", FeeChargesListOpts{Period: "2026-13"}, "period must be YYYY-MM"},
+		{"one-digit month", FeeChargesListOpts{Period: "2026-1"}, "period must be YYYY-MM"},
+		{"full date", FeeChargesListOpts{Period: "2026-11-01"}, "period must be YYYY-MM"},
+		{"garbage", FeeChargesListOpts{Period: "xx"}, "period must be YYYY-MM"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.opts.Validate()
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
+}
+
+func TestFeeChargesListOpts_ToQueryParams(t *testing.T) {
+	tests := []struct {
+		name string
+		opts FeeChargesListOpts
+		want map[string]string
+	}{
+		{"without options", FeeChargesListOpts{}, map[string]string{}},
+		{
+			"limit, page and period",
+			FeeChargesListOpts{PageListOpts: PageListOpts{Limit: 2, Page: 2}, Period: "2026-11"},
+			map[string]string{"limit": "2", "page": "2", "period": "2026-11"},
+		},
+		{
+			"only the documented keys",
+			FeeChargesListOpts{PageListOpts: PageListOpts{
+				Limit:         10,
+				Page:          1,
+				SortDirection: SortDescending,
+				StartDate:     "2026-01-01",
+				EndDate:       "2026-01-31",
+			}},
+			map[string]string{"limit": "10", "page": "1"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.opts.ToQueryParams())
+		})
+	}
 }

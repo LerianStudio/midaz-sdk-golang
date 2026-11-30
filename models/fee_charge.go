@@ -5,11 +5,13 @@ package models
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
 
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 )
 
@@ -236,4 +238,60 @@ func (input *ChargeServiceFeesInput) Validate() error {
 	}
 
 	return errs.OrNil()
+}
+
+// FeeChargesListOpts is the typed options struct for listing the fee charges of
+// an account and their iterators.
+//
+// Fee charges are PAGE-paginated (Page + Limit), newest first, and the
+// response carries no total: Pagination.HasMore() does not apply, so iteration
+// stops on the first page shorter than the limit. The server refuses a cursor
+// on this listing.
+//
+// FeeChargesListOpts is a value type. Concurrent-safe by construction — the
+// entity layer never mutates a caller's opts.
+type FeeChargesListOpts struct {
+	PageListOpts
+
+	// Period narrows the listing to one quota period, in the YYYY-MM format.
+	// Empty lists every period.
+	Period string
+}
+
+// Validate enforces SDK-side preconditions on FeeChargesListOpts: a limit from
+// 0 to MaxLimit, a non-negative page and a Period in the YYYY-MM format when
+// set.
+func (o FeeChargesListOpts) Validate() error {
+	if err := ValidatePageListOpts("FeeChargesListOpts.Validate", o.PageListOpts); err != nil {
+		return err
+	}
+
+	if o.Period == "" {
+		return nil
+	}
+
+	if _, err := time.Parse(accountPlanUsagePeriodFormat, o.Period); err != nil {
+		return sdkerrors.NewValidationError("FeeChargesListOpts.Validate",
+			"period must be YYYY-MM",
+			fmt.Errorf("got %q", o.Period))
+	}
+
+	return nil
+}
+
+// ToQueryParams renders a FeeChargesListOpts into the wire query map.
+//
+// Exported because the entity layer in package entities calls it. Treat as an
+// internal contract; not part of the user-facing API.
+//
+// Only the keys the endpoint documents are emitted: limit, page and period.
+// The inherited sort and date-range fields are not sent.
+func (o FeeChargesListOpts) ToQueryParams() map[string]string {
+	params := accountPlanPageQueryParams(o.PageListOpts)
+
+	if o.Period != "" {
+		params["period"] = o.Period
+	}
+
+	return params
 }
