@@ -190,6 +190,13 @@ func TestFeeDebtList_MarshalKeepsOpenTotal(t *testing.T) {
 	assert.NotContains(t, string(body), "openTotal")
 }
 
+// derivedLegacyFeeDebtWithoutOrigin is DERIVED from capturedFeeDebtRead: the
+// origin key was removed and no feePackageId added. It is the shape the
+// contract describes for origin in api/ledger.openapi.yaml: "Absent on a debt
+// recorded before the ledger kept the origin that carries no feePackageId;
+// such a debt with a feePackageId reads as of origin fee_package."
+const derivedLegacyFeeDebtWithoutOrigin = `{"id":"01a22e8a-5e8a-75b1-b53b-05c737e4249a:from:0:debit","organizationId":"01a22e8a-5bdf-7f09-ba81-3805d490fe3c","ledgerId":"01a22e8a-5bed-7103-84d4-e2ef6e701c11","debtorBalance":"@poor-1796077149#default","creditBalance":"@fees-1796077149#default","originTransactionId":"01a22e8a-5e8a-75b1-b53b-05c737e4249a","assetCode":"BRL","seq":1,"openedAmount":"5","remaining":"5","entries":[{"kind":"opened","transactionId":"01a22e8a-5e8a-75b1-b53b-05c737e4249a","postingRef":"from:0:debit","amount":"5","appliedAt":"2026-11-30T22:19:09.855Z"}],"openedAt":"2026-11-30T22:19:09.855Z","createdAt":"2026-11-30T22:19:09.855Z","updatedAt":"2026-11-30T22:19:09.855Z"}`
+
 func TestFeeDebt_DecodesCaptured(t *testing.T) {
 	t.Run("leitura-de-divida", func(t *testing.T) {
 		debt := decodeCaptured[FeeDebt](t, capturedFeeDebtRead)
@@ -279,6 +286,17 @@ func TestFeeDebt_DecodesCaptured(t *testing.T) {
 
 		assert.Nil(t, debt.Origin)
 		assert.Equal(t, "00000000-0000-0000-0000-0000000000fe", debt.FeePackageID)
+	})
+
+	t.Run("legacy debt without origin nor feePackageId", func(t *testing.T) {
+		// The body is derived from a real capture, in the shape the contract
+		// describes: see derivedLegacyFeeDebtWithoutOrigin.
+		debt := decodeCaptured[FeeDebt](t, derivedLegacyFeeDebtWithoutOrigin)
+
+		assert.Nil(t, debt.Origin)
+		assert.Empty(t, debt.FeePackageID)
+		assert.Equal(t, capturedFeeDebtID, debt.ID)
+		assert.Equal(t, "5", debt.Remaining)
 	})
 
 	t.Run("missing openedAt is absent", func(t *testing.T) {
