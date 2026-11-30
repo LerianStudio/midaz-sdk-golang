@@ -303,6 +303,10 @@ func bcWrites() []bcWrite {
 			_, err := f.Charge(ctx, bcOrgID, bcLedgerID, models.NewChargeBillingInput("2026-11").WithLimit(1))
 			return err
 		}},
+		{"Cancel", bcCancelResponse, func(ctx context.Context, f *billingChargesFacade) error {
+			_, err := f.Cancel(ctx, bcOrgID, bcLedgerID, bcChargeID)
+			return err
+		}},
 	}
 }
 
@@ -350,4 +354,26 @@ func TestBillingChargesFacade_WriteRetryIsNotAttempted(t *testing.T) {
 			assert.Len(t, rec.all(), 1, "a keyless billing charge write is sent exactly once")
 		})
 	}
+}
+
+func TestBillingChargesFacade_Cancel(t *testing.T) {
+	t.Run("cancelamento-de-cobranca-de-billing", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, bcCancelResponse)
+
+		charge, err := newTestBillingChargesFacade(t, srv, false).Cancel(context.Background(), bcOrgID, bcLedgerID, bcChargeID)
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPost, req.method)
+		assert.Equal(t, bcCancelURL, req.path)
+		assert.Empty(t, req.raw)
+		assert.Empty(t, req.body, "the cancel carries no body")
+
+		assert.Equal(t, bcChargeID, charge.ID)
+		assert.Equal(t, models.BillingChargeStatusCanceled, charge.Status)
+		require.NotNil(t, charge.CanceledAt)
+		assert.Equal(t, "2026-11-30T22:19:10.364Z", charge.CanceledAt.Format("2006-01-02T15:04:05.000Z"))
+		require.NotNil(t, charge.TransactionID)
+		assert.Equal(t, bcTxID, *charge.TransactionID)
+	})
 }

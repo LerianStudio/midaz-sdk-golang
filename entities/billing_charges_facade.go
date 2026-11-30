@@ -120,6 +120,24 @@ func (f *billingChargesFacade) All(ctx context.Context, orgID, ledgerID string, 
 	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
 }
 
+// Cancel cancels a posted maintenance charge and returns it with status
+// canceled, CanceledAt and, when the charge posted one, its fee transaction.
+// The request carries no body. It is sent once, without X-Idempotency: see the
+// type doc. A second cancel answers 200 with the same charge and canceledAt,
+// so the caller may repeat it safely.
+func (f *billingChargesFacade) Cancel(ctx context.Context, orgID, ledgerID, id string) (*models.BillingCharge, error) {
+	const operation = "V2.BillingCharges.Cancel"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "id", id); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.CancelBillingChargeV2(ctx, orgID, ledgerID, id)
+
+	return readOne[models.BillingCharge](operation, resp, err)
+}
+
 // billingChargesListParams renders the billing charge listing options into
 // the generated params; a field is set only when the option is.
 func billingChargesListParams(opts models.BillingChargesListOpts) *genledger.ListBillingChargesV2Params {
