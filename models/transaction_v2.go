@@ -94,6 +94,21 @@ type TransactionV2 struct {
 	// RouteID is the UUID of the transaction route that shaped it.
 	RouteID string `json:"routeId,omitempty"`
 
+	// Scheme is the payment scheme the transaction declared, as the server
+	// normalized it: trimmed and upper-cased. Empty when none was declared or
+	// the server does not serve the field.
+	Scheme string `json:"scheme,omitempty"`
+
+	// SubType is the subType the transaction declared, as the server normalized
+	// it: trimmed and lower-cased. Empty when none was declared or the server
+	// does not serve the field.
+	SubType string `json:"subType,omitempty"`
+
+	// CreatedBy is the authenticated caller that created the transaction: a
+	// person's user id or an application's client id. Empty when the ledger
+	// does not record creators.
+	CreatedBy string `json:"createdBy,omitempty"`
+
 	// FeesSkipped reports that the fee engine did not run for this transaction.
 	// /v1 dropped this field; /v2 keeps it.
 	FeesSkipped bool `json:"feesSkipped"`
@@ -255,12 +270,54 @@ type CreateTransactionV2Input struct {
 	// RouteID is the optional TRANSACTION route UUID.
 	RouteID string `json:"routeId,omitempty"`
 
+	// RouteAlias is the optional alias of the TRANSACTION route, the alternative
+	// to RouteID: 1 to 100 letters, digits, '_' or '-', and not shaped as a UUID.
+	// Fill RouteID or RouteAlias, not both. The server resolves the alias to the
+	// route's UUID, so the transaction it returns answers RouteID; an alias that
+	// names no route is refused by the server (code 0579).
+	RouteAlias string `json:"routeAlias,omitempty"`
+
 	// OperationRouteID is the optional default OPERATION route UUID. A leg's own
 	// OperationRouteID overrides it for that leg.
 	OperationRouteID string `json:"operationRouteId,omitempty"`
 
+	// OperationRouteAlias is the optional alias of the default OPERATION route
+	// link, the alternative to OperationRouteID, in the same format as
+	// RouteAlias. Fill OperationRouteID or OperationRouteAlias, not both. It is
+	// resolved inside the transaction route, so RouteID or RouteAlias MUST be
+	// filled as well. A leg's own operation route overrides it for that leg.
+	OperationRouteAlias string `json:"operationRouteAlias,omitempty"`
+
 	// Metadata holds flat custom attributes. Values must be flat — no nesting.
 	Metadata map[string]any `json:"metadata,omitempty"`
+
+	// Scheme is the optional payment scheme of the transaction, for example
+	// PIX, WIRE, CARD or CRYPTO. After trimming and upper-casing it must be 1 to
+	// 50 characters of A-Z, 0-9, '_' or '-'. The SDK checks that form locally but
+	// sends the value exactly as given; the server normalizes it and the
+	// transaction it returns carries the normalized form. A value of only spaces
+	// is accepted and treated by the server as absent.
+	Scheme string `json:"scheme,omitempty"`
+
+	// SubType is the optional subType of the transaction, for example instant
+	// or refund. After trimming and lower-casing it must be at most 50 bytes.
+	// The SDK checks that form locally but sends the value exactly as given; the
+	// server normalizes it and the transaction it returns carries the
+	// normalized form. A value of only spaces is accepted and treated by the
+	// server as absent.
+	//
+	// Rollout: send SubType only after Tracer and every ledger pod run a
+	// version that accepts it, Tracer first. A ledger that predates the field
+	// refuses the whole body with code 0053.
+	SubType string `json:"subType,omitempty"`
+
+	// AccountBlockExceptionID is the optional single-use account-block
+	// exception, a UUID. It authorizes one debit of an exact amount out of a
+	// blocked source account and is consumed on use. The SDK checks only its
+	// UUID format: the server refuses it on the hold action (code 0509) and
+	// refuses an exception that does not exist, expired, was already used or
+	// does not cover this debit (code 0508).
+	AccountBlockExceptionID string `json:"accountBlockExceptionId,omitempty"`
 
 	// Skip carries the per-call control opt-outs. Nil omits it from the wire.
 	Skip *TransactionV2Skip `json:"skip,omitempty"`
@@ -328,9 +385,22 @@ type TransactionV2Leg struct {
 	// OperationRouteID overrides the request-level operation route for this leg.
 	OperationRouteID string `json:"operationRouteId,omitempty"`
 
+	// OperationRouteAlias is the alternative to OperationRouteID: the alias of
+	// this leg's operation route link, in the format of
+	// CreateTransactionV2Input.RouteAlias. Fill OperationRouteID or
+	// OperationRouteAlias, not both. It is resolved inside the transaction
+	// route, so the transaction MUST carry RouteID or RouteAlias.
+	OperationRouteAlias string `json:"operationRouteAlias,omitempty"`
+
 	// Description is this leg's own human-readable note, distinct from the
 	// transaction-level Description. Optional, at most 256 characters.
 	Description string `json:"description,omitempty"`
+
+	// Metadata holds flat custom attributes stored on the operation this leg
+	// produces, under the same rules as the transaction metadata. The fee keys
+	// the ledger reserves, such as feeLeg, are refused by the server (code
+	// 0512), not by the SDK.
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 // TransactionV2Share expresses a leg's value as a percentage of the transaction
