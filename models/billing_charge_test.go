@@ -4,6 +4,7 @@
 package models
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -187,4 +188,115 @@ func TestBillingCharge_DecodesUnknownStatus(t *testing.T) {
 	result := decodeCaptured[BillingChargeResult](t, `{"items":[{"status":"queued"}]}`)
 	require.Len(t, result.Items, 1)
 	assert.Equal(t, BillingChargeItemStatus("queued"), result.Items[0].Status)
+}
+
+const capturedBillingFirstCursor = "eyJpZCI6ImNoYXJnZTowMWEyMmU4YS01ZDQwLTcyYjktYWM2OC0wNDgzMGFiMTYwNzM6MDFhMjJlOGEtNWMyZS03M2ZjLTllYWYtZWY1MDU5NWM0MTEwIiwiZGlyZWN0aW9uIjoibmV4dCJ9"
+
+func TestChargeBillingInput_Validate(t *testing.T) {
+	// input-de-billing-invalido-recusado
+	tests := []struct {
+		name      string
+		input     *ChargeBillingInput
+		wantField string
+	}{
+		{"no period", NewChargeBillingInput(""), "period"},
+		{"month 13", NewChargeBillingInput("2026-13"), "period"},
+		{"month 00", NewChargeBillingInput("2026-00"), "period"},
+		{"one-digit month", NewChargeBillingInput("2026-1"), "period"},
+		{"leading space", NewChargeBillingInput(" 2026-11"), "period"},
+		{"trailing space", NewChargeBillingInput("2026-11 "), "period"},
+		{"full date", NewChargeBillingInput("2026-11-01"), "period"},
+		{"negative limit", NewChargeBillingInput("2026-11").WithLimit(-1), "limit"},
+		{"limit 501", NewChargeBillingInput("2026-11").WithLimit(501), "limit"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.input.Validate()
+			require.Error(t, err)
+			assert.Equal(t, []string{tt.wantField}, accountPlanFieldErrors(t, err))
+		})
+	}
+}
+
+func TestChargeBillingInput_ValidateRejectsNil(t *testing.T) {
+	var input *ChargeBillingInput
+
+	require.EqualError(t, input.Validate(), "input cannot be nil")
+}
+
+func TestChargeBillingInput_ValidateAccepts(t *testing.T) {
+	tests := []struct {
+		name  string
+		input *ChargeBillingInput
+	}{
+		{"only period", NewChargeBillingInput("2026-11")},
+		{"limit 1", NewChargeBillingInput("2026-11").WithLimit(1)},
+		{"limit 500", NewChargeBillingInput("2026-11").WithLimit(500)},
+		{"future period left to the server", NewChargeBillingInput("2099-01")},
+		{"package id format left to the server", NewChargeBillingInput("2026-11").WithBillingPackageID("not-a-uuid")},
+		{"every optional field", NewChargeBillingInput("2026-11").WithBillingPackageID(capturedBillingPackageA).WithLimit(1).WithCursor(capturedBillingFirstCursor)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.NoError(t, tt.input.Validate())
+		})
+	}
+}
+
+func TestChargeBillingInput_BuildersOnNil(t *testing.T) {
+	var input *ChargeBillingInput
+
+	assert.Nil(t, input.WithBillingPackageID("p"))
+	assert.Nil(t, input.WithLimit(1))
+	assert.Nil(t, input.WithCursor("c"))
+}
+
+func TestChargeBillingInput_JSON(t *testing.T) {
+	tests := []struct {
+		name  string
+		input *ChargeBillingInput
+		want  string
+	}{
+		{
+			"corpo-de-cobranca-de-billing-enviado",
+			NewChargeBillingInput("2026-11"),
+			`{"period":"2026-11"}`,
+		},
+		{
+			"limit zero is omitted",
+			NewChargeBillingInput("2026-11").WithLimit(0),
+			`{"period":"2026-11"}`,
+		},
+		{
+			"matches the captured request with the package",
+			NewChargeBillingInput("2026-11").WithBillingPackageID(capturedBillingPackageA),
+			`{"period":"2026-11","billingPackageId":"` + capturedBillingPackageA + `"}`,
+		},
+		{
+			"matches the captured first batch request",
+			NewChargeBillingInput("2026-11").WithBillingPackageID(capturedBillingPackageA).WithLimit(1),
+			`{"period":"2026-11","billingPackageId":"` + capturedBillingPackageA + `","limit":1}`,
+		},
+		{
+			"lote-seguinte-com-cursor",
+			NewChargeBillingInput("2026-11").WithBillingPackageID(capturedBillingPackageA).WithLimit(1).WithCursor(capturedBillingFirstCursor),
+			`{"period":"2026-11","billingPackageId":"` + capturedBillingPackageA + `","limit":1,"cursor":"` + capturedBillingFirstCursor + `"}`,
+		},
+		{
+			"limit and cursor without package",
+			NewChargeBillingInput("2026-11").WithLimit(1).WithCursor("c"),
+			`{"period":"2026-11","limit":1,"cursor":"c"}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body, err := json.Marshal(tt.input)
+			require.NoError(t, err)
+
+			assert.Equal(t, tt.want, string(body))
+		})
+	}
 }

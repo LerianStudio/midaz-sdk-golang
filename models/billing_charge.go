@@ -4,8 +4,16 @@
 package models
 
 import (
+	"errors"
+	"strconv"
 	"time"
+
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 )
+
+// maxBillingChargeBatchLimit is the most accounts one billing charge call
+// visits.
+const maxBillingChargeBatchLimit = 500
 
 // BillingChargeStatus is the status of a recorded maintenance charge. Decoding
 // accepts any value, so a status a newer server adds reads as its raw string.
@@ -145,4 +153,105 @@ type BillingChargeItem struct {
 	// Code is the error code the ledger refused the fee transaction with;
 	// empty unless the item is refused.
 	Code string `json:"code,omitempty"`
+}
+
+// ChargeBillingInput is the payload of one billing charge call: the period to
+// charge and, optionally, the package, the batch size and the cursor to resume
+// from. Each call charges one batch; send the NextCursor of a result back with
+// WithCursor to charge the next one.
+//
+// The server schema is closed, so every optional field is omitted when unset.
+// The server does not read X-Idempotency on this route: it charges each
+// package, account and period at most once, answering replayed for an account
+// already charged. The SDK sends no key and does not retry the call.
+type ChargeBillingInput struct {
+	// Period is the period to charge, as YYYY-MM, not later than the current
+	// month (UTC). Required.
+	Period string `json:"period"`
+
+	// BillingPackageID narrows the call to one maintenance billing package.
+	// Empty charges every enabled maintenance package of the ledger.
+	BillingPackageID string `json:"billingPackageId,omitempty"`
+
+	// Limit is the most accounts the call visits, replayed ones included, from
+	// 1 to 500. Zero is omitted and the server default (100) applies.
+	Limit int `json:"limit,omitempty"`
+
+	// Cursor resumes after the last account a previous call visited. Empty
+	// starts from the first account.
+	Cursor string `json:"cursor,omitempty"`
+}
+
+// NewChargeBillingInput builds a billing charge payload for the given period,
+// as YYYY-MM.
+func NewChargeBillingInput(period string) *ChargeBillingInput {
+	return &ChargeBillingInput{Period: period}
+}
+
+// WithBillingPackageID narrows the call to one maintenance billing package.
+func (input *ChargeBillingInput) WithBillingPackageID(billingPackageID string) *ChargeBillingInput {
+	if input == nil {
+		return nil
+	}
+
+	input.BillingPackageID = billingPackageID
+
+	return input
+}
+
+// WithLimit sets the most accounts the call visits, from 1 to 500.
+func (input *ChargeBillingInput) WithLimit(limit int) *ChargeBillingInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Limit = limit
+
+	return input
+}
+
+// WithCursor resumes after the last account a previous call visited: pass the
+// NextCursor of its result.
+func (input *ChargeBillingInput) WithCursor(cursor string) *ChargeBillingInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Cursor = cursor
+
+	return input
+}
+
+// Validate enforces what the contract declares for a billing charge payload: a
+// period in the YYYY-MM format and a limit from 0 (omitted) to 500. A future
+// period, the package id format and the cursor are left to the server.
+func (input *ChargeBillingInput) Validate() error {
+	if input == nil {
+		return errors.New("input cannot be nil")
+	}
+
+	var errs validation.FieldErrors
+
+	switch {
+	case input.Period == "":
+		errs.Append("period", "is required")
+	case !isBillingPeriod(input.Period):
+		errs.Append("period", "must be YYYY-MM")
+	}
+
+	switch {
+	case input.Limit < 0:
+		errs.Append("limit", "must be greater than or equal to 0")
+	case input.Limit > maxBillingChargeBatchLimit:
+		errs.Append("limit", "must not exceed "+strconv.Itoa(maxBillingChargeBatchLimit))
+	}
+
+	return errs.OrNil()
+}
+
+// isBillingPeriod reports whether period is in the YYYY-MM format.
+func isBillingPeriod(period string) bool {
+	_, err := time.Parse(accountPlanUsagePeriodFormat, period)
+
+	return err == nil
 }
