@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
 // The literals below are response bodies captured from a local Midaz ledger
@@ -297,6 +299,70 @@ func TestChargeBillingInput_JSON(t *testing.T) {
 			require.NoError(t, err)
 
 			assert.Equal(t, tt.want, string(body))
+		})
+	}
+}
+
+func TestBillingChargesListOpts_Validate(t *testing.T) {
+	tests := []struct {
+		name    string
+		opts    BillingChargesListOpts
+		wantErr string
+	}{
+		{"only period", BillingChargesListOpts{Period: "2026-11"}, ""},
+		{"limit at max", BillingChargesListOpts{Period: "2026-11", Limit: MaxLimit}, ""},
+		{"every option", BillingChargesListOpts{Period: "2026-11", BillingPackageID: capturedBillingPackageA, Limit: 1, Cursor: "c"}, ""},
+		{"listagem-de-billing-sem-periodo-recusada", BillingChargesListOpts{}, "period is required"},
+		{"no period with other options", BillingChargesListOpts{BillingPackageID: capturedBillingPackageA, Limit: 1}, "period is required"},
+		{"month 13", BillingChargesListOpts{Period: "2026-13"}, "period must be YYYY-MM"},
+		{"month 00", BillingChargesListOpts{Period: "2026-00"}, "period must be YYYY-MM"},
+		{"one-digit month", BillingChargesListOpts{Period: "2026-1"}, "period must be YYYY-MM"},
+		{"leading space", BillingChargesListOpts{Period: " 2026-11"}, "period must be YYYY-MM"},
+		{"trailing space", BillingChargesListOpts{Period: "2026-11 "}, "period must be YYYY-MM"},
+		{"full date", BillingChargesListOpts{Period: "2026-11-01"}, "period must be YYYY-MM"},
+		{"limit 101", BillingChargesListOpts{Period: "2026-11", Limit: 101}, "limit exceeds maximum"},
+		{"negative limit", BillingChargesListOpts{Period: "2026-11", Limit: -1}, "limit must be non-negative"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.opts.Validate()
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
+}
+
+func TestBillingChargesListOpts_ToQueryParams(t *testing.T) {
+	tests := []struct {
+		name string
+		opts BillingChargesListOpts
+		want map[string]string
+	}{
+		{"without options", BillingChargesListOpts{}, map[string]string{}},
+		{"only period", BillingChargesListOpts{Period: "2026-11"}, map[string]string{"period": "2026-11"}},
+		{
+			"listagem-de-cobrancas-de-billing",
+			BillingChargesListOpts{Period: "2026-11", Limit: 1, BillingPackageID: capturedBillingPackageA},
+			map[string]string{"period": "2026-11", "limit": "1", "billingPackageId": capturedBillingPackageA},
+		},
+		{
+			"with cursor",
+			BillingChargesListOpts{Period: "2026-11", Limit: 1, Cursor: "eyJpZCI6Il9pZCJ9"},
+			map[string]string{"period": "2026-11", "limit": "1", "cursor": "eyJpZCI6Il9pZCJ9"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.opts.ToQueryParams())
 		})
 	}
 }

@@ -5,9 +5,11 @@ package models
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 )
 
@@ -254,4 +256,78 @@ func isBillingPeriod(period string) bool {
 	_, err := time.Parse(accountPlanUsagePeriodFormat, period)
 
 	return err == nil
+}
+
+// BillingChargesListOpts is the typed options struct for listing the recorded
+// maintenance charges of a period and their iterators.
+//
+// Billing charges are CURSOR-paginated, in id order: the response carries
+// next_cursor while more pages remain and no total. The listing accepts no
+// sort or date range, which is why this type does not embed CursorListOpts.
+//
+// BillingChargesListOpts is a value type. Concurrent-safe by construction — the
+// entity layer never mutates a caller's opts.
+type BillingChargesListOpts struct {
+	// Period is the charged period, as YYYY-MM. Required.
+	Period string
+
+	// BillingPackageID narrows the listing to one billing package. Empty lists
+	// every package.
+	BillingPackageID string
+
+	// Limit is the maximum number of items per page. Zero falls back to the
+	// server default (10); values above MaxLimit are refused by Validate.
+	Limit int
+
+	// Cursor is the server-issued opaque pagination token. Empty means the
+	// first page.
+	Cursor string
+}
+
+// Validate enforces SDK-side preconditions on BillingChargesListOpts: a Period
+// in the YYYY-MM format, which the listing requires, and a limit from 0 to
+// MaxLimit.
+func (o BillingChargesListOpts) Validate() error {
+	const operation = "BillingChargesListOpts.Validate"
+
+	if o.Period == "" {
+		return sdkerrors.NewValidationError(operation, "period is required", nil)
+	}
+
+	if !isBillingPeriod(o.Period) {
+		return sdkerrors.NewValidationError(operation,
+			"period must be YYYY-MM",
+			fmt.Errorf("got %q", o.Period))
+	}
+
+	return validateCursorLimitSort(operation, CursorListOpts{Limit: o.Limit})
+}
+
+// ToQueryParams renders a BillingChargesListOpts into the wire query map.
+//
+// Exported because the entity layer in package entities calls it. Treat as an
+// internal contract; not part of the user-facing API.
+//
+// Only the keys the endpoint documents are emitted: period, billingPackageId,
+// limit and cursor.
+func (o BillingChargesListOpts) ToQueryParams() map[string]string {
+	params := make(map[string]string)
+
+	if o.Period != "" {
+		params["period"] = o.Period
+	}
+
+	if o.BillingPackageID != "" {
+		params["billingPackageId"] = o.BillingPackageID
+	}
+
+	if o.Limit > 0 {
+		params[QueryParamLimit] = strconv.Itoa(o.Limit)
+	}
+
+	if o.Cursor != "" {
+		params[QueryParamCursor] = o.Cursor
+	}
+
+	return params
 }
