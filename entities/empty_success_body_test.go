@@ -824,3 +824,51 @@ func TestEmptySuccessBodyIsRefusedOnFeeCharges(t *testing.T) {
 		})
 	}
 }
+
+// billingChargesObjectReads are the two billing charge operations that answer
+// with one object: Charge through writeJSON and Cancel through readOne. The
+// rows pin that each one refuses a 2xx with no resource and hands back a nil
+// result rather than a zero model.
+var billingChargesObjectReads = []struct {
+	name   string
+	status int
+	call   func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name:   "V2.BillingCharges.Charge",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newBillingChargesFacade(newTestLedgerClient(t, srv)).Charge(context.Background(), txOrgID, txLedgerID,
+				models.NewChargeBillingInput("2026-11"))
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.BillingCharges.Cancel",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newBillingChargesFacade(newTestLedgerClient(t, srv)).Cancel(context.Background(), txOrgID, txLedgerID, txID)
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnBillingCharges runs every no-resource shape
+// against the two billing charge operations that return an object.
+func TestEmptySuccessBodyIsRefusedOnBillingCharges(t *testing.T) {
+	for _, op := range billingChargesObjectReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
+			}
+		})
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -376,4 +377,184 @@ func TestBillingChargesFacade_Cancel(t *testing.T) {
 		require.NotNil(t, charge.TransactionID)
 		assert.Equal(t, bcTxID, *charge.TransactionID)
 	})
+}
+
+// bcOperation is one of the three facade operations, called with three path
+// values in the order its path takes them.
+type bcOperation struct {
+	name   string
+	params [3]string
+	call   func(ctx context.Context, f *billingChargesFacade, org, ledger, id string) (bool, error)
+}
+
+func bcOperations() []bcOperation {
+	ledger := [3]string{"orgID", "ledgerID", ""}
+
+	return []bcOperation{
+		{"Charge", ledger, func(ctx context.Context, f *billingChargesFacade, org, ledger, _ string) (bool, error) {
+			got, err := f.Charge(ctx, org, ledger, models.NewChargeBillingInput("2026-11"))
+			return got == nil, err
+		}},
+		{"List", ledger, func(ctx context.Context, f *billingChargesFacade, org, ledger, _ string) (bool, error) {
+			got, err := f.List(ctx, org, ledger, models.BillingChargesListOpts{Period: "2026-11"})
+			return got == nil, err
+		}},
+		{"Cancel", [3]string{"orgID", "ledgerID", "id"}, func(ctx context.Context, f *billingChargesFacade, org, ledger, id string) (bool, error) {
+			got, err := f.Cancel(ctx, org, ledger, id)
+			return got == nil, err
+		}},
+	}
+}
+
+func TestBillingChargesFacade_PathIDRefusals(t *testing.T) {
+	// identificador-invalido-em-billing-charges
+	valid := [3]string{bcOrgID, bcLedgerID, bcChargeID}
+
+	for _, op := range bcOperations() {
+		for position, param := range op.params {
+			if param == "" {
+				continue
+			}
+
+			for _, bad := range []string{"", "..", "a/b", "a%2Fb", " " + valid[position]} {
+				t.Run(op.name+"/"+param+"="+strconv.Quote(bad), func(t *testing.T) {
+					rec, srv := newAPServer(t, http.StatusOK, bcCancelResponse)
+
+					values := valid
+					values[position] = bad
+
+					isNil, err := op.call(context.Background(), newTestBillingChargesFacade(t, srv, true), values[0], values[1], values[2])
+					require.Error(t, err)
+					assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+					assert.Contains(t, err.Error(), param)
+					assert.True(t, isNil)
+					assert.Empty(t, rec.all(), "a refused path id must never reach the server")
+				})
+			}
+		}
+	}
+}
+
+func TestBillingChargesFacade_LocalRefusals(t *testing.T) {
+	// input-de-billing-invalido-recusado
+	tests := []struct {
+		name      string
+		input     *models.ChargeBillingInput
+		wantField string
+	}{
+		{"nil input", nil, "input cannot be nil"},
+		{"no period", models.NewChargeBillingInput(""), "period"},
+		{"period not YYYY-MM", models.NewChargeBillingInput("2026-13"), "period"},
+		{"negative limit", models.NewChargeBillingInput("2026-11").WithLimit(-1), "limit"},
+		{"limit 501", models.NewChargeBillingInput("2026-11").WithLimit(501), "limit"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusOK, bcFirstBatchResponse)
+
+			var got *models.BillingChargeResult
+
+			var err error
+
+			require.NotPanics(t, func() {
+				got, err = newTestBillingChargesFacade(t, srv, true).Charge(context.Background(), bcOrgID, bcLedgerID, tt.input)
+			})
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), tt.wantField)
+			assert.Nil(t, got)
+			assert.Empty(t, rec.all(), "a locally refused call must never reach the server")
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		opts models.BillingChargesListOpts
+	}{
+		{"list period not YYYY-MM", models.BillingChargesListOpts{Period: "2026-13"}},
+		{"list limit 101", models.BillingChargesListOpts{Period: "2026-11", Limit: 101}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusOK, bcListFirstPage)
+
+			page, err := newTestBillingChargesFacade(t, srv, false).List(context.Background(), bcOrgID, bcLedgerID, tc.opts)
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Nil(t, page)
+			assert.Empty(t, rec.all())
+		})
+	}
+}
+
+func TestBillingChargesFacade_ServerRefusalsKeepStatusAndCode(t *testing.T) {
+	// recusa-do-servidor-em-billing-charges
+	tests := []struct {
+		name     string
+		status   int
+		body     string
+		wantCode string
+		call     func(ctx context.Context, f *billingChargesFacade) (bool, error)
+	}{
+		{"future period", http.StatusBadRequest, bcErrFuturePeriod, "0082", func(ctx context.Context, f *billingChargesFacade) (bool, error) {
+			got, err := f.Charge(ctx, bcOrgID, bcLedgerID, models.NewChargeBillingInput("2026-12"))
+			return got == nil, err
+		}},
+		{"charge not found", http.StatusNotFound, bcErrChargeNotFound, "0007", func(ctx context.Context, f *billingChargesFacade) (bool, error) {
+			got, err := f.Cancel(ctx, bcOrgID, bcLedgerID, bcChargeID)
+			return got == nil, err
+		}},
+		{"charge not posted", http.StatusConflict, bcErrNotPosted, "0586", func(ctx context.Context, f *billingChargesFacade) (bool, error) {
+			got, err := f.Cancel(ctx, bcOrgID, bcLedgerID, bcChargeID)
+			return got == nil, err
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, tt.status, tt.body)
+
+			isNil, err := tt.call(context.Background(), newTestBillingChargesFacade(t, srv, false))
+			require.Error(t, err)
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, tt.status, sdkerrors.GetStatusCode(err))
+			assert.Equal(t, tt.wantCode, sdkErr.APICode)
+			assert.True(t, isNil)
+			assert.Len(t, rec.all(), 1)
+		})
+	}
+}
+
+func TestBillingChargesFacade_ServerWithoutTheRoute(t *testing.T) {
+	// servidor-sem-a-rota-de-billing-charges: inferred, not executed against an
+	// older server; the SDK passes the 404 on.
+	for _, op := range bcOperations() {
+		t.Run(op.name, func(t *testing.T) {
+			_, srv := newAPServer(t, http.StatusNotFound, "")
+
+			isNil, err := op.call(context.Background(), newTestBillingChargesFacade(t, srv, false), bcOrgID, bcLedgerID, bcChargeID)
+			require.Error(t, err)
+			assert.Equal(t, http.StatusNotFound, sdkerrors.GetStatusCode(err))
+			assert.True(t, isNil)
+		})
+	}
+}
+
+func TestBillingChargesFacade_EmptySuccessBody(t *testing.T) {
+	// corpo-vazio-em-billing-charges: a 2xx without the result is an error with
+	// a nil result, never a zero model; the listing is refused the same way.
+	for _, op := range bcOperations() {
+		for _, body := range []string{"", "null", "{}"} {
+			t.Run(op.name+"/"+strconv.Quote(body), func(t *testing.T) {
+				_, srv := newAPServer(t, http.StatusOK, body)
+
+				isNil, err := op.call(context.Background(), newTestBillingChargesFacade(t, srv, false), bcOrgID, bcLedgerID, bcChargeID)
+				require.Error(t, err)
+				assert.True(t, sdkerrors.IsResponseDecodeError(err), "want a response-decode error, got %v", err)
+				assert.True(t, isNil, "the result must be nil alongside the error")
+			})
+		}
+	}
 }

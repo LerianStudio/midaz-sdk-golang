@@ -250,6 +250,18 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 			_, err := c.V2.FeeCharges.Cancel(ctx, "org-1", "led-1", "acc-1", "")
 			return err
 		}},
+		{"billing charges listing", "ledgerID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.BillingCharges.List(ctx, "org-1", "", models.BillingChargesListOpts{Period: "2026-11"})
+			return err
+		}},
+		{"billing charge", "orgID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.BillingCharges.Charge(ctx, "", "led-1", models.NewChargeBillingInput("2026-11"))
+			return err
+		}},
+		{"billing charge cancel", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.BillingCharges.Cancel(ctx, "org-1", "led-1", "")
+			return err
+		}},
 
 		// --- Tracer surface ---
 		{"rules", "id", func(ctx context.Context, c *Client) error {
