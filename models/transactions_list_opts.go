@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation/core"
 )
 
@@ -63,6 +65,10 @@ type TransactionsListOpts struct {
 //
 // Narrow client-side, carry the identifier in metadata, or use Count for Status
 // and Route, rather than relying on the refused fields here.
+//
+// ParentTransactionID is the one exception to "the same on both surfaces": the
+// /v2 List honours it, and the /v1 List and both Counts refuse it. See its field
+// doc.
 type TransactionsFilters struct {
 	// AssetCode is REFUSED by every transaction surface — List and Count, on both
 	// server versions. It narrows nothing.
@@ -121,6 +127,17 @@ type TransactionsFilters struct {
 	// CreateIndex API to avoid a Mongo collection scan at scale.
 	MetadataKey   string
 	MetadataValue string
+
+	// ParentTransactionID narrows the list to the transactions whose parent is
+	// that transaction, such as the reversal a Revert created. It MUST be a UUID;
+	// any other value is refused by Validate on every surface.
+	//
+	// Honored ONLY by the /v2 List (and its Pages and All), where it travels as
+	// parent_transaction_id. REFUSED by the /v1 List, Pages and All, which point
+	// the caller at the /v2 list, and by Count on both surfaces: the count
+	// endpoint declares no such parameter and the /v2 count ignores it, so the
+	// caller would read an unnarrowed count as a narrowed one.
+	ParentTransactionID string
 }
 
 // Validate enforces SDK-side preconditions on TransactionsListOpts.
@@ -129,7 +146,18 @@ func (o TransactionsListOpts) Validate() error {
 		return err
 	}
 
-	return validateMetadataFilter(o.Filters.MetadataKey, o.Filters.MetadataValue)
+	if err := validateMetadataFilter(o.Filters.MetadataKey, o.Filters.MetadataValue); err != nil {
+		return err
+	}
+
+	// Filled is tested without trimming, as on the other filters: a value of
+	// only spaces is a value the caller set, and it is not a UUID.
+	if o.Filters.ParentTransactionID != "" && !validation.IsValidUUID(o.Filters.ParentTransactionID) {
+		return sdkerrors.NewValidationError("TransactionsListOpts.Validate",
+			"ParentTransactionID must be a valid UUID", fmt.Errorf("got %q", o.Filters.ParentTransactionID))
+	}
+
+	return nil
 }
 
 // validateMetadataFilter enforces that the metadata list-filter is either
