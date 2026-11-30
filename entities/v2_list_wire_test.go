@@ -720,3 +720,32 @@ func TestV2TransactionsListFiltersByParent(t *testing.T) {
 		}
 	})
 }
+
+// TestV2TransactionsListCombinesParentWithOtherNarrowing pins that the parent
+// filter travels beside the metadata predicate and the cursor rather than
+// replacing either: the metadata editor re-encodes the query after the
+// generated client builds it, so a regression there would drop one of them.
+func TestV2TransactionsListCombinesParentWithOtherNarrowing(t *testing.T) {
+	t.Run("listagem-v2-filtrada-por-pai: with metadata and cursor", func(t *testing.T) {
+		var query url.Values
+
+		srv := queryCapturingServer(t, &query, `{"items":[]}`)
+
+		opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{
+			ParentTransactionID: capturedParentTransactionID,
+			MetadataKey:         "orderId",
+			MetadataValue:       "abc-123",
+		}}
+		opts.Cursor = "CUR"
+
+		if _, err := newTransactionsV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts); err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		assertNarrowingsOnWire(t, query, map[string]string{
+			"parent_transaction_id": capturedParentTransactionID,
+			"metadata.orderId":      "abc-123",
+			"cursor":                "CUR",
+		})
+	})
+}
