@@ -40,10 +40,12 @@ import (
 // The server does not read X-Idempotency on these routes: it charges each
 // package, account and period at most once, and answers a second cancel of a
 // charge with the same canceledAt. Charge and Cancel therefore never send the
-// header — not by default, not with WithIdempotency(true) and not with a key in
-// the context — and, being keyless, the SDK sends each of them exactly once: a
-// timeout or a 5xx is not retried. The caller may repeat either safely, because
-// the server answers from its own state.
+// header — not by default, not with WithIdempotency(true) and not with a key
+// in the context. Being keyless, the retry layer never resends it (a timeout
+// or a 5xx is not retried); the auth layer, below it, may resend it once after
+// a 401 when the client authenticates with a Bearer token provider, with the
+// refreshed token. The caller may repeat either safely, because the server
+// answers from its own state.
 //
 // # Pagination
 //
@@ -62,13 +64,20 @@ func newBillingChargesFacade(ledger *genledger.ClientWithResponses) *billingChar
 
 // Charge charges the maintenance fee of input.Period to one batch of accounts
 // and returns the batch: one item per account visited, HasMore and, while
-// accounts remain, NextCursor. It sends exactly one request; pass
-// result.NextCursor back with input.WithCursor to charge the next batch. The
-// SDK never fetches the next batch by itself.
+// accounts remain, NextCursor. It sends one request; pass result.NextCursor
+// back with input.WithCursor to charge the next batch. The SDK never fetches
+// the next batch by itself.
 //
-// The body carries the period and only the optional fields the input sets. It
-// is sent once, without X-Idempotency: see the type doc. Repeating the call is
-// safe, because an account already charged answers replayed.
+// The body carries the period and only the optional fields the input sets,
+// without X-Idempotency: see the type doc for how a keyless write is resent.
+// Repeating the call, or starting over without a cursor, is safe: the contract
+// records each charge durably before it posts, an account already charged
+// answers replayed and posts nothing, an account another call is posting
+// answers in_flight, and an account the ledger refused answers refused with its
+// code and is tried again by a later call for the period. On the PostgreSQL
+// engine, a request the ledger cannot take in time answers 503 (0576) with
+// Retry-After before any work, so nothing was applied and the call may be sent
+// again after that interval.
 func (f *billingChargesFacade) Charge(ctx context.Context, orgID, ledgerID string, input *models.ChargeBillingInput) (*models.BillingChargeResult, error) {
 	const operation = "V2.BillingCharges.Charge"
 
@@ -122,9 +131,9 @@ func (f *billingChargesFacade) All(ctx context.Context, orgID, ledgerID string, 
 
 // Cancel cancels a posted maintenance charge and returns it with status
 // canceled, CanceledAt and, when the charge posted one, its fee transaction.
-// The request carries no body. It is sent once, without X-Idempotency: see the
-// type doc. A second cancel answers 200 with the same charge and canceledAt,
-// so the caller may repeat it safely.
+// The request carries no body and no X-Idempotency: see the type doc for how a
+// keyless write is resent. A second cancel answers 200 with the same charge and
+// canceledAt, so the caller may repeat it safely.
 func (f *billingChargesFacade) Cancel(ctx context.Context, orgID, ledgerID, id string) (*models.BillingCharge, error) {
 	const operation = "V2.BillingCharges.Cancel"
 

@@ -204,21 +204,24 @@ type V2Services struct {
 
 	// FeeDebts lists, reads and collects fee debts. /v2 only; the SDK follows
 	// the Midaz 4.6.0 contract. Collect sends X-Idempotency only when a key
-	// resolves and is retried automatically only then.
+	// resolves, and the retry layer retries it only then; the auth layer may
+	// resend it once after a 401 re-authentication.
 	// Full reference: docs/mapping/external_apis.md, section FeeDebts.
 	FeeDebts *feeDebtsFacade
 
 	// FeeCharges charges service fees to an account and lists, reads and
 	// cancels the charges. /v2 only; the SDK follows the Midaz 4.6.0 contract.
 	// Charge always sends X-Idempotency and is refused locally when no key
-	// resolves; Cancel never sends it and is never retried automatically.
+	// resolves; Cancel never sends it and the retry layer never resends it
+	// (the auth layer may resend it once after a 401 re-authentication).
 	// Full reference: docs/mapping/external_apis.md, section FeeCharges.
 	FeeCharges *feeChargesFacade
 
 	// BillingCharges charges the maintenance fee of a period one batch of
 	// accounts per call, and lists and cancels the recorded charges. /v2 only;
 	// the SDK follows the Midaz 4.6.0 contract. Its writes never send
-	// X-Idempotency and are never retried automatically.
+	// X-Idempotency and the retry layer never resends them (the auth layer
+	// may resend one once after a 401 re-authentication).
 	// Full reference: docs/mapping/external_apis.md, section BillingCharges.
 	BillingCharges *billingChargesFacade
 }

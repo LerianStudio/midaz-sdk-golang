@@ -46,8 +46,10 @@ import (
 //
 // Cancel never carries X-Idempotency, in any configuration: the server does not
 // read it on this route and answers a second cancel from the charge's state
-// (200 with the same canceledAt). Being keyless, Cancel is sent once and a
-// timeout or a 5xx is not retried; the caller may repeat it safely.
+// (200 with the same canceledAt). Being keyless, the retry layer never resends
+// it (a timeout or a 5xx is not retried); the auth layer, below it, may resend
+// it once after a 401 when the client authenticates with a Bearer token
+// provider, with the refreshed token. The caller may repeat it safely.
 //
 // # Pagination
 //
@@ -166,9 +168,11 @@ func (f *feeChargesFacade) Get(ctx context.Context, orgID, ledgerID, accountID, 
 // Cancel cancels a recorded fee charge of an account and returns it with
 // CanceledAt. The request carries no body and never X-Idempotency, in any
 // configuration: the server does not read the key here and answers a second
-// cancel from the charge's state (200 with the same canceledAt). Being
-// keyless, it is sent once and a timeout or a 5xx is not retried; the caller
-// may repeat it safely.
+// cancel from the charge's state (200 with the same canceledAt). Being keyless,
+// the retry layer never resends it (a timeout or a 5xx is not retried); the
+// auth layer, below it, may resend it once after a 401 when the client
+// authenticates with a Bearer token provider, with the refreshed token. The
+// caller may repeat it safely.
 func (f *feeChargesFacade) Cancel(ctx context.Context, orgID, ledgerID, accountID, id string) (*models.FeeCharge, error) {
 	const operation = "V2.FeeCharges.Cancel"
 

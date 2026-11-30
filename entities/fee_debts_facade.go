@@ -35,8 +35,10 @@ import (
 // context, then a generated one when the client enables idempotency; X-TTL
 // rides along when the context sets it. With a key the server answers a repeat
 // with the first collection, so the SDK may retry the call on a transient
-// failure. Without a key every call is a new collection: the call is sent once
-// and a timeout or a 5xx is not retried. A retry under a caller-supplied key
+// failure. Without a key every call is a new collection: the retry layer never
+// resends it (a timeout or a 5xx is not retried); the auth layer, below it, may
+// resend it once after a 401 when the client authenticates with a Bearer token
+// provider, with the refreshed token. A retry under a caller-supplied key
 // (input or context) may meet the first attempt still in flight and get
 // 409/0084, which is passed on; under a key the SDK generated, the retry layer
 // retries that 409/0084 itself, because the claim is the call's own earlier
@@ -144,9 +146,10 @@ func (f *feeDebtsFacade) Get(ctx context.Context, orgID, ledgerID, id string) (*
 // sets. X-Idempotency is sent only when a key resolves (input, then context,
 // then a generated one when the client enables idempotency), with X-TTL when
 // the context sets it; then a repeat answers the first collection and the SDK
-// may retry a transient failure. Without a key each call collects again and is
-// sent once, and a context TTL without a key is not sent either. See the type
-// doc for how a 409/0084 on a retry is handled.
+// may retry a transient failure. Without a key each call collects again, the
+// retry layer does not resend it, and a context TTL without a key is not sent
+// either. See the type doc for the 401 resend and for how a 409/0084 on a retry
+// is handled.
 func (f *feeDebtsFacade) Collect(ctx context.Context, orgID, ledgerID string, input *models.CollectFeeDebtsInput) (*models.FeeDebtCollection, error) {
 	const operation = "V2.FeeDebts.Collect"
 
