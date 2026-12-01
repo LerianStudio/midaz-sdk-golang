@@ -238,6 +238,196 @@ type CrossLedgerTransactionGroupV2 struct {
 	Transactions []TransactionV2 `json:"transactions"`
 }
 
+// TransactionFeeOutcome is what happened to one fee evaluated for a /v2
+// transaction. Decoding accepts any value, so an outcome a newer server adds
+// reads as its raw string.
+type TransactionFeeOutcome string
+
+const (
+	// TransactionFeeOutcomeCharged is a fee the transaction charged.
+	TransactionFeeOutcomeCharged TransactionFeeOutcome = "charged"
+
+	// TransactionFeeOutcomeExempt is a fee that charged nothing; Reason says
+	// why and Amount is "0".
+	TransactionFeeOutcomeExempt TransactionFeeOutcome = "exempt"
+
+	// TransactionFeeOutcomeQuota is an account plan fee inside the free quota
+	// of its period, charged nothing; Amount is "0".
+	TransactionFeeOutcomeQuota TransactionFeeOutcome = "quota"
+
+	// TransactionFeeOutcomeReleased is the fee of a hold that was canceled, as
+	// the hold reads after the cancel.
+	TransactionFeeOutcomeReleased TransactionFeeOutcome = "released"
+
+	// TransactionFeeOutcomeReversed is the fee on the reversal transaction a
+	// revert creates; the reverted transaction keeps its own outcome.
+	TransactionFeeOutcomeReversed TransactionFeeOutcome = "reversed"
+)
+
+// TransactionFeeReason is why an exempt fee charged nothing. Decoding accepts
+// any value, so a reason a newer server adds reads as its raw string.
+type TransactionFeeReason string
+
+const (
+	// TransactionFeeReasonAllAccountsExempt is a fee skipped because the source
+	// and the destination accounts are all exempt from it.
+	TransactionFeeReasonAllAccountsExempt TransactionFeeReason = "all_accounts_exempt"
+
+	// TransactionFeeReasonAllSourceAccountsExempt is a fee skipped because
+	// every source account is exempt from it.
+	TransactionFeeReasonAllSourceAccountsExempt TransactionFeeReason = "all_source_accounts_exempt"
+
+	// TransactionFeeReasonAllDestinationAccountsExempt is a fee skipped
+	// because every destination account is exempt from it.
+	TransactionFeeReasonAllDestinationAccountsExempt TransactionFeeReason = "all_destination_accounts_exempt"
+
+	// TransactionFeeReasonCrossLedgerBridge is a fee skipped on a part of a
+	// cross-ledger group whose only payer would be the @external bridge
+	// account, which never pays a fee.
+	TransactionFeeReasonCrossLedgerBridge TransactionFeeReason = "cross_ledger_bridge"
+
+	// TransactionFeeReasonZeroFeeAmount is a fee the package priced at zero.
+	TransactionFeeReasonZeroFeeAmount TransactionFeeReason = "zero_fee_amount"
+)
+
+// TransactionFeeSource is the fee configuration a fee was evaluated from.
+// Decoding accepts any value, so a source a newer server adds reads as its raw
+// string.
+type TransactionFeeSource string
+
+const (
+	// TransactionFeeSourcePackage is a fee of a fee package.
+	TransactionFeeSourcePackage TransactionFeeSource = "package"
+
+	// TransactionFeeSourceAccountPlan is a fee of the account plan of the
+	// source account it was evaluated for.
+	TransactionFeeSourceAccountPlan TransactionFeeSource = "account_plan"
+)
+
+// TransactionFees is the list of fees the ledger evaluated for a /v2
+// transaction, as the transaction responses carry it under fees. The SDK
+// follows the Midaz 4.6.0 contract of the list and passes Recorded and
+// Available on exactly as served: it does not read again, does not turn a
+// state into an error and does not fetch the list by another route.
+//
+// What the two flags mean together:
+//
+//   - Recorded and Available true: Items is the list, in the order the fees
+//     were evaluated.
+//   - Recorded false, Available true: the transaction has no list. That
+//     includes a transaction with no fee evaluated, one created before the
+//     ledger recorded lists, one with its fees skipped and an annotation. It
+//     also includes a transaction that DID pay a fee on a ledger that does not
+//     record lists (TRANSACTION_FEE_ITEMS_ENABLED off), so Recorded false does
+//     not mean "no fee": the fee operations of the transaction show what
+//     was charged.
+//   - Available false: the ledger could not read the list when it answered.
+//     Recorded is false and Items is empty, which then say nothing about the
+//     fees of the transaction. The response is still a success; read the
+//     transaction again to get the list.
+type TransactionFees struct {
+	// TransactionID is the transaction the list belongs to.
+	TransactionID string `json:"transactionId"`
+
+	// Recorded reports whether the transaction has a list.
+	Recorded bool `json:"recorded"`
+
+	// Available reports whether the ledger could read the list. False only when
+	// it could not.
+	Available bool `json:"available"`
+
+	// Items holds one entry per fee evaluated, in evaluation order. Empty when
+	// Recorded or Available is false.
+	Items []TransactionFeeItem `json:"items"`
+}
+
+// TransactionFeeItem is one fee evaluated for a /v2 transaction: where it came
+// from, what it amounted to and what happened to it.
+//
+// The optional fields depend on the source and on the fee: PackageID is set on
+// a package fee; AccountID, AccountAlias, AccountPlanID, AccountPlanVersion,
+// Unit and FreeQuota on an account plan fee; Reason on an exempt fee; and
+// Collected, Deferred and FeeDebtIDs on a deferrable fee of a direct
+// transaction. A field the server does not send stays nil or empty, never a
+// zero that could be read as a value.
+type TransactionFeeItem struct {
+	// FeeKey is the key of the fee in the package or account plan version it
+	// was evaluated from.
+	FeeKey string `json:"feeKey"`
+
+	// Label is the label of the fee when it was evaluated; renaming the fee
+	// later does not change it.
+	Label string `json:"label"`
+
+	// Source is the fee configuration the fee was evaluated from.
+	Source TransactionFeeSource `json:"source"`
+
+	// AssetCode is the asset of Amount, which may differ from the asset of the
+	// transaction.
+	AssetCode string `json:"assetCode"`
+
+	// Amount is the fee amount, as the server serializes it (for example "2");
+	// "0" when the outcome is exempt or quota.
+	Amount string `json:"amount"`
+
+	// Deductible reports whether the fee is taken from what the destination
+	// receives instead of being paid on top by the source.
+	Deductible bool `json:"deductible"`
+
+	// Outcome is what happened to the fee.
+	Outcome TransactionFeeOutcome `json:"outcome"`
+
+	// Reason is why the fee charged nothing; empty unless the outcome is
+	// exempt.
+	Reason TransactionFeeReason `json:"reason,omitempty"`
+
+	// PackageID is the fee package the fee belongs to; empty unless the source
+	// is package.
+	PackageID string `json:"packageId,omitempty"`
+
+	// AccountID is the source account the fee was evaluated for; empty unless
+	// the source is account_plan.
+	AccountID string `json:"accountId,omitempty"`
+
+	// AccountAlias is the alias of that account; empty unless the source is
+	// account_plan.
+	AccountAlias string `json:"accountAlias,omitempty"`
+
+	// AccountPlanID is the account plan the fee belongs to; empty unless the
+	// source is account_plan.
+	AccountPlanID string `json:"accountPlanId,omitempty"`
+
+	// AccountPlanVersion is the account plan version the fee was read from;
+	// nil unless the source is account_plan.
+	AccountPlanVersion *int64 `json:"accountPlanVersion,omitempty"`
+
+	// Unit is the ordinal of the unit the transaction consumed in the period;
+	// nil unless the source is account_plan.
+	Unit *int64 `json:"unit,omitempty"`
+
+	// FreeQuota is the number of units per period the fee charges nothing for;
+	// nil unless the source is account_plan.
+	FreeQuota *int64 `json:"freeQuota,omitempty"`
+
+	// Collected is the share of Amount the payers funded, as the server
+	// serializes it; empty unless the fee is deferrable and the transaction is
+	// direct.
+	Collected string `json:"collected,omitempty"`
+
+	// Deferred is the share of Amount that became fee debt, as the server
+	// serializes it; "0" when the payers funded the whole fee, and empty unless
+	// the fee is deferrable and the transaction is direct.
+	Deferred string `json:"deferred,omitempty"`
+
+	// FeeDebtIDs are the fee debts the fee opened, one per payer left owing.
+	// On decode it is nil when the server does not send the key, and empty, not
+	// nil, when the server sends [] because the payers funded the whole fee. On
+	// encode omitempty drops it in both cases, so an empty slice is not sent
+	// back as []. The ids are not UUIDs: they have the form
+	// <transactionId>:from:<n>:debit, as FeeDebt.ID.
+	FeeDebtIDs []string `json:"feeDebtIds,omitempty"`
+}
+
 // CreateTransactionV2Input is the request body every /v2 create action takes —
 // direct, hold, block and unblock share it exactly. Which action runs is decided
 // by the endpoint, never by this payload.
