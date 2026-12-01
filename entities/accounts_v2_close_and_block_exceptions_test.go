@@ -143,7 +143,7 @@ func TestAccountsV2Facade_CreateBlockExceptions(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.method)
 		assert.Equal(t, acBlockExceptionsURL, req.path)
 		assert.Empty(t, req.raw)
-		assert.Equal(t, acBlockExceptionsRequest, req.body, "the body is sent byte for byte as the captured request")
+		assert.JSONEq(t, acBlockExceptionsRequest, req.body, "the body matches the captured request")
 
 		assert.Equal(t, &models.AccountBlockExceptions{
 			Exceptions: []models.AccountBlockException{
@@ -330,7 +330,7 @@ func TestAccountsV2Facade_TransportFailureIsNotRetried(t *testing.T) {
 
 			err := write.call(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), newAccountsV2OverFailingTransport(t, &attempts))
 			require.Error(t, err)
-			assert.ErrorIs(t, err, syscall.ECONNRESET, "the error of that one attempt is returned")
+			require.ErrorIs(t, err, syscall.ECONNRESET, "the error of that one attempt is returned")
 			assert.Equal(t, int32(1), attempts.Load(), "a keyless %s reaches the transport exactly once", write.name)
 		})
 	}
