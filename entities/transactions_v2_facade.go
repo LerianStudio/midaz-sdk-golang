@@ -544,6 +544,29 @@ func (f *transactionsV2Facade) Get(ctx context.Context, orgID, ledgerID, transac
 	return readOne[models.TransactionV2](operation, resp, err)
 }
 
+// GetFees retrieves only the fee list of one transaction: the fees the ledger
+// evaluated for it, with Recorded and Available passed on as served (see
+// models.TransactionFees). The SDK follows the Midaz 4.6.0 contract of this
+// route, served on /v2 only, and does not check the server version. Any error
+// response, the 404 for a transaction that does not exist included, comes
+// back as the API error with the server's status and code. How a server
+// earlier than 4.6.0 answers the route was not tested.
+//
+// It sends no query whatever the context carries; sdkctx.WithoutTransactionFees
+// applies to Get only.
+func (f *transactionsV2Facade) GetFees(ctx context.Context, orgID, ledgerID, transactionID string) (*models.TransactionFees, error) {
+	const operation = "V2.Transactions.GetFees"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "transactionID", transactionID); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.GetTransactionFeesV2(ctx, orgID, ledgerID, transactionID)
+
+	return readOne[models.TransactionFees](operation, resp, err)
+}
+
 // List retrieves one cursor page of transactions under an org+ledger.
 //
 // The metadata predicate, the date range and Filters.ParentTransactionID narrow
