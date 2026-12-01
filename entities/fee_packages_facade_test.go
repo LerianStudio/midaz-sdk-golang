@@ -719,3 +719,42 @@ func TestFeePackagesFacade_Deferrable(t *testing.T) {
 		}
 	})
 }
+
+// TestFeePackagesFacade_BodiesWithoutDeferrableUnchanged pins, byte for byte,
+// what a caller that never sets deferrable sends on a fee-package create and on
+// an update with caller-built fees: method, path, no idempotency headers under
+// the default configuration, and the exact body, which carries no deferrable
+// key.
+func TestFeePackagesFacade_BodiesWithoutDeferrableUnchanged(t *testing.T) {
+	t.Run("pacotes-existentes-inalterados", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, method, path, response, want string
+			call                               func(ctx context.Context, f *feePackagesFacade) error
+		}{
+			{"create", http.MethodPost, fpdPackagesURL, fpdPlainCreated, fpdPlainRequest, func(ctx context.Context, f *feePackagesFacade) error {
+				_, err := f.Create(ctx, fpdOrgID, fpdLedgerID, fpdCreateInput("PKG-SEM-1796136801", "f08e57b5-65de-4683-be6d-3a4c16861afe", "simples",
+					fpdFee("Simples", "1.00", false)))
+				return err
+			}},
+			{"update with caller-built fees", http.MethodPatch, fpdPackagesURL + "/" + fpdDeferrable, fpdUpdateKeepResponse, fpdUpdateKeepRequest, func(ctx context.Context, f *feePackagesFacade) error {
+				_, err := f.Update(ctx, fpdOrgID, fpdLedgerID, fpdDeferrable, models.NewUpdatePackageInput().WithFees(map[string]models.Fee{
+					"adiavel": fpdFee("Adiavel", "1.50", false),
+				}))
+				return err
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusOK, tc.response)
+
+				require.NoError(t, tc.call(context.Background(), newFeePackagesFacade(newTestLedgerClient(t, srv), false)))
+
+				req := rec.only(t)
+				assert.Equal(t, tc.method, req.method)
+				assert.Equal(t, tc.path, req.path)
+				assert.Empty(t, req.header.Values(idempotencyHeader))
+				assert.Empty(t, req.header.Values(ttlHeader))
+				assert.Equal(t, tc.want, req.body)
+			})
+		}
+	})
+}

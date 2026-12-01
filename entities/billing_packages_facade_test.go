@@ -547,3 +547,36 @@ func TestBillingPackagesFacade_Deferrable(t *testing.T) {
 		}
 	})
 }
+
+// TestBillingPackagesFacade_BodiesWithoutDeferrableUnchanged pins, byte for
+// byte, what a caller that never sets deferrable sends on a maintenance and a
+// volume billing-package create: method, path, no idempotency headers under
+// the default configuration, and the exact body, which carries no deferrable
+// key.
+func TestBillingPackagesFacade_BodiesWithoutDeferrableUnchanged(t *testing.T) {
+	t.Run("pacotes-existentes-inalterados", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			input    *models.CreateBillingPackageInput
+			response string
+			want     string
+		}{
+			{"maintenance", bpdMaintenanceInput("MANUT-SEM-1796136801"), bpdMaintenancePlainCreated, bpdMaintenancePlainRequest},
+			{"volume", bpdVolumeInput("VOL-SEM-1796136801"), bpdVolumeCreated, bpdVolumePlainRequest},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusCreated, tc.response)
+
+				_, err := newBillingPackagesFacade(newTestLedgerClient(t, srv), false).Create(context.Background(), bpdOrgID, bpdLedgerID, tc.input)
+				require.NoError(t, err)
+
+				req := rec.only(t)
+				assert.Equal(t, http.MethodPost, req.method)
+				assert.Equal(t, bpdPackagesURL, req.path)
+				assert.Empty(t, req.header.Values(idempotencyHeader))
+				assert.Empty(t, req.header.Values(ttlHeader))
+				assert.Equal(t, tc.want, req.body)
+			})
+		}
+	})
+}
