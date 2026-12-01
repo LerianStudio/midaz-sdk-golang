@@ -359,6 +359,8 @@ The one family whose two surfaces differ in **shape**, not only in path.
 - `CreateDirectCrossLedger(ctx, input)` - posts a `direct` whose legs name more than one organization and ledger pair to `POST /v2/transactions/direct`; returns `models.CrossLedgerTransactionGroupV2`
 - `CreateHoldCrossLedger(ctx, input)` - the same for `hold` via `POST /v2/transactions/hold`; the group carries only the parts the hold reserved
 - `Get` / `List` / `All` / `Pages` / `Count(ctx, orgID, ledgerID, ...)`
+- `Get` with a context tagged by `sdkctx.WithoutTransactionFees` reads the transaction without its fee list (see [The fee list of a V2 transaction](#the-fee-list-of-a-v2-transaction))
+- `GetFees(ctx, orgID, ledgerID, transactionID)` - reads only the fee list of a transaction from `GET /v2/organizations/{organizationID}/ledgers/{ledgerID}/transactions/{transactionID}/fees`; returns `*models.TransactionFees`
 - `Update(ctx, orgID, ledgerID, transactionID, input)`
 - `Commit` / `Revert` / `Cancel(ctx, orgID, ledgerID, transactionID)`
 
@@ -422,7 +424,7 @@ A create the Tracer refuses (enforce mode) is refused before any balance moves w
 
 On a transaction that belongs to a cross-ledger group, V2 `Commit`, `Cancel` and `Revert` act on the whole group and the server answers with the group; the SDK returns the member the call addressed (for `Revert`, the reversal whose `ParentTransactionID` is that transaction), and a group without it is a response-decode error naming the group.
 
-`models.TransactionV2` is not `models.Transaction` with fields added: it drops four V1 fields the surface does not serve (`chartOfAccountsGroupName`, `route`, `source`, `destination`), carries two V1 dropped (`FeesSkipped`, `TracerSkipped`), and names the participating aliases `Debit`/`Credit` rather than `Source`/`Destination`.
+`models.TransactionV2` is not `models.Transaction` with fields added: it drops four V1 fields the surface does not serve (`chartOfAccountsGroupName`, `route`, `source`, `destination`), carries two V1 dropped (`FeesSkipped`, `TracerSkipped`), and names the participating aliases `Debit`/`Credit` rather than `Source`/`Destination`. It also carries `Fees`, the fee list of the transaction (below).
 
 On every operation that returns a `models.TransactionV2` (the creates, the batch, the cross-ledger groups, `Get`, `List`, the lifecycle actions), it also decodes `Scheme` (upper case), `SubType` (lower case) and `CreatedBy` (the user id or client id that created it) when the server sends them. Each is empty when the transaction declared none, when the ledger does not record creators, or when the server does not serve the field. Each `OperationV2.Metadata` carries the metadata of the leg that produced it.
 
@@ -445,6 +447,52 @@ The metadata pair (`Filters.MetadataKey` + `MetadataValue`, rendered as `metadat
 | `V1.Transactions.Count`, `V2.Transactions.Count` | refused locally with a validation error naming `ParentTransactionID`; nothing is sent. The `/v1` count declares no such parameter and the `/v2` count returns the same total with or without it |
 
 Lists are eventually consistent: right after a `Revert` the reversal may take a moment to appear, so an empty page means retry, not "no reversal". Without the filter, the query of both lists is unchanged.
+
+#### The fee list of a V2 transaction
+
+Under the Midaz **4.6.0** contract a `/v2` transaction carries the list of fees the ledger evaluated for it: what each fee amounted to and what happened to it. `models.TransactionV2.Fees` (`*models.TransactionFees`) decodes it, with `TransactionID`, `Recorded`, `Available` and `Items []models.TransactionFeeItem`, one item per fee in evaluation order.
+
+`Fees` is filled on `CreateDirect` and `CreateHold` (a replayed idempotent `CreateDirect` included, as measured), on each transaction `CreateBatch` returns, on each transaction of the group `CreateDirectCrossLedger` and `CreateHoldCrossLedger` return, and on `Get`. It is nil when the response carried no `fees` key, for one of three causes:
+
+- the operation does not serve it: `List` / `Pages` / `All`, `Update`, `Commit`, `Cancel` and `Revert` answer without it; `Get` or `GetFees` afterwards returns it;
+- `Get` ran with a context tagged by `sdkctx.WithoutTransactionFees`;
+- the server predates the 4.6.0 contract.
+
+```go
+// Only the fee list, from the dedicated route.
+fees, err := client.V2.Transactions.GetFees(ctx, orgID, ledgerID, transactionID)
+if err != nil {
+	return err
+}
+
+fmt.Println(fees.Recorded, fees.Available, len(fees.Items))
+
+// The read by id without the list: tx.Fees is nil.
+tx, err := client.V2.Transactions.Get(sdkctx.WithoutTransactionFees(ctx), orgID, ledgerID, transactionID)
+if err != nil {
+	return err
+}
+
+fmt.Println(tx.ID, tx.Fees == nil)
+```
+
+**Reading without the list.** `sdkctx.WithoutTransactionFees(ctx)` makes `V2.Transactions.Get` send `include_fees=false`, and the server leaves `fees` out. An untagged `Get` sends no query, the same request as before the list existed. Only `Get` reads the tag; the creates, the listings and `GetFees` ignore it. The server removes the list only for `false`, in any letter case, and keeps it for any other value; the SDK only ever sends `false`. A 4.6.0 server answers a read that carries an unknown query as it answers one without it.
+
+**`GetFees`.** Path ids are checked locally (empty, padded or path-like ids are refused before anything is sent) and the server version is not checked. Every error response comes back as the API error with its status and code, the `404`/`0007` for a transaction the ledger does not hold included. When the ledger cannot read the list, the route answers `503`/`0567` instead of a list; `GetFees` gives it no handling of its own, so the SDK retries it as any read answered with `503` (once with `sdkctx.WithoutHTTPRetries`) and then returns the API error.
+
+**States.** The SDK passes `Recorded` and `Available` on exactly as served: it does not read again, does not turn a state into an error and does not fetch the list by another route.
+
+| `Recorded` | `Available` | Meaning |
+|---|---|---|
+| `true` | `true` | `Items` is the list. |
+| `false` | `true` | The transaction has no list: no fee evaluated, created before the ledger recorded lists, fees skipped, or an annotation. A ledger that does not record lists (`TRANSACTION_FEE_ITEMS_ENABLED` off) also answers this for a transaction that paid a fee, so it does not mean "no fee": the fee operations of the transaction show what was charged. |
+| `false` | `false` | The ledger could not read the list; `Items` is empty and says nothing about the fees. By the contract, a create always answers with `Available` true and `GetFees` answers `503`/`0567` instead, which leaves `Get` as the read that carries this state, with `200`; the state was not reproduced. Read the transaction again to get the list. |
+
+**Items.** `FeeKey`, `Label`, `Source` (`package` or `account_plan`), `AssetCode`, `Amount` (a decimal string, `"0"` when the outcome is `exempt` or `quota`), `Deductible` and `Outcome` (`charged`, `exempt`, `quota`, `released`, `reversed`) are always served. The rest depend on the fee: `Reason` on an `exempt` fee (`all_accounts_exempt`, `all_source_accounts_exempt`, `all_destination_accounts_exempt`, `cross_ledger_bridge`, `zero_fee_amount`); `PackageID` on a `package` fee; `AccountID`, `AccountAlias`, `AccountPlanID`, `AccountPlanVersion`, `Unit` and `FreeQuota` on an `account_plan` fee; `Collected`, `Deferred` and `FeeDebtIDs` on a deferrable fee of a direct transaction. A field the server does not send stays nil or empty; `FeeDebtIDs` decodes as nil when the key is absent and as an empty slice when the server sends `[]` (the payers funded the whole fee), and its ids are not UUIDs (`<transactionId>:from:<n>:debit`). An outcome, reason or source the SDK does not know decodes as its raw string. A canceled hold reads its charged fees as `released`; a `Revert` creates a reversal transaction whose list shows them as `reversed`, while the reverted transaction keeps its own.
+
+**Deprecated on the server.** `accountPlanFees` on the transaction and the metadata keys `feeApplied`, `packageAppliedID` and `feeExemption` are deprecated: the list answers the same per fee. The server still writes and returns them. `accountPlanFees` has no field in the SDK; the three keys stay in `TransactionV2.Metadata` as served.
+
+**Older servers.** How a server earlier than 4.6.0 answers `include_fees` and the dedicated route was not tested. A `TransactionV2` serialized back emits `fees` only when the response carried it.
 
 ### Count method behavior
 
@@ -608,6 +656,8 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` 
 Ledger plane, **ledger-scoped**. Dry-run fee estimation; a 2xx with `feesApplied:null` (no rules matched) is a success, not an error.
 
 - `EstimateFee(ctx, organizationID, ledgerID, input)`
+
+`models.FeeEstimateResponse.Fees` (`*models.FeeEstimateFees`) carries the fees the estimate evaluated, `Items` only, in the shape of `models.TransactionFeeItem`. An estimate records nothing, so there is no `TransactionID`, `Recorded` or `Available`; every item has source `package` and outcome `charged` or `exempt`, and never `Collected`, `Deferred` or `FeeDebtIDs`. `Items` is empty when no fee was evaluated, for example when the package bounds exclude the amount. `Fees` is nil when the response carried no `fees` key, which the 4.6.0 contract always sends; the expected case is an earlier server. The request body is unchanged.
 
 #### BillingPackages
 

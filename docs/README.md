@@ -94,6 +94,8 @@ Served by both (13 families):
 - `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+)
 - `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
+- `Transactions.GetFees` and the fee list of a `/v2` transaction
+  (`models.TransactionV2.Fees`; the SDK follows the Midaz 4.6.0 contract)
 
 `c.V1` only, because `/v2` dropped them:
 

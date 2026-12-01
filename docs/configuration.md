@@ -186,6 +186,7 @@ The full list:
 | `sdkctx.WithIdempotencyKey(ctx, key)` | Set an explicit `X-Idempotency` header (sent as-is, overrides opt-in generation) |
 | `sdkctx.WithoutAutoIdempotency(ctx)` | Skip the opt-in random `X-Idempotency` for this request; a `/v1` annotation, block or unblock create still sends its derived key |
 | `sdkctx.WithoutHTTPRetries(ctx)` | Suppress the SDK HTTP retry loop for this request |
+| `sdkctx.WithoutTransactionFees(ctx)` | Read a `/v2` transaction with `V2.Transactions.Get` without its fee list (`include_fees=false`); every other call ignores it |
 | `sdkctx.WithIncludeDeleted(ctx, true)` | Include soft-deleted resources in list responses |
 | `sdkctx.WithHardDelete(ctx, true)` | Use hard-delete instead of soft-delete |
 
