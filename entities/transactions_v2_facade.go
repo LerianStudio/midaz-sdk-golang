@@ -14,6 +14,7 @@ import (
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
 
 // transactionsV2Facade serves the /v2 transaction surface. It is the money-write
@@ -519,7 +520,12 @@ func legsSpanTwoScopes(sides ...[]models.TransactionV2Leg) bool {
 	return false
 }
 
-// Get retrieves one transaction by ID.
+// Get retrieves one transaction by ID. A server on the Midaz 4.6.0 contract
+// returns it with its fee list in Fees.
+//
+// When ctx is tagged with sdkctx.WithoutTransactionFees, the request carries
+// include_fees=false, and a 4.6.0 server answers without the list (Fees nil).
+// Untagged, the request carries no query, as before the list existed.
 func (f *transactionsV2Facade) Get(ctx context.Context, orgID, ledgerID, transactionID string) (*models.TransactionV2, error) {
 	const operation = "V2.Transactions.Get"
 
@@ -527,8 +533,13 @@ func (f *transactionsV2Facade) Get(ctx context.Context, orgID, ledgerID, transac
 		return nil, err
 	}
 
+	var params *genledger.GetTransactionV2Params
+	if sdkctx.TransactionFeesSuppressed(ctx) {
+		params = &genledger.GetTransactionV2Params{IncludeFees: strPtr("false")}
+	}
+
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.ledger.GetTransactionV2(ctx, orgID, ledgerID, transactionID, nil)
+	resp, err := f.ledger.GetTransactionV2(ctx, orgID, ledgerID, transactionID, params)
 
 	return readOne[models.TransactionV2](operation, resp, err)
 }
