@@ -16,6 +16,8 @@
 //     auto-idempotency for a single call when client-level idempotency is on.
 //   - [WithoutHTTPRetries] / [HTTPRetriesSuppressed] — suppress the SDK HTTP
 //     retry loop for one call when a higher-level retry owner already exists.
+//   - [WithoutTransactionFees] / [TransactionFeesSuppressed] — read a /v2
+//     transaction by id without its fee list.
 //   - [WithIncludeDeleted] / [IncludeDeletedFromContext] — include soft-deleted
 //     resources in Get/List operations.
 //   - [WithHardDelete] / [HardDeleteFromContext] — perform a hard delete instead
@@ -195,6 +197,43 @@ func HTTPRetriesSuppressed(ctx context.Context) bool {
 	}
 
 	v, ok := ctx.Value(suppressHTTPRetriesType{}).(bool)
+
+	return ok && v
+}
+
+// ----- Transaction fee list suppression -----
+
+type suppressTransactionFeesType struct{}
+
+// WithoutTransactionFees tags the context so V2.Transactions.Get reads the
+// transaction without its fee list: the request carries include_fees=false and
+// the transaction comes back with Fees nil. Untagged, Get sends no query and
+// the server includes the list.
+//
+// Only V2.Transactions.Get reads the tag. Every other call ignores it, the
+// creates, the listing and V2.Transactions.GetFees included.
+//
+// The include_fees query belongs to the Midaz 4.6.0 contract. How a server
+// earlier than 4.6.0 answers it was not tested. A 4.6.0 server answers a read
+// that carries an unknown query (foo=bar) as it answers one without it.
+//
+// See also [TransactionFeesSuppressed].
+func WithoutTransactionFees(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	return context.WithValue(ctx, suppressTransactionFeesType{}, true)
+}
+
+// TransactionFeesSuppressed reports whether [WithoutTransactionFees] was
+// applied to the context.
+func TransactionFeesSuppressed(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+
+	v, ok := ctx.Value(suppressTransactionFeesType{}).(bool)
 
 	return ok && v
 }

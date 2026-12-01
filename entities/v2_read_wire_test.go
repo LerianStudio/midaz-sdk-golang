@@ -9,8 +9,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
 
 // The V2 reads in this file are the ones a routing table cannot vouch for: each
@@ -504,4 +508,295 @@ func totalCountServer(t *testing.T, value string, status int) *httptest.Server {
 	t.Cleanup(srv.Close)
 
 	return srv
+}
+
+// Identifiers of the transfer the fee list captures belong to.
+const (
+	feesOrgID    = "01a232d4-9d41-74ee-bb46-65fc7bf1635e"
+	feesLedgerID = "01a232d4-9d4e-7285-bffa-c97c4a8b9d58"
+	feesTxID     = "01a232d4-9f5a-7569-b5b5-f03a162486d5"
+)
+
+// feesTxPath is the read-by-id path of that transfer.
+const feesTxPath = "/v2/organizations/" + feesOrgID + "/ledgers/" + feesLedgerID + "/transactions/" + feesTxID
+
+// chargedFeeList is the list of the captured transfer, written by hand.
+func chargedFeeList() *models.TransactionFees {
+	return &models.TransactionFees{
+		TransactionID: feesTxID,
+		Recorded:      true,
+		Available:     true,
+		Items: []models.TransactionFeeItem{{
+			FeeKey:    "tarifaFixa",
+			Label:     "Tarifa fixa",
+			Source:    models.TransactionFeeSourcePackage,
+			AssetCode: "BRL",
+			Amount:    "2",
+			Outcome:   models.TransactionFeeOutcomeCharged,
+			PackageID: "01a232d4-9e3c-717a-a36e-2bfcef9a3174",
+		}},
+	}
+}
+
+// newRetryingTransactionsV2Facade builds the facade over a ledger client whose
+// retry engine is ENABLED, so a request that is retryable is retried.
+func newRetryingTransactionsV2Facade(t *testing.T, srv *httptest.Server) *transactionsV2Facade {
+	t.Helper()
+
+	planes, err := newPlaneClients(planeClientsConfig{
+		ledgerURL: srv.URL,
+		tracerURL: srv.URL + "/v1",
+		auth: authRoundTripperConfig{
+			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
+		},
+		httpClient:   srv.Client(),
+		retryOptions: fastRetryOpts(),
+	})
+	require.NoError(t, err)
+
+	return newV2Services(planes.Ledger, false).Transactions
+}
+
+// TestTransactionsV2_Get pins the /v2 read by id with and without the fee list:
+// the query is sent only when the context asks for the read without the list.
+func TestTransactionsV2_Get(t *testing.T) {
+	t.Run("leitura-traz-a-lista", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, capturedFeesGetWithList)
+
+		tx, err := newTestTransactionsV2Facade(t, srv).Get(context.Background(), feesOrgID, feesLedgerID, feesTxID)
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodGet, req.method)
+		assert.Equal(t, feesTxPath, req.path)
+		assert.Empty(t, req.raw)
+
+		assert.Equal(t, feesTxID, tx.ID)
+		assert.Equal(t, "APPROVED", tx.Status.Code)
+		assert.Equal(t, chargedFeeList(), tx.Fees)
+	})
+
+	t.Run("leitura-sem-marcacao-permanece-identica", func(t *testing.T) {
+		for name, ctx := range map[string]context.Context{
+			"background":              context.Background(),
+			"other context tags only": sdkctx.WithIncludeDeleted(sdkctx.WithoutHTTPRetries(context.Background()), true),
+		} {
+			rec, srv := newAPServer(t, http.StatusOK, capturedFeesGetWithList)
+
+			_, err := newTestTransactionsV2Facade(t, srv).Get(ctx, feesOrgID, feesLedgerID, feesTxID)
+			require.NoError(t, err, name)
+
+			req := rec.only(t)
+			assert.Equal(t, http.MethodGet, req.method, name)
+			assert.Equal(t, feesTxPath, req.path, name)
+			assert.Empty(t, req.raw, "%s: the untagged read sends no query", name)
+		}
+	})
+
+	t.Run("leitura-marcada-envia-include-fees-false", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, capturedFeesGetWithoutList)
+
+		ctx := sdkctx.WithoutTransactionFees(context.Background())
+
+		tx, err := newTestTransactionsV2Facade(t, srv).Get(ctx, feesOrgID, feesLedgerID, feesTxID)
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodGet, req.method)
+		assert.Equal(t, feesTxPath, req.path)
+		assert.Equal(t, "include_fees=false", req.raw)
+
+		assert.Equal(t, feesTxID, tx.ID)
+		assert.Nil(t, tx.Fees, "the server omitted the list")
+	})
+}
+
+// TestTransactionsV2_GetFees pins the dedicated read of the fee list: the
+// route, the decoded list, the local refusal of an empty path id and the server
+// refusal passed on.
+func TestTransactionsV2_GetFees(t *testing.T) {
+	t.Run("leitura-dedicada-devolve-a-lista", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, capturedFeesList)
+
+		got, err := newTestTransactionsV2Facade(t, srv).GetFees(context.Background(), feesOrgID, feesLedgerID, feesTxID)
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodGet, req.method)
+		assert.Equal(t, feesTxPath+"/fees", req.path)
+		assert.Empty(t, req.raw)
+		assert.Equal(t, chargedFeeList(), got)
+	})
+
+	t.Run("leitura-dedicada-recusa-id-vazio", func(t *testing.T) {
+		tests := []struct {
+			param                       string
+			orgID, ledgerID, transactID string
+		}{
+			{"orgID", "", feesLedgerID, feesTxID},
+			{"ledgerID", feesOrgID, "", feesTxID},
+			{"transactionID", feesOrgID, feesLedgerID, ""},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.param, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusOK, capturedFeesList)
+
+				got, err := newTestTransactionsV2Facade(t, srv).GetFees(context.Background(), tt.orgID, tt.ledgerID, tt.transactID)
+				require.Error(t, err)
+				assert.Nil(t, got)
+				assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+				assert.Contains(t, err.Error(), "missing required parameter: "+tt.param)
+				assert.Empty(t, rec.all(), "a refused path id must never reach the server")
+			})
+		}
+	})
+
+	t.Run("leitura-dedicada-repassa-recusa-do-servidor", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusNotFound, capturedFeesListNotFound)
+
+		got, err := newTestTransactionsV2Facade(t, srv).GetFees(context.Background(), feesOrgID, feesLedgerID,
+			"f85ef909-4cd2-4d2d-984a-808ab01a2062")
+		require.Error(t, err)
+		assert.Nil(t, got)
+
+		var sdkErr *sdkerrors.Error
+		require.ErrorAs(t, err, &sdkErr)
+		assert.Equal(t, http.StatusNotFound, sdkerrors.GetStatusCode(err))
+		assert.Equal(t, "0007", sdkErr.APICode)
+		assert.Len(t, rec.all(), 1)
+	})
+
+	t.Run("leitura-dedicada-lista-ilegivel", func(t *testing.T) {
+		attempts := fastRetryOpts().MaxRetries + 1
+
+		requireUnreadable := func(t *testing.T, err error) {
+			t.Helper()
+
+			require.Error(t, err)
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
+			assert.Equal(t, "0567", sdkErr.APICode)
+		}
+
+		t.Run("the 503 is retried, and a later 200 delivers the list", func(t *testing.T) {
+			calls := 0
+			rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+				calls++
+				if calls == 1 {
+					return http.StatusServiceUnavailable, forcedFeesListUnreadable
+				}
+
+				return http.StatusOK, capturedFeesList
+			})
+
+			got, err := newRetryingTransactionsV2Facade(t, srv).GetFees(context.Background(), feesOrgID, feesLedgerID, feesTxID)
+			require.NoError(t, err)
+			assert.Equal(t, chargedFeeList(), got)
+			assert.Len(t, rec.all(), 2)
+		})
+
+		t.Run("retries exhausted: the API error with status 503 and code 0567", func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusServiceUnavailable, forcedFeesListUnreadable)
+
+			got, err := newRetryingTransactionsV2Facade(t, srv).GetFees(context.Background(), feesOrgID, feesLedgerID, feesTxID)
+			requireUnreadable(t, err)
+			assert.Nil(t, got)
+			assert.Len(t, rec.all(), attempts, "one request plus MaxRetries of the test client's retry options")
+		})
+
+		t.Run("with sdkctx.WithoutHTTPRetries: one request, the same error", func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusServiceUnavailable, forcedFeesListUnreadable)
+
+			ctx := sdkctx.WithoutHTTPRetries(context.Background())
+
+			got, err := newRetryingTransactionsV2Facade(t, srv).GetFees(ctx, feesOrgID, feesLedgerID, feesTxID)
+			requireUnreadable(t, err)
+			assert.Nil(t, got)
+			assert.Len(t, rec.all(), 1)
+		})
+	})
+}
+
+// TestTransactionsV2_FeesStatesSendOneRequest pins D7: a list not recorded (on
+// both reads) or not available (on Get, the only read that serves that state
+// with 200) is a success, passed on as served, with exactly one request even
+// when the client retries. The dedicated route answers an unreadable list with
+// 503 instead; see leitura-dedicada-lista-ilegivel in TestTransactionsV2_GetFees,
+// which also proves the retry engine on GetFees.
+func TestTransactionsV2_FeesStatesSendOneRequest(t *testing.T) {
+	const notRecordedTx = "01a232d4-6704-723e-b624-60df425a6d19"
+
+	notRecorded := &models.TransactionFees{
+		TransactionID: notRecordedTx, Recorded: false, Available: true, Items: []models.TransactionFeeItem{},
+	}
+	unavailable := &models.TransactionFees{
+		TransactionID: feesTxID, Recorded: false, Available: false, Items: []models.TransactionFeeItem{},
+	}
+
+	reads := []struct {
+		name string
+		body string
+		txID string
+		read func(f *transactionsV2Facade, txID string) (*models.TransactionFees, error)
+		want *models.TransactionFees
+	}{
+		{"lista-nao-gravada: Get", capturedFeesGetNotRecorded, notRecordedTx, readFeesThroughGet, notRecorded},
+		{"lista-nao-gravada: GetFees", capturedFeesListNotRecorded, notRecordedTx, readFeesThroughGetFees, notRecorded},
+		{"lista-indisponivel (FORCED fixture): Get", forcedFeesGetUnavailable, feesTxID, readFeesThroughGet, unavailable},
+	}
+
+	retried := []struct {
+		name string
+		body string
+		read func(f *transactionsV2Facade, txID string) (*models.TransactionFees, error)
+	}{
+		{"the harness retries: a 503 on Get is sent again", capturedFeesGetWithList, readFeesThroughGet},
+	}
+
+	for _, tt := range retried {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+				calls++
+				if calls == 1 {
+					return http.StatusServiceUnavailable, ""
+				}
+
+				return http.StatusOK, tt.body
+			})
+
+			_, err := tt.read(newRetryingTransactionsV2Facade(t, srv), feesTxID)
+			require.NoError(t, err)
+			assert.Len(t, rec.all(), 2, "without a working retry engine the one-request checks below prove nothing")
+		})
+	}
+
+	for _, tt := range reads {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusOK, tt.body)
+
+			got, err := tt.read(newRetryingTransactionsV2Facade(t, srv), tt.txID)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			assert.Len(t, rec.all(), 1, "the SDK must not read again")
+		})
+	}
+}
+
+// readFeesThroughGet reads the list carried by the transaction.
+func readFeesThroughGet(f *transactionsV2Facade, txID string) (*models.TransactionFees, error) {
+	tx, err := f.Get(context.Background(), feesOrgID, feesLedgerID, txID)
+	if err != nil {
+		return nil, err
+	}
+
+	return tx.Fees, nil
+}
+
+// readFeesThroughGetFees reads the list on its own.
+func readFeesThroughGetFees(f *transactionsV2Facade, txID string) (*models.TransactionFees, error) {
+	return f.GetFees(context.Background(), feesOrgID, feesLedgerID, txID)
 }

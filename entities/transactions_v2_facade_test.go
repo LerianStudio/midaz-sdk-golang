@@ -1281,14 +1281,14 @@ const capturedTransactionV2Fields = `{
 		{"id":"01a1d70c-9359-73a6-94b3-ab55cbee90be","transactionId":"01a1d70c-9321-7c0a-932c-3514bd0dd443","description":"fund","type":"FEE_SETTLEMENT","assetCode":"BRL","amount":{"value":"3"},"balance":{"available":"0","onHold":"0","version":0,"overdraftUsed":"0"},"balanceAfter":{"available":"3","onHold":"0","version":1,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a1d70b-7127-767d-98d7-4630804bbbb7","accountAlias":"@receita_a","balanceKey":"default","balanceId":"01a1d70b-7138-7b9f-867d-626f6f05c296","organizationId":"01a1d70b-485f-715c-b483-be6b0ece0f65","ledgerId":"01a1d70b-4884-79c1-83f0-c015a6f80cbf","balanceAffected":true,"direction":"credit","createdAt":"2026-11-13T22:34:47.969789Z","updatedAt":"2026-11-13T22:34:47.994123Z","deletedAt":null,"metadata":null}
 	]`
 
-// TestTransactionsV2Facade_GetByIDSendsNoQueryAndReadsTheSameModel pins the /v2
+// TestTransactionsV2Facade_GetByIDSendsNoQueryAndReadsTheFeeListWhenServed pins the /v2
 // read by id across the server versions that do and do not serve "fees".
 //
 // The v4.6.0 contract gave GetTransactionV2 an optional include_fees query.
-// The facade passes no params, so the request stays the bare path it was, and
-// "fees" has no field in models.TransactionV2, so a server that sends it hands
-// back the same model as one that does not.
-func TestTransactionsV2Facade_GetByIDSendsNoQueryAndReadsTheSameModel(t *testing.T) {
+// The facade passes no params, so the request stays the bare path it was. A
+// server that sends "fees" fills models.TransactionV2.Fees and one that does
+// not leaves it nil; every other field of the model is the same either way.
+func TestTransactionsV2Facade_GetByIDSendsNoQueryAndReadsTheFeeListWhenServed(t *testing.T) {
 	const (
 		orgID    = "01a1d70b-485f-715c-b483-be6b0ece0f65"
 		ledgerID = "01a1d70b-4884-79c1-83f0-c015a6f80cbf"
@@ -1357,7 +1357,19 @@ func TestTransactionsV2Facade_GetByIDSendsNoQueryAndReadsTheSameModel(t *testing
 	}
 
 	require.Len(t, got, len(cases))
-	assert.Equal(t, got[0], got[1], "a body with fees must deliver the same model as one without")
+
+	require.NotNil(t, got[0].Fees, "the body with fees must fill Fees")
+	assert.Equal(t, &models.TransactionFees{
+		TransactionID: "01a1d70c-9321-7c0a-932c-3514bd0dd443",
+		Recorded:      false,
+		Available:     true,
+		Items:         []models.TransactionFeeItem{},
+	}, got[0].Fees)
+	assert.Nil(t, got[1].Fees, "the body without fees must leave Fees nil")
+
+	withFees, withoutFees := *got[0], *got[1]
+	withFees.Fees, withoutFees.Fees = nil, nil
+	assert.Equal(t, withFees, withoutFees, "apart from Fees, a body with fees must deliver the same model as one without")
 }
 
 // The atomic batch exchange a Midaz ledger served on 2026-11-30: one direct item
@@ -1777,4 +1789,201 @@ func TestTransactionsV2Facade_CreateRefusesContractFieldViolationsLocally(t *tes
 			})
 		}
 	}
+}
+
+// TestTransactionsV2_FeesSuppressionScope pins marcacao-nao-afeta-outras-operacoes:
+// only Get reads sdkctx.WithoutTransactionFees, so a create, the listing and
+// the dedicated read with a tagged context send no include_fees.
+func TestTransactionsV2_FeesSuppressionScope(t *testing.T) {
+	t.Run("marcacao-nao-afeta-outras-operacoes", func(t *testing.T) {
+		rec, srv := newAPServerFunc(t, func(r *http.Request) (int, string) {
+			switch {
+			case r.URL.Path == "/v2/transactions/direct":
+				return http.StatusCreated, capturedFeesDirectCreated
+			case strings.HasSuffix(r.URL.Path, "/fees"):
+				return http.StatusOK, capturedFeesList
+			default:
+				return http.StatusOK, capturedFeesListedDesc
+			}
+		})
+
+		ctx := sdkctx.WithoutTransactionFees(context.Background())
+		f := newTestTransactionsV2Facade(t, srv)
+
+		_, err := f.CreateDirect(ctx, txOrgID, txLedgerID, sampleV2Input())
+		require.NoError(t, err)
+
+		_, err = f.List(ctx, txOrgID, txLedgerID, models.TransactionsListOpts{})
+		require.NoError(t, err)
+
+		_, err = f.GetFees(ctx, txOrgID, txLedgerID, txID)
+		require.NoError(t, err)
+
+		requests := rec.all()
+		require.Len(t, requests, 3)
+
+		for _, req := range requests {
+			assert.NotContains(t, req.raw, "include_fees", "%s %s", req.method, req.path)
+		}
+
+		assert.Empty(t, requests[2].raw, "GetFees sends no query at all")
+	})
+}
+
+// TestTransactionsV2_CreateFees pins the fee list on every create response
+// that carries it: direct, hold, each item of an atomic batch and each
+// transaction of a cross-ledger group. The expected lists are written by hand
+// from the captures.
+func TestTransactionsV2_CreateFees(t *testing.T) {
+	const packageA = "01a232d4-9e3c-717a-a36e-2bfcef9a3174"
+
+	charged := func(txID string) *models.TransactionFees {
+		return &models.TransactionFees{
+			TransactionID: txID, Recorded: true, Available: true,
+			Items: []models.TransactionFeeItem{{
+				FeeKey: "tarifaFixa", Label: "Tarifa fixa", Source: models.TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "2", Outcome: models.TransactionFeeOutcomeCharged, PackageID: packageA,
+			}},
+		}
+	}
+
+	t.Run("criacao-direta-com-tarifa-cobrada", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, capturedFeesDirectCreated)
+
+		tx, err := newTestTransactionsV2Facade(t, srv).CreateDirect(context.Background(), txOrgID, txLedgerID, sampleV2Input())
+		require.NoError(t, err)
+
+		assert.Equal(t, "/v2/transactions/direct", rec.only(t).path)
+		assert.Equal(t, charged("01a232d4-9f5a-7569-b5b5-f03a162486d5"), tx.Fees)
+	})
+
+	t.Run("lista-nao-gravada: criacao direta", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, capturedFeesDirectNotRecorded)
+
+		tx, err := newTestTransactionsV2Facade(t, srv).CreateDirect(context.Background(), txOrgID, txLedgerID, sampleV2Input())
+		require.NoError(t, err)
+
+		assert.Len(t, rec.all(), 1, "the SDK must not read again")
+		assert.Equal(t, &models.TransactionFees{
+			TransactionID: "01a232d4-6704-723e-b624-60df425a6d19", Recorded: false, Available: true,
+			Items: []models.TransactionFeeItem{},
+		}, tx.Fees)
+
+		feeLegs := 0
+
+		for _, op := range tx.Operations {
+			if op.Metadata["feeLeg"] == "true" {
+				feeLegs++
+			}
+		}
+
+		assert.Equal(t, 2, feeLegs, "the fee was charged: a fee debit and a fee credit")
+	})
+
+	t.Run("criacao-hold-com-lista", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, capturedFeesHoldCreated)
+
+		tx, err := newTestTransactionsV2Facade(t, srv).CreateHold(context.Background(), txOrgID, txLedgerID, sampleV2Input())
+		require.NoError(t, err)
+
+		assert.Equal(t, "/v2/transactions/hold", rec.only(t).path)
+		assert.Equal(t, "PENDING", tx.Status.Code)
+		assert.Equal(t, charged("01a232d4-9f98-7d95-a97a-c21a24128227"), tx.Fees)
+	})
+
+	t.Run("lote-atomico-com-lista-por-item", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, capturedFeesBatchCreated)
+
+		got, err := newTestTransactionsV2Facade(t, srv).CreateBatch(context.Background(), txOrgID, txLedgerID,
+			[]models.TransactionBatchItemV2{
+				{Action: models.TransactionBatchActionDirect, Order: 1, CreateTransactionV2Input: sampleV2Input()},
+				{Action: models.TransactionBatchActionHold, Order: 2, CreateTransactionV2Input: sampleV2Input()},
+			})
+		require.NoError(t, err)
+
+		assert.Equal(t, "/v2/transactions/batch", rec.only(t).path)
+		require.Len(t, got, 2)
+		assert.Equal(t, charged("01a232d4-9fbb-7817-a921-a62813babff4"), got[0].Fees, "first item, served order")
+		assert.Equal(t, charged("01a232d4-9fbb-7947-8987-17b2bdc3a251"), got[1].Fees, "second item, served order")
+	})
+
+	t.Run("grupo-cross-ledger-com-lista-por-transacao", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, capturedFeesCrossLedgerGroup)
+
+		group, err := newTestTransactionsV2Facade(t, srv).CreateDirectCrossLedger(context.Background(), sampleCrossLedgerV2Input())
+		require.NoError(t, err)
+
+		assert.Equal(t, "/v2/transactions/direct", rec.only(t).path)
+		assert.Equal(t, "01a232d4-a1d1-7ba7-aeca-b2475e4db8c1", group.GroupID)
+		require.Len(t, group.Transactions, 2)
+		assert.Equal(t, charged("01a232d4-a1d4-7dd6-a454-49c7f2c900c9"), group.Transactions[0].Fees)
+		assert.Equal(t, &models.TransactionFees{
+			TransactionID: "01a232d4-a1d5-71c7-9092-76da3e587853", Recorded: true, Available: true,
+			Items: []models.TransactionFeeItem{{
+				FeeKey: "tarifaFixa", Label: "Tarifa fixa B", Source: models.TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "0", Outcome: models.TransactionFeeOutcomeExempt,
+				Reason: models.TransactionFeeReasonCrossLedgerBridge, PackageID: "01a232d4-a1a8-79f6-b668-611e4b2f8e3c",
+			}},
+		}, group.Transactions[1].Fees)
+	})
+}
+
+// TestTransactionsV2_OperationsWithoutFees pins operacoes-que-nao-servem-a-lista
+// with the captured answers: the listing, update, commit, cancel and revert of
+// charged transactions come back without the list, so Fees is nil on each.
+func TestTransactionsV2_OperationsWithoutFees(t *testing.T) {
+	const (
+		orgID     = "01a232dc-3a6e-7bf0-87b7-645485793001"
+		ledgerID  = "01a232dc-3a78-7631-accb-2c95ae7196b0"
+		directID  = "01a232dc-3cae-7d8d-a53d-18c34d5d3cb3"
+		holdID    = "01a232dc-3cd0-79a2-99ce-abf4ea8bcdf8"
+		batchHold = "01a232dc-3cf8-79ca-9718-41162e08bc54"
+	)
+
+	single := []struct {
+		name   string
+		status int
+		body   string
+		call   func(f *transactionsV2Facade) (*models.TransactionV2, error)
+	}{
+		{"operacoes-que-nao-servem-a-lista: update", http.StatusOK, capturedFeesUpdated, func(f *transactionsV2Facade) (*models.TransactionV2, error) {
+			return f.Update(context.Background(), orgID, ledgerID, directID,
+				&models.UpdateTransactionV2Input{Description: "captura 11066: direta atualizada"})
+		}},
+		{"operacoes-que-nao-servem-a-lista: commit", http.StatusCreated, capturedFeesCommitted, func(f *transactionsV2Facade) (*models.TransactionV2, error) {
+			return f.Commit(context.Background(), orgID, ledgerID, holdID)
+		}},
+		{"operacoes-que-nao-servem-a-lista: cancel", http.StatusCreated, capturedFeesCanceled, func(f *transactionsV2Facade) (*models.TransactionV2, error) {
+			return f.Cancel(context.Background(), orgID, ledgerID, batchHold)
+		}},
+		{"operacoes-que-nao-servem-a-lista: revert", http.StatusCreated, capturedFeesReverted, func(f *transactionsV2Facade) (*models.TransactionV2, error) {
+			return f.Revert(context.Background(), orgID, ledgerID, directID)
+		}},
+	}
+
+	for _, tt := range single {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, tt.status, tt.body)
+
+			tx, err := tt.call(newTestTransactionsV2Facade(t, srv))
+			require.NoError(t, err)
+			require.NotNil(t, tx)
+			assert.Len(t, rec.all(), 1)
+			assert.Nil(t, tx.Fees)
+		})
+	}
+
+	t.Run("operacoes-que-nao-servem-a-lista: list", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, capturedFeesListedDesc)
+
+		page, err := newTestTransactionsV2Facade(t, srv).List(context.Background(), orgID, ledgerID, models.TransactionsListOpts{})
+		require.NoError(t, err)
+		assert.Len(t, rec.all(), 1)
+
+		require.Len(t, page.Items, 8)
+
+		for i, tx := range page.Items {
+			assert.Nil(t, tx.Fees, "Items[%d] %s", i, tx.ID)
+		}
+	})
 }

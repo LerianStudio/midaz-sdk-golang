@@ -150,6 +150,7 @@ ledger, err := c.V2.Ledgers.Create(ctx, orgID, input)
 account, err := c.V2.Accounts.Get(ctx, orgID, ledgerID, accountID)
 balance, err := c.V2.Balances.GetBalance(ctx, orgID, ledgerID, balanceID)
 tx, err := c.V2.Transactions.CreateDirect(ctx, orgID, ledgerID, input)
+fees, err := c.V2.Transactions.GetFees(ctx, orgID, ledgerID, tx.ID)
 holder, err := c.V2.Holders.Get(ctx, orgID, holderID)
 
 // /v1 for the two things it alone still serves:
@@ -190,10 +191,14 @@ travelling per leg rather than in the URL. `c.V2.Transactions` answers with
 dropped. A `direct` or `hold` whose legs span more than one ledger (Midaz
 v4.1.0+, `crossLedger.enabled` on every ledger) goes through
 `CreateDirectCrossLedger` / `CreateHoldCrossLedger`, which answer with the
-atomic group, `models.CrossLedgerTransactionGroupV2`. `c.V2.Accounts` also
-does not re-expose the account-scoped balance and operation reads: `/v1` spells
-each on two accessors, `/v2` spells each once, on `c.V2.Balances` and
-`c.V2.Operations`.
+atomic group, `models.CrossLedgerTransactionGroupV2`. Under the Midaz 4.6.0
+contract a `/v2` transaction also carries the fees the ledger evaluated for it,
+in `Fees`; `c.V2.Transactions.GetFees` reads only that list, and
+`sdkctx.WithoutTransactionFees(ctx)` reads a transaction without it — see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#the-fee-list-of-a-v2-transaction).
+`c.V2.Accounts` also does not re-expose the account-scoped balance and
+operation reads: `/v1` spells each on two accessors, `/v2` spells each once, on
+`c.V2.Balances` and `c.V2.Operations`.
 
 The version lives in the request **path**, never in the base URL. The Ledger
 base URL is bare, and a `/v1` or `/v2` suffix on it is rejected at construction.

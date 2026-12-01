@@ -103,6 +103,31 @@ func TestHTTPRetrySuppressionContextHelpers(t *testing.T) {
 	}
 }
 
+func TestWithoutTransactionFees(t *testing.T) {
+	//nolint:staticcheck // intentional nil-context for nil-safety verification
+	if sdkctx.TransactionFeesSuppressed(nil) {
+		t.Fatal("nil context must not suppress the transaction fee list")
+	}
+
+	ctx := context.Background()
+	if sdkctx.TransactionFeesSuppressed(ctx) {
+		t.Fatal("default context must not suppress the transaction fee list")
+	}
+
+	if !sdkctx.TransactionFeesSuppressed(sdkctx.WithoutTransactionFees(ctx)) {
+		t.Fatal("WithoutTransactionFees must tag the context")
+	}
+
+	//nolint:staticcheck // intentional nil-context for nil-safety verification
+	ctx = sdkctx.WithoutTransactionFees(nil)
+	if ctx == nil {
+		t.Fatal("WithoutTransactionFees(nil) must return a usable context")
+	}
+	if !sdkctx.TransactionFeesSuppressed(ctx) {
+		t.Fatal("nil ctx should be promoted to background and accept the tag")
+	}
+}
+
 func TestWithIncludeDeleted(t *testing.T) {
 	ctx := context.Background()
 	if sdkctx.IncludeDeletedFromContext(ctx) {

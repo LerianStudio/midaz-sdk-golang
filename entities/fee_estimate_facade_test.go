@@ -418,3 +418,90 @@ func newTestFeeEstimateFacade(t *testing.T, srv *httptest.Server) *feeEstimateFa
 	t.Helper()
 	return newFeeEstimateFacade(newTestLedgerClient(t, srv))
 }
+
+// capturedFeeEstimateWithFeeList is the 200 body a local Midaz ledger (develop,
+// contract of 4.6.0) served on 2026-12-01 to an estimate of 100 against a
+// package with a flat fee of 2, compacted to one line with the server's key
+// order: feesApplied with the fee legs and fees with one charged item.
+const capturedFeeEstimateWithFeeList = `{"message":"Successfully estimated fee.","feesApplied":{"ledgerId":"01a232d4-9d4e-7285-bffa-c97c4a8b9d58","transaction":{"description":"captura 11066: estimate","metadata":{"packageAppliedID":"01a232d4-9e3c-717a-a36e-2bfcef9a3174","tarifa":"pacote"},"send":{"asset":"BRL","value":"102","source":{"from":[{"accountAlias":"@alice-1796149124","amount":{"asset":"BRL","value":"100","overdraftAmount":"0"},"chartOfAccounts":"","metadata":null},{"accountAlias":"@alice-1796149124","amount":{"asset":"BRL","value":"2","overdraftAmount":"0"},"chartOfAccounts":"","metadata":{"feeLeg":"true"}}]},"distribute":{"to":[{"accountAlias":"@bob-1796149124","amount":{"asset":"BRL","value":"100","overdraftAmount":"0"},"chartOfAccounts":"","metadata":null},{"accountAlias":"@fees-1796149124","amount":{"asset":"BRL","value":"2","overdraftAmount":"0"},"chartOfAccounts":"","metadata":{"feeLeg":"true","source":"@alice-1796149124"}}]}}}},"fees":{"items":[{"feeKey":"tarifaFixa","label":"Tarifa fixa","source":"package","assetCode":"BRL","amount":"2","deductible":false,"outcome":"charged","packageId":"01a232d4-9e3c-717a-a36e-2bfcef9a3174"}]}}`
+
+// TestFeeEstimateFacade_FeesList pins estimate-com-tarifa through the facade:
+// the captured fees.items reaches the caller in the shape of a transaction
+// fee item, while the request keeps the method, path and body it always had.
+func TestFeeEstimateFacade_FeesList(t *testing.T) {
+	wantBody := map[string]any{
+		"packageId": feeEstimatePackageID,
+		"transaction": map[string]any{
+			"description": "estimate",
+			"send": map[string]any{
+				"asset": "BRL",
+				"value": "100.00",
+				"source": map[string]any{"from": []any{map[string]any{
+					"accountAlias": "@source",
+					"amount":       map[string]any{"asset": "BRL", "value": "100.00"},
+				}}},
+				"distribute": map[string]any{"to": []any{map[string]any{
+					"accountAlias": "@dest",
+					"amount":       map[string]any{"asset": "BRL", "value": "100.00"},
+				}}},
+			},
+		},
+	}
+
+	var (
+		method, path string
+		gotBody      []byte
+		calls        int
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		method, path = r.Method, r.URL.Path
+		gotBody, _ = io.ReadAll(r.Body)
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(capturedFeeEstimateWithFeeList))
+	}))
+	defer srv.Close()
+
+	out, err := newTestFeeEstimateFacade(t, srv).EstimateFee(
+		context.Background(), feeEstimateOrgID, feeEstimateLedgerID, feeEstimateInput())
+	if err != nil {
+		t.Fatalf("EstimateFee: %v", err)
+	}
+
+	if calls != 1 || method != http.MethodPost || path != feeEstimateBase() {
+		t.Fatalf("requests = %d, last %s %s, want one POST %s", calls, method, path, feeEstimateBase())
+	}
+
+	var got map[string]any
+	if err := json.Unmarshal(gotBody, &got); err != nil {
+		t.Fatalf("request body is not a JSON object: %v (%s)", err, gotBody)
+	}
+
+	if !reflect.DeepEqual(got, wantBody) {
+		t.Fatalf("estimate request body changed\n got: %s\nwant: %v", gotBody, wantBody)
+	}
+
+	if out.Message != "Successfully estimated fee." {
+		t.Fatalf("Message = %q, want the served message", out.Message)
+	}
+
+	if out.FeesApplied == nil || out.FeesApplied.LedgerID != "01a232d4-9d4e-7285-bffa-c97c4a8b9d58" {
+		t.Fatalf("FeesApplied = %+v, want the served projection", out.FeesApplied)
+	}
+
+	want := &models.FeeEstimateFees{Items: []models.TransactionFeeItem{{
+		FeeKey:    "tarifaFixa",
+		Label:     "Tarifa fixa",
+		Source:    models.TransactionFeeSourcePackage,
+		AssetCode: "BRL",
+		Amount:    "2",
+		Outcome:   models.TransactionFeeOutcomeCharged,
+		PackageID: "01a232d4-9e3c-717a-a36e-2bfcef9a3174",
+	}}}
+
+	if !reflect.DeepEqual(out.Fees, want) {
+		t.Fatalf("Fees = %+v, want %+v", out.Fees, want)
+	}
+}
