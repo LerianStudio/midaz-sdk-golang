@@ -8,6 +8,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func validV2Leg(alias string) TransactionV2Leg {
@@ -219,7 +222,7 @@ func TestTransactionV2_DropsAndKeepsTheRightFields(t *testing.T) {
 			name:    "TransactionV2",
 			absent:  []string{"ChartOfAccountsGroupName", "Route", "Source", "Destination", "Template", "ExternalID", "Pending"},
 			absentW: "/v2 does not serve this field; carrying it would decode as an empty value forever",
-			present: []string{"FeesSkipped", "TracerSkipped", "Debit", "Credit"},
+			present: []string{"FeesSkipped", "TracerSkipped", "Debit", "Credit", "Fees"},
 		},
 		{
 			typ:     reflect.TypeOf(OperationV2{}),
@@ -556,5 +559,407 @@ func TestTransactionV2_DecodesOperationMetadata(t *testing.T) {
 					i, op.Direction, op.Metadata, w.direction, w.perna)
 			}
 		}
+	})
+}
+
+// decodeTransactionFees decodes one served fee list body.
+func decodeTransactionFees(t *testing.T, body string) TransactionFees {
+	t.Helper()
+
+	var fees TransactionFees
+	require.NoError(t, json.Unmarshal([]byte(body), &fees))
+
+	return fees
+}
+
+// TestTransactionFeeItem pins the decode of each kind of evaluated fee against
+// captured lists. The expected items are written by hand from the captures, and
+// the comparison is deep: an optional field the server did not send must stay
+// nil or empty, never a zero that reads as a value.
+func TestTransactionFeeItem(t *testing.T) {
+	const (
+		accountPlanID = "01a232d4-a06a-774d-89d3-664e1170410b"
+		planAccountID = "01a232d4-9dee-79a2-b2bd-67268d98bb3c"
+		packageFixed  = "01a232d4-9e3c-717a-a36e-2bfcef9a3174"
+		packageFixed2 = "01a232dc-3b3e-78e2-9751-b78cd64856d1"
+		packageDeduct = "01a232dc-3b53-7cff-9d76-25c5bb710390"
+	)
+
+	tests := []struct {
+		name string
+		body string
+		want TransactionFeeItem
+	}{
+		{
+			name: "tarifa-de-account-plan: unit inside the free quota",
+			body: capturedFeesAccountPlanQuota,
+			want: TransactionFeeItem{
+				FeeKey: "tedEnviada", Label: "TED enviada", Source: TransactionFeeSourceAccountPlan,
+				AssetCode: "BRL", Amount: "0", Outcome: TransactionFeeOutcomeQuota,
+				AccountID: planAccountID, AccountAlias: "@plano-1796149124", AccountPlanID: accountPlanID,
+				AccountPlanVersion: int64Ptr(1), Unit: int64Ptr(1), FreeQuota: int64Ptr(1),
+			},
+		},
+		{
+			name: "tarifa-de-account-plan: unit past the free quota",
+			body: capturedFeeListAccountPlanCharged,
+			want: TransactionFeeItem{
+				FeeKey: "tedEnviada", Label: "TED enviada", Source: TransactionFeeSourceAccountPlan,
+				AssetCode: "BRL", Amount: "3", Outcome: TransactionFeeOutcomeCharged,
+				AccountID: planAccountID, AccountAlias: "@plano-1796149124", AccountPlanID: accountPlanID,
+				AccountPlanVersion: int64Ptr(1), Unit: int64Ptr(2), FreeQuota: int64Ptr(1),
+			},
+		},
+		{
+			name: "tarifa-de-pacote-sem-campos-de-plano",
+			body: capturedFeeListPackageCharged,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaFixa", Label: "Tarifa fixa", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "2", Outcome: TransactionFeeOutcomeCharged, PackageID: packageFixed,
+			},
+		},
+		{
+			name: "tarifa-de-pacote-sem-campos-de-plano: deductible",
+			body: capturedFeeListDeductible,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaDedutivel", Label: "Tarifa dedutivel", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "2", Deductible: true, Outcome: TransactionFeeOutcomeCharged,
+				PackageID: packageDeduct,
+			},
+		},
+		{
+			name: "tarifa-isenta-com-motivo: all_source_accounts_exempt",
+			body: capturedFeesExemptSource,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaFixa", Label: "Tarifa fixa", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "0", Outcome: TransactionFeeOutcomeExempt,
+				Reason: TransactionFeeReasonAllSourceAccountsExempt, PackageID: packageFixed,
+			},
+		},
+		{
+			name: "tarifa-isenta-com-motivo: all_destination_accounts_exempt",
+			body: capturedFeeListExemptDestination,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaDedutivel", Label: "Tarifa dedutivel", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "0", Deductible: true, Outcome: TransactionFeeOutcomeExempt,
+				Reason: TransactionFeeReasonAllDestinationAccountsExempt, PackageID: packageDeduct,
+			},
+		},
+		{
+			name: "tarifa-isenta-com-motivo: all_accounts_exempt",
+			body: capturedFeeListExemptAll,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaTodos", Label: "Tarifa todos", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "0", Outcome: TransactionFeeOutcomeExempt,
+				Reason: TransactionFeeReasonAllAccountsExempt, PackageID: "01a232dc-3b6c-74bd-9d12-1ad074e45145",
+			},
+		},
+		{
+			name: "tarifa-isenta-com-motivo: cross_ledger_bridge",
+			body: capturedFeesCrossLedgerBridge,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaFixa", Label: "Tarifa fixa B", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "0", Outcome: TransactionFeeOutcomeExempt,
+				Reason: TransactionFeeReasonCrossLedgerBridge, PackageID: "01a232d4-a1a8-79f6-b668-611e4b2f8e3c",
+			},
+		},
+		{
+			name: "tarifa-isenta-com-motivo: zero_fee_amount",
+			body: capturedFeeListZeroAmount,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaZero", Label: "Tarifa zero", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "0", Outcome: TransactionFeeOutcomeExempt,
+				Reason: TransactionFeeReasonZeroFeeAmount, PackageID: "01a232dc-52d3-7c23-964c-4f1fa066537b",
+			},
+		},
+		{
+			name: "tarifa-adiavel-com-divida",
+			body: capturedFeeListDeferredDebt,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaAdiavel", Label: "Tarifa adiavel", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "5", Outcome: TransactionFeeOutcomeCharged,
+				PackageID: "01a232d4-a108-749f-b6ab-fd6fc5c82c01", Collected: "1", Deferred: "4",
+				FeeDebtIDs: []string{"01a232d4-a11b-71c7-af04-7a1e18d858f3:from:1:debit"},
+			},
+		},
+		{
+			name: "tarifa-adiavel-com-divida: fee funded in full",
+			body: capturedFeeListDeferredPaid,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaAdiavel", Label: "Tarifa adiavel", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "5", Outcome: TransactionFeeOutcomeCharged,
+				PackageID: "01a232dc-3b86-7b11-b9da-3162616cc984", Collected: "5", Deferred: "0",
+				FeeDebtIDs: []string{},
+			},
+		},
+		{
+			name: "outcome released: canceled hold",
+			body: capturedFeeListReleased,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaFixa", Label: "Tarifa fixa", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "2", Outcome: TransactionFeeOutcomeReleased, PackageID: packageFixed2,
+			},
+		},
+		{
+			name: "outcome reversed: reversal transaction",
+			body: capturedFeeListReversed,
+			want: TransactionFeeItem{
+				FeeKey: "tarifaFixa", Label: "Tarifa fixa", Source: TransactionFeeSourcePackage,
+				AssetCode: "BRL", Amount: "2", Outcome: TransactionFeeOutcomeReversed, PackageID: packageFixed2,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fees := decodeTransactionFees(t, tt.body)
+
+			require.Len(t, fees.Items, 1)
+			require.Equal(t, tt.want, fees.Items[0])
+		})
+	}
+
+	t.Run("feeDebtIds absent is nil, served [] is empty and not nil", func(t *testing.T) {
+		absent := decodeTransactionFees(t, capturedFeeListPackageCharged).Items[0]
+		assert.Nil(t, absent.FeeDebtIDs, "key not served")
+
+		funded := decodeTransactionFees(t, capturedFeeListDeferredPaid).Items[0]
+		require.NotNil(t, funded.FeeDebtIDs, "served as []")
+		assert.Empty(t, funded.FeeDebtIDs)
+	})
+
+	t.Run("feeDebtIds nil and empty are both omitted on encode", func(t *testing.T) {
+		for name, ids := range map[string][]string{"nil": nil, "empty": {}} {
+			raw, err := json.Marshal(TransactionFeeItem{FeeKey: "tarifaAdiavel", FeeDebtIDs: ids})
+			require.NoError(t, err, name)
+			assert.NotContains(t, string(raw), `"feeDebtIds"`, name)
+		}
+	})
+}
+
+// TestTransactionFeeItem_UnknownEnum pins resultado-desconhecido-e-aceito: an
+// outcome, reason or source the SDK does not know decodes as its raw string.
+// The item is written by hand, not captured: the server sends only the values
+// of its contract.
+func TestTransactionFeeItem_UnknownEnum(t *testing.T) {
+	t.Run("resultado-desconhecido-e-aceito", func(t *testing.T) {
+		const handWritten = `{"transactionId":"01a232d4-9f5a-7569-b5b5-f03a162486d5","recorded":true,"available":true,` +
+			`"items":[{"feeKey":"tarifaFixa","label":"Tarifa fixa","source":"partner_plan","assetCode":"BRL",` +
+			`"amount":"0","deductible":false,"outcome":"waived_later","reason":"holiday_exempt"}]}`
+
+		fees := decodeTransactionFees(t, handWritten)
+
+		require.Len(t, fees.Items, 1)
+		assert.Equal(t, TransactionFeeOutcome("waived_later"), fees.Items[0].Outcome)
+		assert.Equal(t, TransactionFeeReason("holiday_exempt"), fees.Items[0].Reason)
+		assert.Equal(t, TransactionFeeSource("partner_plan"), fees.Items[0].Source)
+	})
+}
+
+// TestTransactionV2_Fees pins the decode of the fee list carried by a /v2
+// transaction in each state the server serves, and its absence.
+func TestTransactionV2_Fees(t *testing.T) {
+	const chargedID = "01a232d4-9f5a-7569-b5b5-f03a162486d5"
+
+	charged := TransactionFeeItem{
+		FeeKey: "tarifaFixa", Label: "Tarifa fixa", Source: TransactionFeeSourcePackage,
+		AssetCode: "BRL", Amount: "2", Outcome: TransactionFeeOutcomeCharged,
+		PackageID: "01a232d4-9e3c-717a-a36e-2bfcef9a3174",
+	}
+
+	tests := []struct {
+		name string
+		body string
+		want *TransactionFees
+	}{
+		{
+			name: "criacao-direta-com-tarifa-cobrada: list recorded",
+			body: capturedV2DirectWithFeeListJSON,
+			want: &TransactionFees{
+				TransactionID: chargedID, Recorded: true, Available: true,
+				Items: []TransactionFeeItem{charged},
+			},
+		},
+		{
+			name: "lista-nao-gravada",
+			body: capturedV2DirectFeeListNotRecordedJSON,
+			want: &TransactionFees{
+				TransactionID: "01a232d4-6704-723e-b624-60df425a6d19", Recorded: false, Available: true,
+				Items: []TransactionFeeItem{},
+			},
+		},
+		{
+			name: "lista-indisponivel (FORCED fixture)",
+			body: forcedV2GetFeeListUnavailableJSON,
+			want: &TransactionFees{
+				TransactionID: chargedID, Recorded: false, Available: false,
+				Items: []TransactionFeeItem{},
+			},
+		},
+		{
+			name: "lista-vazia-nao-e-nula",
+			body: capturedV2CreditEmptyFeeListJSON,
+			want: &TransactionFees{
+				TransactionID: "01a232d4-9e4d-71f8-86ac-f730b71927bc", Recorded: false, Available: true,
+				Items: []TransactionFeeItem{},
+			},
+		},
+		{
+			name: "servidor-sem-o-campo",
+			body: capturedV2GetWithoutFeesJSON,
+			want: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tx := decodeTransactionV2(t, tt.body)
+
+			require.Equal(t, tt.want, tx.Fees)
+		})
+	}
+}
+
+// TestTransactionV2_FeesListBody pins the decode of a fee list served on its
+// own, as the dedicated read answers it, in each state.
+func TestTransactionV2_FeesListBody(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want TransactionFees
+	}{
+		{
+			name: "leitura-dedicada-devolve-a-lista",
+			body: capturedFeeListPackageCharged,
+			want: TransactionFees{
+				TransactionID: "01a232d4-9f5a-7569-b5b5-f03a162486d5", Recorded: true, Available: true,
+				Items: []TransactionFeeItem{{
+					FeeKey: "tarifaFixa", Label: "Tarifa fixa", Source: TransactionFeeSourcePackage,
+					AssetCode: "BRL", Amount: "2", Outcome: TransactionFeeOutcomeCharged,
+					PackageID: "01a232d4-9e3c-717a-a36e-2bfcef9a3174",
+				}},
+			},
+		},
+		{
+			name: "lista-nao-gravada",
+			body: capturedFeeListNotRecorded,
+			want: TransactionFees{
+				TransactionID: "01a232d4-6704-723e-b624-60df425a6d19", Recorded: false, Available: true,
+				Items: []TransactionFeeItem{},
+			},
+		},
+		{
+			name: "lista-indisponivel (FORCED fixture)",
+			body: forcedFeeListUnavailable,
+			want: TransactionFees{
+				TransactionID: "01a232d4-9f5a-7569-b5b5-f03a162486d5", Recorded: false, Available: false,
+				Items: []TransactionFeeItem{},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, decodeTransactionFees(t, tt.body))
+		})
+	}
+}
+
+// TestTransactionV2_FeesSerialization pins that a transaction without the list
+// serializes as before, with no fees key, and that one with the list emits it
+// back as served.
+func TestTransactionV2_FeesSerialization(t *testing.T) {
+	t.Run("nil Fees omits the key", func(t *testing.T) {
+		for name, tx := range map[string]TransactionV2{
+			"zero value":            {},
+			"read without the list": decodeTransactionV2(t, capturedV2GetWithoutFeesJSON),
+		} {
+			raw, err := json.Marshal(tx)
+			require.NoError(t, err, name)
+
+			var wire map[string]any
+			require.NoError(t, json.Unmarshal(raw, &wire), name)
+			assert.NotContains(t, wire, "fees", name)
+		}
+	})
+
+	t.Run("served list is emitted back", func(t *testing.T) {
+		raw, err := json.Marshal(decodeTransactionV2(t, capturedV2DirectWithFeeListJSON))
+		require.NoError(t, err)
+
+		var wire struct {
+			Fees json.RawMessage `json:"fees"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &wire))
+		require.JSONEq(t, capturedFeeListPackageCharged, string(wire.Fees))
+	})
+}
+
+// TestTransactionV2_FeesKeepExistingFields pins campos-existentes-inalterados:
+// a transaction served with the list still decodes every field the SDK already
+// read, feesSkipped and the fee metadata keys included.
+func TestTransactionV2_FeesKeepExistingFields(t *testing.T) {
+	t.Run("campos-existentes-inalterados", func(t *testing.T) {
+		tx := decodeTransactionV2(t, capturedV2DirectWithFeeListJSON)
+
+		assert.Equal(t, "01a232d4-9f5a-7569-b5b5-f03a162486d5", tx.ID)
+		assert.Equal(t, "102", tx.Amount)
+		assert.Equal(t, "BRL", tx.AssetCode)
+		assert.Equal(t, "captura 11066: direta com tarifa", tx.Description)
+		assert.Equal(t, "CREATED", tx.Status.Code)
+		assert.Equal(t, []string{"@alice-1796149124", "@alice-1796149124"}, tx.Debit)
+		assert.Equal(t, []string{"@bob-1796149124", "@fees-1796149124"}, tx.Credit)
+		assert.Equal(t, "01a232d4-9d4e-7285-bffa-c97c4a8b9d58", tx.LedgerID)
+		assert.Equal(t, "01a232d4-9d41-74ee-bb46-65fc7bf1635e", tx.OrganizationID)
+		assert.False(t, tx.FeesSkipped)
+		assert.False(t, tx.TracerSkipped)
+		assert.Equal(t, map[string]any{
+			"feeApplied":       "true",
+			"packageAppliedID": "01a232d4-9e3c-717a-a36e-2bfcef9a3174",
+			"tarifa":           "pacote",
+		}, tx.Metadata)
+
+		wantOps := []struct {
+			alias, direction, amount string
+			feeLeg                   any
+		}{
+			{"@alice-1796149124", "debit", "100", nil},
+			{"@alice-1796149124", "debit", "2", "true"},
+			{"@bob-1796149124", "credit", "100", nil},
+			{"@fees-1796149124", "credit", "2", "true"},
+		}
+
+		require.Len(t, tx.Operations, len(wantOps))
+
+		for i, want := range wantOps {
+			op := tx.Operations[i]
+			assert.Equal(t, want.alias, op.AccountAlias, "Operations[%d]", i)
+			assert.Equal(t, want.direction, op.Direction, "Operations[%d]", i)
+			require.NotNil(t, op.Amount.Value, "Operations[%d]", i)
+			assert.Equal(t, want.amount, op.Amount.Value.String(), "Operations[%d]", i)
+			assert.Equal(t, want.feeLeg, op.Metadata["feeLeg"], "Operations[%d]", i)
+		}
+	})
+
+	// The body is DERIVED from capturedV2DirectWithFeeListJSON: only
+	// feesSkipped and tracerSkipped are switched to true, which the captured
+	// transaction served as false, so a lost flag cannot pass as false.
+	t.Run("campos-existentes-inalterados: feesSkipped and tracerSkipped true (derived)", func(t *testing.T) {
+		const served = `"feesSkipped":false,"tracerSkipped":false`
+
+		require.Equal(t, 1, strings.Count(capturedV2DirectWithFeeListJSON, served))
+
+		derived := strings.Replace(capturedV2DirectWithFeeListJSON, served,
+			`"feesSkipped":true,"tracerSkipped":true`, 1)
+
+		tx := decodeTransactionV2(t, derived)
+
+		assert.True(t, tx.FeesSkipped)
+		assert.True(t, tx.TracerSkipped)
+		require.NotNil(t, tx.Fees)
+		assert.True(t, tx.Fees.Recorded)
+		assert.True(t, tx.Fees.Available)
+		require.Len(t, tx.Fees.Items, 1)
+		assert.Equal(t, TransactionFeeOutcomeCharged, tx.Fees.Items[0].Outcome)
 	})
 }
