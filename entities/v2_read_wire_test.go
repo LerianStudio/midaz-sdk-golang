@@ -666,11 +666,66 @@ func TestTransactionsV2_GetFees(t *testing.T) {
 		assert.Equal(t, "0007", sdkErr.APICode)
 		assert.Len(t, rec.all(), 1)
 	})
+
+	t.Run("leitura-dedicada-lista-ilegivel", func(t *testing.T) {
+		attempts := fastRetryOpts().MaxRetries + 1
+
+		requireUnreadable := func(t *testing.T, err error) {
+			t.Helper()
+
+			require.Error(t, err)
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
+			assert.Equal(t, "0567", sdkErr.APICode)
+		}
+
+		t.Run("the 503 is retried, and a later 200 delivers the list", func(t *testing.T) {
+			calls := 0
+			rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+				calls++
+				if calls == 1 {
+					return http.StatusServiceUnavailable, forcedFeesListUnreadable
+				}
+
+				return http.StatusOK, capturedFeesList
+			})
+
+			got, err := newRetryingTransactionsV2Facade(t, srv).GetFees(context.Background(), feesOrgID, feesLedgerID, feesTxID)
+			require.NoError(t, err)
+			assert.Equal(t, chargedFeeList(), got)
+			assert.Len(t, rec.all(), 2)
+		})
+
+		t.Run("retries exhausted: the API error with status 503 and code 0567", func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusServiceUnavailable, forcedFeesListUnreadable)
+
+			got, err := newRetryingTransactionsV2Facade(t, srv).GetFees(context.Background(), feesOrgID, feesLedgerID, feesTxID)
+			requireUnreadable(t, err)
+			assert.Nil(t, got)
+			assert.Len(t, rec.all(), attempts, "one request plus MaxRetries of the test client's retry options")
+		})
+
+		t.Run("with sdkctx.WithoutHTTPRetries: one request, the same error", func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusServiceUnavailable, forcedFeesListUnreadable)
+
+			ctx := sdkctx.WithoutHTTPRetries(context.Background())
+
+			got, err := newRetryingTransactionsV2Facade(t, srv).GetFees(ctx, feesOrgID, feesLedgerID, feesTxID)
+			requireUnreadable(t, err)
+			assert.Nil(t, got)
+			assert.Len(t, rec.all(), 1)
+		})
+	})
 }
 
-// TestTransactionsV2_FeesStatesSendOneRequest pins D7 on both reads: a list
-// not recorded or not available is a success, passed on as served, with
-// exactly one request even when the client retries.
+// TestTransactionsV2_FeesStatesSendOneRequest pins D7: a list not recorded (on
+// both reads) or not available (on Get, the only read that serves that state
+// with 200) is a success, passed on as served, with exactly one request even
+// when the client retries. The dedicated route answers an unreadable list with
+// 503 instead; see leitura-dedicada-lista-ilegivel in TestTransactionsV2_GetFees,
+// which also proves the retry engine on GetFees.
 func TestTransactionsV2_FeesStatesSendOneRequest(t *testing.T) {
 	const notRecordedTx = "01a232d4-6704-723e-b624-60df425a6d19"
 
@@ -691,7 +746,6 @@ func TestTransactionsV2_FeesStatesSendOneRequest(t *testing.T) {
 		{"lista-nao-gravada: Get", capturedFeesGetNotRecorded, notRecordedTx, readFeesThroughGet, notRecorded},
 		{"lista-nao-gravada: GetFees", capturedFeesListNotRecorded, notRecordedTx, readFeesThroughGetFees, notRecorded},
 		{"lista-indisponivel (FORCED fixture): Get", forcedFeesGetUnavailable, feesTxID, readFeesThroughGet, unavailable},
-		{"lista-indisponivel (FORCED fixture): GetFees", forcedFeesListUnavailable, feesTxID, readFeesThroughGetFees, unavailable},
 	}
 
 	retried := []struct {
@@ -700,7 +754,6 @@ func TestTransactionsV2_FeesStatesSendOneRequest(t *testing.T) {
 		read func(f *transactionsV2Facade, txID string) (*models.TransactionFees, error)
 	}{
 		{"the harness retries: a 503 on Get is sent again", capturedFeesGetWithList, readFeesThroughGet},
-		{"the harness retries: a 503 on GetFees is sent again", capturedFeesList, readFeesThroughGetFees},
 	}
 
 	for _, tt := range retried {
