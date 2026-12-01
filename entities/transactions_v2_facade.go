@@ -552,6 +552,11 @@ func (f *transactionsV2Facade) Get(ctx context.Context, orgID, ledgerID, transac
 // back as the API error with the server's status and code. How a server
 // earlier than 4.6.0 answers the route was not tested.
 //
+// When the ledger cannot read the list, the route answers 503 (code 0567)
+// instead of a list. GetFees gives it no handling of its own: the SDK retries
+// it as it retries any read answered with 503, and once the attempts are spent
+// returns it as the API error.
+//
 // It sends no query whatever the context carries; sdkctx.WithoutTransactionFees
 // applies to Get only.
 func (f *transactionsV2Facade) GetFees(ctx context.Context, orgID, ledgerID, transactionID string) (*models.TransactionFees, error) {
