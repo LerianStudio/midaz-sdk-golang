@@ -331,9 +331,9 @@ const (
 )
 
 // TransactionFees is the list of fees the ledger evaluated for a /v2
-// transaction, as the transaction responses carry it under fees. The SDK
-// follows the Midaz 4.6.0 contract of the list and passes Recorded and
-// Available on exactly as served: it does not read again, does not turn a
+// transaction, as the transaction responses and V2.Transactions.GetFees carry
+// it. The SDK follows the Midaz 4.6.0 contract of the list and passes Recorded
+// and Available on exactly as served: it does not read again, does not turn a
 // state into an error and does not fetch the list by another route.
 //
 // What the two flags mean together:
@@ -349,8 +349,13 @@ const (
 //     was charged.
 //   - Available false: the ledger could not read the list when it answered.
 //     Recorded is false and Items is empty, which then say nothing about the
-//     fees of the transaction. The response is still a success; read again,
-//     with V2.Transactions.GetFees or V2.Transactions.Get, to get the list.
+//     fees of the transaction. By the contract, a create always answers with
+//     Available true and the dedicated route (V2.Transactions.GetFees) answers
+//     503 (code 0567) instead, which comes back as the API error once the
+//     SDK's retries are spent; that leaves the read by id
+//     (V2.Transactions.Get) as the answer that carries this state, with 200.
+//     The read is still a success; read the transaction again to get the
+//     list.
 type TransactionFees struct {
 	// TransactionID is the transaction the list belongs to.
 	TransactionID string `json:"transactionId"`
@@ -359,7 +364,7 @@ type TransactionFees struct {
 	Recorded bool `json:"recorded"`
 
 	// Available reports whether the ledger could read the list. False only when
-	// it could not.
+	// it could not; by the contract, only the read by id carries false.
 	Available bool `json:"available"`
 
 	// Items holds one entry per fee evaluated, in evaluation order. Empty when
