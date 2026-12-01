@@ -822,7 +822,8 @@ func TestTransactionV2_Fees(t *testing.T) {
 }
 
 // TestTransactionV2_FeesListBody pins the decode of a fee list served on its
-// own, as the dedicated read answers it, in each state.
+// own, as the dedicated read answers it with 200. A list the ledger cannot read
+// is not a 200 body on that route: it answers 503 (0567).
 func TestTransactionV2_FeesListBody(t *testing.T) {
 	tests := []struct {
 		name string
@@ -846,14 +847,6 @@ func TestTransactionV2_FeesListBody(t *testing.T) {
 			body: capturedFeeListNotRecorded,
 			want: TransactionFees{
 				TransactionID: "01a232d4-6704-723e-b624-60df425a6d19", Recorded: false, Available: true,
-				Items: []TransactionFeeItem{},
-			},
-		},
-		{
-			name: "lista-indisponivel (FORCED fixture)",
-			body: forcedFeeListUnavailable,
-			want: TransactionFees{
-				TransactionID: "01a232d4-9f5a-7569-b5b5-f03a162486d5", Recorded: false, Available: false,
 				Items: []TransactionFeeItem{},
 			},
 		},
