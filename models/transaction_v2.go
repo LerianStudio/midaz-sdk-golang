@@ -134,6 +134,28 @@ type TransactionV2 struct {
 
 	// DeletedAt is when the transaction was soft-deleted, if it was.
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
+
+	// Fees is the list of fees the ledger evaluated for the transaction. The
+	// Midaz 4.6.0 contract serves it on the direct and hold creates (a replayed
+	// idempotent create included), on each transaction of an atomic batch and
+	// of a cross-ledger group, and on the read by id. See TransactionFees for
+	// what Recorded and Available mean.
+	//
+	// Nil means the response did not carry the list, for one of three causes:
+	//
+	//   - the operation does not serve it: the listing, update, commit, cancel
+	//     and revert answer without it (read the transaction by id afterwards
+	//     to get it);
+	//   - the read by id asked for the transaction without the list
+	//     (include_fees=false);
+	//   - the server predates the Midaz 4.6.0 contract.
+	//
+	// The server deprecated accountPlanFees and the metadata keys feeApplied,
+	// packageAppliedID and feeExemption: the list answers the same per fee,
+	// with what each fee amounted to and why an exempt one charged nothing.
+	// The server still writes and returns them, and the SDK does not expose
+	// accountPlanFees.
+	Fees *TransactionFees `json:"fees,omitempty"`
 }
 
 // OperationV2 is one accounting entry of a /v2 transaction.
