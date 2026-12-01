@@ -1285,9 +1285,9 @@ const capturedTransactionV2Fields = `{
 // read by id across the server versions that do and do not serve "fees".
 //
 // The v4.6.0 contract gave GetTransactionV2 an optional include_fees query.
-// The facade passes no params, so the request stays the bare path it was, and
-// "fees" has no field in models.TransactionV2, so a server that sends it hands
-// back the same model as one that does not.
+// The facade passes no params, so the request stays the bare path it was. A
+// server that sends "fees" fills models.TransactionV2.Fees and one that does
+// not leaves it nil; every other field of the model is the same either way.
 func TestTransactionsV2Facade_GetByIDSendsNoQueryAndReadsTheSameModel(t *testing.T) {
 	const (
 		orgID    = "01a1d70b-485f-715c-b483-be6b0ece0f65"
@@ -1357,7 +1357,19 @@ func TestTransactionsV2Facade_GetByIDSendsNoQueryAndReadsTheSameModel(t *testing
 	}
 
 	require.Len(t, got, len(cases))
-	assert.Equal(t, got[0], got[1], "a body with fees must deliver the same model as one without")
+
+	require.NotNil(t, got[0].Fees, "the body with fees must fill Fees")
+	assert.Equal(t, &models.TransactionFees{
+		TransactionID: "01a1d70c-9321-7c0a-932c-3514bd0dd443",
+		Recorded:      false,
+		Available:     true,
+		Items:         []models.TransactionFeeItem{},
+	}, got[0].Fees)
+	assert.Nil(t, got[1].Fees, "the body without fees must leave Fees nil")
+
+	withFees, withoutFees := *got[0], *got[1]
+	withFees.Fees, withoutFees.Fees = nil, nil
+	assert.Equal(t, withFees, withoutFees, "apart from Fees, a body with fees must deliver the same model as one without")
 }
 
 // The atomic batch exchange a Midaz ledger served on 2026-11-30: one direct item
