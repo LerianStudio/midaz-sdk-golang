@@ -148,10 +148,10 @@ type TransactionV2 struct {
 	// Nil means the response did not carry the list, for one of three causes:
 	//
 	//   - the operation does not serve it: the listing, update, commit, cancel
-	//     and revert answer without it (read the transaction by id afterwards
-	//     to get it);
-	//   - the read by id asked for the transaction without the list
-	//     (include_fees=false);
+	//     and revert answer without it (V2.Transactions.Get or
+	//     V2.Transactions.GetFees afterwards returns it);
+	//   - the read by id ran with a context tagged by
+	//     sdkctx.WithoutTransactionFees (include_fees=false);
 	//   - the server predates the Midaz 4.6.0 contract.
 	//
 	// The server deprecated accountPlanFees and the metadata keys feeApplied,
@@ -349,8 +349,8 @@ const (
 //     was charged.
 //   - Available false: the ledger could not read the list when it answered.
 //     Recorded is false and Items is empty, which then say nothing about the
-//     fees of the transaction. The response is still a success; read the
-//     transaction again to get the list.
+//     fees of the transaction. The response is still a success; read again,
+//     with V2.Transactions.GetFees or V2.Transactions.Get, to get the list.
 type TransactionFees struct {
 	// TransactionID is the transaction the list belongs to.
 	TransactionID string `json:"transactionId"`
