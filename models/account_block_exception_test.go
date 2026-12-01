@@ -160,7 +160,7 @@ func TestCreateAccountBlockExceptionsInput_Validate(t *testing.T) {
 		{"valor-invalido-recusado/not decimal", NewCreateAccountBlockExceptionsInput().WithException(capturedBlockExceptionAlias, "abc"), "exceptions[0].amount"},
 		{"valor-invalido-recusado/leading space", NewCreateAccountBlockExceptionsInput().WithException(capturedBlockExceptionAlias, " 5"), "exceptions[0].amount"},
 		{"valor-invalido-recusado/NaN", NewCreateAccountBlockExceptionsInput().WithException(capturedBlockExceptionAlias, "NaN"), "exceptions[0].amount"},
-		{"valor-invalido-recusado/zero",NewCreateAccountBlockExceptionsInput().WithException(capturedBlockExceptionAlias, "0"), "exceptions[0].amount"},
+		{"valor-invalido-recusado/zero", NewCreateAccountBlockExceptionsInput().WithException(capturedBlockExceptionAlias, "0"), "exceptions[0].amount"},
 		{"valor-invalido-recusado/zero with decimals", NewCreateAccountBlockExceptionsInput().WithException(capturedBlockExceptionAlias, "0.00"), "exceptions[0].amount"},
 		{"valor-invalido-recusado/negative", NewCreateAccountBlockExceptionsInput().WithException(capturedBlockExceptionAlias, "-1"), "exceptions[0].amount"},
 		{"ttl-fora-da-faixa-recusado/negative", NewCreateAccountBlockExceptionsInput().WithExceptionTTL(capturedBlockExceptionAlias, "1", -5), "exceptions[0].ttl"},
