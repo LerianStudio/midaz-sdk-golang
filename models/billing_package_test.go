@@ -292,9 +292,8 @@ func TestBillingPackage_Deferrable(t *testing.T) {
 		require.JSONEq(t, capturedMaintenanceDeferrableRequest, marshalBillingInput(t, input))
 
 		bp := unmarshalBillingPackage(t, capturedMaintenanceDeferrableCreated)
-		if bp.Deferrable == nil || !*bp.Deferrable {
-			t.Fatalf("Deferrable = %v, want true", bp.Deferrable)
-		}
+		require.NotNil(t, bp.Deferrable)
+		require.True(t, *bp.Deferrable)
 	})
 
 	t.Run("corpo-de-billing-package-sem-deferrable", func(t *testing.T) {
@@ -309,33 +308,25 @@ func TestBillingPackage_Deferrable(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				got := marshalBillingInput(t, tc.input)
 				require.JSONEq(t, tc.want, got)
-				if strings.Contains(got, `"deferrable"`) {
-					t.Fatalf("wire = %s, an unset deferrable must be omitted", got)
-				}
+				require.NotContains(t, got, `"deferrable"`, "an unset deferrable must be omitted")
 			})
 		}
 	})
 
 	t.Run("leitura-de-pacote-de-manutencao", func(t *testing.T) {
 		deferrable := unmarshalBillingPackage(t, capturedMaintenanceDeferrableRead)
-		if deferrable.Deferrable == nil || !*deferrable.Deferrable {
-			t.Fatalf("deferrable package: Deferrable = %v, want true", deferrable.Deferrable)
-		}
+		require.NotNil(t, deferrable.Deferrable, "deferrable package")
+		require.True(t, *deferrable.Deferrable, "deferrable package")
 
 		plain := unmarshalBillingPackage(t, capturedMaintenancePlainRead)
-		if plain.Deferrable == nil || *plain.Deferrable {
-			t.Fatalf("plain package: Deferrable = %v, want present and false", plain.Deferrable)
-		}
+		require.NotNil(t, plain.Deferrable, "plain package: want present and false")
+		require.False(t, *plain.Deferrable, "plain package: want present and false")
 	})
 
 	t.Run("leitura-de-pacote-de-volume-sem-deferrable", func(t *testing.T) {
 		bp := unmarshalBillingPackage(t, capturedVolumeRead)
-		if bp.Type != BillingPackageTypeVolume {
-			t.Fatalf("Type = %q, want volume", bp.Type)
-		}
-		if bp.Deferrable != nil {
-			t.Fatalf("Deferrable = %v, want nil (absent, not false)", *bp.Deferrable)
-		}
+		require.Equal(t, BillingPackageTypeVolume, bp.Type)
+		require.Nil(t, bp.Deferrable, "absent, not false")
 	})
 
 	t.Run("false is sent, not omitted", func(t *testing.T) {
@@ -345,15 +336,12 @@ func TestBillingPackage_Deferrable(t *testing.T) {
 	})
 
 	t.Run("no local refusal on a volume package", func(t *testing.T) {
-		if err := capturedVolumeInput("VOL-TRUE-1796136801").WithDeferrable(true).Validate(); err != nil {
-			t.Fatalf("Validate() = %v, want nil: the server owns the volume refusal", err)
-		}
+		require.NoError(t, capturedVolumeInput("VOL-TRUE-1796136801").WithDeferrable(true).Validate(),
+			"the server owns the volume refusal")
 	})
 
 	t.Run("WithDeferrable on a nil receiver", func(t *testing.T) {
 		var input *CreateBillingPackageInput
-		if got := input.WithDeferrable(true); got != nil {
-			t.Fatalf("WithDeferrable on nil = %+v, want nil", got)
-		}
+		require.Nil(t, input.WithDeferrable(true))
 	})
 }

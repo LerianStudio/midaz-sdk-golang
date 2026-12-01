@@ -366,9 +366,8 @@ func TestFeePackage_Deferrable(t *testing.T) {
 		require.JSONEq(t, capturedFeePackageDeferrableRequest, marshalFeeInput(t, input))
 
 		fp := unmarshalFeePackage(t, capturedFeePackageDeferrableCreated)
-		if d := fp.Fees["adiavel"].Deferrable; d == nil || !*d {
-			t.Fatalf("fees[adiavel].Deferrable = %v, want true", d)
-		}
+		require.NotNil(t, fp.Fees["adiavel"].Deferrable)
+		require.True(t, *fp.Fees["adiavel"].Deferrable)
 	})
 
 	t.Run("corpo-de-pacote-sem-deferrable", func(t *testing.T) {
@@ -378,33 +377,24 @@ func TestFeePackage_Deferrable(t *testing.T) {
 
 		got := marshalFeeInput(t, input)
 		require.JSONEq(t, capturedFeePackagePlainRequest, got)
-		if strings.Contains(got, `"deferrable"`) {
-			t.Fatalf("wire = %s, an unset deferrable must be omitted", got)
-		}
+		require.NotContains(t, got, `"deferrable"`, "an unset deferrable must be omitted")
 	})
 
 	t.Run("leitura-de-pacote-com-tarifa-adiavel", func(t *testing.T) {
 		deferrable := unmarshalFeePackage(t, capturedFeePackageDeferrableRead).Fees["adiavel"]
-		if deferrable.Deferrable == nil || !*deferrable.Deferrable {
-			t.Fatalf("fees[adiavel].Deferrable = %v, want true", deferrable.Deferrable)
-		}
+		require.NotNil(t, deferrable.Deferrable, "fees[adiavel]")
+		require.True(t, *deferrable.Deferrable, "fees[adiavel]")
 
 		plain := unmarshalFeePackage(t, capturedFeePackagePlainRead).Fees["simples"]
-		if plain.Deferrable == nil || *plain.Deferrable {
-			t.Fatalf("fees[simples].Deferrable = %v, want present and false", plain.Deferrable)
-		}
+		require.NotNil(t, plain.Deferrable, "fees[simples]: want present and false")
+		require.False(t, *plain.Deferrable, "fees[simples]: want present and false")
 	})
 
 	t.Run("leitura-de-pacote-sem-deferrable", func(t *testing.T) {
 		fp := unmarshalFeePackage(t, derivedFeePackageReadWithoutDeferrable)
 
-		fee, ok := fp.Fees["adiavel"]
-		if !ok {
-			t.Fatalf("fees[adiavel] missing: %+v", fp.Fees)
-		}
-		if fee.Deferrable != nil {
-			t.Fatalf("fees[adiavel].Deferrable = %v, want nil (absent, not false)", *fee.Deferrable)
-		}
+		require.Contains(t, fp.Fees, "adiavel")
+		require.Nil(t, fp.Fees["adiavel"].Deferrable, "absent, not false")
 	})
 
 	t.Run("update-liga-adiamento", func(t *testing.T) {
@@ -422,9 +412,7 @@ func TestFeePackage_Deferrable(t *testing.T) {
 
 		got := marshalFeeInput(t, input)
 		require.JSONEq(t, capturedFeeUpdateOffRequest, got)
-		if !strings.Contains(got, `"deferrable":false`) {
-			t.Fatalf("wire = %s, an explicit false must be sent, not omitted", got)
-		}
+		require.Contains(t, got, `"deferrable":false`, "an explicit false must be sent, not omitted")
 	})
 
 	t.Run("update-sem-deferrable-mantem", func(t *testing.T) {
@@ -434,34 +422,14 @@ func TestFeePackage_Deferrable(t *testing.T) {
 
 		got := marshalFeeInput(t, input)
 		require.JSONEq(t, capturedFeeUpdateKeepRequest, got)
-		if strings.Contains(got, `"deferrable"`) {
-			t.Fatalf("wire = %s, an unset deferrable must be omitted so the server keeps the stored value", got)
-		}
+		require.NotContains(t, got, `"deferrable"`, "an unset deferrable must be omitted so the server keeps the stored value")
 	})
 
 	t.Run("tarifa-lida-e-reenviada", func(t *testing.T) {
 		read := unmarshalFeePackage(t, capturedFeePackageReadAfterKeep)
 
-		got := marshalFeeInput(t, NewUpdatePackageInput().WithFees(read.Fees))
-		require.JSONEq(t, capturedFeeUpdateResentRequest, got)
-
-		// Without the read deferrable, the same fees are what the SDK sent
-		// before the field existed: no other key of the fee differs.
-		before := make(map[string]Fee, len(read.Fees))
-		for key, fee := range read.Fees {
-			fee.Deferrable = nil
-			before[key] = fee
-		}
-
-		var withKey, withoutKey map[string]map[string]map[string]any
-		if err := json.Unmarshal([]byte(got), &withKey); err != nil {
-			t.Fatalf("Unmarshal: %v", err)
-		}
-		if err := json.Unmarshal([]byte(marshalFeeInput(t, NewUpdatePackageInput().WithFees(before))), &withoutKey); err != nil {
-			t.Fatalf("Unmarshal: %v", err)
-		}
-		delete(withKey["fees"]["adiavel"], "deferrable")
-		require.Equal(t, withoutKey, withKey)
+		// The full captured body pins the read deferrable and every other fee key.
+		require.JSONEq(t, capturedFeeUpdateResentRequest, marshalFeeInput(t, NewUpdatePackageInput().WithFees(read.Fees)))
 	})
 
 	t.Run("no local refusal of a deductible deferrable fee", func(t *testing.T) {
@@ -470,8 +438,6 @@ func TestFeePackage_Deferrable(t *testing.T) {
 		fee.IsDeductibleFrom = &deductible
 
 		input := NewCreatePackageInput("PKG-DED-1796136801", "10.00", "100000.00", map[string]Fee{"dedadi": fee}).WithEnable(true)
-		if err := input.Validate(); err != nil {
-			t.Fatalf("Validate() = %v, want nil: the server owns the 0530 refusal", err)
-		}
+		require.NoError(t, input.Validate(), "the server owns the 0530 refusal")
 	})
 }
