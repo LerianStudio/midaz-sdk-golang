@@ -96,6 +96,10 @@ Served by both (13 families):
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
 - `Transactions.GetFees` and the fee list of a `/v2` transaction
   (`models.TransactionV2.Fees`; the SDK follows the Midaz 4.6.0 contract)
+- `Accounts.Close` and `Accounts.CreateBlockExceptions`, methods of the
+  dual-served `Accounts` that exist on `c.V2` only (closing an account and
+  creating single-use block exceptions; the SDK follows the Midaz 4.6.0
+  contract)
 
 `c.V1` only, because `/v2` dropped them:
 
@@ -126,4 +130,4 @@ c, err := midaz.New(
 
 See [Environment variables](./environment.md) for the full list of supported variables.
 
-Unsafe SDK requests (`POST`, `PUT`, `PATCH`, `DELETE`) send no random `X-Idempotency` header by default: a keyless `/v1` annotation, block or unblock create sends a key derived from the request (they share one body shape and the ledger's `/v1` keyless slot ignores the action, so block and unblock with one body would otherwise collide), and the ledger dedupes other transaction, holder and instrument creates by body; other keyless creates (organizations, accounts and the rest) are not deduped. Use `sdkctx.WithIdempotencyKey` or input-level idempotency keys when a caller-chosen stable key is required; `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true` opts in to a random key per request.
+Unsafe SDK requests (`POST`, `PUT`, `PATCH`, `DELETE`) send no random `X-Idempotency` header by default: a keyless `/v1` annotation, block or unblock create sends a key derived from the request (they share one body shape and the ledger's `/v1` keyless slot ignores the action, so block and unblock with one body would otherwise collide), and the ledger dedupes other transaction, holder and instrument creates by body; other keyless creates (organizations, accounts and the rest) are not deduped. Use `sdkctx.WithIdempotencyKey` or input-level idempotency keys when a caller-chosen stable key is required; `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true` opts in to a random key per request. `V2.Accounts.Close` and `V2.Accounts.CreateBlockExceptions` send no key in any configuration, not even a context key, and the retry layer sends each once; see [the public API map](./mapping/external_apis.md#accounts).

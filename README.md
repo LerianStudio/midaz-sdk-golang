@@ -177,6 +177,12 @@ account, maintenance billing charges, fee debts; the SDK follows the Midaz
 `X-Idempotency` and is refused locally without a key; the billing charge and
 the two cancels never send one and are not retried by the retry layer — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#feecharges).
+On the dual-served `c.V2.Accounts`, `Close` (closing an account; the closing
+instant is read back as `ClosedAt` through `Get`) and `CreateBlockExceptions`
+(single-use exceptions that authorize one debit from a blocked account) are
+`c.V2` only, following the Midaz 4.6.0 contract. Like the two cancels, they
+send no `X-Idempotency` and are not retried by the retry layer — see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#accounts).
 
 **`c.V1` only** — `/v2` dropped these: `AssetRates`, and the four transaction
 creation styles `CreateJSON` / `CreateInflow` / `CreateOutflow` /
