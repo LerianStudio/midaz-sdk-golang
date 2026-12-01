@@ -123,7 +123,11 @@ type TransactionV2 struct {
 	// Operations are the individual debits and credits the transaction produced.
 	Operations []OperationV2 `json:"operations,omitempty"`
 
-	// Metadata holds the flat custom attributes carried on the transaction.
+	// Metadata holds the flat custom attributes carried on the transaction,
+	// with the fee keys the ledger writes itself. Of those, feeApplied,
+	// packageAppliedID and feeExemption are deprecated on the server: Fees
+	// answers the same per fee. The server still writes and returns them, and
+	// the SDK passes them on unchanged.
 	Metadata map[string]any `json:"metadata,omitempty"`
 
 	// CreatedAt is when the transaction was created.
