@@ -135,6 +135,14 @@ type BillingCalculateInput struct{ ... }
 type BillingCalculateResponse struct{ ... }
 type BillingCalculateSummary struct{ ... }
 type BillingCalculationResult struct{ ... }
+type BillingCharge struct{ ... }
+type BillingChargeItem struct{ ... }
+type BillingChargeItemStatus string
+    const BillingChargeItemStatusPosted BillingChargeItemStatus = "posted" ...
+type BillingChargeResult struct{ ... }
+type BillingChargeStatus string
+    const BillingChargeStatusPosted BillingChargeStatus = "posted" ...
+type BillingChargesListOpts struct{ ... }
 type BillingDiscountTier struct{ ... }
 type BillingEventFilter struct{ ... }
 type BillingPackage struct{ ... }
@@ -142,6 +150,12 @@ type BillingPackagesFilters struct{ ... }
 type BillingPackagesListOpts struct{ ... }
 type BillingPricingTier struct{ ... }
 type Calculation struct{ ... }
+type ChargeBillingInput struct{ ... }
+    func NewChargeBillingInput(period string) *ChargeBillingInput
+type ChargeServiceFeesInput struct{ ... }
+    func NewChargeServiceFeesInput(serviceCodes ...string) *ChargeServiceFeesInput
+type CollectFeeDebtsInput struct{ ... }
+    func NewCollectFeeDebtsInput(accountAlias string) *CollectFeeDebtsInput
 type Contact struct{ ... }
 type CreateAccountInput struct{ ... }
     func NewCreateAccountInput(name, assetCode, accountType string) *CreateAccountInput
@@ -207,6 +221,25 @@ type FeeAdjustedSend struct{ ... }
 type FeeAdjustedSource struct{ ... }
 type FeeAdjustedTransaction struct{ ... }
 type FeeCalculationModel struct{ ... }
+type FeeCharge struct{ ... }
+type FeeChargeItem struct{ ... }
+type FeeChargeItemOutcome string
+    const FeeChargeItemOutcomeCharged FeeChargeItemOutcome = "charged" ...
+type FeeChargeStatus string
+    const FeeChargeStatusApproved FeeChargeStatus = "APPROVED" ...
+type FeeChargesListOpts struct{ ... }
+type FeeDebt struct{ ... }
+type FeeDebtCollection struct{ ... }
+type FeeDebtEntry struct{ ... }
+type FeeDebtEntryKind string
+    const FeeDebtEntryKindOpened FeeDebtEntryKind = "opened" ...
+type FeeDebtList struct{ ... }
+type FeeDebtOrigin struct{ ... }
+type FeeDebtOriginType string
+    const FeeDebtOriginTypeFeePackage FeeDebtOriginType = "fee_package" ...
+type FeeDebtStatus string
+    const FeeDebtStatusOpen FeeDebtStatus = "open" ...
+type FeeDebtsListOpts struct{ ... }
 type FeeEstimateInput struct{ ... }
     func NewFeeEstimateInput(packageID string, send *SendInput) *FeeEstimateInput
 type FeeEstimateResponse struct{ ... }

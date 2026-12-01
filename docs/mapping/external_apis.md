@@ -153,11 +153,12 @@ The grouping is a fact about the server, not a style choice. Midaz carries the v
 - `Client.V1.Organizations`, `Client.V1.Ledgers`, `Client.V1.Accounts`, `Client.V1.AccountTypes`, `Client.V1.Assets`, `Client.V1.Portfolios`, `Client.V1.Segments`, `Client.V1.OperationRoutes`, `Client.V1.TransactionRoutes`, `Client.V1.MetadataIndexes`, `Client.V1.Balances`, `Client.V1.Operations`, `Client.V1.Transactions`
 - `Client.V1.AssetRates` - **V1 only.** /v2 dropped the resource.
 
-`V2Services`, 23 members — wider than V1, and the surface to build against:
+`V2Services`, 26 members — wider than V1, and the surface to build against:
 
 - Dual-served families: `Client.V2.Organizations`, `Client.V2.Ledgers`, `Client.V2.Accounts`, `Client.V2.AccountTypes`, `Client.V2.Assets`, `Client.V2.Portfolios`, `Client.V2.Segments`, `Client.V2.OperationRoutes`, `Client.V2.TransactionRoutes`, `Client.V2.MetadataIndexes`, `Client.V2.Balances`, `Client.V2.Operations`, `Client.V2.Transactions`
 - **V2 only** (Midaz removed these from /v1): `Client.V2.Holders`, `Client.V2.Instruments`, `Client.V2.Encryption`, `Client.V2.Composition`, `Client.V2.ProtectionAudit`, `Client.V2.BillingPackages`, `Client.V2.FeePackages`, `Client.V2.FeeEstimates`, `Client.V2.BillingCalculations`
 - **V2 only, never served on /v1** (Midaz 4.4.0+): `Client.V2.AccountPlans`
+- **V2 only**, contract adopted at Midaz 4.6.0: `Client.V2.FeeCharges`, `Client.V2.BillingCharges`, `Client.V2.FeeDebts`
 
 Two V2 members differ in **shape** from their V1 namesake rather than only in path:
 
@@ -600,6 +601,8 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` 
 - `Update(ctx, organizationID, ledgerID, id, input)`
 - `Delete(ctx, organizationID, ledgerID, id)`
 
+**Deferrable fees.** `models.Fee.Deferrable` (`*bool`) marks a fee as deferrable: on a `/v2` direct transaction, the share the payer cannot fund opens a fee debt (see `FeeDebts`) instead of refusing the transaction. Nil omits the key, so a caller that never sets it sends the same body as before. On `Update` (fees sent with `WithFees`), nil keeps the stored value, and `true` and `false` turn deferral on and off. The server refuses a fee that is both deductible (`IsDeductibleFrom` true) and deferrable with `422`/`0530`, on create and on update (where it checks the sent fee against the stored one); the SDK does not check it locally and passes the refusal on. The read returns `deferrable` on every fee (`false` when not deferrable), so fees read and sent back on `Update` carry the stored value; nil on read means the server sent no key.
+
 #### FeeEstimates
 
 Ledger plane, **ledger-scoped**. Dry-run fee estimation; a 2xx with `feesApplied:null` (no rules matched) is a success, not an error.
@@ -617,6 +620,8 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page
 - `Get(ctx, organizationID, ledgerID, id)`
 - `Update(ctx, organizationID, ledgerID, id, input)`
 - `Delete(ctx, organizationID, ledgerID, id)`
+
+**Deferrable maintenance packages.** `models.CreateBillingPackageInput.Deferrable` (`*bool`, set with `WithDeferrable`) marks a maintenance package as deferrable: when a billing charge finds an account without enough balance, the unpaid rest opens a fee debt instead of refusing the item. Nil omits the key, so a caller that never sets it sends the same body as before. The field belongs to maintenance packages only: the server refuses a volume package that carries the key, even with `false` (`400`/`0053`); the SDK does not check it locally and passes the refusal on. The value is fixed at creation: `models.UpdateBillingPackageInput` does not carry it, and the server refuses it on update. `models.BillingPackage.Deferrable` is returned on every maintenance package (`false` when not deferrable) by `Create`, `Get` and the listings, and is nil on a volume package.
 
 #### BillingCalculations
 
@@ -650,6 +655,52 @@ Ledger plane, **ledger-scoped**, /v2 only. Per-account fee plans: the plan and i
 **Rollout note on `received`.** `models.AccountPlanTriggerDirectionReceived` charges the account that receives, deducted from what it receives. Create a `received` fee only when every server pod runs Midaz 4.6.0 or later: during a rolling upgrade an older pod charges the sender instead.
 
 Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); the account plan codes (`0543` to `0560`) have no typed helper.
+
+#### FeeCharges
+
+Ledger plane, **ledger-scoped**, /v2 only. Service fee charges of an account: charging service codes against the account's plan, and listing, reading and canceling the charges. The SDK follows the Midaz **4.6.0** contract of these routes; against a server without them it passes the `404` on (not executed against an older server; the server version is not checked first).
+
+- `Charge(ctx, organizationID, ledgerID, accountID, input)` - `input` is `models.ChargeServiceFeesInput`; returns `*models.FeeCharge`. Each occurrence of a code in `ServiceCodes` is one unit; items come back `charged`, `quota` or `not_covered`, and the charge `APPROVED` or `DEFERRED`. On an account without a plan, `AccountPlanID` is empty (the server sends `null`).
+- `List(ctx, organizationID, ledgerID, accountID, opts)` - `opts` is `models.FeeChargesListOpts` (`Limit`, `Page`, `Period` as `YYYY-MM`); returns `*models.ListResponse[models.FeeCharge]`, newest first. The response carries no total.
+- `Pages(ctx, organizationID, ledgerID, accountID, opts)` / `All(ctx, organizationID, ledgerID, accountID, opts)`
+- `Get(ctx, organizationID, ledgerID, accountID, id)` - returns `*models.FeeCharge`; `CanceledAt` is nil while the charge is active.
+- `Cancel(ctx, organizationID, ledgerID, accountID, id)` - no body; returns the charge with `CanceledAt`. A second cancel answers `200` with the same `canceledAt`.
+
+**`X-Idempotency` is required on `Charge`.** The key comes from `input.IdempotencyKey` (`WithIdempotencyKey`), then `sdkctx.WithIdempotencyKey` on the context, then a generated one when the client enables idempotency (`midaz.WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`). Generation does not apply when the context carries `sdkctx.WithoutAutoIdempotency`, so a charge without an input or context key is then refused locally. When none resolves, or the resolved one is blank, `Charge` returns a validation error naming `IdempotencyKey` and these three ways to supply it, and sends nothing. A generated key is new on every call: it protects a transport retry of that call, not a second call of the application, so set a key of your own to charge at most once. With a key the server answers a repeat with the recorded charge, so a transient failure is retried with the same key and body. A retry under a caller-supplied key that meets the first attempt still in flight gets `409`/`0084`, which is passed on; under a generated key the retry layer retries it. `X-TTL` is not sent.
+
+**`Cancel` never sends `X-Idempotency`**, in any configuration, not even a context key: the server answers a second cancel from the charge's state. The retry layer never resends it (a timeout or a `5xx` is not retried), and the caller may repeat it. The auth layer, below the retry layer, may still resend a request once after a `401` re-authentication when the client authenticates with a Bearer token provider.
+
+**Pagination.** Page-mode with no total, so `Pagination.HasMore()` does not apply. The iterators start at page 1, or at `opts.Page` when set, and stop on the first page shorter than the limit the server echoes; when the number of charges is an exact multiple of the limit, one extra request returns the empty page that ends the iteration. Only `limit`, `page` and `period` are sent.
+
+#### BillingCharges
+
+Ledger plane, **ledger-scoped**, /v2 only. Maintenance billing charges: charging the maintenance fee of a period one batch of accounts at a time, listing the recorded charges and canceling one. The SDK follows the Midaz **4.6.0** contract of these routes; against a server without them it passes the `404` on (not executed against an older server; the server version is not checked first).
+
+- `Charge(ctx, organizationID, ledgerID, input)` - `input` is `models.ChargeBillingInput`; returns `*models.BillingChargeResult` (`Period`, `Items`, `HasMore`, `NextCursor`). Each item is `posted`, `replayed`, `refused` (with `Code`, for example `0018`) or `in_flight`; `TransactionID` is nil on an item without a fee transaction.
+- `List(ctx, organizationID, ledgerID, opts)` - `opts` is `models.BillingChargesListOpts` (`Period` required, `BillingPackageID`, `Limit`, `Cursor`); returns `*models.ListResponse[models.BillingCharge]`. A missing or malformed period is refused locally.
+- `Pages(ctx, organizationID, ledgerID, opts)` / `All(ctx, organizationID, ledgerID, opts)`
+- `Cancel(ctx, organizationID, ledgerID, id)` - no body; returns `*models.BillingCharge` with status `canceled`, `CanceledAt` and, when the charge posted one, its fee transaction. A second cancel answers `200` with the same `canceledAt`.
+
+**One batch per call.** `Charge` sends one request. While `HasMore` is true, resume with `input.WithCursor(result.NextCursor)`; the SDK never fetches the next batch by itself. Starting over without a cursor is safe: an account already charged answers `replayed` and posts nothing, and a refused account is tried again.
+
+**No `X-Idempotency` and no automatic retry.** The server does not read the key on these routes and answers from its own state: each package, account and period is charged at most once, and a second cancel returns the same charge. `Charge` and `Cancel` never send the key — not by default, not with `WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`, and not with `sdkctx.WithIdempotencyKey` — and the retry layer never resends them: a timeout or a `5xx` is not retried. The caller may repeat either. The auth layer, below the retry layer, may still resend a request once after a `401` re-authentication when the client authenticates with a Bearer token provider.
+
+**Pagination.** Cursor-based, in id order. The iterators follow `next_cursor` and stop when it comes back empty or equal to the one sent. Only `period`, `billingPackageId`, `limit` and `cursor` are sent.
+
+#### FeeDebts
+
+Ledger plane, **ledger-scoped**, /v2 only. Fee debts: the share of a deferrable fee a debtor balance could not fund, listed with the account's open total, read one by one, and collected on demand. The SDK follows the Midaz **4.6.0** contract of these routes; against a server without them it passes the `404` on (not executed against an older server; the server version is not checked first).
+
+- `List(ctx, organizationID, ledgerID, opts)` - `opts` is `models.FeeDebtsListOpts` (`AccountAlias`, `BalanceKey` (only with `AccountAlias`), `Status`, `OriginType`, `Limit`, `Cursor`); returns `*models.FeeDebtList`: the page plus `OpenTotal`, what the debtor balance owes over all its open debts. The server sends `openTotal` only when the listing is narrowed to an account (`"0"` when nothing is owed); otherwise `OpenTotal` is nil. `Status` and `OriginType` are passed as given; the server refuses a value it does not know (`400`/`0082`).
+- `Pages(ctx, organizationID, ledgerID, opts)` / `All(ctx, organizationID, ledgerID, opts)` - the pages are `*models.ListResponse[models.FeeDebt]`; `OpenTotal` is only on `List`.
+- `Get(ctx, organizationID, ledgerID, id)` - returns `*models.FeeDebt`. The id is `<transactionId>:from:0:debit`, not a UUID, and travels in the path as the listing returns it. `Origin` is nil when the server sends none.
+- `Collect(ctx, organizationID, ledgerID, input)` - `input` is `models.CollectFeeDebtsInput`; returns `*models.FeeDebtCollection`. `Collected` is `"0"` and `TransactionID` nil when nothing was settled.
+
+**Optional key on `Collect`.** `X-Idempotency` is sent only when a key resolves: `input.IdempotencyKey`, then `sdkctx.WithIdempotencyKey`, then a generated one when the client enables idempotency; `X-TTL` rides along when the context sets it. With a key the server answers a repeat with the first collection, so a transient failure is retried with the same key; a retry under a caller-supplied key that meets the first attempt still in flight gets `409`/`0084`, which is passed on, and under a generated key the retry layer retries it. Without a key no header is sent (not even `X-TTL`), every call is a new collection, and the retry layer never resends it. The auth layer, below the retry layer, may still resend a request once after a `401` re-authentication when the client authenticates with a Bearer token provider.
+
+**Pagination.** Cursor-based, oldest first. The iterators follow `next_cursor` and stop when it comes back empty or equal to the one sent. Only `account_alias`, `balance_key`, `status`, `origin_type`, `limit` and `cursor` are sent.
+
+Server refusals of the three families keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); their codes (`0549` to `0552`, `0585` to `0587`, `0084`) have no typed helper. A `2xx` that carries no resource (an empty body, `null` or `{}`) is a response-decode error with a nil result, never a zero model or an empty page.
 
 ## Transaction helpers package
 
@@ -748,16 +799,19 @@ Each per-entity opts struct exposes:
 - `models.NewCreateHolderInput(holderType, name, document)` with `WithExternalID`, `WithAddresses`, `WithContact`, `WithNaturalPerson`, `WithLegalPerson`, and `WithMetadata`.
 - `models.NewUpdateHolderInput()` with field setters and `WithNullFields` / `WithNullField` for explicit JSON null removals. Empty holder updates are rejected by the SDK.
 - `models.MonetaryAmount{Value, Currency, ReferenceDate}` - a holder financial figure: `NaturalPerson.MonthlyGrossIncome`, `LegalPerson.AnnualGrossRevenue`, `LegalPerson.TotalAssets`. The holder inputs' `Validate()` applies Midaz's rules: all three members present; a non-negative value with at most 20 integer and 10 fraction digits; an ISO 4217 currency; a `YYYY-MM-DD` date. `WithNullField("legalPerson.totalAssets")` and the other two dotted paths remove one figure.
-- `models.NewCreatePackageInput(feeGroupLabel, minAmount, maxAmount, fees)` with `WithDescription`, `WithSegmentID`, `WithTransactionRoute`, `WithWaivedAccounts`, and `WithEnable`. Feeds `FeePackages.Create`.
+- `models.NewCreatePackageInput(feeGroupLabel, minAmount, maxAmount, fees)` with `WithDescription`, `WithSegmentID`, `WithTransactionRoute`, `WithWaivedAccounts`, and `WithEnable`. Each `models.Fee` is filled as a literal (no builder); its optional `Deferrable` is sent only when set. Feeds `FeePackages.Create`.
 - `models.NewFeeEstimateInput(packageID, send)` with `WithChartOfAccountsGroupName`, `WithDescription`, `WithCode`, `WithPending`, and `WithMetadata`. Feeds `FeeEstimates.EstimateFee`.
-- `models.NewCreateVolumeBillingPackageInput(label, assetCode, debitAlias, creditAlias)` and `models.NewCreateMaintenanceBillingPackageInput(label, assetCode, feeAmount, maintenanceCreditAccount)` with `WithDescription`, `WithEnable`, `WithEventFilter`, `WithPricingModel`, `WithPricingTiers`, `WithFreeQuota`, `WithDiscountTiers`, `WithCountMode`, and `WithAccountTarget`. Feed `BillingPackages.Create`.
+- `models.NewCreateVolumeBillingPackageInput(label, assetCode, debitAlias, creditAlias)` and `models.NewCreateMaintenanceBillingPackageInput(label, assetCode, feeAmount, maintenanceCreditAccount)` with `WithDescription`, `WithEnable`, `WithEventFilter`, `WithPricingModel`, `WithPricingTiers`, `WithFreeQuota`, `WithDiscountTiers`, `WithCountMode`, `WithAccountTarget`, and `WithDeferrable` (maintenance packages only; the server refuses the key on a volume package, even with `false`). Feed `BillingPackages.Create`.
 - `models.NewBillingCalculateInput(period)` with `WithType` (empty calculates all billing types). Feeds `BillingCalculations.CalculateBilling`.
 - `models.NewCreateAccountPlanInput(label, enable, fees)` with `WithDescription`, `WithTimezone` and `WithRounding(models.FeeRounding{Scale, Mode})`. `fees` maps a fee key (`^[a-z][a-zA-Z0-9]*$`) to `models.AccountPlanFeeInput` (label, `AccountPlanTriggerInput`, `FeeCalculationModel`, credit account, and optional free quota, deferrable and accounting routes). `enable` is always sent, `false` included; unset optional fields are omitted. Feeds `AccountPlans.Create`.
 - `models.NewUpdateAccountPlanInput()` with `WithLabel`, `WithDescription`, `WithEnable`, `WithTimezone`, `WithRounding` (always the whole object; a stored rounding cannot be removed), `WithEffectiveFrom`, `WithFeePatch(key, models.AccountPlanFeePatch)` (only the fields the patch sets; a new key adds a fee and must carry every required field) and `WithoutFee(key)` (sent as `null`). The last fee call on a key wins. An empty update, and a fee patch that sets nothing, are refused locally. Feeds `AccountPlans.Update`.
 - `models.NewAssignAccountPlanInput(accountPlanID)` - the plan id must be a UUID. Feeds `AccountPlans.Assign`.
+- `models.NewChargeServiceFeesInput(serviceCodes...)` with `WithDescription`, `WithMetadata` and `WithIdempotencyKey` (sent as `X-Idempotency`, never in the body). From 1 to 100 service codes and a description of at most 256 characters; unset optional fields are omitted. Feeds `FeeCharges.Charge`.
+- `models.NewChargeBillingInput(period)` with `WithBillingPackageID`, `WithLimit` (1 to 500; zero is omitted) and `WithCursor`. The period is required as `YYYY-MM`; a future period and the package id format are left to the server. Carries no idempotency key. Feeds `BillingCharges.Charge`.
+- `models.NewCollectFeeDebtsInput(accountAlias)` with `WithBalanceKey`, `WithMaxAmount` and `WithIdempotencyKey` (sent as `X-Idempotency`, never in the body). The alias is required and, like the balance key, at most 100 characters; the `maxAmount` format is left to the server. Feeds `FeeDebts.Collect`.
 - `models.NewCreateHolderAccountInput(assetCode, accountType)` with account setters (`WithName`, `WithParentAccountID`, `WithEntityID`, `WithPortfolioID`, `WithSegmentID`, `WithStatus`, `WithAlias`, `WithMetadata`) and instrument setters (`WithBankingDetails`, `WithRegulatoryFields`, `WithRelatedParties`). An instrument is written if and only if any instrument setter is used. Feeds `Composition.CreateHolderAccount`.
 
-None of the four fee/billing inputs carries a ledger: the ledger is a path segment on every fee/billing route and the server rejects a body that also names one.
+None of the fee/billing inputs carries a ledger: the ledger is a path segment on every fee/billing route and the server rejects a body that also names one.
 
 ### Response fields worth knowing
 

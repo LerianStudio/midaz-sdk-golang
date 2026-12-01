@@ -56,6 +56,15 @@ type BillingPackage struct {
 	CreatedAt string  `json:"createdAt"`
 	UpdatedAt string  `json:"updatedAt"`
 	DeletedAt *string `json:"deletedAt,omitempty"`
+
+	// Deferrable reports whether a maintenance package is deferrable: when a
+	// billing charge finds an account without enough balance, the unpaid rest
+	// opens a fee debt instead of refusing the item. The server returns it on
+	// every maintenance package (false when the package is not deferrable) and
+	// never on a volume package, so nil means the server sent no key, which is
+	// distinct from false. The value is fixed at creation:
+	// UpdateBillingPackageInput does not carry it.
+	Deferrable *bool `json:"deferrable,omitempty"`
 }
 
 // BillingAccountTarget identifies which accounts a maintenance package targets.
@@ -124,6 +133,14 @@ type CreateBillingPackageInput struct {
 	FeeAmount                *string               `json:"feeAmount,omitempty"`
 	MaintenanceCreditAccount *string               `json:"maintenanceCreditAccount,omitempty"`
 	AccountTarget            *BillingAccountTarget `json:"accountTarget,omitempty"`
+
+	// Deferrable marks a maintenance package as deferrable (see
+	// BillingPackage.Deferrable). Nil omits the key, so the body is the same as
+	// before the field existed. The field belongs to maintenance packages only:
+	// the server refuses a volume package that carries the key, even with false
+	// (400, code 0053). The value is fixed at creation; the billing-package
+	// update does not accept it. The SDK does not check either rule locally.
+	Deferrable *bool `json:"deferrable,omitempty"`
 }
 
 // NewCreateVolumeBillingPackageInput builds a volume billing-package create
@@ -249,6 +266,20 @@ func (input *CreateBillingPackageInput) WithAccountTarget(target BillingAccountT
 	}
 
 	input.AccountTarget = &target
+
+	return input
+}
+
+// WithDeferrable sets the deferrable flag of a maintenance package, sending the
+// key with the given value. Do not call it on a volume package: the server
+// refuses the key there even with false (400, code 0053). The value is fixed at
+// creation.
+func (input *CreateBillingPackageInput) WithDeferrable(deferrable bool) *CreateBillingPackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Deferrable = &deferrable
 
 	return input
 }

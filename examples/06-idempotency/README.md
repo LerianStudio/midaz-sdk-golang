@@ -18,7 +18,7 @@ requests.
    (mode 2) for each. Opt in to a random UUID per create, update and delete
    with `midaz.WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`
    (except the `V2.AccountPlans` writes, which never send a key and are never
-   retried automatically).
+   retried automatically, and the fee families described below).
 
 2. **Caller-supplied key** — `sdkctx.WithIdempotencyKey(ctx, "stable-key")`
    makes the SDK emit the caller's key. The recommended pattern for
@@ -35,6 +35,12 @@ Global default: auto-idempotency is off; `midaz.WithIdempotency(true)` turns
 on a random key per create, update and delete request for the client lifetime.
 The `V2.AccountPlans` writes are the exception: they never send a key, with or
 without the option or a context key, and are never retried automatically.
+The fee families follow their own rule: `V2.FeeCharges.Charge` always sends a
+key and is refused locally without one (the option supplies a generated key,
+new per call); `V2.FeeDebts.Collect` sends one only when supplied or
+generated; `V2.BillingCharges.Charge` and the two cancels
+(`V2.FeeCharges.Cancel`, `V2.BillingCharges.Cancel`) never send one, not even a
+context key, and are never retried by the retry layer.
 
 ## When to use this pattern
 

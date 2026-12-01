@@ -20,13 +20,24 @@ import (
 // is: a derived exemption would quietly absorb the next write someone forgets to
 // stamp. Adding an entry here should cost a sentence of justification.
 //
-// Every exemption is TRACER-plane, compute-only, or a ledger account-plan
-// write. The ledger's money path has none: every write that can move a balance
-// stamps a key. The account-plan writes are configuration (they move no
-// balance), and the server ignores X-Idempotency on their routes — the same key
-// and body answer 409/0543 on a create instead of a replay — so a key would buy
-// nothing, while keeping them keyless is what stops the retry engine from
-// resending them.
+// Every exemption is TRACER-plane, compute-only, a ledger account-plan write,
+// or one of three fee operations that move a balance. The account-plan writes
+// are configuration (they move no balance), and the server ignores
+// X-Idempotency on their routes — the same key and body answer 409/0543 on a
+// create instead of a replay — so a key would buy nothing, while keeping them
+// keyless is what stops the retry engine from resending them.
+//
+// The three fee exemptions (ChargeBillingV2, CancelBillingChargeV2 and
+// CancelFeeChargeV2) act on balance-moving fee operations: a charge posts a fee
+// transaction or opens a fee debt, and a cancel reverts the transaction or
+// cancels the debt. They are exempt because the server protects them from its
+// own state without a key: the billing charge charges each package, account and
+// period at most once and answers replayed, and a second cancel answers 200
+// with the same canceledAt. Each entry states its own justification, separating
+// what was measured from what comes from the handler. Every other ledger write
+// that can move a balance goes through an idempotency helper: some always carry
+// a key, and others carry one only when a key resolves, such as the lifecycle
+// actions below and FeeDebts.Collect.
 //
 // The three ledger transaction lifecycle actions (commit / cancel / revert, on
 // both surfaces) are NOT listed here. They are not auto-idempotent — the ledger
@@ -58,6 +69,10 @@ var unstampedWrites = map[string]string{
 	"DeleteAccountPlanV2":   "the server ignores the key on account plans; a resent delete answers 404/0007 after the first one landed, so it is sent once",
 	"AssignAccountPlanV2":   "the server ignores the key on account plans; assigning the active plan again changes nothing, so the caller may repeat it",
 	"UnassignAccountPlanV2": "the server ignores the key on account plans; a resent unassign answers 404/0554 after the first one landed, so it is sent once",
+
+	"ChargeBillingV2":       "the handler does not read the key; measured once: one call sent with a key on an already-charged period answered as the keyless call did; measured too: a repeated period answers replayed for an account already charged; the contract records each charge durably before it posts and charges each package, account and period at most once, so the retry layer does not resend it and the caller may repeat it",
+	"CancelBillingChargeV2": "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
+	"CancelFeeChargeV2":     "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
 }
 
 // idempotencyHelpers are the calls that put a key on the wire. A facade that
@@ -180,7 +195,7 @@ func TestEveryWriteStampsIdempotency(t *testing.T) {
 		scan.stamped, len(writeOps))
 
 	// A floor, so a scan that stops matching cannot read as success. It counts
-	// CALL SITES rather than functions, which is the same 112 while every facade
+	// CALL SITES rather than functions, which is the same 114 while every facade
 	// names one write, and the honest number the moment one names two.
 	//
 	// The floor is the LIVE count, not a round number below it. A floor of 70
@@ -188,8 +203,8 @@ func TestEveryWriteStampsIdempotency(t *testing.T) {
 	// failing anything — which is the regression a floor exists to catch, not to
 	// tolerate. Adding a stamped write raises this number; removing one should
 	// fail here and be argued for, not absorbed.
-	require.GreaterOrEqual(t, scan.stamped, 112,
-		"expected the idempotency wiring on at least 112 write call sites; found %d", scan.stamped)
+	require.GreaterOrEqual(t, scan.stamped, 114,
+		"expected the idempotency wiring on at least 114 write call sites; found %d", scan.stamped)
 }
 
 // idempotencyStampScan carries the derived write universe and the credit the

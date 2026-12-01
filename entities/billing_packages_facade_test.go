@@ -13,6 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
@@ -374,4 +377,206 @@ func TestBillingPackagesFacade_LedgerIsPathOnly(t *testing.T) {
 func newTestBillingPackagesFacade(t *testing.T, srv *httptest.Server) *billingPackagesFacade {
 	t.Helper()
 	return newBillingPackagesFacade(newTestLedgerClient(t, srv), true)
+}
+
+// Identifiers of the captured deferrable exchanges below.
+const (
+	bpdOrgID       = "01a23218-96bf-7b94-b29a-fd709be894dd"
+	bpdLedgerID    = "01a23218-96ca-7715-b090-e036f095d240"
+	bpdPackagesURL = "/v2/organizations/" + bpdOrgID + "/ledgers/" + bpdLedgerID + "/billing-packages"
+	bpdDeferrable  = "01a23218-9711-75fa-ac64-30567de4d601"
+	bpdPlain       = "01a23218-971d-742e-9caa-40e50f641cc3"
+	bpdVolume      = "01a23218-9742-79aa-b560-74edeb0dc2d3"
+)
+
+// The literals below are request and response bodies captured from a local
+// Midaz ledger (develop, contract of 4.6.0), in compact form with the server's
+// key order for responses and the SDK's key order for requests.
+const (
+	// POST billing-packages, maintenance with deferrable true: request body
+	bpdMaintenanceDeferrableRequest = `{"label":"MANUT-ADIAVEL-1796136801","type":"maintenance","enable":true,"assetCode":"BRL","feeAmount":"2.00","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":true}`
+	// POST billing-packages, maintenance with deferrable true: 201 body
+	bpdMaintenanceDeferrableCreated = `{"id":"01a23218-9711-75fa-ac64-30567de4d601","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"MANUT-ADIAVEL-1796136801","type":"maintenance","enable":true,"timezone":"UTC","assetCode":"BRL","feeAmount":"2","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":true,"createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+	// POST billing-packages, maintenance without deferrable: request body
+	bpdMaintenancePlainRequest = `{"label":"MANUT-SEM-1796136801","type":"maintenance","enable":true,"assetCode":"BRL","feeAmount":"2.00","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]}}`
+	// POST billing-packages, maintenance without deferrable: 201 body
+	bpdMaintenancePlainCreated = `{"id":"01a23218-971d-742e-9caa-40e50f641cc3","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"MANUT-SEM-1796136801","type":"maintenance","enable":true,"timezone":"UTC","assetCode":"BRL","feeAmount":"2","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":false,"createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+	// POST billing-packages, volume without deferrable: request body
+	bpdVolumePlainRequest = `{"label":"VOL-SEM-1796136801","type":"volume","enable":true,"eventFilter":{"transactionRoute":"route-1796136801","status":"APPROVED"},"pricingModel":"tiered","tiers":[{"minQuantity":0,"unitPrice":"0.10"}],"assetCode":"BRL","debitAccountAlias":"@cust-1796136801","creditAccountAlias":"@fees-1796136801"}`
+	// POST billing-packages, volume without deferrable: 201 body
+	bpdVolumeCreated = `{"id":"01a23218-9742-79aa-b560-74edeb0dc2d3","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"VOL-SEM-1796136801","type":"volume","enable":true,"timezone":"UTC","eventFilter":{"transactionRoute":"route-1796136801","status":"APPROVED"},"pricingModel":"tiered","tiers":[{"minQuantity":0,"unitPrice":"0.1"}],"assetCode":"BRL","debitAccountAlias":"@cust-1796136801","creditAccountAlias":"@fees-1796136801","createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+	// POST billing-packages, volume with deferrable true: request body
+	bpdVolumeTrueRequest = `{"label":"VOL-TRUE-1796136801","type":"volume","enable":true,"eventFilter":{"transactionRoute":"route-1796136801","status":"APPROVED"},"pricingModel":"tiered","tiers":[{"minQuantity":0,"unitPrice":"0.10"}],"assetCode":"BRL","debitAccountAlias":"@cust-1796136801","creditAccountAlias":"@fees-1796136801","deferrable":true}`
+	// POST billing-packages, volume with deferrable false: request body
+	bpdVolumeFalseRequest = `{"label":"VOL-FALSE-1796136801","type":"volume","enable":true,"eventFilter":{"transactionRoute":"route-1796136801","status":"APPROVED"},"pricingModel":"tiered","tiers":[{"minQuantity":0,"unitPrice":"0.10"}],"assetCode":"BRL","debitAccountAlias":"@cust-1796136801","creditAccountAlias":"@fees-1796136801","deferrable":false}`
+	// POST billing-packages, volume with deferrable (true or false), 400/0053
+	bpdErrDeferrableOnVolume = `{"type":"https://errors.lerian.studio/v1/0053","title":"Unexpected Fields in the Request","status":400,"detail":"The request body contains fields that are not allowed for this type of billing package. feeAmount, maintenanceCreditAccount, accountTarget, deferrable, and accounting are not allowed for volume packages","code":"0053","entityType":"BillingPackage"}`
+	// GET billing-packages/{id}, deferrable maintenance package, 200
+	bpdMaintenanceDeferrableRead = `{"id":"01a23218-9711-75fa-ac64-30567de4d601","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"MANUT-ADIAVEL-1796136801","type":"maintenance","enable":true,"timezone":"UTC","assetCode":"BRL","feeAmount":"2","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":true,"createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+	// GET billing-packages/{id}, maintenance package created without deferrable, 200
+	bpdMaintenancePlainRead = `{"id":"01a23218-971d-742e-9caa-40e50f641cc3","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"MANUT-SEM-1796136801","type":"maintenance","enable":true,"timezone":"UTC","assetCode":"BRL","feeAmount":"2","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":false,"createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+	// GET billing-packages, 200, the two maintenance packages
+	bpdMaintenanceList = `{"items":[{"id":"01a23218-971d-742e-9caa-40e50f641cc3","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"MANUT-SEM-1796136801","type":"maintenance","enable":true,"timezone":"UTC","assetCode":"BRL","feeAmount":"2","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":false,"createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"},{"id":"01a23218-9711-75fa-ac64-30567de4d601","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"MANUT-ADIAVEL-1796136801","type":"maintenance","enable":true,"timezone":"UTC","assetCode":"BRL","feeAmount":"2","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":true,"createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}],"page":1,"limit":10,"total":2}`
+	// GET billing-packages/{id}, volume package, 200, without the deferrable key
+	bpdVolumeRead = `{"id":"01a23218-9742-79aa-b560-74edeb0dc2d3","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"VOL-SEM-1796136801","type":"volume","enable":true,"timezone":"UTC","eventFilter":{"transactionRoute":"route-1796136801","status":"APPROVED"},"pricingModel":"tiered","tiers":[{"minQuantity":0,"unitPrice":"0.1"}],"assetCode":"BRL","debitAccountAlias":"@cust-1796136801","creditAccountAlias":"@fees-1796136801","createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+)
+
+// bpdMaintenanceInput builds the maintenance create input of the captured
+// exchanges, without deferrable.
+func bpdMaintenanceInput(label string) *models.CreateBillingPackageInput {
+	return models.NewCreateMaintenanceBillingPackageInput(label, "BRL", "2.00", "@fees-1796136801").
+		WithAccountTarget(models.BillingAccountTarget{Aliases: &[]string{"@cust-1796136801"}}).
+		WithEnable(true)
+}
+
+// bpdVolumeInput builds the volume create input of the captured exchanges,
+// without deferrable.
+func bpdVolumeInput(label string) *models.CreateBillingPackageInput {
+	return models.NewCreateVolumeBillingPackageInput(label, "BRL", "@cust-1796136801", "@fees-1796136801").
+		WithEventFilter("route-1796136801", "APPROVED").
+		WithPricingModel("tiered").
+		WithPricingTiers(models.BillingPricingTier{MinQuantity: 0, UnitPrice: "0.10"}).
+		WithEnable(true)
+}
+
+// TestBillingPackagesFacade_Deferrable pins, over the wire, the optional
+// deferrable field of billing packages against the captured exchanges.
+func TestBillingPackagesFacade_Deferrable(t *testing.T) {
+	t.Run("pacote-de-manutencao-adiavel-criado", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, bpdMaintenanceDeferrableCreated)
+
+		bp, err := newTestBillingPackagesFacade(t, srv).Create(context.Background(), bpdOrgID, bpdLedgerID,
+			bpdMaintenanceInput("MANUT-ADIAVEL-1796136801").WithDeferrable(true))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPost, req.method)
+		assert.Equal(t, bpdPackagesURL, req.path)
+		assert.JSONEq(t, bpdMaintenanceDeferrableRequest, req.body)
+
+		require.NotNil(t, bp.Deferrable)
+		assert.True(t, *bp.Deferrable)
+	})
+
+	t.Run("corpo-de-billing-package-sem-deferrable", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			input    *models.CreateBillingPackageInput
+			response string
+			want     string
+		}{
+			{"maintenance", bpdMaintenanceInput("MANUT-SEM-1796136801"), bpdMaintenancePlainCreated, bpdMaintenancePlainRequest},
+			{"volume", bpdVolumeInput("VOL-SEM-1796136801"), bpdVolumeCreated, bpdVolumePlainRequest},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusCreated, tc.response)
+
+				_, err := newTestBillingPackagesFacade(t, srv).Create(context.Background(), bpdOrgID, bpdLedgerID, tc.input)
+				require.NoError(t, err)
+
+				body := rec.only(t).body
+				assert.JSONEq(t, tc.want, body)
+				assert.NotContains(t, body, `"deferrable"`)
+			})
+		}
+	})
+
+	t.Run("leitura-de-pacote-de-manutencao", func(t *testing.T) {
+		for _, tc := range []struct {
+			id   string
+			body string
+			want bool
+		}{
+			{bpdDeferrable, bpdMaintenanceDeferrableRead, true},
+			{bpdPlain, bpdMaintenancePlainRead, false},
+		} {
+			rec, srv := newAPServer(t, http.StatusOK, tc.body)
+
+			bp, err := newTestBillingPackagesFacade(t, srv).Get(context.Background(), bpdOrgID, bpdLedgerID, tc.id)
+			require.NoError(t, err)
+
+			assert.Equal(t, bpdPackagesURL+"/"+tc.id, rec.only(t).path)
+			require.NotNil(t, bp.Deferrable, "a maintenance package carries the field")
+			assert.Equal(t, tc.want, *bp.Deferrable)
+		}
+
+		_, srv := newAPServer(t, http.StatusOK, bpdMaintenanceList)
+
+		page, err := newTestBillingPackagesFacade(t, srv).List(context.Background(), bpdOrgID, bpdLedgerID, models.BillingPackagesListOpts{})
+		require.NoError(t, err)
+		require.Len(t, page.Items, 2)
+		require.NotNil(t, page.Items[0].Deferrable)
+		assert.False(t, *page.Items[0].Deferrable)
+		require.NotNil(t, page.Items[1].Deferrable)
+		assert.True(t, *page.Items[1].Deferrable)
+	})
+
+	t.Run("leitura-de-pacote-de-volume-sem-deferrable", func(t *testing.T) {
+		_, srv := newAPServer(t, http.StatusOK, bpdVolumeRead)
+
+		bp, err := newTestBillingPackagesFacade(t, srv).Get(context.Background(), bpdOrgID, bpdLedgerID, bpdVolume)
+		require.NoError(t, err)
+
+		assert.Equal(t, models.BillingPackageTypeVolume, bp.Type)
+		assert.Nil(t, bp.Deferrable, "a volume package read is absent, not false")
+	})
+
+	t.Run("recusa-de-deferrable-em-pacote-de-volume", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			input *models.CreateBillingPackageInput
+			want  string
+		}{
+			{"true", bpdVolumeInput("VOL-TRUE-1796136801").WithDeferrable(true), bpdVolumeTrueRequest},
+			{"false", bpdVolumeInput("VOL-FALSE-1796136801").WithDeferrable(false), bpdVolumeFalseRequest},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusBadRequest, bpdErrDeferrableOnVolume)
+
+				bp, err := newTestBillingPackagesFacade(t, srv).Create(context.Background(), bpdOrgID, bpdLedgerID, tc.input)
+				require.Error(t, err)
+
+				assert.JSONEq(t, tc.want, rec.only(t).body, "the request reaches the server with the deferrable key")
+
+				var sdkErr *sdkerrors.Error
+				require.ErrorAs(t, err, &sdkErr)
+				assert.Equal(t, http.StatusBadRequest, sdkerrors.GetStatusCode(err))
+				assert.Equal(t, "0053", sdkErr.APICode)
+				assert.Nil(t, bp)
+			})
+		}
+	})
+}
+
+// TestBillingPackagesFacade_BodiesWithoutDeferrableUnchanged pins, byte for
+// byte, what a caller that never sets deferrable sends on a maintenance and a
+// volume billing-package create: method, path, no idempotency headers under
+// the default configuration, and the exact body, which carries no deferrable
+// key.
+func TestBillingPackagesFacade_BodiesWithoutDeferrableUnchanged(t *testing.T) {
+	t.Run("pacotes-existentes-inalterados", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			input    *models.CreateBillingPackageInput
+			response string
+			want     string
+		}{
+			{"maintenance", bpdMaintenanceInput("MANUT-SEM-1796136801"), bpdMaintenancePlainCreated, bpdMaintenancePlainRequest},
+			{"volume", bpdVolumeInput("VOL-SEM-1796136801"), bpdVolumeCreated, bpdVolumePlainRequest},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusCreated, tc.response)
+
+				_, err := newBillingPackagesFacade(newTestLedgerClient(t, srv), false).Create(context.Background(), bpdOrgID, bpdLedgerID, tc.input)
+				require.NoError(t, err)
+
+				req := rec.only(t)
+				assert.Equal(t, http.MethodPost, req.method)
+				assert.Equal(t, bpdPackagesURL, req.path)
+				assert.Empty(t, req.header.Values(idempotencyHeader))
+				assert.Empty(t, req.header.Values(ttlHeader))
+				assert.Equal(t, tc.want, req.body)
+			})
+		}
+	})
 }
