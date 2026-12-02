@@ -186,6 +186,10 @@ func (f *balancesV2Facade) GetAccountBalancesHistory(ctx context.Context, orgID,
 //   - An empty balanceKey or assetCode is refused here, before any request. A
 //     value with whitespace or longer than 100 characters goes to the server,
 //     which refuses it with code 0082.
+//   - A 2xx that does not carry available, onHold and count (an empty body,
+//     null, or an object missing any of the three, or carrying one as null) is
+//     refused with a response-decode error and a nil result, never read as
+//     zero totals. A value of zero is delivered.
 //   - A 503 (code 0542) is retried by the default read retry policy, and the
 //     server walks the ledger's balances again on each attempt.
 func (f *balancesV2Facade) GetBalanceTotals(ctx context.Context, orgID, ledgerID, balanceKey, assetCode string) (*models.BalanceTotals, error) {
@@ -199,11 +203,11 @@ func (f *balancesV2Facade) GetBalanceTotals(ctx context.Context, orgID, ledgerID
 		return nil, err
 	}
 
-	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	//nolint:bodyclose // readBalanceTotals drains and closes the body via readRawResponse.
 	resp, err := f.ledger.GetBalanceTotalsV2(ctx, orgID, ledgerID,
 		&genledger.GetBalanceTotalsV2Params{BalanceKey: strPtr(balanceKey), AssetCode: strPtr(assetCode)})
 
-	return readOne[models.BalanceTotals](operation, resp, err)
+	return readBalanceTotals(operation, resp, err)
 }
 
 // CreateBalance adds a balance to an account, letting one account hold several

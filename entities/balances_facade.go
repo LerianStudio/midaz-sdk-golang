@@ -4,12 +4,16 @@
 package entities
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	stderrors "errors"
+	"fmt"
 	"io"
 	"iter"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
@@ -190,6 +194,10 @@ func (f *balancesFacade) GetAccountBalancesHistory(ctx context.Context, organiza
 //   - An empty balanceKey or assetCode is refused here, before any request. A
 //     value with whitespace or longer than 100 characters goes to the server,
 //     which refuses it with code 0082.
+//   - A 2xx that does not carry available, onHold and count (an empty body,
+//     null, or an object missing any of the three, or carrying one as null) is
+//     refused with a response-decode error and a nil result, never read as
+//     zero totals. A value of zero is delivered.
 //   - A 503 (code 0542) is retried by the default read retry policy, and the
 //     server walks the ledger's balances again on each attempt.
 func (f *balancesFacade) GetBalanceTotals(ctx context.Context, organizationID, ledgerID, balanceKey, assetCode string) (*models.BalanceTotals, error) {
@@ -203,11 +211,11 @@ func (f *balancesFacade) GetBalanceTotals(ctx context.Context, organizationID, l
 		return nil, err
 	}
 
-	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	//nolint:bodyclose // readBalanceTotals drains and closes the body via readRawResponse.
 	resp, err := f.ledger.GetBalanceTotals(ctx, organizationID, ledgerID,
 		&genledger.GetBalanceTotalsParams{BalanceKey: strPtr(balanceKey), AssetCode: strPtr(assetCode)})
 
-	return readOne[models.BalanceTotals](operation, resp, err)
+	return readBalanceTotals(operation, resp, err)
 }
 
 // UpdateBalance patches a balance's send/receive permissions and settings.
@@ -383,4 +391,60 @@ func requireBalanceTotalsFilters(operation, balanceKey, assetCode string) error 
 	}
 
 	return nil
+}
+
+// readBalanceTotals reads a totals answer through decodeOne and then refuses a
+// 2xx object that does not carry available, onHold and count, as
+// readLifecycleV2 refuses a group without the expected member.
+//
+// decodeOne already refuses an empty body, null and {}, but any other object
+// without the three values (a {"message":"ok"}, or only balanceKey and
+// assetCode) decodes into zero totals with a nil error: zero money the server
+// never stated. The server always sends the three values, zeros included, so
+// the refusal never reaches a legitimate answer. A value sent as JSON null
+// counts as absent.
+func readBalanceTotals(operation string, resp *http.Response, err error) (*models.BalanceTotals, error) {
+	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
+	httpResp, body, err := readRawResponse(resp, err)
+	if err != nil {
+		return nil, transportErr(operation, err)
+	}
+
+	totals, err := decodeOne[models.BalanceTotals](operation, httpResp.StatusCode, body, httpResp)
+	if err != nil {
+		return nil, err
+	}
+
+	var present struct {
+		Available json.RawMessage `json:"available"`
+		OnHold    json.RawMessage `json:"onHold"`
+		Count     json.RawMessage `json:"count"`
+	}
+
+	// decodeOne has already unmarshalled body into a struct, so body is a valid
+	// JSON object, and any value of a valid object unmarshals into a
+	// json.RawMessage: this error path is defensive and cannot be reached by a
+	// body decodeOne accepted. It still reports a response-decode error rather
+	// than dropping the error.
+	if err := json.Unmarshal(body, &present); err != nil {
+		return nil, errors.NewResponseDecodeError(operation, httpResp.StatusCode, err)
+	}
+
+	var missing []string
+
+	for _, field := range []struct {
+		name  string
+		value json.RawMessage
+	}{{"available", present.Available}, {"onHold", present.OnHold}, {"count", present.Count}} {
+		if trimmed := bytes.TrimSpace(field.value); len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+			missing = append(missing, field.name)
+		}
+	}
+
+	if len(missing) > 0 {
+		return nil, errors.NewResponseDecodeError(operation, httpResp.StatusCode,
+			fmt.Errorf("2xx response carried no balance totals: missing %s", strings.Join(missing, ", ")))
+	}
+
+	return totals, nil
 }
