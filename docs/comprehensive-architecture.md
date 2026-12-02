@@ -272,9 +272,9 @@ operation path, not in the base URL.
 | `BillingCalculations` | — | yes | Same move. Money-adjacent: the ledger travels only in the path — the request body carries no `ledgerId`. |
 
 That is 14 members on `V1` and 22 on `V2`. Tracer accessors (`Rules`, `Limits`,
-`Validations`, `Reservations`, `AuditEvents`) are **not** version-grouped: the
-Tracer serves one surface and carries its version in its base URL, so they stay
-flat on the client, backed by the `tracer` URL key.
+`Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`) are **not**
+version-grouped: the Tracer serves one surface and carries its version in its
+base URL, so they stay flat on the client, backed by the `tracer` URL key.
 
 `Transactions` is the family whose surfaces differ in contract, not just path:
 the four /v1 creation styles (json, inflow, outflow, annotation) nest a `send`
@@ -317,7 +317,7 @@ The public SDK surface stays hand-written. The `entities/*_facade.go` files (for
 Two categories of facade sit on the plane clients:
 
 1. **Every** ledger-plane resource in the table above routes over a `genledger` facade, on both surfaces. Nothing is left on `entities.HTTPClient`: balances and operations were migrated onto the generated client, and the alias service was deleted (no server route at any version). No facade reads through a generated `*WithResponse` parser either — every call goes through the raw response plus a shared decode helper, which is what keeps a gateway's 403 or 404 from being destroyed by a failed unmarshal of an empty body. A structural test enforces both properties.
-2. Thirteen additional plane-native accessors are additive — new public surface with no legacy counterpart:
+2. Fourteen additional plane-native accessors are additive — new public surface with no legacy counterpart:
 
 **Tracer plane (flat — not organization/ledger-scoped):**
 
@@ -326,6 +326,7 @@ Two categories of facade sit on the plane clients:
 - `Validations` — evaluate a transaction against active rules/limits and read stored verdicts.
 - `Reservations` — two-phase capacity reservations, by reservation id or by transaction.
 - `AuditEvents` — read-only audit trail with a server-side hash-chain verdict (`Verify`); the SDK performs no crypto.
+- `TracerDashboards` — read-only dashboards: validation metrics, daily validation volume, top rules and flagged traffic per payment scheme of a window.
 
 **Ledger-plane extensions (organization-scoped; some also ledger/holder-scoped):**
 

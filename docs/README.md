@@ -116,7 +116,8 @@ balance key and asset; Midaz 4.4.0+).
 
 Tracer-plane accessors are **not** version-grouped — the Tracer serves one
 surface and versions itself in its base URL — so they stay flat on the client:
-`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`.
+`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
+`c.TracerDashboards`.
 
 ## Configuration baseline
 

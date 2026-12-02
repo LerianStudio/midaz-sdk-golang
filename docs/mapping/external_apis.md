@@ -174,6 +174,7 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `Client.Validations` (`Client.Entity.Validations` compatibility path)
 - `Client.Reservations` (`Client.Entity.Reservations` compatibility path)
 - `Client.AuditEvents` (`Client.Entity.AuditEvents` compatibility path)
+- `Client.TracerDashboards` (`Client.Entity.TracerDashboards` compatibility path)
 
 `Client.Entity.Planes()` returns the raw generated Ledger and Tracer clients as an escape hatch; their methods and types follow the vendored Midaz spec and may change whenever it is re-vendored, so they are outside the SDK's compatibility promise.
 
@@ -562,7 +563,7 @@ The shared CRM value types the alias models used to carry — `BankingDetails`, 
 
 ### Plane-native accessors (v4 remodel)
 
-Concrete facades added in the v4 remodel over the typed generated plane clients (`internal/gentracer` for the Tracer plane, `internal/genledger` for the ledger-plane extensions). Their public surface is exactly `models.*` + `*errors.Error`; the generated types never leak. Tracer-plane accessors (`Rules`, `Limits`, `Validations`, `Reservations`, `AuditEvents`) are flat — they are not scoped by organization/ledger path segments. The ledger-plane accessors carry organization (and where noted, ledger/holder) path scope.
+Concrete facades added in the v4 remodel over the typed generated plane clients (`internal/gentracer` for the Tracer plane, `internal/genledger` for the ledger-plane extensions). Their public surface is exactly `models.*` + `*errors.Error`; the generated types never leak. Tracer-plane accessors (`Rules`, `Limits`, `Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`) are flat — they are not scoped by organization/ledger path segments. The ledger-plane accessors carry organization (and where noted, ledger/holder) path scope.
 
 #### Rules
 
@@ -625,6 +626,26 @@ Tracer plane. Read-only audit trail with a server-side hash-chain verdict (the S
 - `ListAll(ctx, opts)`
 - `Get(ctx, id)`
 - `Verify(ctx, id)`
+
+#### TracerDashboards
+
+Tracer plane. Midaz 4.6.0+. Read only. Every method sends a `GET` with no body, with the window as query, under the Tracer base URL (which carries `/v1`).
+
+- `GetMetrics(ctx, window)` - Sends `GET /v1/dashboard/metrics` and returns `*models.TracerDashboardMetrics`: `TransactionsProcessed`, the decision counts `Allowed`, `FraudsBlocked` and `ManualReviews`, the rates `ApprovalRate`, `FraudDetectionRate` and `ManualReviewRate`, the blocked amount per asset `AmountSavedByAsset` (`Asset`, decimal `Amount`), the optional `AmountSaved` and `Asset`, `AvgProcessingTimeMs`, the live counts `ActiveRules` and `ActiveLimits`, and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetVolume(ctx, window)` - Sends `GET /v1/dashboard/volume` and returns `*models.TracerDashboardVolume`: the `Points` of the series (`Date` as `yyyy-mm-dd` text, `Volume`, the number of validations of the day), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetTopRules(ctx, window)` - Sends `GET /v1/dashboard/top-rules` and returns `*models.TracerDashboardTopRules`: up to ten `Rules`, ordered by how often they matched (`Name`, `Matches`, `Executions`, `DetectionRate`, `AvgProcessingMs`, the optional `ProductType`), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetFraudTypes(ctx, window)` - Sends `GET /v1/dashboard/fraud-types` and returns `*models.TracerDashboardFraudTypes`: the flagged validations (decided `DENY` or `REVIEW`) per payment scheme in `Types` (`Type`, `Count`, `Percentage`, `Total`), the ten schemes that flag most plus, when there are more, one `OTHER` slice summing the rest; `TotalFlagged`; and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+
+**The window** is the same `models.DashboardWindow` the ledger `Dashboards` take, with the same rules: sent exactly as given, an empty field left out of the query, the zero value answered with the server default of the last 30 days, `Period` (`7d`, `30d` or `90d`) and the dates mutually exclusive.
+
+**What is refused, and where.** The SDK refuses before sending an ambiguous window: a `Period` together with any date, or only one of the two dates (a validation error naming the operation; a blank `Period` is not empty and counts as set). Every other window value goes to the server, which refuses an unknown period with `400`/`0498` (a malformed date or a window longer than 90 days is refused the same way on the ledger; not captured on the Tracer). Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); a `401` is returned with its status; under Bearer auth the auth layer first refreshes the token and replays the request once, and a Tracer API key (`MIDAZ_TRACER_API_KEY`) is not refreshed. A `2xx` that lacks a top-level field the contract requires (an empty body, `null`, `{}`, an object missing any of them, or carrying a non-list one as `null`) is a response-decode error with a nil result; a list sent as `null` is accepted and delivered as a nil slice, and the optional `amountSaved`, `asset` and `productType` may be absent. Only the top level is checked, not the fields of the list items. A `503` is retried by the default read retry policy. Against a server without the routes the SDK passes the `404`/`0484` refusal on (inferred from the answer for a route that does not exist; not executed against an older server; the server version is not checked first).
+
+**Reading the answers.**
+
+- The server sends each answer with `Cache-Control: private, max-age=60`, so it may be up to 60 seconds old; `UpdatedAt` is the instant the server stamped on it.
+- The rates (`ApprovalRate`, `FraudDetectionRate`, `ManualReviewRate`, `DetectionRate`) and `Percentage` are proportions between 0 and 1, delivered as the server sent them: `0.4` is 40%, and a `Percentage` of `1` is the whole of the flagged traffic.
+- Blocked amounts are per asset and are never summed across assets. `AmountSaved` and `Asset` come only when exactly one asset carried blocked value, and are nil otherwise.
+- The volume series carries only the days that had validations; the SDK does not add the missing days, so a window without validations answers no points. This differs from the ledger series, which carries every day.
 
 #### ProtectionAudit
 

@@ -219,7 +219,7 @@ base URL is bare, and a `/v1` or `/v2` suffix on it is rejected at construction.
 Tracer-plane services are **not** version-grouped — the Tracer serves one
 surface and carries its version in the base URL — so they stay flat on the
 client: `c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`,
-`c.AuditEvents`.
+`c.AuditEvents`, `c.TracerDashboards`.
 
 ### Settlement waits
 

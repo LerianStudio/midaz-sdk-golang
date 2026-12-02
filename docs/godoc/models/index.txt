@@ -350,6 +350,14 @@ type SourceInput struct{ ... }
 type Status struct{ ... }
     func NewStatus(code string) Status
     func WithStatusDescription(status Status, description string) Status
+type TracerDashboardAssetAmount struct{ ... }
+type TracerDashboardFraudType struct{ ... }
+type TracerDashboardFraudTypes struct{ ... }
+type TracerDashboardMetrics struct{ ... }
+type TracerDashboardTopRule struct{ ... }
+type TracerDashboardTopRules struct{ ... }
+type TracerDashboardVolume struct{ ... }
+type TracerDashboardVolumePoint struct{ ... }
 type TracerSettings struct{ ... }
 type Transaction struct{ ... }
 type TransactionActionResponse struct{ ... }
