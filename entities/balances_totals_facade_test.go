@@ -410,6 +410,44 @@ func TestBalanceTotalsFacade_EmptySuccessBody(t *testing.T) {
 	}
 }
 
+func TestBalanceTotalsFacade_IncompleteTotalsRefused(t *testing.T) {
+	// Derived bodies: a 2xx object that does not carry available, onHold and
+	// count decodes into zero totals; the read refuses it instead.
+	bodies := []struct {
+		name string
+		body string
+	}{
+		{"object with a space", `{ }`},
+		{"object with a newline", "{\n}"},
+		{"message only", `{"message":"ok"}`},
+		{"balanceKey and assetCode only", `{"balanceKey":"default","assetCode":"BRL"}`},
+		{"no available", `{"balanceKey":"default","assetCode":"BRL","onHold":"0","count":2}`},
+		{"no onHold", `{"balanceKey":"default","assetCode":"BRL","available":"150.5","count":2}`},
+		{"no count", `{"balanceKey":"default","assetCode":"BRL","available":"150.5","onHold":"0"}`},
+		{"available null", `{"balanceKey":"default","assetCode":"BRL","available":null,"onHold":"0","count":2}`},
+		{"onHold null", `{"balanceKey":"default","assetCode":"BRL","available":"150.5","onHold":null,"count":2}`},
+		{"count null", `{"balanceKey":"default","assetCode":"BRL","available":"150.5","onHold":"0","count":null}`},
+	}
+
+	for _, s := range btSurfaces() {
+		for _, b := range bodies {
+			t.Run("totais-incompletos-recusados/"+s.name+"/"+b.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusOK, b.body)
+
+				got, err := s.read(context.Background(), newTestLedgerClient(t, srv), btOrgID, btLedgerID, "default", "BRL")
+				require.Error(t, err)
+				assert.True(t, sdkerrors.IsResponseDecodeError(err), "want a response-decode error, got %v", err)
+
+				var sdkErr *sdkerrors.Error
+				require.ErrorAs(t, err, &sdkErr)
+				assert.Equal(t, s.operation, sdkErr.Operation)
+				assert.Nil(t, got, "the result must be nil alongside the error")
+				assert.Len(t, rec.all(), 1)
+			})
+		}
+	}
+}
+
 func TestBalanceTotalsFacade_ReadRetriedOn503(t *testing.T) {
 	// The 503 bodies are derived (see btErrUnavailableV2); the 200 body is
 	// captured.
