@@ -1,0 +1,3 @@
+# Match make coverage: examples and generated mocks are not SDK unit coverage.
+/examples/
+/mocks/
