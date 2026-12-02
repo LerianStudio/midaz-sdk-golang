@@ -29,6 +29,27 @@ import (
 //
 // What V2 adds over the V1 sibling is the external-account lookup, which /v1
 // generated but never exposed until this epic.
+//
+// V2 also adds Close and CreateBlockExceptions, which follow the Midaz 4.6.0
+// contract of their routes, served on /v2 only. Against a server without them
+// the SDK passes the refusal on; this was not executed against an older server.
+// The facade does not check the server version before calling.
+//
+// # No X-Idempotency, no automatic retry
+//
+// This section covers Close and CreateBlockExceptions only; every other write
+// of the facade keeps the idempotency gate described on enableIdempotency.
+//
+// The server does not read X-Idempotency on these two routes: a second close
+// with the same key answers 409/0521, and a second batch with the same key
+// creates new exceptions with new identifiers. Close and CreateBlockExceptions
+// therefore never send the header, nor X-TTL — not by default, not with
+// WithIdempotency(true) and not with a key in the context. Being keyless, the
+// retry layer never resends them (a timeout or a 5xx is not retried); the auth
+// layer, below it, may resend them once after a 401 when the client
+// authenticates with a Bearer token provider, with the refreshed token. Whether
+// to repeat a failed call is the caller's decision: see each method for what a
+// repeat does.
 type accountsV2Facade struct {
 	ledger *genledger.ClientWithResponses
 	// enableIdempotency gates auto-generated X-Idempotency keys on writes; an
@@ -168,6 +189,69 @@ func (f *accountsV2Facade) Delete(ctx context.Context, orgID, ledgerID, id strin
 		idempotencyEditors(ctx, f.enableIdempotency)...)
 
 	return deleteResource(operation, resp, err)
+}
+
+// Close closes an account by ID. The server closes only an account whose
+// balances are all exactly zero; closing is permanent and every later movement
+// that touches the account is refused (0519). The account keeps its status:
+// the closing instant is read back as ClosedAt through Get. Close itself makes
+// no read.
+//
+// The request carries no body and no X-Idempotency, and is sent once: see the
+// type doc. A 2xx is success, and every refusal comes back as an error with
+// the HTTP status and the Midaz code, none turned into success. After a timeout
+// the outcome is unknown: repeating the call and getting 409/0521 means the
+// account is already closed. The other refusals the contract names are 422 for
+// an external account (0074), balances that are not zero (0523), funds held by
+// a pending transaction (0524) or pending fees (0527, 0528); 409 for a closing
+// already in progress (0522), an account held by another operation (0526) or
+// accounting still settling (0518), the last two of which the contract says
+// may be retried later; and 503 (0520) for an unavailable dependency. The SDK
+// repeats none of them: that is the caller's decision.
+func (f *accountsV2Facade) Close(ctx context.Context, orgID, ledgerID, id string) error {
+	const operation = "V2.Accounts.Close"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "id", id); err != nil {
+		return err
+	}
+
+	// The close answers 204 with no body, which is the shape deleteResource
+	// decides on: success on the status alone, the RFC 9457 error otherwise.
+	//
+	//nolint:bodyclose // deleteResource drains and closes the body via readRawResponse.
+	resp, err := f.ledger.CloseAccountV2(ctx, orgID, ledgerID, id)
+
+	return deleteResource(operation, resp, err)
+}
+
+// CreateBlockExceptions creates a batch of 1 to 100 single-use exceptions, each
+// authorizing one debit of an exact amount from a blocked account, and returns
+// them in request order with their identifier and ExpiresAt. A transaction
+// create sends the identifier as AccountBlockExceptionID; the exception expires
+// on first use or when its TTL elapses (server default 300 seconds when the
+// input leaves it unset).
+//
+// The batch is validated locally first (input.Validate) and nothing is sent
+// when it is refused. Whether an alias exists is left to the server (404/0507).
+// The request carries no X-Idempotency and is sent once: see the type doc.
+// Repeating the call creates NEW exceptions, and after a timeout the ones the
+// first call may have created stay valid until their TTL elapses without the caller
+// holding their identifiers, so prefer a short TTL. A 2xx without the result is
+// an error, never an empty batch.
+func (f *accountsV2Facade) CreateBlockExceptions(ctx context.Context, orgID, ledgerID string, input *models.CreateAccountBlockExceptionsInput) (*models.AccountBlockExceptions, error) {
+	const operation = "V2.Accounts.CreateBlockExceptions"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID); err != nil {
+		return nil, err
+	}
+
+	if err := validationErr(operation, input.Validate()); err != nil {
+		return nil, err
+	}
+
+	return writeJSON[models.AccountBlockExceptions](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.ledger.CreateAccountBlockExceptionsV2WithBody(ctx, orgID, ledgerID, jsonContentType, body))
+	})
 }
 
 // Count returns the total number of accounts under an org+ledger.

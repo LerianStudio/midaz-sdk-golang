@@ -21,7 +21,8 @@ import (
 // stamp. Adding an entry here should cost a sentence of justification.
 //
 // Every exemption is TRACER-plane, compute-only, a ledger account-plan write,
-// or one of three fee operations that move a balance. The account-plan writes
+// one of three fee operations that move a balance, or one of the two /v2
+// account writes below (close and block exceptions). The account-plan writes
 // are configuration (they move no balance), and the server ignores
 // X-Idempotency on their routes — the same key and body answer 409/0543 on a
 // create instead of a replay — so a key would buy nothing, while keeping them
@@ -38,6 +39,12 @@ import (
 // that can move a balance goes through an idempotency helper: some always carry
 // a key, and others carry one only when a key resolves, such as the lifecycle
 // actions below and FeeDebts.Collect.
+//
+// Two /v2 account writes are exempt too, CloseAccountV2 and
+// CreateAccountBlockExceptionsV2, because the server ignores the key on both
+// routes, as measured: a key would not stop a resent request from taking
+// effect, so keeping them keyless is what stops the retry engine from resending
+// them.
 //
 // The three ledger transaction lifecycle actions (commit / cancel / revert, on
 // both surfaces) are NOT listed here. They are not auto-idempotent — the ledger
@@ -73,6 +80,9 @@ var unstampedWrites = map[string]string{
 	"ChargeBillingV2":       "the handler does not read the key; measured once: one call sent with a key on an already-charged period answered as the keyless call did; measured too: a repeated period answers replayed for an account already charged; the contract records each charge durably before it posts and charges each package, account and period at most once, so the retry layer does not resend it and the caller may repeat it",
 	"CancelBillingChargeV2": "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
 	"CancelFeeChargeV2":     "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
+
+	"CloseAccountV2":                 "the server ignores the key on the close; measured: the same key twice answered 204 and then 409/0521, so a key would buy nothing; closing is permanent and a resent close could only report 0521 for a close that landed, so it is sent once and the caller reads 0521 as already closed",
+	"CreateAccountBlockExceptionsV2": "the server ignores the key on block exceptions; measured: the same key and body twice answered two 201s with different exception identifiers, so a resent batch creates duplicate single-use debit authorizations; it is sent once and the caller decides whether to repeat",
 }
 
 // idempotencyHelpers are the calls that put a key on the wire. A facade that

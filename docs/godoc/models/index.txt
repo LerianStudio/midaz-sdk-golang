@@ -66,6 +66,9 @@ func ValidateCursorListOptsNoDates(operation string, o CursorListOpts) error
 func ValidateCursorListOptsRFC3339Dates(operation string, o CursorListOpts) error
 func ValidatePageListOpts(operation string, o PageListOpts) error
 type Account struct{ ... }
+type AccountBlockException struct{ ... }
+type AccountBlockExceptionInput struct{ ... }
+type AccountBlockExceptions struct{ ... }
 type AccountContext struct{ ... }
 type AccountOperationsFilters struct{ ... }
 type AccountOperationsListOpts struct{ ... }
@@ -157,6 +160,8 @@ type ChargeServiceFeesInput struct{ ... }
 type CollectFeeDebtsInput struct{ ... }
     func NewCollectFeeDebtsInput(accountAlias string) *CollectFeeDebtsInput
 type Contact struct{ ... }
+type CreateAccountBlockExceptionsInput struct{ ... }
+    func NewCreateAccountBlockExceptionsInput() *CreateAccountBlockExceptionsInput
 type CreateAccountInput struct{ ... }
     func NewCreateAccountInput(name, assetCode, accountType string) *CreateAccountInput
 type CreateAccountPlanInput struct{ ... }
@@ -240,6 +245,7 @@ type FeeDebtOriginType string
 type FeeDebtStatus string
     const FeeDebtStatusOpen FeeDebtStatus = "open" ...
 type FeeDebtsListOpts struct{ ... }
+type FeeEstimateFees struct{ ... }
 type FeeEstimateInput struct{ ... }
     func NewFeeEstimateInput(packageID string, send *SendInput) *FeeEstimateInput
 type FeeEstimateResponse struct{ ... }
@@ -342,6 +348,14 @@ type TransactionActionResponse struct{ ... }
 type TransactionBatchAction string
     const TransactionBatchActionDirect TransactionBatchAction = "direct" ...
 type TransactionBatchItemV2 struct{ ... }
+type TransactionFeeItem struct{ ... }
+type TransactionFeeOutcome string
+    const TransactionFeeOutcomeCharged TransactionFeeOutcome = "charged" ...
+type TransactionFeeReason string
+    const TransactionFeeReasonAllAccountsExempt TransactionFeeReason = "all_accounts_exempt" ...
+type TransactionFeeSource string
+    const TransactionFeeSourcePackage TransactionFeeSource = "package" ...
+type TransactionFees struct{ ... }
 type TransactionRoute struct{ ... }
 type TransactionRoutesFilters struct{ ... }
 type TransactionRoutesListOpts struct{ ... }
