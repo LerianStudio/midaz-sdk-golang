@@ -339,6 +339,21 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 - `Update(ctx, organizationID, ledgerID, transactionRouteID, input)`
 - `Delete(ctx, organizationID, ledgerID, transactionRouteID)`
 
+#### Alias and optional operation routes
+
+Two transaction-route fields that only the `/v2` transaction-route facades send and read. Both are sent only when filled, so a body that leaves them unset is unchanged.
+
+| Field | Where | Minimum Midaz | Wire |
+|---|---|---|---|
+| `Alias` (`string`) | `TransactionRoute`, `CreateTransactionRouteInput`, `UpdateTransactionRouteInput`; builder `WithAlias` on both inputs | v4.5.0 | `alias`, omitted when empty |
+| `OptionalOperationRoutes` | `TransactionRoute` (`[]OperationRoute`), `CreateTransactionRouteInput` (`[]uuid.UUID`), `UpdateTransactionRouteInput` (`*[]uuid.UUID`); builder `WithOptionalOperationRoutes` on both inputs | v4.3.0 | `optionalOperationRoutes` |
+
+- `Alias` is validated locally on create and update: 1 to 100 letters, digits, `_` or `-`, and not a UUID with or without hyphens. The value is sent as typed. An empty alias means "not informed": the SDK cannot ask to remove an alias, and the server refuses to change or remove one already set (`422`, code `0584`).
+- `OptionalOperationRoutes` on create: an empty list is omitted and the server assumes none. On update: a nil pointer leaves the list unchanged; a pointer to an empty list is sent as `[]` and clears it. `WithOptionalOperationRoutes` on the update input always sets the pointer, so a nil or empty argument clears.
+- On a response, both are empty when the route has none and on every `/v1` response; they are also expected to be empty from a `/v2` server older than the versions above. The `/v1` read and list of a route that has an alias and an optional route were observed serving neither field, and serving the optional route inside `operationRoutes`, beside the required ones.
+- `V1.TransactionRoutes.Create` refuses a filled `Alias` or a non-empty `OptionalOperationRoutes`, and `V1.TransactionRoutes.Update` refuses a filled `Alias` or any non-nil `OptionalOperationRoutes` (the empty list included), with a validation error that names the field and points at the `/v2` method. No request is sent: the `/v1` server was observed rejecting both fields with `400`, code `0053`, on create (alias, a non-empty list and the empty list) and on update (alias, a non-empty list and the empty list). The check runs after the path ids and before `Validate`, so a nil input still gets the usual input error.
+- Against a `/v2` server older than the versions above, the server's refusal is passed through unchanged and the request is not resent without the fields. This was not observed against an old server; the refusal is expected to look like the `/v1` one for the same fields (`400`, code `0053`).
+
 ### Transactions
 
 The one family whose two surfaces differ in **shape**, not only in path.
@@ -802,7 +817,14 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
 - `models.PortfoliosListOpts` / `PortfoliosFilters`
 - `models.SegmentsListOpts` / `SegmentsFilters`
 - `models.TransactionsListOpts` / `TransactionsFilters` (cursor base)
-- `models.TransactionRoutesListOpts` / `TransactionRoutesFilters` (cursor base)
+- `models.TransactionRoutesListOpts` / `TransactionRoutesFilters{Name, Status, OperationRouteID, Alias}` (cursor base) -
+  `Alias` keeps only the route whose alias is exactly that value, case
+  included, and is sent as `alias` only when filled. It is honored by the `/v2`
+  list by ledger (`V2.TransactionRoutes.List`, `Pages`, `All`), Midaz v4.5.0+;
+  an alias that names no route yields an empty page. `V1.TransactionRoutes.List`,
+  `Pages` and `All` refuse a filled `Alias` with a validation error and send no
+  request, because the `/v1` server ignores the parameter and returns every
+  route.
 
 Each per-entity opts struct exposes:
 
