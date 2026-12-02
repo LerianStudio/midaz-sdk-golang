@@ -19,7 +19,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	otellog "go.opentelemetry.io/otel/log"
-	otellogglobal "go.opentelemetry.io/otel/log/global"
 	"go.opentelemetry.io/otel/metric"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
@@ -591,7 +590,7 @@ func captureTelemetryGlobals() telemetryGlobals {
 	return telemetryGlobals{
 		tracerProvider: otel.GetTracerProvider(),
 		meterProvider:  otel.GetMeterProvider(),
-		loggerProvider: otellogglobal.GetLoggerProvider(),
+		loggerProvider: otel.GetLoggerProvider(),
 		propagator:     otel.GetTextMapPropagator(),
 	}
 }
@@ -604,7 +603,7 @@ func restoreTelemetryGlobals(globals telemetryGlobals) {
 		otel.SetMeterProvider(globals.meterProvider)
 	}
 	if globals.loggerProvider != nil {
-		otellogglobal.SetLoggerProvider(globals.loggerProvider)
+		otel.SetLoggerProvider(globals.loggerProvider)
 	}
 	if globals.propagator != nil {
 		otel.SetTextMapPropagator(globals.propagator)

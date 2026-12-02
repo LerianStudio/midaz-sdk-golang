@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LerianStudio/midaz-sdk-golang/v4/pkg/auth"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v4/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v4/pkg/observability"
 	"github.com/LerianStudio/midaz-sdk-golang/v4/pkg/retry"
@@ -199,9 +200,7 @@ func (c *HTTPClient) performSingleAttempt(req *http.Request, method, requestURL 
 
 	execution.responseBody = responseBody
 
-	// Snapshot only when we may need tokenProvider/tokenInvalidator — the
-	// 401-and-refresh-eligible branch. Successful 2xx and most non-401
-	// failures bypass this allocation entirely.
+	// Snapshot configuration only for a refresh-eligible 401.
 	if resp.StatusCode == http.StatusUnauthorized && !execution.refreshedAuth {
 		snapshot := c.cloneConfiguration()
 		if snapshot.tokenProvider == nil {
@@ -217,26 +216,24 @@ func (c *HTTPClient) performSingleAttempt(req *http.Request, method, requestURL 
 			execution.refreshedAuth = true
 			execution.justRefreshedAuth = true
 
-			// Returned error is consumed inside executeRetryAttempt's loop
-			// when justRefreshedAuth is set, so it never reaches the outer
-			// retry layer. It exists only to keep the signature uniform.
+			// executeRetryAttempt consumes this error when justRefreshedAuth is set.
 			return errors.New("access manager token refreshed after unauthorized response")
 		}
 
 		c.logAuthRefresh(req.Context(), "failed", method, requestURL, resp, refreshErr)
+		refreshErr = auth.WrapAccessManagerTokenFetchError(refreshErr)
+		var tokenErr *auth.AccessManagerTokenRequestError
+		if errors.As(refreshErr, &tokenErr) && tokenErr.AccessManagerHTTPRequestSent() && tokenErr.StatusCode() > 0 {
+			refreshErr = sdkerrors.NewUpstreamHTTPError("auth.refresh", "Access Manager token refresh failed", tokenErr.StatusCode(), refreshErr)
+		}
+		return applyCustomRetryPolicy(snapshot.customRetryPolicy, resp, refreshErr)
 	}
 
 	return c.handleRetryAttemptResponse(req.Context(), resp, responseBody, execution.responseBodyTruncated, method, requestURL)
 }
 
-// refreshAuthToken obtains a fresh token via the configured tokenProvider.
-// Concurrent callers that hit a 401 at roughly the same time funnel through
-// a singleflight so the underlying provider call runs once. The token, once
-// fetched, is written through setAuthTokenLocked so other in-flight
-// requests will see it on their next header build.
-//
-// Returns the token and true on success; empty string and false plus a safe
-// diagnostic error when no fresh token could be obtained.
+// refreshAuthToken coalesces concurrent refreshes and shares the resulting token.
+// Failure returns an empty token, false and a diagnostic error.
 func (c *HTTPClient) refreshAuthToken(ctx context.Context, snapshot httpClientConfigSnapshot) (string, bool, error) {
 	if snapshot.tokenProvider == nil {
 		return "", false, errors.New("token provider is not configured")
@@ -395,15 +392,7 @@ func (c *HTTPClient) handleRequestExecutionError(method, requestURL string, err 
 	requestErr := sdkerrors.ClassifyTransportError(transportOperation(method, requestURL), err)
 
 	snapshot := c.cloneConfiguration()
-	if snapshot.customRetryPolicy != nil {
-		if snapshot.customRetryPolicy(nil, requestErr) {
-			return retryableCustomPolicyError{err: requestErr}
-		}
-
-		return retry.AsNonRetryable(requestErr)
-	}
-
-	return requestErr
+	return applyCustomRetryPolicy(snapshot.customRetryPolicy, nil, requestErr)
 }
 
 // transportOperation produces a synthetic Operation string from the
@@ -441,14 +430,20 @@ func (c *HTTPClient) handleRetryAttemptResponse(ctx context.Context, resp *http.
 
 	snapshot := c.cloneConfiguration()
 	if snapshot.customRetryPolicy != nil {
-		if snapshot.customRetryPolicy(resp, apiErr) {
-			return retryableCustomPolicyError{err: apiErr}
-		}
-
-		return retry.AsNonRetryable(apiErr)
+		return applyCustomRetryPolicy(snapshot.customRetryPolicy, resp, apiErr)
 	}
 
 	return retryableHTTPError{err: apiErr, statusCode: resp.StatusCode}
+}
+
+func applyCustomRetryPolicy(policy func(*http.Response, error) bool, resp *http.Response, err error) error {
+	if policy == nil {
+		return err
+	}
+	if policy(resp, err) {
+		return retryableCustomPolicyError{err: err}
+	}
+	return retry.AsNonRetryable(err)
 }
 
 type retryableHTTPError struct {
