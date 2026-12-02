@@ -968,92 +968,103 @@ func sameJSON(t *testing.T, got, want string) bool {
 	return reflect.DeepEqual(gotValue, wantValue)
 }
 
+// v2LedgerTransactionRoutesPath is the /v2 by-ledger transaction-route
+// collection path of the shared fixture ids.
+const v2LedgerTransactionRoutesPath = "/v2/organizations/" + v2Org + "/ledgers/" + v2Ledger + "/transaction-routes"
+
 // TestV2TransactionRouteWritesAliasAndOptionalRoutes pins both ends of a /v2
 // transaction-route write by ledger that carries alias and optional operation
 // routes: the exact body that left, the same document the live ledger accepted,
 // and the route that came back.
 func TestV2TransactionRouteWritesAliasAndOptionalRoutes(t *testing.T) {
-	base := "/v2/organizations/" + v2Org + "/ledgers/" + v2Ledger + "/transaction-routes"
+	t.Run("opcionais-na-criacao e alias-na-criacao", testV2TransactionRouteCreateWithAliasAndOptionalRoutes)
 
-	t.Run("opcionais-na-criacao e alias-na-criacao", func(t *testing.T) {
-		const want = `{"title":"Pix out","description":"Pix out route","metadata":{"channel":"pix"},` +
-			`"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"],` +
-			`"alias":"pix_out","optionalOperationRoutes":["01a23816-8833-7057-9388-76cc64f4bb0d"]}`
+	t.Run("opcionais-limpas-na-edicao", testV2TransactionRouteUpdateClearsOptionalRoutes)
 
-		var method, path, body string
+	t.Run("edicao-so-de-alias-aceita", testV2TransactionRouteUpdateOnlyAlias)
+}
 
-		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusCreated, capturedCreatedTransactionRouteJSON)
+// testV2TransactionRouteCreateWithAliasAndOptionalRoutes is the "opcionais-na-criacao e alias-na-criacao" case of TestV2TransactionRouteWritesAliasAndOptionalRoutes.
+func testV2TransactionRouteCreateWithAliasAndOptionalRoutes(t *testing.T) {
+	const want = `{"title":"Pix out","description":"Pix out route","metadata":{"channel":"pix"},` +
+		`"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"],` +
+		`"alias":"pix_out","optionalOperationRoutes":["01a23816-8833-7057-9388-76cc64f4bb0d"]}`
 
-		input := models.NewCreateTransactionRouteInput("Pix out", "Pix out route",
-			[]string{capturedSourceOperationRoute, capturedDestinationOpRoute}).
-			WithMetadata(map[string]any{"channel": "pix"}).
-			WithAlias("pix_out").
-			WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(capturedOptionalOpRoute)})
+	var method, path, body string
 
-		route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).Create(context.Background(), v2Org, v2Ledger, input)
-		if err != nil {
-			t.Fatalf("Create: %v", err)
-		}
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusCreated, capturedCreatedTransactionRouteJSON)
 
-		if method != http.MethodPost || path != base {
-			t.Fatalf("create req = %s %s, want POST %s", method, path, base)
-		}
+	input := models.NewCreateTransactionRouteInput("Pix out", "Pix out route",
+		[]string{capturedSourceOperationRoute, capturedDestinationOpRoute}).
+		WithMetadata(map[string]any{"channel": "pix"}).
+		WithAlias("pix_out").
+		WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(capturedOptionalOpRoute)})
 
-		if body != want {
-			t.Fatalf("body = %q, want exactly %q", body, want)
-		}
+	route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).Create(context.Background(), v2Org, v2Ledger, input)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
 
-		if !sameJSON(t, body, capturedCreateTransactionRouteRequestJSON) {
-			t.Fatalf("body = %q, want the document the ledger accepted: %q", body, capturedCreateTransactionRouteRequestJSON)
-		}
+	if method != http.MethodPost || path != v2LedgerTransactionRoutesPath {
+		t.Fatalf("create req = %s %s, want POST %s", method, path, v2LedgerTransactionRoutesPath)
+	}
 
-		if route.Alias != "pix_out" || len(route.OptionalOperationRoutes) != 1 ||
-			route.OptionalOperationRoutes[0].ID.String() != capturedOptionalOpRoute {
-			t.Fatalf("Create returned alias %q and optional routes %+v, want pix_out and %s",
-				route.Alias, route.OptionalOperationRoutes, capturedOptionalOpRoute)
-		}
-	})
+	if body != want {
+		t.Fatalf("body = %q, want exactly %q", body, want)
+	}
 
-	t.Run("opcionais-limpas-na-edicao", func(t *testing.T) {
-		var method, path, body string
+	if !sameJSON(t, body, capturedCreateTransactionRouteRequestJSON) {
+		t.Fatalf("body = %q, want the document the ledger accepted: %q", body, capturedCreateTransactionRouteRequestJSON)
+	}
 
-		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedClearedTransactionRouteJSON)
+	if route.Alias != "pix_out" || len(route.OptionalOperationRoutes) != 1 ||
+		route.OptionalOperationRoutes[0].ID.String() != capturedOptionalOpRoute {
+		t.Fatalf("Create returned alias %q and optional routes %+v, want pix_out and %s",
+			route.Alias, route.OptionalOperationRoutes, capturedOptionalOpRoute)
+	}
+}
 
-		input := models.NewUpdateTransactionRouteInput().WithTitle("Pix out edited").WithOptionalOperationRoutes([]uuid.UUID{})
+// testV2TransactionRouteUpdateClearsOptionalRoutes is the "opcionais-limpas-na-edicao" case of TestV2TransactionRouteWritesAliasAndOptionalRoutes.
+func testV2TransactionRouteUpdateClearsOptionalRoutes(t *testing.T) {
+	var method, path, body string
 
-		route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
-			Update(context.Background(), v2Org, v2Ledger, capturedTransactionRouteID, input)
-		if err != nil {
-			t.Fatalf("Update: %v", err)
-		}
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedClearedTransactionRouteJSON)
 
-		if method != http.MethodPatch || path != base+"/"+capturedTransactionRouteID {
-			t.Fatalf("update req = %s %s, want PATCH %s/%s", method, path, base, capturedTransactionRouteID)
-		}
+	input := models.NewUpdateTransactionRouteInput().WithTitle("Pix out edited").WithOptionalOperationRoutes([]uuid.UUID{})
 
-		// The SDK sends the same bytes the live ledger accepted.
-		if body != capturedClearOptionalRoutesRequestJSON {
-			t.Fatalf("body = %q, want exactly %q", body, capturedClearOptionalRoutesRequestJSON)
-		}
+	route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
+		Update(context.Background(), v2Org, v2Ledger, capturedTransactionRouteID, input)
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
 
-		if route.Title != "Pix out edited" || route.Alias != "pix_out" || len(route.OptionalOperationRoutes) != 0 {
-			t.Fatalf("Update returned %+v, want the renamed route with no optional routes", route)
-		}
-	})
+	if method != http.MethodPatch || path != v2LedgerTransactionRoutesPath+"/"+capturedTransactionRouteID {
+		t.Fatalf("update req = %s %s, want PATCH %s/%s", method, path, v2LedgerTransactionRoutesPath, capturedTransactionRouteID)
+	}
 
-	t.Run("edicao-so-de-alias-aceita", func(t *testing.T) {
-		var method, path, body string
+	// The SDK sends the same bytes the live ledger accepted.
+	if body != capturedClearOptionalRoutesRequestJSON {
+		t.Fatalf("body = %q, want exactly %q", body, capturedClearOptionalRoutesRequestJSON)
+	}
 
-		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedClearedTransactionRouteJSON)
+	if route.Title != "Pix out edited" || route.Alias != "pix_out" || len(route.OptionalOperationRoutes) != 0 {
+		t.Fatalf("Update returned %+v, want the renamed route with no optional routes", route)
+	}
+}
 
-		if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
-			Update(context.Background(), v2Org, v2Ledger, capturedTransactionRouteID,
-				models.NewUpdateTransactionRouteInput().WithAlias("pix_out")); err != nil {
-			t.Fatalf("Update: %v", err)
-		}
+// testV2TransactionRouteUpdateOnlyAlias is the "edicao-so-de-alias-aceita" case of TestV2TransactionRouteWritesAliasAndOptionalRoutes.
+func testV2TransactionRouteUpdateOnlyAlias(t *testing.T) {
+	var method, path, body string
 
-		if body != `{"alias":"pix_out"}` {
-			t.Fatalf("body = %q, want exactly %q", body, `{"alias":"pix_out"}`)
-		}
-	})
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedClearedTransactionRouteJSON)
+
+	if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
+		Update(context.Background(), v2Org, v2Ledger, capturedTransactionRouteID,
+			models.NewUpdateTransactionRouteInput().WithAlias("pix_out")); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	if body != `{"alias":"pix_out"}` {
+		t.Fatalf("body = %q, want exactly %q", body, `{"alias":"pix_out"}`)
+	}
 }
