@@ -331,6 +331,10 @@ func newTestTransactionRoutesFacade(t *testing.T, srv *httptest.Server) *transac
 	return newTransactionRoutesFacade(newTestLedgerClient(t, srv), true)
 }
 
+// unreachedServerBody is what the server of a zero-request test answers, with
+// 500: a request that wrongly reaches it fails the call as well as the count.
+const unreachedServerBody = `{"title":"this request must not reach the server"}`
+
 // assertRefusedOnV1 checks one /v1 refusal of a /v2-only transaction-route
 // item: a validation error naming the item and the /v2 method, and a literal
 // zero requests on the server.
@@ -382,7 +386,7 @@ func TestTransactionRoutesFacade_V1RefusesTheAliasFilter(t *testing.T) {
 		t.Run("v1-filtro-alias-recusado/"+tt.name, func(t *testing.T) {
 			var requests atomic.Int32
 
-			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{"items":[]}`)))
+			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusInternalServerError, unreachedServerBody)))
 			assertRefusedOnV1(t, err, &requests, "Alias", "V2.TransactionRoutes.List")
 		})
 	}
@@ -441,7 +445,7 @@ func TestTransactionRoutesFacade_V1RefusesV2OnlyBodyFields(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var requests atomic.Int32
 
-			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{"id":"`+id+`"}`)))
+			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusInternalServerError, unreachedServerBody)))
 			assertRefusedOnV1(t, err, &requests, tt.item, tt.v2Method)
 		})
 	}
@@ -492,7 +496,7 @@ func TestTransactionRoutesFacade_V1NilInputKeepsTheCurrentError(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var requests atomic.Int32
 
-			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{}`)))
+			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusInternalServerError, unreachedServerBody)))
 			if err == nil || !sdkerrors.IsValidationError(err) || !strings.Contains(err.Error(), "input cannot be nil") {
 				t.Fatalf("err = %v, want the input validation error", err)
 			}
@@ -723,7 +727,7 @@ func TestTransactionRoutesFacade_V1RefusalsRunAfterTheEarlierChecks(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			var requests atomic.Int32
 
-			facade := newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{"items":[]}`))
+			facade := newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusInternalServerError, unreachedServerBody))
 
 			want := tt.without(facade)
 			if want == nil {
