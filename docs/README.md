@@ -86,6 +86,10 @@ Served by both (13 families):
 - `Balances`, `Operations`, `Transactions`, `MetadataIndexes`
 - `Portfolios`, `Segments`, `OperationRoutes`, `TransactionRoutes`
 
+`Balances.GetBalanceTotals` is served by both as well (the sums of available
+and on-hold amounts and the count of a ledger's non-external balances for one
+balance key and asset; Midaz 4.4.0+).
+
 `c.V2` only, because Midaz removed them from, or never served them on, `/v1`:
 
 - `Holders`, `Instruments`, `Encryption`, `Composition`, `ProtectionAudit`

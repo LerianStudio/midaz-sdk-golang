@@ -226,6 +226,10 @@ func TestV2SurfaceWirePaths(t *testing.T) {
 			_, err := c.V2.Balances.ListBalancesByExternalCode(ctx, "org-1", "led-1", "USD")
 			return err
 		}},
+		{"balances totals", http.MethodGet, ledgerScope + "/balances/metrics/totals", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Balances.GetBalanceTotals(ctx, "org-1", "led-1", "default", "BRL")
+			return err
+		}},
 
 		// --- operations -----------------------------------------------------
 		{"operations list", http.MethodGet, ledgerScope + "/accounts/acc-1/operations", func(ctx context.Context, c *Client) error {
@@ -471,6 +475,8 @@ func v2WireBody(path string) string {
 	const objectUUID = "44444444-4444-4444-4444-444444444444"
 
 	switch {
+	case strings.HasSuffix(path, "/balances/metrics/totals"):
+		return `{"balanceKey":"default","assetCode":"BRL","available":"150.5","onHold":"0","count":2}`
 	case strings.Contains(path, "/operations/"):
 		// An operation's amount is an object, not a scalar — a body that spells
 		// it as a string decodes into nothing and would make this table green
