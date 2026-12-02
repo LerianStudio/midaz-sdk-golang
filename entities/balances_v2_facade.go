@@ -21,7 +21,9 @@ import (
 //
 //   - Amounts never pass through a float. The body decodes straight into
 //     models.Balance / models.BalanceHistory, whose Available and OnHold are
-//     shopspring decimals, so "1500.00000001" arrives intact.
+//     shopspring decimals, so "1500.00000001" arrives intact. The same holds
+//     for the totals of a balance key and asset, read into
+//     models.BalanceTotals.
 //   - Every list here advances by opaque CURSOR, never by page number. The
 //     server drops "page" on the floor, so an iterator that incremented one
 //     would re-request the first page forever.
@@ -167,6 +169,41 @@ func (f *balancesV2Facade) GetAccountBalancesHistory(ctx context.Context, orgID,
 		&genledger.GetAccountBalancesAtTimestampV2Params{Date: strPtr(date)})
 
 	return readSlice[models.BalanceHistory](operation, resp, err)
+}
+
+// GetBalanceTotals returns the sums of available and on-hold amounts and the
+// number of balances of a ledger for one balance key and one asset.
+//
+//   - The sums and the count cover only non-external balances: the balances of
+//     external accounts (such as @external/BRL) are left out.
+//   - The totals are not an atomic snapshot: a transaction committed
+//     concurrently may or may not be reflected.
+//   - The server matches balanceKey ignoring case and answers it in lower case;
+//     assetCode is compared exactly, so an asset in a different case answers
+//     zero totals. Both are sent as given, without any normalization.
+//   - A balance key or a ledger that does not exist answers zero totals and a
+//     zero count, not an error.
+//   - An empty balanceKey or assetCode is refused here, before any request. A
+//     value with whitespace or longer than 100 characters goes to the server,
+//     which refuses it with code 0082.
+//   - A 503 (code 0542) is retried by the default read retry policy, and the
+//     server walks the ledger's balances again on each attempt.
+func (f *balancesV2Facade) GetBalanceTotals(ctx context.Context, orgID, ledgerID, balanceKey, assetCode string) (*models.BalanceTotals, error) {
+	const operation = "V2.Balances.GetBalanceTotals"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID); err != nil {
+		return nil, err
+	}
+
+	if err := requireBalanceTotalsFilters(operation, balanceKey, assetCode); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.GetBalanceTotalsV2(ctx, orgID, ledgerID,
+		&genledger.GetBalanceTotalsV2Params{BalanceKey: strPtr(balanceKey), AssetCode: strPtr(assetCode)})
+
+	return readOne[models.BalanceTotals](operation, resp, err)
 }
 
 // CreateBalance adds a balance to an account, letting one account hold several

@@ -25,7 +25,8 @@ import (
 //   - Amounts never pass through a float. The response body is decoded straight
 //     into models.Balance / models.BalanceHistory, whose Available and OnHold are
 //     shopspring decimals, so a value the server sent as "1500.00000001" arrives
-//     intact.
+//     intact. The same holds for the totals of a balance key and asset, read into
+//     models.BalanceTotals.
 //   - Every list here advances by opaque cursor, never by page number. The three
 //     lists that paginate echo the response next_cursor into the next request;
 //     the two account-lookup lists (by alias, by external code) are not
@@ -172,6 +173,41 @@ func (f *balancesFacade) GetAccountBalancesHistory(ctx context.Context, organiza
 		&genledger.GetAccountBalancesAtTimestampParams{Date: strPtr(date)})
 
 	return readSlice[models.BalanceHistory](operation, resp, err)
+}
+
+// GetBalanceTotals returns the sums of available and on-hold amounts and the
+// number of balances of a ledger for one balance key and one asset.
+//
+//   - The sums and the count cover only non-external balances: the balances of
+//     external accounts (such as @external/BRL) are left out.
+//   - The totals are not an atomic snapshot: a transaction committed
+//     concurrently may or may not be reflected.
+//   - The server matches balanceKey ignoring case and answers it in lower case;
+//     assetCode is compared exactly, so an asset in a different case answers
+//     zero totals. Both are sent as given, without any normalization.
+//   - A balance key or a ledger that does not exist answers zero totals and a
+//     zero count, not an error.
+//   - An empty balanceKey or assetCode is refused here, before any request. A
+//     value with whitespace or longer than 100 characters goes to the server,
+//     which refuses it with code 0082.
+//   - A 503 (code 0542) is retried by the default read retry policy, and the
+//     server walks the ledger's balances again on each attempt.
+func (f *balancesFacade) GetBalanceTotals(ctx context.Context, organizationID, ledgerID, balanceKey, assetCode string) (*models.BalanceTotals, error) {
+	const operation = "Balances.GetBalanceTotals"
+
+	if err := requirePathIDs(operation, "organizationID", organizationID, "ledgerID", ledgerID); err != nil {
+		return nil, err
+	}
+
+	if err := requireBalanceTotalsFilters(operation, balanceKey, assetCode); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.GetBalanceTotals(ctx, organizationID, ledgerID,
+		&genledger.GetBalanceTotalsParams{BalanceKey: strPtr(balanceKey), AssetCode: strPtr(assetCode)})
+
+	return readOne[models.BalanceTotals](operation, resp, err)
 }
 
 // UpdateBalance patches a balance's send/receive permissions and settings.
@@ -332,4 +368,19 @@ func validateBalanceHistoryDate(operation, date string) error {
 	return errors.NewValidationError(operation,
 		`date must name an instant, for example "2026-01-02 03:04:05" or an RFC3339 timestamp`,
 		stderrors.New("got "+date))
+}
+
+// requireBalanceTotalsFilters refuses an empty balance key or asset code before
+// the totals request leaves the SDK. Only the empty string is refused; any
+// other value, whitespace included, goes to the server as given.
+func requireBalanceTotalsFilters(operation, balanceKey, assetCode string) error {
+	if balanceKey == "" {
+		return errors.NewMissingParameterError(operation, "balanceKey")
+	}
+
+	if assetCode == "" {
+		return errors.NewMissingParameterError(operation, "assetCode")
+	}
+
+	return nil
 }
