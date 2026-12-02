@@ -55,9 +55,10 @@ var (
 //     "90d") and the dates are mutually exclusive; a date is RFC3339,
 //     "yyyy-mm-dd" or "yyyy-mm-dd hh:mm:ss" (the last two in UTC).
 //   - A window with Period and a date, or with only one date, is refused here
-//     with a validation error, before any request. Any other invalid window (an
-//     unknown period, a malformed date, more than 90 days) is refused by the
-//     server with 400 and code 0498.
+//     with a validation error, before any request. Any other window goes to
+//     the server, which refuses an unknown period with 400 and code 0498 (a
+//     malformed date or more than 90 days is refused the same way on the
+//     ledger; not captured on the Tracer).
 //   - The rates are proportions between 0 and 1, delivered as the server sent
 //     them, never as percentages.
 //   - Blocked amounts are exact decimals per asset and are never summed across
@@ -94,9 +95,10 @@ func (f *tracerDashboardsFacade) GetMetrics(ctx context.Context, window models.D
 //     "90d") and the dates are mutually exclusive; a date is RFC3339,
 //     "yyyy-mm-dd" or "yyyy-mm-dd hh:mm:ss" (the last two in UTC).
 //   - A window with Period and a date, or with only one date, is refused here
-//     with a validation error, before any request. Any other invalid window (an
-//     unknown period, a malformed date, more than 90 days) is refused by the
-//     server with 400 and code 0498.
+//     with a validation error, before any request. Any other window goes to
+//     the server, which refuses an unknown period with 400 and code 0498 (a
+//     malformed date or more than 90 days is refused the same way on the
+//     ledger; not captured on the Tracer).
 //   - The series carries only the days that had validations, in the order the
 //     server sent them; days without validations are not sent, and the SDK
 //     does not add them. A window without validations answers no points.
@@ -133,9 +135,10 @@ func (f *tracerDashboardsFacade) GetVolume(ctx context.Context, window models.Da
 //     "90d") and the dates are mutually exclusive; a date is RFC3339,
 //     "yyyy-mm-dd" or "yyyy-mm-dd hh:mm:ss" (the last two in UTC).
 //   - A window with Period and a date, or with only one date, is refused here
-//     with a validation error, before any request. Any other invalid window (an
-//     unknown period, a malformed date, more than 90 days) is refused by the
-//     server with 400 and code 0498.
+//     with a validation error, before any request. Any other window goes to
+//     the server, which refuses an unknown period with 400 and code 0498 (a
+//     malformed date or more than 90 days is refused the same way on the
+//     ledger; not captured on the Tracer).
 //   - The rules come in the order the server sent them. DetectionRate is a
 //     proportion between 0 and 1. ProductType is nil when the server does not
 //     send it.
@@ -172,9 +175,10 @@ func (f *tracerDashboardsFacade) GetTopRules(ctx context.Context, window models.
 //     "90d") and the dates are mutually exclusive; a date is RFC3339,
 //     "yyyy-mm-dd" or "yyyy-mm-dd hh:mm:ss" (the last two in UTC).
 //   - A window with Period and a date, or with only one date, is refused here
-//     with a validation error, before any request. Any other invalid window (an
-//     unknown period, a malformed date, more than 90 days) is refused by the
-//     server with 400 and code 0498.
+//     with a validation error, before any request. Any other window goes to
+//     the server, which refuses an unknown period with 400 and code 0498 (a
+//     malformed date or more than 90 days is refused the same way on the
+//     ledger; not captured on the Tracer).
 //   - Percentage is a proportion between 0 and 1 despite its name: 1 means
 //     all of the flagged traffic, and it is delivered as the server sent it.
 //   - The server sends the answer with Cache-Control max-age=60, so it may be up
