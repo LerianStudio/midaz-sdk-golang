@@ -116,160 +116,178 @@ func assertCapturedPixOutRoute(t *testing.T, route *models.TransactionRoute, tit
 }
 
 func TestOrganizationTransactionRoutesV2_CRUD(t *testing.T) {
-	t.Run("tr-org-criacao, opcionais-na-criacao e alias-na-criacao", func(t *testing.T) {
-		const want = `{"title":"Pix out","description":"Pix out route","metadata":{"channel":"pix"},` +
-			`"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"],` +
-			`"alias":"pix_out","optionalOperationRoutes":["01a23816-8833-7057-9388-76cc64f4bb0d"]}`
+	t.Run("tr-org-criacao, opcionais-na-criacao e alias-na-criacao", testOrgTrCriacao)
 
-		var method, path, body string
+	t.Run("tr-org-leitura, opcionais-lidas e alias-lido", testOrgTrLeitura)
 
-		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusCreated, capturedCreatedTransactionRouteJSON)
+	t.Run("tr-org-edicao e opcionais-limpas-na-edicao", testOrgTrEdicao)
 
-		route, err := newOrgTransactionRoutesFacade(t, srv, true).Create(context.Background(), capturedRoutesOrgID, newOrgTransactionRouteCreateInput())
-		if err != nil {
-			t.Fatalf("Create: %v", err)
-		}
+	t.Run("tr-org-remocao", testOrgTrRemocao)
 
-		if method != "POST" || path != organizationTransactionRoutesPath {
-			t.Fatalf("create req = %s %s, want POST %s", method, path, organizationTransactionRoutesPath)
-		}
+	t.Run("tr-org-listagem", testOrgTrListagem)
 
-		if body != want {
-			t.Fatalf("body = %q, want exactly %q", body, want)
-		}
+	t.Run("tr-org-listagem: same query as the by-ledger list", testOrgTrListagemMesmaQuery)
+}
 
-		if !sameJSON(t, body, capturedCreateTransactionRouteRequestJSON) {
-			t.Fatalf("body = %q, want the document the ledger accepted: %q", body, capturedCreateTransactionRouteRequestJSON)
-		}
+// testOrgTrCriacao is the "tr-org-criacao, opcionais-na-criacao e alias-na-criacao" case of TestOrganizationTransactionRoutesV2_CRUD.
+func testOrgTrCriacao(t *testing.T) {
+	const want = `{"title":"Pix out","description":"Pix out route","metadata":{"channel":"pix"},` +
+		`"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"],` +
+		`"alias":"pix_out","optionalOperationRoutes":["01a23816-8833-7057-9388-76cc64f4bb0d"]}`
 
-		// The same input through the by-ledger facade sends the same body.
-		var ledgerMethod, ledgerPath, ledgerBody string
+	var method, path, body string
 
-		ledgerSrv := routeWriteServer(t, &ledgerMethod, &ledgerPath, &ledgerBody, "application/json", http.StatusCreated, capturedCreatedTransactionRouteJSON)
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusCreated, capturedCreatedTransactionRouteJSON)
 
-		if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, ledgerSrv), true).
-			Create(context.Background(), capturedRoutesOrgID, capturedRoutesLedgerID, newOrgTransactionRouteCreateInput()); err != nil {
-			t.Fatalf("by-ledger Create: %v", err)
-		}
+	route, err := newOrgTransactionRoutesFacade(t, srv, true).Create(context.Background(), capturedRoutesOrgID, newOrgTransactionRouteCreateInput())
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
 
-		if body != ledgerBody {
-			t.Fatalf("organization body = %q, by-ledger body = %q, want the same body", body, ledgerBody)
-		}
+	if method != "POST" || path != organizationTransactionRoutesPath {
+		t.Fatalf("create req = %s %s, want POST %s", method, path, organizationTransactionRoutesPath)
+	}
 
-		assertCapturedPixOutRoute(t, route, "Pix out", 1)
+	if body != want {
+		t.Fatalf("body = %q, want exactly %q", body, want)
+	}
+
+	if !sameJSON(t, body, capturedCreateTransactionRouteRequestJSON) {
+		t.Fatalf("body = %q, want the document the ledger accepted: %q", body, capturedCreateTransactionRouteRequestJSON)
+	}
+
+	// The same input through the by-ledger facade sends the same body.
+	var ledgerMethod, ledgerPath, ledgerBody string
+
+	ledgerSrv := routeWriteServer(t, &ledgerMethod, &ledgerPath, &ledgerBody, "application/json", http.StatusCreated, capturedCreatedTransactionRouteJSON)
+
+	if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, ledgerSrv), true).
+		Create(context.Background(), capturedRoutesOrgID, capturedRoutesLedgerID, newOrgTransactionRouteCreateInput()); err != nil {
+		t.Fatalf("by-ledger Create: %v", err)
+	}
+
+	if body != ledgerBody {
+		t.Fatalf("organization body = %q, by-ledger body = %q, want the same body", body, ledgerBody)
+	}
+
+	assertCapturedPixOutRoute(t, route, "Pix out", 1)
+}
+
+// testOrgTrLeitura is the "tr-org-leitura, opcionais-lidas e alias-lido" case of TestOrganizationTransactionRoutesV2_CRUD.
+func testOrgTrLeitura(t *testing.T) {
+	var method, path string
+
+	srv := readCapturingServer(t, &method, &path, capturedCreatedTransactionRouteJSON)
+
+	route, err := newOrgTransactionRoutesFacade(t, srv, true).Get(context.Background(), capturedRoutesOrgID, capturedTransactionRouteID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+
+	if method != "GET" || path != organizationTransactionRoutesPath+"/01a23816-8844-795e-9373-10d20c05b20c" {
+		t.Fatalf("get req = %s %s", method, path)
+	}
+
+	assertCapturedPixOutRoute(t, route, "Pix out", 1)
+}
+
+// testOrgTrEdicao is the "tr-org-edicao e opcionais-limpas-na-edicao" case of TestOrganizationTransactionRoutesV2_CRUD.
+func testOrgTrEdicao(t *testing.T) {
+	var method, path, body string
+
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedClearedTransactionRouteJSON)
+
+	route, err := newOrgTransactionRoutesFacade(t, srv, true).Update(context.Background(), capturedRoutesOrgID, capturedTransactionRouteID,
+		models.NewUpdateTransactionRouteInput().WithTitle("Pix out edited").WithOptionalOperationRoutes([]uuid.UUID{}))
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	if method != "PATCH" || path != organizationTransactionRoutesPath+"/01a23816-8844-795e-9373-10d20c05b20c" {
+		t.Fatalf("update req = %s %s", method, path)
+	}
+
+	const want = `{"title":"Pix out edited","optionalOperationRoutes":[]}`
+	if body != want {
+		t.Fatalf("body = %q, want exactly %q", body, want)
+	}
+
+	if !sameJSON(t, body, capturedClearOptionalRoutesRequestJSON) {
+		t.Fatalf("body = %q, want the document the ledger accepted: %q", body, capturedClearOptionalRoutesRequestJSON)
+	}
+
+	assertCapturedPixOutRoute(t, route, "Pix out edited", 0)
+}
+
+// testOrgTrRemocao is the "tr-org-remocao" case of TestOrganizationTransactionRoutesV2_CRUD.
+func testOrgTrRemocao(t *testing.T) {
+	var method, path, body string
+
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusNoContent, "")
+
+	if err := newOrgTransactionRoutesFacade(t, srv, true).Delete(context.Background(), capturedRoutesOrgID, capturedTransactionRouteID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	if method != "DELETE" || path != organizationTransactionRoutesPath+"/01a23816-8844-795e-9373-10d20c05b20c" {
+		t.Fatalf("delete req = %s %s", method, path)
+	}
+}
+
+// testOrgTrListagem is the "tr-org-listagem" case of TestOrganizationTransactionRoutesV2_CRUD.
+func testOrgTrListagem(t *testing.T) {
+	recorder := newOrgListRecorder(t, func(url.Values) (int, string) { return http.StatusOK, capturedOrgTransactionRoutesListJSON })
+
+	page, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), capturedRoutesOrgID, models.TransactionRoutesListOpts{
+		CursorListOpts: cursorOptsFixture(),
+	})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	query := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 1)[0]
+
+	assertNarrowingsOnWire(t, query, map[string]string{
+		"limit": "5", "cursor": "cur-in", "sort_order": "asc",
+		"start_date": "2025-01-01", "end_date": "2025-01-31",
 	})
 
-	t.Run("tr-org-leitura, opcionais-lidas e alias-lido", func(t *testing.T) {
-		var method, path string
+	if len(page.Items) != 2 || page.Items[0].ID.String() != capturedTransactionRouteID ||
+		page.Items[1].ID.String() != "01a23816-8873-7eac-a7d1-7673fe4c13c2" {
+		t.Fatalf("items = %+v, want the two served routes in order", page.Items)
+	}
 
-		srv := readCapturingServer(t, &method, &path, capturedCreatedTransactionRouteJSON)
+	if page.Pagination.Limit != 10 || page.Pagination.NextCursor != "" {
+		t.Fatalf("pagination = %+v, want limit 10 and no next cursor, as served", page.Pagination)
+	}
+}
 
-		route, err := newOrgTransactionRoutesFacade(t, srv, true).Get(context.Background(), capturedRoutesOrgID, capturedTransactionRouteID)
-		if err != nil {
-			t.Fatalf("Get: %v", err)
-		}
+// testOrgTrListagemMesmaQuery is the "tr-org-listagem: same query as the by-ledger list" case of TestOrganizationTransactionRoutesV2_CRUD.
+func testOrgTrListagemMesmaQuery(t *testing.T) {
+	opts := models.TransactionRoutesListOpts{
+		CursorListOpts: cursorOptsFixture(),
+		Filters: models.TransactionRoutesFilters{
+			Name: "Settlement", Status: "ACTIVE", OperationRouteID: capturedSourceOperationRoute, Alias: "pix_out",
+		},
+	}
 
-		if method != "GET" || path != organizationTransactionRoutesPath+"/01a23816-8844-795e-9373-10d20c05b20c" {
-			t.Fatalf("get req = %s %s", method, path)
-		}
+	var orgQuery, ledgerQuery string
 
-		assertCapturedPixOutRoute(t, route, "Pix out", 1)
-	})
+	if _, err := newOrgTransactionRoutesFacade(t, rawQueryServer(t, &orgQuery), true).
+		List(context.Background(), capturedRoutesOrgID, opts); err != nil {
+		t.Fatalf("List: %v", err)
+	}
 
-	t.Run("tr-org-edicao e opcionais-limpas-na-edicao", func(t *testing.T) {
-		var method, path, body string
+	if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, rawQueryServer(t, &ledgerQuery)), true).
+		List(context.Background(), capturedRoutesOrgID, capturedRoutesLedgerID, opts); err != nil {
+		t.Fatalf("by-ledger List: %v", err)
+	}
 
-		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedClearedTransactionRouteJSON)
-
-		route, err := newOrgTransactionRoutesFacade(t, srv, true).Update(context.Background(), capturedRoutesOrgID, capturedTransactionRouteID,
-			models.NewUpdateTransactionRouteInput().WithTitle("Pix out edited").WithOptionalOperationRoutes([]uuid.UUID{}))
-		if err != nil {
-			t.Fatalf("Update: %v", err)
-		}
-
-		if method != "PATCH" || path != organizationTransactionRoutesPath+"/01a23816-8844-795e-9373-10d20c05b20c" {
-			t.Fatalf("update req = %s %s", method, path)
-		}
-
-		const want = `{"title":"Pix out edited","optionalOperationRoutes":[]}`
-		if body != want {
-			t.Fatalf("body = %q, want exactly %q", body, want)
-		}
-
-		if !sameJSON(t, body, capturedClearOptionalRoutesRequestJSON) {
-			t.Fatalf("body = %q, want the document the ledger accepted: %q", body, capturedClearOptionalRoutesRequestJSON)
-		}
-
-		assertCapturedPixOutRoute(t, route, "Pix out edited", 0)
-	})
-
-	t.Run("tr-org-remocao", func(t *testing.T) {
-		var method, path, body string
-
-		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusNoContent, "")
-
-		if err := newOrgTransactionRoutesFacade(t, srv, true).Delete(context.Background(), capturedRoutesOrgID, capturedTransactionRouteID); err != nil {
-			t.Fatalf("Delete: %v", err)
-		}
-
-		if method != "DELETE" || path != organizationTransactionRoutesPath+"/01a23816-8844-795e-9373-10d20c05b20c" {
-			t.Fatalf("delete req = %s %s", method, path)
-		}
-	})
-
-	t.Run("tr-org-listagem", func(t *testing.T) {
-		recorder := newOrgListRecorder(t, func(url.Values) (int, string) { return http.StatusOK, capturedOrgTransactionRoutesListJSON })
-
-		page, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), capturedRoutesOrgID, models.TransactionRoutesListOpts{
-			CursorListOpts: cursorOptsFixture(),
-		})
-		if err != nil {
-			t.Fatalf("List: %v", err)
-		}
-
-		query := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 1)[0]
-
-		assertNarrowingsOnWire(t, query, map[string]string{
-			"limit": "5", "cursor": "cur-in", "sort_order": "asc",
-			"start_date": "2025-01-01", "end_date": "2025-01-31",
-		})
-
-		if len(page.Items) != 2 || page.Items[0].ID.String() != capturedTransactionRouteID ||
-			page.Items[1].ID.String() != "01a23816-8873-7eac-a7d1-7673fe4c13c2" {
-			t.Fatalf("items = %+v, want the two served routes in order", page.Items)
-		}
-
-		if page.Pagination.Limit != 10 || page.Pagination.NextCursor != "" {
-			t.Fatalf("pagination = %+v, want limit 10 and no next cursor, as served", page.Pagination)
-		}
-	})
-
-	t.Run("tr-org-listagem: same query as the by-ledger list", func(t *testing.T) {
-		opts := models.TransactionRoutesListOpts{
-			CursorListOpts: cursorOptsFixture(),
-			Filters: models.TransactionRoutesFilters{
-				Name: "Settlement", Status: "ACTIVE", OperationRouteID: capturedSourceOperationRoute, Alias: "pix_out",
-			},
-		}
-
-		var orgQuery, ledgerQuery string
-
-		if _, err := newOrgTransactionRoutesFacade(t, rawQueryServer(t, &orgQuery), true).
-			List(context.Background(), capturedRoutesOrgID, opts); err != nil {
-			t.Fatalf("List: %v", err)
-		}
-
-		if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, rawQueryServer(t, &ledgerQuery)), true).
-			List(context.Background(), capturedRoutesOrgID, capturedRoutesLedgerID, opts); err != nil {
-			t.Fatalf("by-ledger List: %v", err)
-		}
-
-		const want = "alias=pix_out&cursor=cur-in&end_date=2025-01-31&limit=5&name=Settlement" +
-			"&operation_route_id=01a23816-880d-7b1c-9b81-97ab3ad63228&sort_order=asc&start_date=2025-01-01&status=ACTIVE"
-		if orgQuery != want || ledgerQuery != want {
-			t.Fatalf("organization query = %q, by-ledger query = %q, want both %q", orgQuery, ledgerQuery, want)
-		}
-	})
+	const want = "alias=pix_out&cursor=cur-in&end_date=2025-01-31&limit=5&name=Settlement" +
+		"&operation_route_id=01a23816-880d-7b1c-9b81-97ab3ad63228&sort_order=asc&start_date=2025-01-01&status=ACTIVE"
+	if orgQuery != want || ledgerQuery != want {
+		t.Fatalf("organization query = %q, by-ledger query = %q, want both %q", orgQuery, ledgerQuery, want)
+	}
 }
 
 func TestOrganizationTransactionRoutesV2_AliasAndOptionalRoutes(t *testing.T) {
@@ -337,186 +355,188 @@ func TestOrganizationTransactionRoutesV2_AliasAndOptionalRoutes(t *testing.T) {
 }
 
 func TestOrganizationTransactionRoutesV2_AliasFilter(t *testing.T) {
-	t.Run("filtro-alias-na-organizacao", func(t *testing.T) {
-		recorder := newOrgListRecorder(t, func(url.Values) (int, string) { return http.StatusOK, capturedOrgTransactionRoutesByAliasJSON })
+	t.Run("filtro-alias-na-organizacao", testOrgTrFiltroAliasNaOrganizacao)
 
-		opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Alias: "pix_out"}}
-		opts.Limit = 10
+	t.Run("filtro-alias-vazio-omitido", testOrgTrFiltroAliasVazioOmitido)
 
-		page, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), capturedRoutesOrgID, opts)
-		if err != nil {
-			t.Fatalf("List: %v", err)
-		}
-
-		query := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 1)[0]
-
-		if got := query["alias"]; len(got) != 1 || got[0] != "pix_out" {
-			t.Fatalf("alias = %q, want exactly one alias=pix_out", got)
-		}
-
-		if len(page.Items) != 1 || page.Items[0].Alias != "pix_out" || page.Items[0].ID.String() != capturedTransactionRouteID {
-			t.Fatalf("items = %+v, want the served pix_out route", page.Items)
-		}
-	})
-
-	t.Run("filtro-alias-vazio-omitido", func(t *testing.T) {
-		recorder := newOrgListRecorder(t, func(url.Values) (int, string) { return http.StatusOK, capturedOrgTransactionRoutesListJSON })
-
-		opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Name: "Settlement"}}
-		opts.Limit = 10
-
-		if _, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), capturedRoutesOrgID, opts); err != nil {
-			t.Fatalf("List: %v", err)
-		}
-
-		query := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 1)[0]
-
-		if got, ok := query["alias"]; ok {
-			t.Fatalf("alias = %v, want the parameter omitted entirely when unset", got)
-		}
-	})
-
-	t.Run("filtro-alias-sem-resultado", func(t *testing.T) {
-		recorder := newOrgListRecorder(t, func(url.Values) (int, string) {
-			return http.StatusOK, capturedOrgTransactionRoutesUnknownAliasJSON
-		})
-
-		opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Alias: "nao_existe"}}
-		opts.Limit = 10
-
-		page, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), capturedRoutesOrgID, opts)
-		if err != nil {
-			t.Fatalf("List: %v, want nil", err)
-		}
-
-		if got := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 1)[0].Get("alias"); got != "nao_existe" {
-			t.Fatalf("alias = %q, want nao_existe", got)
-		}
-
-		if page == nil || len(page.Items) != 0 {
-			t.Fatalf("page = %+v, want an empty list", page)
-		}
-	})
+	t.Run("filtro-alias-sem-resultado", testOrgTrFiltroAliasSemResultado)
 }
 
-func TestOrganizationTransactionRoutesV2_Pagination(t *testing.T) {
-	const (
-		firstID  = "11111111-1111-1111-1111-111111111111"
-		secondID = "22222222-2222-2222-2222-222222222222"
-	)
+// testOrgTrFiltroAliasNaOrganizacao is the "filtro-alias-na-organizacao" case of TestOrganizationTransactionRoutesV2_AliasFilter.
+func testOrgTrFiltroAliasNaOrganizacao(t *testing.T) {
+	recorder := newOrgListRecorder(t, func(url.Values) (int, string) { return http.StatusOK, capturedOrgTransactionRoutesByAliasJSON })
 
-	// Filters every page must keep, beside the cursor; the alias among them.
-	opts := models.TransactionRoutesListOpts{
+	opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Alias: "pix_out"}}
+	opts.Limit = 10
+
+	page, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), capturedRoutesOrgID, opts)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	query := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 1)[0]
+
+	if got := query["alias"]; len(got) != 1 || got[0] != "pix_out" {
+		t.Fatalf("alias = %q, want exactly one alias=pix_out", got)
+	}
+
+	if len(page.Items) != 1 || page.Items[0].Alias != "pix_out" || page.Items[0].ID.String() != capturedTransactionRouteID {
+		t.Fatalf("items = %+v, want the served pix_out route", page.Items)
+	}
+}
+
+// testOrgTrFiltroAliasVazioOmitido is the "filtro-alias-vazio-omitido" case of TestOrganizationTransactionRoutesV2_AliasFilter.
+func testOrgTrFiltroAliasVazioOmitido(t *testing.T) {
+	recorder := newOrgListRecorder(t, func(url.Values) (int, string) { return http.StatusOK, capturedOrgTransactionRoutesListJSON })
+
+	opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Name: "Settlement"}}
+	opts.Limit = 10
+
+	if _, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), capturedRoutesOrgID, opts); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	query := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 1)[0]
+
+	if got, ok := query["alias"]; ok {
+		t.Fatalf("alias = %v, want the parameter omitted entirely when unset", got)
+	}
+}
+
+// testOrgTrFiltroAliasSemResultado is the "filtro-alias-sem-resultado" case of TestOrganizationTransactionRoutesV2_AliasFilter.
+func testOrgTrFiltroAliasSemResultado(t *testing.T) {
+	recorder := newOrgListRecorder(t, func(url.Values) (int, string) {
+		return http.StatusOK, capturedOrgTransactionRoutesUnknownAliasJSON
+	})
+
+	opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Alias: "nao_existe"}}
+	opts.Limit = 10
+
+	page, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), capturedRoutesOrgID, opts)
+	if err != nil {
+		t.Fatalf("List: %v, want nil", err)
+	}
+
+	if got := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 1)[0].Get("alias"); got != "nao_existe" {
+		t.Fatalf("alias = %q, want nao_existe", got)
+	}
+
+	if page == nil || len(page.Items) != 0 {
+		t.Fatalf("page = %+v, want an empty list", page)
+	}
+}
+
+// orgTrPaginationOpts are the opts the pagination cases list with: filters
+// every page must keep, beside the cursor; the alias among them.
+func orgTrPaginationOpts() models.TransactionRoutesListOpts {
+	return models.TransactionRoutesListOpts{
 		CursorListOpts: models.CursorListOpts{Limit: 1, SortDirection: models.SortAscending},
 		Filters: models.TransactionRoutesFilters{
 			Name: "Settlement", Status: "ACTIVE", OperationRouteID: capturedSourceOperationRoute, Alias: "pix_out",
 		},
 	}
-	wantFilters := map[string]string{
+}
+
+// orgTrPaginationFilters is the wire form of orgTrPaginationOpts.
+func orgTrPaginationFilters() map[string]string {
+	return map[string]string{
 		"limit": "1", "sort_order": "asc", "name": "Settlement", "status": "ACTIVE",
 		"operation_route_id": "01a23816-880d-7b1c-9b81-97ab3ad63228", "alias": "pix_out",
 	}
+}
 
-	twoPages := func(query url.Values) (int, string) {
-		if query.Get("cursor") == "cur-2" {
-			return http.StatusOK, `{"items":[{"id":"` + secondID + `","alias":"pix_out"}],"limit":1}`
-		}
-
-		return http.StatusOK, `{"items":[{"id":"` + firstID + `","alias":"pix_out"}],"limit":1,"next_cursor":"cur-2"}`
+// orgTrTwoPages answers the first request with one route and a cursor, and the
+// request carrying that cursor with the second route and no cursor.
+func orgTrTwoPages(query url.Values) (int, string) {
+	if query.Get("cursor") == "cur-2" {
+		return http.StatusOK, `{"items":[{"id":"` + orgPageSecondID + `","alias":"pix_out"}],"limit":1}`
 	}
 
-	// assertTwoPages checks both requests: path, cursor, every filter, and the
-	// alias exactly once.
-	assertTwoPages := func(t *testing.T, recorder *orgListRecorder) {
-		t.Helper()
+	return http.StatusOK, `{"items":[{"id":"` + orgPageFirstID + `","alias":"pix_out"}],"limit":1,"next_cursor":"cur-2"}`
+}
 
-		queries := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 2)
+// assertTrTwoPages checks both requests: path, cursor, every filter, and the
+// alias exactly once.
+func assertTrTwoPages(t *testing.T, recorder *orgListRecorder) {
+	t.Helper()
 
-		if _, ok := queries[0]["cursor"]; ok || queries[1].Get("cursor") != "cur-2" {
-			t.Fatalf("cursors = %q, %q, want none on the first request and cur-2 on the second",
-				queries[0]["cursor"], queries[1].Get("cursor"))
-		}
+	queries := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 2)
+	assertCursorChain(t, queries)
 
-		for i, query := range queries {
-			assertNarrowingsOnWire(t, query, wantFilters)
+	for i, query := range queries {
+		assertNarrowingsOnWire(t, query, orgTrPaginationFilters())
 
-			if got := query["alias"]; len(got) != 1 {
-				t.Fatalf("page %d alias = %q, want exactly one", i+1, got)
-			}
+		if got := query["alias"]; len(got) != 1 {
+			t.Fatalf("page %d alias = %q, want exactly one", i+1, got)
 		}
 	}
+}
 
-	t.Run("org-paginas-ate-o-fim", func(t *testing.T) {
-		recorder := newOrgListRecorder(t, twoPages)
+func TestOrganizationTransactionRoutesV2_Pagination(t *testing.T) {
+	t.Run("org-paginas-ate-o-fim", testOrgTrPaginasAteOFim)
+	t.Run("filtro-alias-mantido-entre-paginas/Pages", testOrgTrFiltroAliasMantidoPages)
+	t.Run("filtro-alias-mantido-entre-paginas/All", testOrgTrFiltroAliasMantidoAll)
+	t.Run("org-erro-interrompe-iteracao", testOrgTrErroInterrompeIteracao)
+}
 
-		ids, err := collectV2IDs(newOrgTransactionRoutesFacade(t, recorder.srv, true).All(context.Background(), capturedRoutesOrgID, opts),
-			func(r models.TransactionRoute) string { return r.ID.String() })
-		if err != nil {
-			t.Fatalf("All: %v", err)
-		}
+// testOrgTrPaginasAteOFim is the "org-paginas-ate-o-fim" case of
+// TestOrganizationTransactionRoutesV2_Pagination.
+func testOrgTrPaginasAteOFim(t *testing.T) {
+	recorder := newOrgListRecorder(t, orgTrTwoPages)
 
-		if len(ids) != 2 || ids[0] != firstID || ids[1] != secondID {
-			t.Fatalf("ids = %v, want [%s %s]", ids, firstID, secondID)
-		}
+	ids, err := collectV2IDs(newOrgTransactionRoutesFacade(t, recorder.srv, true).All(context.Background(), capturedRoutesOrgID, orgTrPaginationOpts()),
+		func(r models.TransactionRoute) string { return r.ID.String() })
+	if err != nil {
+		t.Fatalf("All: %v", err)
+	}
 
-		assertTwoPages(t, recorder)
-	})
+	if len(ids) != 2 || ids[0] != orgPageFirstID || ids[1] != orgPageSecondID {
+		t.Fatalf("ids = %v, want [%s %s]", ids, orgPageFirstID, orgPageSecondID)
+	}
 
-	t.Run("filtro-alias-mantido-entre-paginas/Pages", func(t *testing.T) {
-		recorder := newOrgListRecorder(t, twoPages)
+	assertTrTwoPages(t, recorder)
+}
 
-		if err := firstSeqError(newOrgTransactionRoutesFacade(t, recorder.srv, true).Pages(context.Background(), capturedRoutesOrgID, opts)); err != nil {
-			t.Fatalf("Pages: %v", err)
-		}
+// testOrgTrFiltroAliasMantidoPages is the "filtro-alias-mantido-entre-paginas"
+// case of TestOrganizationTransactionRoutesV2_Pagination, through Pages.
+func testOrgTrFiltroAliasMantidoPages(t *testing.T) {
+	recorder := newOrgListRecorder(t, orgTrTwoPages)
 
-		assertTwoPages(t, recorder)
-	})
+	if err := firstSeqError(newOrgTransactionRoutesFacade(t, recorder.srv, true).Pages(context.Background(), capturedRoutesOrgID, orgTrPaginationOpts())); err != nil {
+		t.Fatalf("Pages: %v", err)
+	}
 
-	t.Run("filtro-alias-mantido-entre-paginas/All", func(t *testing.T) {
-		recorder := newOrgListRecorder(t, twoPages)
+	assertTrTwoPages(t, recorder)
+}
 
-		if err := firstSeqError(newOrgTransactionRoutesFacade(t, recorder.srv, true).All(context.Background(), capturedRoutesOrgID, opts)); err != nil {
-			t.Fatalf("All: %v", err)
-		}
+// testOrgTrFiltroAliasMantidoAll is the "filtro-alias-mantido-entre-paginas"
+// case of TestOrganizationTransactionRoutesV2_Pagination, through All.
+func testOrgTrFiltroAliasMantidoAll(t *testing.T) {
+	recorder := newOrgListRecorder(t, orgTrTwoPages)
 
-		assertTwoPages(t, recorder)
-	})
+	if err := firstSeqError(newOrgTransactionRoutesFacade(t, recorder.srv, true).All(context.Background(), capturedRoutesOrgID, orgTrPaginationOpts())); err != nil {
+		t.Fatalf("All: %v", err)
+	}
 
-	t.Run("org-erro-interrompe-iteracao", func(t *testing.T) {
-		recorder := newOrgListRecorder(t, func(query url.Values) (int, string) {
-			if query.Get("cursor") == "cur-2" {
-				return http.StatusBadRequest, `{"code":"0047","title":"Bad Request","status":400}`
-			}
+	assertTrTwoPages(t, recorder)
+}
 
-			return http.StatusOK, `{"items":[{"id":"` + firstID + `","title":"a"}],"limit":1,"next_cursor":"cur-2"}`
-		})
+// testOrgTrErroInterrompeIteracao is the "org-erro-interrompe-iteracao" case
+// of TestOrganizationTransactionRoutesV2_Pagination.
+func testOrgTrErroInterrompeIteracao(t *testing.T) {
+	recorder := newOrgListRecorder(t, orgPageThenRefusal)
 
-		var (
-			pages   int
-			iterErr error
-		)
+	pages, iterErr := countPagesUntilError(newOrgTransactionRoutesFacade(t, recorder.srv, true).
+		Pages(context.Background(), capturedRoutesOrgID, orgTrPaginationOpts()))
 
-		for page, err := range newOrgTransactionRoutesFacade(t, recorder.srv, true).Pages(context.Background(), capturedRoutesOrgID, opts) {
-			if err != nil {
-				iterErr = err
+	if pages != 1 || iterErr == nil {
+		t.Fatalf("pages = %d, err = %v, want one page and then the error", pages, iterErr)
+	}
 
-				continue
-			}
+	assertServerRefusal(t, iterErr, http.StatusBadRequest, "0047")
 
-			if page != nil {
-				pages++
-			}
-		}
-
-		if pages != 1 || iterErr == nil {
-			t.Fatalf("pages = %d, err = %v, want one page and then the error", pages, iterErr)
-		}
-
-		assertServerRefusal(t, iterErr, http.StatusBadRequest, "0047")
-
-		queries := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 2)
-		assertNarrowingsOnWire(t, queries[1], wantFilters)
-	})
+	queries := recorder.assertListRequestsAt(t, organizationTransactionRoutesPath, 2)
+	assertNarrowingsOnWire(t, queries[1], orgTrPaginationFilters())
 }
 
 func TestOrganizationTransactionRoutesV2_LedgerScope(t *testing.T) {
@@ -615,47 +635,33 @@ func orgTransactionRouteCalls(orgID, routeID string) []struct {
 	}
 }
 
+// checkOrgTrRefused runs one call of the facade over a counting server and
+// checks it is refused locally, naming want.
+func checkOrgTrRefused(t *testing.T, call func(f *organizationTransactionRoutesV2Facade) error, want string) {
+	t.Helper()
+
+	var requests atomic.Int32
+
+	err := call(newOrgTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{}`), true))
+	assertRefusedLocally(t, err, &requests, want)
+}
+
 func TestOrganizationTransactionRoutesV2_LocalRefusals(t *testing.T) {
-	assertRefused := func(t *testing.T, err error, requests *atomic.Int32, want string) {
-		t.Helper()
-
-		if err == nil || !sdkerrors.IsValidationError(err) {
-			t.Fatalf("err = %v, want a validation error", err)
-		}
-
-		if want != "" && !strings.Contains(err.Error(), want) {
-			t.Fatalf("err = %v, want it to name %s", err, want)
-		}
-
-		if got := requests.Load(); got != 0 {
-			t.Fatalf("requests = %d, want 0", got)
-		}
-	}
-
 	for _, tt := range orgTransactionRouteCalls("", capturedTransactionRouteID) {
 		t.Run("org-id-de-organizacao-vazio/"+tt.name, func(t *testing.T) {
-			var requests atomic.Int32
-
-			err := tt.call(newOrgTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{}`), true))
-			assertRefused(t, err, &requests, "parameter: orgID")
+			checkOrgTrRefused(t, tt.call, "parameter: orgID")
 		})
 	}
 
-	// The id parameter is named "id": "missing required parameter: id" for an
-	// empty id, `id = "."` for a dot segment.
-	routeIDNames := map[string]string{"": "parameter: id", ".": `id = "."`, "..": `id = ".."`}
-
+	// The id parameter is named "id" (orgRouteIDNames).
 	for _, routeID := range []string{"", ".", ".."} {
 		for _, tt := range orgTransactionRouteCalls(capturedRoutesOrgID, routeID) {
-			if tt.name != "Get" && tt.name != "Update" && tt.name != "Delete" {
+			if !isByIDMethod(tt.name) {
 				continue
 			}
 
 			t.Run("org-id-de-rota-invalido/"+tt.name+"/"+routeID, func(t *testing.T) {
-				var requests atomic.Int32
-
-				err := tt.call(newOrgTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{}`), true))
-				assertRefused(t, err, &requests, routeIDNames[routeID])
+				checkOrgTrRefused(t, tt.call, orgRouteIDNames[routeID])
 			})
 		}
 	}
@@ -680,10 +686,7 @@ func TestOrganizationTransactionRoutesV2_LocalRefusals(t *testing.T) {
 
 	for _, tt := range inputs {
 		t.Run(tt.name, func(t *testing.T) {
-			var requests atomic.Int32
-
-			err := tt.call(newOrgTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{}`), true))
-			assertRefused(t, err, &requests, "")
+			checkOrgTrRefused(t, tt.call, "")
 		})
 	}
 }
@@ -714,49 +717,25 @@ func orgTransactionRouteWrites(ctx context.Context) []struct {
 func TestOrganizationTransactionRoutesV2_Idempotency(t *testing.T) {
 	for _, tt := range orgTransactionRouteWrites(context.Background()) {
 		t.Run("org-escrita-sem-chave-por-padrao/"+tt.name, func(t *testing.T) {
-			var got idempotencyWrite
-
-			if err := tt.call(newOrgTransactionRoutesFacade(t, idempotencyHeaderServer(t, &got, capturedCreatedTransactionRouteJSON), false)); err != nil {
-				t.Fatalf("%s: %v", tt.name, err)
-			}
-
-			got.assertWrite(t, tt.method, tt.path)
-
-			if len(got.keys) != 0 {
-				t.Fatalf("X-Idempotency = %q, want the header absent", got.keys)
-			}
+			checkOrgWriteKeys(t, capturedCreatedTransactionRouteJSON, tt.method, tt.path, func(srv *httptest.Server) error {
+				return tt.call(newOrgTransactionRoutesFacade(t, srv, false))
+			}, noIdempotencyKey, "the header absent")
 		})
 	}
 
 	for _, tt := range orgTransactionRouteWrites(sdkctx.WithIdempotencyKey(context.Background(), "caller-key")) {
 		t.Run("org-escrita-com-chave-do-contexto/"+tt.name, func(t *testing.T) {
-			var got idempotencyWrite
-
-			if err := tt.call(newOrgTransactionRoutesFacade(t, idempotencyHeaderServer(t, &got, capturedCreatedTransactionRouteJSON), false)); err != nil {
-				t.Fatalf("%s: %v", tt.name, err)
-			}
-
-			got.assertWrite(t, tt.method, tt.path)
-
-			if len(got.keys) != 1 || got.keys[0] != "caller-key" {
-				t.Fatalf("X-Idempotency = %q, want exactly caller-key", got.keys)
-			}
+			checkOrgWriteKeys(t, capturedCreatedTransactionRouteJSON, tt.method, tt.path, func(srv *httptest.Server) error {
+				return tt.call(newOrgTransactionRoutesFacade(t, srv, false))
+			}, callerIdempotencyKey, "exactly caller-key")
 		})
 	}
 
 	for _, tt := range orgTransactionRouteWrites(context.Background()) {
 		t.Run("org-escrita-com-idempotencia-ligada/"+tt.name, func(t *testing.T) {
-			var got idempotencyWrite
-
-			if err := tt.call(newOrgTransactionRoutesFacade(t, idempotencyHeaderServer(t, &got, capturedCreatedTransactionRouteJSON), true)); err != nil {
-				t.Fatalf("%s: %v", tt.name, err)
-			}
-
-			got.assertWrite(t, tt.method, tt.path)
-
-			if len(got.keys) != 1 || got.keys[0] == "" {
-				t.Fatalf("X-Idempotency = %q, want one generated key", got.keys)
-			}
+			checkOrgWriteKeys(t, capturedCreatedTransactionRouteJSON, tt.method, tt.path, func(srv *httptest.Server) error {
+				return tt.call(newOrgTransactionRoutesFacade(t, srv, true))
+			}, generatedIdempotencyKey, "one generated key")
 		})
 	}
 }
