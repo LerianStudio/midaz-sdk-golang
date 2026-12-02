@@ -78,7 +78,7 @@ accessors are therefore grouped by the version that serves them, reached as
 `c.V1.<Service>` / `c.V2.<Service>` (or through the embedded `c.Entity` field).
 The version travels in the request path, not in the base URL.
 
-**Build against `c.V2`.** It is the wider surface: 26 services against V1's 14.
+**Build against `c.V2`.** It is the wider surface: 28 services against V1's 14.
 
 Served by both (13 families):
 
@@ -94,6 +94,8 @@ Served by both (13 families):
 - `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+)
 - `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
+- `OrganizationOperationRoutes`, `OrganizationTransactionRoutes` (route CRUD
+  scoped to an organization, with no ledger in the path; Midaz 4.1.0+)
 - `Transactions.GetFees` and the fee list of a `/v2` transaction
   (`models.TransactionV2.Fees`; the SDK follows the Midaz 4.6.0 contract)
 - `Accounts.Close` and `Accounts.CreateBlockExceptions`, methods of the
