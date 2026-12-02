@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
@@ -313,6 +314,14 @@ func newOrgListRecorder(t *testing.T, respond func(query url.Values) (int, strin
 func (recorder *orgListRecorder) assertListRequests(t *testing.T, n int) []url.Values {
 	t.Helper()
 
+	return recorder.assertListRequestsAt(t, "/v2/organizations/01a23816-8781-7382-bf7d-7e22c431aa11/operation-routes", n)
+}
+
+// assertListRequestsAt checks that exactly n requests arrived, each a GET on
+// path, and returns their queries.
+func (recorder *orgListRecorder) assertListRequestsAt(t *testing.T, path string, n int) []url.Values {
+	t.Helper()
+
 	recorder.mu.Lock()
 	defer recorder.mu.Unlock()
 
@@ -323,9 +332,8 @@ func (recorder *orgListRecorder) assertListRequests(t *testing.T, n int) []url.V
 	queries := make([]url.Values, 0, n)
 
 	for i, req := range recorder.requests {
-		if req.method != "GET" || req.path != "/v2/organizations/01a23816-8781-7382-bf7d-7e22c431aa11/operation-routes" {
-			t.Fatalf("request %d = %s %s, want GET /v2/organizations/01a23816-8781-7382-bf7d-7e22c431aa11/operation-routes",
-				i+1, req.method, req.path)
+		if req.method != "GET" || req.path != path {
+			t.Fatalf("request %d = %s %s, want GET %s", i+1, req.method, req.path, path)
 		}
 
 		queries = append(queries, req.query)
@@ -593,35 +601,51 @@ func TestOrganizationOperationRoutesV2_LocalRefusals(t *testing.T) {
 
 // orgOperationRouteWrites is the three writes of the facade, each over ctx.
 func orgOperationRouteWrites(ctx context.Context) []struct {
-	name string
-	call func(f *organizationOperationRoutesV2Facade) error
+	name, method, path string
+	call               func(f *organizationOperationRoutesV2Facade) error
 } {
 	return []struct {
-		name string
-		call func(f *organizationOperationRoutesV2Facade) error
+		name, method, path string
+		call               func(f *organizationOperationRoutesV2Facade) error
 	}{
-		{"Create", func(f *organizationOperationRoutesV2Facade) error {
+		{"Create", "POST", "/v2/organizations/01a23816-8781-7382-bf7d-7e22c431aa11/operation-routes", func(f *organizationOperationRoutesV2Facade) error {
 			_, err := f.Create(ctx, capturedRoutesOrgID, newOrgOperationRouteCreateInput())
 			return err
 		}},
-		{"Update", func(f *organizationOperationRoutesV2Facade) error {
+		{"Update", "PATCH", "/v2/organizations/01a23816-8781-7382-bf7d-7e22c431aa11/operation-routes/01a23816-879e-7aa0-82d3-e1683e225c4d", func(f *organizationOperationRoutesV2Facade) error {
 			_, err := f.Update(ctx, capturedRoutesOrgID, capturedOrgOperationRoute, models.NewUpdateOperationRouteInput().WithTitle("Renamed"))
 			return err
 		}},
-		{"Delete", func(f *organizationOperationRoutesV2Facade) error {
+		{"Delete", "DELETE", "/v2/organizations/01a23816-8781-7382-bf7d-7e22c431aa11/operation-routes/01a23816-879e-7aa0-82d3-e1683e225c4d", func(f *organizationOperationRoutesV2Facade) error {
 			return f.Delete(ctx, capturedRoutesOrgID, capturedOrgOperationRoute)
 		}},
 	}
 }
 
-// idempotencyHeaderServer records the X-Idempotency values of the last request
-// and answers 200 with an organization route.
-func idempotencyHeaderServer(t *testing.T, keys *[]string) *httptest.Server {
+// idempotencyWrite is what idempotencyHeaderServer records of a write.
+type idempotencyWrite struct {
+	method, path string
+	keys         []string
+}
+
+// assertWrite checks the method and path the write was sent to.
+func (got idempotencyWrite) assertWrite(t *testing.T, method, path string) {
+	t.Helper()
+
+	if got.method != method || got.path != path {
+		t.Fatalf("write req = %s %s, want %s %s", got.method, got.path, method, path)
+	}
+}
+
+// idempotencyHeaderServer records the method, path and X-Idempotency values of
+// the last request, answers a DELETE with 204 and any other write with 200 and
+// response.
+func idempotencyHeaderServer(t *testing.T, got *idempotencyWrite, response string) *httptest.Server {
 	t.Helper()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
-		*keys = r.Header.Values(idempotencyHeader)
+		*got = idempotencyWrite{method: r.Method, path: r.URL.Path, keys: r.Header.Values(idempotencyHeader)}
 
 		if r.Method == http.MethodDelete {
 			w.WriteHeader(http.StatusNoContent)
@@ -629,7 +653,7 @@ func idempotencyHeaderServer(t *testing.T, keys *[]string) *httptest.Server {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(capturedOrgOperationRouteJSON))
+		_, _ = w.Write([]byte(response))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -639,42 +663,48 @@ func idempotencyHeaderServer(t *testing.T, keys *[]string) *httptest.Server {
 func TestOrganizationOperationRoutesV2_Idempotency(t *testing.T) {
 	for _, tt := range orgOperationRouteWrites(context.Background()) {
 		t.Run("org-escrita-sem-chave-por-padrao/"+tt.name, func(t *testing.T) {
-			var keys []string
+			var got idempotencyWrite
 
-			if err := tt.call(newOrgOperationRoutesFacade(t, idempotencyHeaderServer(t, &keys), false)); err != nil {
+			if err := tt.call(newOrgOperationRoutesFacade(t, idempotencyHeaderServer(t, &got, capturedOrgOperationRouteJSON), false)); err != nil {
 				t.Fatalf("%s: %v", tt.name, err)
 			}
 
-			if len(keys) != 0 {
-				t.Fatalf("X-Idempotency = %q, want the header absent", keys)
+			got.assertWrite(t, tt.method, tt.path)
+
+			if len(got.keys) != 0 {
+				t.Fatalf("X-Idempotency = %q, want the header absent", got.keys)
 			}
 		})
 	}
 
 	for _, tt := range orgOperationRouteWrites(sdkctx.WithIdempotencyKey(context.Background(), "caller-key")) {
 		t.Run("org-escrita-com-chave-do-contexto/"+tt.name, func(t *testing.T) {
-			var keys []string
+			var got idempotencyWrite
 
-			if err := tt.call(newOrgOperationRoutesFacade(t, idempotencyHeaderServer(t, &keys), false)); err != nil {
+			if err := tt.call(newOrgOperationRoutesFacade(t, idempotencyHeaderServer(t, &got, capturedOrgOperationRouteJSON), false)); err != nil {
 				t.Fatalf("%s: %v", tt.name, err)
 			}
 
-			if len(keys) != 1 || keys[0] != "caller-key" {
-				t.Fatalf("X-Idempotency = %q, want exactly caller-key", keys)
+			got.assertWrite(t, tt.method, tt.path)
+
+			if len(got.keys) != 1 || got.keys[0] != "caller-key" {
+				t.Fatalf("X-Idempotency = %q, want exactly caller-key", got.keys)
 			}
 		})
 	}
 
 	for _, tt := range orgOperationRouteWrites(context.Background()) {
 		t.Run("org-escrita-com-idempotencia-ligada/"+tt.name, func(t *testing.T) {
-			var keys []string
+			var got idempotencyWrite
 
-			if err := tt.call(newOrgOperationRoutesFacade(t, idempotencyHeaderServer(t, &keys), true)); err != nil {
+			if err := tt.call(newOrgOperationRoutesFacade(t, idempotencyHeaderServer(t, &got, capturedOrgOperationRouteJSON), true)); err != nil {
 				t.Fatalf("%s: %v", tt.name, err)
 			}
 
-			if len(keys) != 1 || keys[0] == "" {
-				t.Fatalf("X-Idempotency = %q, want one generated key", keys)
+			got.assertWrite(t, tt.method, tt.path)
+
+			if len(got.keys) != 1 || got.keys[0] == "" {
+				t.Fatalf("X-Idempotency = %q, want one generated key", got.keys)
 			}
 		})
 	}
@@ -684,6 +714,14 @@ func TestOrganizationOperationRoutesV2_Idempotency(t *testing.T) {
 // newTestLedgerClient's but with the SDK's default retry policy and short
 // delays, so a test can see whether a refusal is resent.
 func newRetryingOrgOperationRoutesFacade(t *testing.T, srv *httptest.Server) *organizationOperationRoutesV2Facade {
+	t.Helper()
+
+	return newOrganizationOperationRoutesV2Facade(newRetryingTestLedgerClient(t, srv), true)
+}
+
+// newRetryingTestLedgerClient is newTestLedgerClient with the SDK's default
+// retry policy and short delays.
+func newRetryingTestLedgerClient(t *testing.T, srv *httptest.Server) *genledger.ClientWithResponses {
 	t.Helper()
 
 	options := *retry.DefaultOptions()
@@ -703,7 +741,7 @@ func newRetryingOrgOperationRoutesFacade(t *testing.T, srv *httptest.Server) *or
 		t.Fatalf("newPlaneClients: %v", err)
 	}
 
-	return newOrganizationOperationRoutesV2Facade(planes.Ledger, true)
+	return planes.Ledger
 }
 
 func TestOrganizationOperationRoutesV2_ServerRefusals(t *testing.T) {
