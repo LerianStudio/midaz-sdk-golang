@@ -181,6 +181,8 @@ func TestTracerDashboardsFacade_Reads(t *testing.T) {
 		{
 			scenario: "tracer-metrics-lidas", path: "/v1/dashboard/metrics", body: tdbMetrics,
 			read: func(t *testing.T, f *tracerDashboardsFacade) {
+				t.Helper()
+
 				got, err := f.GetMetrics(context.Background(), models.DashboardWindow{})
 				require.NoError(t, err)
 				assert.Equal(t, int64(5), got.TransactionsProcessed)
@@ -204,6 +206,8 @@ func TestTracerDashboardsFacade_Reads(t *testing.T) {
 		{
 			scenario: "tracer-metrics-ativo-unico", path: "/v1/dashboard/metrics", body: tdbMetricsSingleAsset,
 			read: func(t *testing.T, f *tracerDashboardsFacade) {
+				t.Helper()
+
 				got, err := f.GetMetrics(context.Background(), models.DashboardWindow{})
 				require.NoError(t, err)
 				require.NotNil(t, got.AmountSaved)
@@ -217,6 +221,8 @@ func TestTracerDashboardsFacade_Reads(t *testing.T) {
 			scenario: "tracer-volume-lido", path: "/v1/dashboard/volume", body: tdbVolume7d,
 			wantQuery: url.Values{"period": {"7d"}},
 			read: func(t *testing.T, f *tracerDashboardsFacade) {
+				t.Helper()
+
 				got, err := f.GetVolume(context.Background(), models.DashboardWindow{Period: "7d"})
 				require.NoError(t, err)
 				assert.Equal(t, []models.TracerDashboardVolumePoint{{Date: "2026-12-02", Volume: 5}}, got.Points,
@@ -228,6 +234,8 @@ func TestTracerDashboardsFacade_Reads(t *testing.T) {
 			scenario: "tracer-volume-sem-dados", path: "/v1/dashboard/volume", body: tdbVolumeNoData,
 			wantQuery: url.Values{"start_date": {"2026-10-01"}, "end_date": {"2026-10-03"}},
 			read: func(t *testing.T, f *tracerDashboardsFacade) {
+				t.Helper()
+
 				got, err := f.GetVolume(context.Background(), models.DashboardWindow{StartDate: "2026-10-01", EndDate: "2026-10-03"})
 				require.NoError(t, err)
 				require.NotNil(t, got)
@@ -239,6 +247,8 @@ func TestTracerDashboardsFacade_Reads(t *testing.T) {
 		{
 			scenario: "tracer-top-rules-lidas", path: "/v1/dashboard/top-rules", body: tdbTopRules,
 			read: func(t *testing.T, f *tracerDashboardsFacade) {
+				t.Helper()
+
 				got, err := f.GetTopRules(context.Background(), models.DashboardWindow{})
 				require.NoError(t, err)
 				require.Len(t, got.Rules, 2)
@@ -260,6 +270,8 @@ func TestTracerDashboardsFacade_Reads(t *testing.T) {
 		{
 			scenario: "tracer-top-rules-com-tipo-de-produto", path: "/v1/dashboard/top-rules", body: tdbTopRulesProductType,
 			read: func(t *testing.T, f *tracerDashboardsFacade) {
+				t.Helper()
+
 				got, err := f.GetTopRules(context.Background(), models.DashboardWindow{})
 				require.NoError(t, err)
 				require.Len(t, got.Rules, 1)
@@ -270,6 +282,8 @@ func TestTracerDashboardsFacade_Reads(t *testing.T) {
 		{
 			scenario: "tracer-fraud-types-lidos", path: "/v1/dashboard/fraud-types", body: tdbFraudTypes,
 			read: func(t *testing.T, f *tracerDashboardsFacade) {
+				t.Helper()
+
 				got, err := f.GetFraudTypes(context.Background(), models.DashboardWindow{})
 				require.NoError(t, err)
 				assert.Equal(t, int64(3), got.TotalFlagged)
