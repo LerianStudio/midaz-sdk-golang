@@ -82,6 +82,8 @@ func TestVersionGroups_MembershipMatchesServerSurface(t *testing.T) {
 				"BillingCharges",
 				// /v1 answers 404 (code 0484) for /v1/organizations/{id}/operation-routes.
 				"OrganizationOperationRoutes",
+				// /v1 answers 404 (code 0484) for /v1/organizations/{id}/transaction-routes.
+				"OrganizationTransactionRoutes",
 			},
 			absentW: "Midaz removed this family from, or never served it on, /v1; a V1 accessor for it would 404",
 		},
@@ -103,6 +105,7 @@ func TestVersionGroups_MembershipMatchesServerSurface(t *testing.T) {
 				"BillingCharges",
 				// Served from Midaz 4.1.0 on /v2 only.
 				"OrganizationOperationRoutes",
+				"OrganizationTransactionRoutes",
 			},
 			absent:  []string{"AssetRates"},
 			absentW: "/v2 dropped asset rates; they are V1-only",

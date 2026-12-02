@@ -216,6 +216,30 @@ func listOrganizationOperationRoutesV2Params(opts models.OperationRoutesListOpts
 	}
 }
 
+// listOrganizationTransactionRoutesV2Params renders the V2 query set for the
+// organization-scoped transaction-route list. The by-ledger list's filter
+// editors (listTransactionRoutesReqEditors) ride beside it, so the same opts
+// produce the same query in both scopes. The Alias filter rides in its
+// generated slot, only when set; the editors do not carry it, so it is sent
+// exactly once.
+func listOrganizationTransactionRoutesV2Params(opts models.TransactionRoutesListOpts) *genledger.ListOrganizationTransactionRoutesV2Params {
+	v1 := listTransactionRoutesParams(opts)
+
+	params := &genledger.ListOrganizationTransactionRoutesV2Params{
+		Limit:     v1.Limit,
+		StartDate: v1.StartDate,
+		EndDate:   v1.EndDate,
+		SortOrder: v1.SortOrder,
+		Cursor:    v1.Cursor,
+	}
+
+	if opts.Filters.Alias != "" {
+		params.Alias = strPtr(opts.Filters.Alias)
+	}
+
+	return params
+}
+
 // listTransactionRoutesV2Params renders the V2 query set for this list. The
 // Alias filter rides in its generated slot, only when set; it is not carried by
 // listTransactionRoutesReqEditors, so it is sent exactly once.
