@@ -161,7 +161,10 @@ legacy, err := c.V1.Transactions.CreateJSON(ctx, orgID, ledgerID, sendInput)
 **Served by both** (13 families, same method names on each):
 `Organizations`, `Ledgers`, `Accounts`, `AccountTypes`, `Assets`, `Balances`,
 `Operations`, `Portfolios`, `Segments`, `OperationRoutes`, `TransactionRoutes`,
-`Transactions`, `MetadataIndexes`.
+`Transactions`, `MetadataIndexes`. `Balances.GetBalanceTotals` (Midaz 4.4.0+)
+is served by both: it reads the sums of available and on-hold amounts and the
+count of a ledger's non-external balances for one balance key and asset; see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#balances).
 
 **`c.V2` only** — Midaz *removed* these from `/v1`: `Holders`, `Instruments`,
 `Encryption`, `Composition`, `ProtectionAudit`, `BillingPackages`,

@@ -129,6 +129,7 @@ type Balance struct{ ... }
 type BalanceHistory struct{ ... }
 type BalanceSettings struct{ ... }
     func NewDefaultBalanceSettings() *BalanceSettings
+type BalanceTotals struct{ ... }
 type BalancesListOpts struct{ ... }
 type BankingDetails struct{ ... }
 type BaseResponse struct{ ... }
