@@ -433,6 +433,8 @@ func v2WireBody(path string) string {
 	const objectUUID = "44444444-4444-4444-4444-444444444444"
 
 	switch {
+	case strings.HasSuffix(path, "/balances/metrics/totals"):
+		return `{"balanceKey":"default","assetCode":"BRL","available":"150.5","onHold":"0","count":2}`
 	case strings.Contains(path, "/operations/"):
 		// An operation's amount is an object, not a scalar — a body that spells
 		// it as a string decodes into nothing and would make this table green

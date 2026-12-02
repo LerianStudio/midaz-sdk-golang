@@ -236,6 +236,8 @@ func balanceOperationWireBody(path string) string {
 	)
 
 	switch {
+	case strings.HasSuffix(path, "/balances/metrics/totals"):
+		return `{"balanceKey":"default","assetCode":"BRL","available":"150.5","onHold":"0","count":2}`
 	case strings.HasSuffix(path, "/balances/history"):
 		return `[{"id":"` + balanceUUID + `","accountId":"` + accountUUID + `","assetCode":"USD","available":"10"}]`
 	case strings.HasSuffix(path, "/history"):
