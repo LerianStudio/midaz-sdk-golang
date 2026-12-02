@@ -189,9 +189,7 @@ func validateDashboardWindow(operation string, window models.DashboardWindow) er
 // dashboardWindowParams renders a window into the period, start_date and
 // end_date values of the generated params. An empty field stays nil, so it is
 // left out of the query; a set field is sent exactly as given.
-func dashboardWindowParams(window models.DashboardWindow) (*string, *string, *string) {
-	var period, startDate, endDate *string
-
+func dashboardWindowParams(window models.DashboardWindow) (period, startDate, endDate *string) {
 	if window.Period != "" {
 		period = strPtr(window.Period)
 	}
