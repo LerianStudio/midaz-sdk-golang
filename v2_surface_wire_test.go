@@ -226,6 +226,10 @@ func TestV2SurfaceWirePaths(t *testing.T) {
 			_, err := c.V2.Balances.ListBalancesByExternalCode(ctx, "org-1", "led-1", "USD")
 			return err
 		}},
+		{"balances totals", http.MethodGet, ledgerScope + "/balances/metrics/totals", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Balances.GetBalanceTotals(ctx, "org-1", "led-1", "default", "BRL")
+			return err
+		}},
 
 		// --- operations -----------------------------------------------------
 		{"operations list", http.MethodGet, ledgerScope + "/accounts/acc-1/operations", func(ctx context.Context, c *Client) error {

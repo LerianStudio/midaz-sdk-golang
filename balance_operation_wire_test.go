@@ -143,6 +143,16 @@ func TestBalanceAndOperationWirePaths(t *testing.T) {
 			},
 		},
 		{
+			name:       "get balance totals",
+			wantMethod: http.MethodGet,
+			wantPath:   ledgerScope + "/balances/metrics/totals",
+			wantQuery:  map[string]string{"balance_key": "default", "asset_code": "BRL"},
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.V1.Balances.GetBalanceTotals(ctx, "org-1", "led-1", "default", "BRL")
+				return err
+			},
+		},
+		{
 			name:       "list account operations",
 			wantMethod: http.MethodGet,
 			wantPath:   ledgerScope + "/accounts/acc-1/operations",
