@@ -5,11 +5,15 @@ package entities
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
@@ -932,4 +936,124 @@ func derefString(v *string) string {
 	}
 
 	return *v
+}
+
+// capturedCreateTransactionRouteRequestJSON and
+// capturedClearOptionalRoutesRequestJSON are the bodies sent to a local Midaz
+// ledger on 2026-12-02 by the captures tr-org-criacao-com-alias-e-opcional and
+// tr-org-edicao-limpa-opcionais, which the server answered with 201 and 200.
+// The SDK's key order differs from the capture's, so the create body is
+// compared as JSON, not as bytes.
+const (
+	capturedCreateTransactionRouteRequestJSON = `{"title":"Pix out","description":"Pix out route","alias":"pix_out",` +
+		`"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"],` +
+		`"optionalOperationRoutes":["01a23816-8833-7057-9388-76cc64f4bb0d"],"metadata":{"channel":"pix"}}`
+	capturedClearOptionalRoutesRequestJSON = `{"title":"Pix out edited","optionalOperationRoutes":[]}`
+)
+
+// sameJSON reports whether two JSON documents decode to the same value.
+func sameJSON(t *testing.T, got, want string) bool {
+	t.Helper()
+
+	var gotValue, wantValue any
+
+	if err := json.Unmarshal([]byte(got), &gotValue); err != nil {
+		t.Fatalf("decode %q: %v", got, err)
+	}
+
+	if err := json.Unmarshal([]byte(want), &wantValue); err != nil {
+		t.Fatalf("decode %q: %v", want, err)
+	}
+
+	return reflect.DeepEqual(gotValue, wantValue)
+}
+
+// TestV2TransactionRouteWritesAliasAndOptionalRoutes pins both ends of a /v2
+// transaction-route write by ledger that carries alias and optional operation
+// routes: the exact body that left, the same document the live ledger accepted,
+// and the route that came back.
+func TestV2TransactionRouteWritesAliasAndOptionalRoutes(t *testing.T) {
+	base := "/v2/organizations/" + v2Org + "/ledgers/" + v2Ledger + "/transaction-routes"
+
+	t.Run("opcionais-na-criacao e alias-na-criacao", func(t *testing.T) {
+		const want = `{"title":"Pix out","description":"Pix out route","metadata":{"channel":"pix"},` +
+			`"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"],` +
+			`"alias":"pix_out","optionalOperationRoutes":["01a23816-8833-7057-9388-76cc64f4bb0d"]}`
+
+		var method, path, body string
+
+		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusCreated, capturedCreatedTransactionRouteJSON)
+
+		input := models.NewCreateTransactionRouteInput("Pix out", "Pix out route",
+			[]string{capturedSourceOperationRoute, capturedDestinationOpRoute}).
+			WithMetadata(map[string]any{"channel": "pix"}).
+			WithAlias("pix_out").
+			WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(capturedOptionalOpRoute)})
+
+		route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).Create(context.Background(), v2Org, v2Ledger, input)
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+
+		if method != http.MethodPost || path != base {
+			t.Fatalf("create req = %s %s, want POST %s", method, path, base)
+		}
+
+		if body != want {
+			t.Fatalf("body = %q, want exactly %q", body, want)
+		}
+
+		if !sameJSON(t, body, capturedCreateTransactionRouteRequestJSON) {
+			t.Fatalf("body = %q, want the document the ledger accepted: %q", body, capturedCreateTransactionRouteRequestJSON)
+		}
+
+		if route.Alias != "pix_out" || len(route.OptionalOperationRoutes) != 1 ||
+			route.OptionalOperationRoutes[0].ID.String() != capturedOptionalOpRoute {
+			t.Fatalf("Create returned alias %q and optional routes %+v, want pix_out and %s",
+				route.Alias, route.OptionalOperationRoutes, capturedOptionalOpRoute)
+		}
+	})
+
+	t.Run("opcionais-limpas-na-edicao", func(t *testing.T) {
+		var method, path, body string
+
+		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedClearedTransactionRouteJSON)
+
+		input := models.NewUpdateTransactionRouteInput().WithTitle("Pix out edited").WithOptionalOperationRoutes([]uuid.UUID{})
+
+		route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
+			Update(context.Background(), v2Org, v2Ledger, capturedTransactionRouteID, input)
+		if err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+
+		if method != http.MethodPatch || path != base+"/"+capturedTransactionRouteID {
+			t.Fatalf("update req = %s %s, want PATCH %s/%s", method, path, base, capturedTransactionRouteID)
+		}
+
+		// The SDK sends the same bytes the live ledger accepted.
+		if body != capturedClearOptionalRoutesRequestJSON {
+			t.Fatalf("body = %q, want exactly %q", body, capturedClearOptionalRoutesRequestJSON)
+		}
+
+		if route.Title != "Pix out edited" || route.Alias != "pix_out" || len(route.OptionalOperationRoutes) != 0 {
+			t.Fatalf("Update returned %+v, want the renamed route with no optional routes", route)
+		}
+	})
+
+	t.Run("edicao-so-de-alias-aceita", func(t *testing.T) {
+		var method, path, body string
+
+		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedClearedTransactionRouteJSON)
+
+		if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
+			Update(context.Background(), v2Org, v2Ledger, capturedTransactionRouteID,
+				models.NewUpdateTransactionRouteInput().WithAlias("pix_out")); err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+
+		if body != `{"alias":"pix_out"}` {
+			t.Fatalf("body = %q, want exactly %q", body, `{"alias":"pix_out"}`)
+		}
+	})
 }
