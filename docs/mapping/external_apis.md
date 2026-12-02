@@ -148,14 +148,14 @@ Ledger-plane accessors are grouped by the **server version that serves them**: `
 
 The grouping is a fact about the server, not a style choice. Midaz carries the version inside each operation path (`/v1/organizations`, `/v2/organizations`), deprecated all of /v1 while keeping it alive, and did not mirror every resource across the two. Grouping turns that asymmetry into a compile error rather than a 404. Base URLs carry no version — a `/v1` or `/v2` suffix on the Ledger base URL is rejected at construction.
 
-`V1Services`, 14 members:
+`V1Services`, 15 members:
 
-- `Client.V1.Organizations`, `Client.V1.Ledgers`, `Client.V1.Accounts`, `Client.V1.AccountTypes`, `Client.V1.Assets`, `Client.V1.Portfolios`, `Client.V1.Segments`, `Client.V1.OperationRoutes`, `Client.V1.TransactionRoutes`, `Client.V1.MetadataIndexes`, `Client.V1.Balances`, `Client.V1.Operations`, `Client.V1.Transactions`
+- `Client.V1.Organizations`, `Client.V1.Ledgers`, `Client.V1.Accounts`, `Client.V1.AccountTypes`, `Client.V1.Assets`, `Client.V1.Portfolios`, `Client.V1.Segments`, `Client.V1.OperationRoutes`, `Client.V1.TransactionRoutes`, `Client.V1.MetadataIndexes`, `Client.V1.Balances`, `Client.V1.Operations`, `Client.V1.Transactions`, `Client.V1.Dashboards`
 - `Client.V1.AssetRates` - **V1 only.** /v2 dropped the resource.
 
-`V2Services`, 26 members — wider than V1, and the surface to build against:
+`V2Services`, 27 members — wider than V1, and the surface to build against:
 
-- Dual-served families: `Client.V2.Organizations`, `Client.V2.Ledgers`, `Client.V2.Accounts`, `Client.V2.AccountTypes`, `Client.V2.Assets`, `Client.V2.Portfolios`, `Client.V2.Segments`, `Client.V2.OperationRoutes`, `Client.V2.TransactionRoutes`, `Client.V2.MetadataIndexes`, `Client.V2.Balances`, `Client.V2.Operations`, `Client.V2.Transactions`
+- Dual-served families: `Client.V2.Organizations`, `Client.V2.Ledgers`, `Client.V2.Accounts`, `Client.V2.AccountTypes`, `Client.V2.Assets`, `Client.V2.Portfolios`, `Client.V2.Segments`, `Client.V2.OperationRoutes`, `Client.V2.TransactionRoutes`, `Client.V2.MetadataIndexes`, `Client.V2.Balances`, `Client.V2.Operations`, `Client.V2.Transactions`, `Client.V2.Dashboards`
 - **V2 only** (Midaz removed these from /v1): `Client.V2.Holders`, `Client.V2.Instruments`, `Client.V2.Encryption`, `Client.V2.Composition`, `Client.V2.ProtectionAudit`, `Client.V2.BillingPackages`, `Client.V2.FeePackages`, `Client.V2.FeeEstimates`, `Client.V2.BillingCalculations`
 - **V2 only, never served on /v1** (Midaz 4.4.0+): `Client.V2.AccountPlans`
 - **V2 only**, contract adopted at Midaz 4.6.0: `Client.V2.FeeCharges`, `Client.V2.BillingCharges`, `Client.V2.FeeDebts`
@@ -520,6 +520,25 @@ To count any other span set `StartDate` and `EndDate` as `YYYY-MM-DD`, the **sam
 - `Delete(ctx, entityName, metadataKey)`
 
 `List` returns a non-paginated `[]models.MetadataIndex` slice. There are no `All` or `Pages` helpers because the service does not use the SDK `ListResponse` pagination envelope.
+
+### Dashboards
+
+Served on both surfaces: `V1.Dashboards` and `V2.Dashboards`. Midaz 4.6.0+. Read only.
+
+- `GetAssets(ctx, orgID, ledgerID)` - Sends `GET /v1/organizations/{orgID}/ledgers/{ledgerID}/dashboard/assets` on `V1.Dashboards`, and the same path under `/v2` on `V2.Dashboards`, with no body and no query, and returns `*models.LedgerDashboardAssets`: per asset, the `Asset` code, the number of `Accounts` that hold it and the summed `Available` and `OnHold` (decimals, decoded without floating point), plus `UpdatedAt`.
+- `GetMetrics(ctx, orgID, ledgerID, window)` - Sends `GET .../dashboard/metrics` with the window as query, and returns `*models.LedgerDashboardMetrics`: the `Total` of transactions in the window, `ByStatus` (a `map[string]int64` keyed by the status the server sends, unknown ones included), `VolumeByAsset` and `ReversalsByAsset` (`Asset`, decimal `Amount`, `Transactions`), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetVolume(ctx, orgID, ledgerID, window)` - Sends `GET .../dashboard/volume` with the window as query, and returns `*models.LedgerDashboardVolume`: the `Points` of the series (`Date` as `yyyy-mm-dd` text, `Transactions`, `ByAsset`), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+
+**The window: `models.DashboardWindow`.** Three strings, `Period`, `StartDate` and `EndDate`, sent as `period`, `start_date` and `end_date` exactly as given (no trimming, no reformatting); an empty field is left out of the query. The zero value sends no window, and the server answers for its default, the last 30 days. The server accepts `Period` `7d`, `30d` or `90d`, and a date as RFC3339, `yyyy-mm-dd` or `yyyy-mm-dd hh:mm:ss` (the last two read in UTC); an end at `00:00:00` or `23:59:59` covers that whole day in its own time zone, and the window may not exceed 90 days. `Period` and the dates are mutually exclusive. `GetAssets` takes no window: it is the position now, read from the balances.
+
+**What is refused, and where.** The SDK refuses before sending an empty or unsafe organization or ledger id, and an ambiguous window: a `Period` together with any date, or only one of the two dates (a validation error naming the operation; a blank `Period` is not empty and counts as set). Every other window value goes to the server, which refuses an unknown period, a malformed date or a window longer than 90 days with `400`/`0498`. Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`) in both the `/v2` `problem+json` and the `/v1` legacy shape. A `2xx` that lacks a top-level field the contract requires (an empty body, `null`, `{}`, an object missing any of them, or carrying a non-list one as `null`) is a response-decode error with a nil result; a list sent as `null` is accepted and delivered as a nil slice, and zeros are delivered. Only the top level is checked, not the fields of the list items. A `503` is retried by the default read retry policy. Against a server without the routes the SDK passes the `404`/`0484` refusal on (inferred from the answer for a route that does not exist; not executed against an older server; the server version is not checked first).
+
+**Reading the answers.**
+
+- The server sends each answer with `Cache-Control: private, max-age=60`, so it may be up to 60 seconds old; `UpdatedAt` says when it was computed.
+- A ledger that does not exist answers `GetAssets` with no positions and `GetMetrics` with zeros and empty lists, not an error.
+- Amounts are per asset and are never summed across assets. `VolumeByAsset` is the gross settled volume (transactions in status `APPROVED`), reversal legs included; `ReversalsByAsset` is the part of it made of reversal legs. A net volume cannot be derived from the two alone.
+- The volume series has one point per UTC day the window touches, days without transactions included, in the order the server sent them. The window is not aligned to midnight, so a `7d` window may answer eight points.
 
 ### CRM services
 
