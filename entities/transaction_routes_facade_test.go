@@ -12,7 +12,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
@@ -326,4 +329,419 @@ func TestTransactionRoutesFacade_WriteReplaySafe(t *testing.T) {
 func newTestTransactionRoutesFacade(t *testing.T, srv *httptest.Server) *transactionRoutesFacade {
 	t.Helper()
 	return newTransactionRoutesFacade(newTestLedgerClient(t, srv), true)
+}
+
+// assertRefusedOnV1 checks one /v1 refusal of a /v2-only transaction-route
+// item: a validation error naming the item and the /v2 method, and a literal
+// zero requests on the server.
+func assertRefusedOnV1(t *testing.T, err error, requests *atomic.Int32, item, v2Method string) {
+	t.Helper()
+
+	if err == nil {
+		t.Fatalf("the /v1 facade must refuse %s, not send or drop it", item)
+	}
+
+	if !sdkerrors.IsValidationError(err) {
+		t.Fatalf("want a validation error, got %v", err)
+	}
+
+	for _, want := range []string{item, v2Method} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("the refusal must name %s, got %v", want, err)
+		}
+	}
+
+	if got := requests.Load(); got != 0 {
+		t.Fatalf("requests = %d, want 0", got)
+	}
+}
+
+// TestTransactionRoutesFacade_V1RefusesTheAliasFilter pins that the /v1 list,
+// and the two iterators built on it, refuse the alias filter before any
+// request: the /v1 server ignores it and returns every route.
+func TestTransactionRoutesFacade_V1RefusesTheAliasFilter(t *testing.T) {
+	opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Alias: "pix_out"}}
+
+	calls := []struct {
+		name string
+		call func(f *transactionRoutesFacade) error
+	}{
+		{"List", func(f *transactionRoutesFacade) error {
+			_, err := f.List(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, opts)
+			return err
+		}},
+		{"Pages", func(f *transactionRoutesFacade) error {
+			return firstSeqError(f.Pages(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, opts))
+		}},
+		{"All", func(f *transactionRoutesFacade) error {
+			return firstSeqError(f.All(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, opts))
+		}},
+	}
+
+	for _, tt := range calls {
+		t.Run("v1-filtro-alias-recusado/"+tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+
+			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{"items":[]}`)))
+			assertRefusedOnV1(t, err, &requests, "Alias", "V2.TransactionRoutes.List")
+		})
+	}
+}
+
+// TestTransactionRoutesFacade_V1RefusesV2OnlyBodyFields pins that /v1 Create
+// and Update refuse alias and optionalOperationRoutes before any request: the
+// /v1 server rejects both fields with code 0053. Update refuses the empty
+// optional list too, because it would be sent as [].
+func TestTransactionRoutesFacade_V1RefusesV2OnlyBodyFields(t *testing.T) {
+	const id = "55555555-5555-5555-5555-555555555555"
+
+	optional := []uuid.UUID{uuid.MustParse("77777777-7777-7777-7777-777777777777")}
+
+	newCreate := func() *models.CreateTransactionRouteInput {
+		return models.NewCreateTransactionRouteInput("Settlement", "settlement route", []string{"66666666-6666-6666-6666-666666666666"})
+	}
+
+	calls := []struct {
+		name     string
+		item     string
+		v2Method string
+		call     func(f *transactionRoutesFacade) error
+	}{
+		{"v1-alias-no-corpo-recusado/Create", "alias", "V2.TransactionRoutes.Create", func(f *transactionRoutesFacade) error {
+			_, err := f.Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, newCreate().WithAlias("pix_out"))
+			return err
+		}},
+		// A malformed alias gets the /v2 answer, not the alias format rule.
+		{"v1-alias-no-corpo-recusado/Create with a malformed alias", "alias", "V2.TransactionRoutes.Create", func(f *transactionRoutesFacade) error {
+			_, err := f.Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, newCreate().WithAlias("pix out"))
+			return err
+		}},
+		{"v1-alias-no-corpo-recusado/Update", "alias", "V2.TransactionRoutes.Update", func(f *transactionRoutesFacade) error {
+			_, err := f.Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id,
+				models.NewUpdateTransactionRouteInput().WithAlias("pix_out"))
+			return err
+		}},
+		{"v1-opcionais-no-corpo-recusadas/Create", "optionalOperationRoutes", "V2.TransactionRoutes.Create", func(f *transactionRoutesFacade) error {
+			_, err := f.Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, newCreate().WithOptionalOperationRoutes(optional))
+			return err
+		}},
+		{"v1-opcionais-no-corpo-recusadas/Update", "optionalOperationRoutes", "V2.TransactionRoutes.Update", func(f *transactionRoutesFacade) error {
+			_, err := f.Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id,
+				models.NewUpdateTransactionRouteInput().WithOptionalOperationRoutes(optional))
+			return err
+		}},
+		{"v1-opcionais-no-corpo-recusadas/Update with the empty list", "optionalOperationRoutes", "V2.TransactionRoutes.Update", func(f *transactionRoutesFacade) error {
+			_, err := f.Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id,
+				models.NewUpdateTransactionRouteInput().WithTitle("Renamed").WithOptionalOperationRoutes([]uuid.UUID{}))
+			return err
+		}},
+	}
+
+	for _, tt := range calls {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+
+			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{"id":"`+id+`"}`)))
+			assertRefusedOnV1(t, err, &requests, tt.item, tt.v2Method)
+		})
+	}
+}
+
+// TestTransactionRoutesFacade_V1CreateSendsAnEmptyOptionalList pins that /v1
+// Create refuses only a non-empty optional list: an empty one is omitted from
+// the body, so the request goes out as before.
+func TestTransactionRoutesFacade_V1CreateSendsAnEmptyOptionalList(t *testing.T) {
+	var method, path, body string
+
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK,
+		`{"id":"55555555-5555-5555-5555-555555555555","title":"Settlement"}`)
+
+	_, err := newTestTransactionRoutesFacade(t, srv).Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
+		models.NewCreateTransactionRouteInput("Settlement", "settlement route", []string{"66666666-6666-6666-6666-666666666666"}).
+			WithOptionalOperationRoutes([]uuid.UUID{}))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	const want = `{"title":"Settlement","description":"settlement route","metadata":null,"operationRoutes":["66666666-6666-6666-6666-666666666666"]}`
+	if method != http.MethodPost || path != transactionRoutesBase() || body != want {
+		t.Fatalf("create req = %s %s %q, want POST %s %q", method, path, body, transactionRoutesBase(), want)
+	}
+}
+
+// TestTransactionRoutesFacade_V1NilInputKeepsTheCurrentError pins that the new
+// refusals do not intercept a nil input: Create and Update still return the
+// input validation error, with no request.
+func TestTransactionRoutesFacade_V1NilInputKeepsTheCurrentError(t *testing.T) {
+	calls := []struct {
+		name string
+		call func(f *transactionRoutesFacade) error
+	}{
+		{"Create", func(f *transactionRoutesFacade) error {
+			_, err := f.Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, nil)
+			return err
+		}},
+		{"Update", func(f *transactionRoutesFacade) error {
+			_, err := f.Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
+				"55555555-5555-5555-5555-555555555555", nil)
+			return err
+		}},
+	}
+
+	for _, tt := range calls {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+
+			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{}`)))
+			if err == nil || !sdkerrors.IsValidationError(err) || !strings.Contains(err.Error(), "input cannot be nil") {
+				t.Fatalf("err = %v, want the input validation error", err)
+			}
+
+			if got := requests.Load(); got != 0 {
+				t.Fatalf("requests = %d, want 0", got)
+			}
+		})
+	}
+}
+
+// unchangedWriteRequest is what unchangedWriteServer records of a write.
+type unchangedWriteRequest struct {
+	method, path, rawQuery, body string
+	idempotencyKeys              []string
+}
+
+// unchangedWriteServer records the method, path, raw query, body and
+// X-Idempotency values of every request and answers each one with 200 and
+// response.
+func unchangedWriteServer(t *testing.T, got *unchangedWriteRequest, response string) *httptest.Server {
+	t.Helper()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+
+		*got = unchangedWriteRequest{
+			method:          r.Method,
+			path:            r.URL.Path,
+			rawQuery:        r.URL.RawQuery,
+			body:            string(raw),
+			idempotencyKeys: r.Header.Values(idempotencyHeader),
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(response))
+	}))
+
+	t.Cleanup(srv.Close)
+
+	return srv
+}
+
+// TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields pins that, without
+// alias and optional routes, /v1 and /v2-by-ledger Create and Update send the
+// request they sent before: method, path, an empty query, the body, and no
+// X-Idempotency under the default configuration. The literals are what
+// origin/develop sends for the same inputs.
+func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
+	const (
+		id         = "55555555-5555-5555-5555-555555555555"
+		opRoute1   = "66666666-6666-6666-6666-666666666666"
+		opRoute2   = "77777777-7777-7777-7777-777777777777"
+		wantCreate = `{"title":"Settlement","description":"settlement route","metadata":{"channel":"pix"},` +
+			`"operationRoutes":["66666666-6666-6666-6666-666666666666","77777777-7777-7777-7777-777777777777"]}`
+		wantUpdate = `{"title":"Renamed","description":"renamed route","metadata":{"channel":"pix"},` +
+			`"operationRoutes":["77777777-7777-7777-7777-777777777777"]}`
+	)
+
+	type writer interface {
+		Create(ctx context.Context, orgID, ledgerID string, input *models.CreateTransactionRouteInput) (*models.TransactionRoute, error)
+		Update(ctx context.Context, orgID, ledgerID, id string, input *models.UpdateTransactionRouteInput) (*models.TransactionRoute, error)
+	}
+
+	// Each facade is built with enableIdempotency false, the client default.
+	surfaces := []struct {
+		name           string
+		collectionPath string
+		facade         func(srv *httptest.Server) writer
+	}{
+		{
+			"V1",
+			"/v1/organizations/11111111-1111-1111-1111-111111111111/ledgers/22222222-2222-2222-2222-222222222222/transaction-routes",
+			func(srv *httptest.Server) writer {
+				return newTransactionRoutesFacade(newTestLedgerClient(t, srv), false)
+			},
+		},
+		{
+			"V2",
+			"/v2/organizations/11111111-1111-1111-1111-111111111111/ledgers/22222222-2222-2222-2222-222222222222/transaction-routes",
+			func(srv *httptest.Server) writer {
+				return newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), false)
+			},
+		},
+	}
+
+	assertRequest := func(t *testing.T, got unchangedWriteRequest, method, path, body string) {
+		t.Helper()
+
+		if got.method != method || got.path != path {
+			t.Fatalf("req = %s %s, want %s %s", got.method, got.path, method, path)
+		}
+
+		if got.rawQuery != "" {
+			t.Fatalf("query = %q, want none", got.rawQuery)
+		}
+
+		if got.body != body {
+			t.Fatalf("body = %q, want exactly %q", got.body, body)
+		}
+
+		if len(got.idempotencyKeys) != 0 {
+			t.Fatalf("X-Idempotency = %q, want the header absent under the default configuration", got.idempotencyKeys)
+		}
+	}
+
+	for _, surface := range surfaces {
+		t.Run("corpo-de-criacao-inalterado/"+surface.name, func(t *testing.T) {
+			var got unchangedWriteRequest
+
+			srv := unchangedWriteServer(t, &got, `{"id":"`+id+`"}`)
+
+			_, err := surface.facade(srv).Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
+				models.NewCreateTransactionRouteInput("Settlement", "settlement route", []string{opRoute1, opRoute2}).
+					WithMetadata(map[string]any{"channel": "pix"}))
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+
+			assertRequest(t, got, http.MethodPost, surface.collectionPath, wantCreate)
+		})
+
+		t.Run("corpo-de-edicao-inalterado/"+surface.name, func(t *testing.T) {
+			var got unchangedWriteRequest
+
+			srv := unchangedWriteServer(t, &got, `{"id":"`+id+`"}`)
+
+			routes := []uuid.UUID{uuid.MustParse(opRoute2)}
+
+			_, err := surface.facade(srv).Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id,
+				&models.UpdateTransactionRouteInput{
+					Title:           "Renamed",
+					Description:     "renamed route",
+					Metadata:        map[string]any{"channel": "pix"},
+					OperationRoutes: &routes,
+				})
+			if err != nil {
+				t.Fatalf("Update: %v", err)
+			}
+
+			assertRequest(t, got, http.MethodPatch, surface.collectionPath+"/"+id, wantUpdate)
+		})
+	}
+}
+
+// TestTransactionRoutesFacade_V1RefusalsRunAfterTheEarlierChecks pins the
+// order of the /v1 refusals: a bad path id on Create and Update, and opts the
+// list refuses, are answered with the error they get today, not with the
+// "use /v2" refusal, and no request is sent. Each row compares the error with
+// the one the same call returns without the alias.
+func TestTransactionRoutesFacade_V1RefusalsRunAfterTheEarlierChecks(t *testing.T) {
+	const id = "55555555-5555-5555-5555-555555555555"
+
+	newCreate := func() *models.CreateTransactionRouteInput {
+		return models.NewCreateTransactionRouteInput("Settlement", "settlement route", []string{"66666666-6666-6666-6666-666666666666"})
+	}
+
+	overLimit := models.TransactionRoutesListOpts{CursorListOpts: models.CursorListOpts{Limit: models.MaxLimit + 1}}
+
+	calls := []struct {
+		name      string
+		withAlias func(f *transactionRoutesFacade) error
+		without   func(f *transactionRoutesFacade) error
+	}{
+		{
+			"Create with an empty orgID",
+			func(f *transactionRoutesFacade) error {
+				_, err := f.Create(context.Background(), "", transactionRoutesLedgerID, newCreate().WithAlias("pix_out"))
+				return err
+			},
+			func(f *transactionRoutesFacade) error {
+				_, err := f.Create(context.Background(), "", transactionRoutesLedgerID, newCreate())
+				return err
+			},
+		},
+		{
+			"Create with an empty ledgerID",
+			func(f *transactionRoutesFacade) error {
+				_, err := f.Create(context.Background(), transactionRoutesOrgID, "", newCreate().WithAlias("pix_out"))
+				return err
+			},
+			func(f *transactionRoutesFacade) error {
+				_, err := f.Create(context.Background(), transactionRoutesOrgID, "", newCreate())
+				return err
+			},
+		},
+		{
+			"Update with an empty orgID",
+			func(f *transactionRoutesFacade) error {
+				_, err := f.Update(context.Background(), "", transactionRoutesLedgerID, id, models.NewUpdateTransactionRouteInput().WithAlias("pix_out"))
+				return err
+			},
+			func(f *transactionRoutesFacade) error {
+				_, err := f.Update(context.Background(), "", transactionRoutesLedgerID, id, models.NewUpdateTransactionRouteInput().WithTitle("Renamed"))
+				return err
+			},
+		},
+		{
+			"Update with an empty ledgerID",
+			func(f *transactionRoutesFacade) error {
+				_, err := f.Update(context.Background(), transactionRoutesOrgID, "", id, models.NewUpdateTransactionRouteInput().WithAlias("pix_out"))
+				return err
+			},
+			func(f *transactionRoutesFacade) error {
+				_, err := f.Update(context.Background(), transactionRoutesOrgID, "", id, models.NewUpdateTransactionRouteInput().WithTitle("Renamed"))
+				return err
+			},
+		},
+		{
+			"List with a limit over the maximum",
+			func(f *transactionRoutesFacade) error {
+				opts := overLimit
+				opts.Filters.Alias = "pix_out"
+
+				_, err := f.List(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, opts)
+
+				return err
+			},
+			func(f *transactionRoutesFacade) error {
+				_, err := f.List(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, overLimit)
+				return err
+			},
+		},
+	}
+
+	for _, tt := range calls {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+
+			facade := newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusOK, `{"items":[]}`))
+
+			want := tt.without(facade)
+			if want == nil {
+				t.Fatal("the call without alias must fail too, or the row proves nothing")
+			}
+
+			err := tt.withAlias(facade)
+			if err == nil || err.Error() != want.Error() {
+				t.Fatalf("err = %v, want the earlier check's error %v", err, want)
+			}
+
+			if strings.Contains(err.Error(), "V2.TransactionRoutes") {
+				t.Fatalf("err = %v, want the earlier check, not the /v2 refusal", err)
+			}
+
+			if got := requests.Load(); got != 0 {
+				t.Fatalf("requests = %d, want 0", got)
+			}
+		})
+	}
 }
