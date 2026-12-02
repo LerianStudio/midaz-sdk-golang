@@ -256,17 +256,23 @@ func dbWithout(t *testing.T, body, field string, asNull bool) string {
 func TestDashboardsFacade_Reads(t *testing.T) {
 	byStatusAllZero := map[string]int64{"APPROVED": 0, "CANCELED": 0, "CREATED": 0, "NOTED": 0, "PENDING": 0}
 
-	tests := []struct {
+	type readRow struct {
 		scenario  string
 		surface   string
 		path      string
 		body      string
 		wantQuery url.Values // nil: the request carries no query at all
 		read      func(t *testing.T, f dbFacade)
-	}{
+	}
+
+	// Six rows below, plus three per version.
+	tests := make([]readRow, 0, 12)
+	tests = append(tests, []readRow{
 		{
 			scenario: "ledger-assets-lidos-v2", surface: "v2", path: "/dashboard/assets", body: dbAssets,
 			read: func(t *testing.T, f dbFacade) {
+				t.Helper()
+
 				got, err := f.GetAssets(context.Background(), dbOrgID, dbLedgerID)
 				require.NoError(t, err)
 				require.Len(t, got.Assets, 1)
@@ -280,6 +286,8 @@ func TestDashboardsFacade_Reads(t *testing.T) {
 		{
 			scenario: "ledger-assets-lidos-v1", surface: "v1", path: "/dashboard/assets", body: dbAssets,
 			read: func(t *testing.T, f dbFacade) {
+				t.Helper()
+
 				got, err := f.GetAssets(context.Background(), dbOrgID, dbLedgerID)
 				require.NoError(t, err)
 				require.Len(t, got.Assets, 1)
@@ -293,6 +301,8 @@ func TestDashboardsFacade_Reads(t *testing.T) {
 		{
 			scenario: "ledger-metrics-lidas-v2", surface: "v2", path: "/dashboard/metrics", body: dbMetricsDefault,
 			read: func(t *testing.T, f dbFacade) {
+				t.Helper()
+
 				got, err := f.GetMetrics(context.Background(), dbOrgID, dbLedgerID, models.DashboardWindow{})
 				require.NoError(t, err)
 				assert.Equal(t, int64(71), got.Total)
@@ -308,6 +318,8 @@ func TestDashboardsFacade_Reads(t *testing.T) {
 			scenario: "ledger-metrics-lidas-v1", surface: "v1", path: "/dashboard/metrics", body: dbMetrics7dV1,
 			wantQuery: url.Values{"period": {"7d"}},
 			read: func(t *testing.T, f dbFacade) {
+				t.Helper()
+
 				got, err := f.GetMetrics(context.Background(), dbOrgID, dbLedgerID, models.DashboardWindow{Period: "7d"})
 				require.NoError(t, err)
 				assert.Equal(t, int64(0), got.Total)
@@ -321,6 +333,8 @@ func TestDashboardsFacade_Reads(t *testing.T) {
 			scenario: "ledger-volume-lido-v2", surface: "v2", path: "/dashboard/volume", body: dbVolume7d,
 			wantQuery: url.Values{"period": {"7d"}},
 			read: func(t *testing.T, f dbFacade) {
+				t.Helper()
+
 				got, err := f.GetVolume(context.Background(), dbOrgID, dbLedgerID, models.DashboardWindow{Period: "7d"})
 				require.NoError(t, err)
 				assertDBDates(t, []string{
@@ -336,6 +350,8 @@ func TestDashboardsFacade_Reads(t *testing.T) {
 			scenario: "ledger-volume-lido-v1", surface: "v1", path: "/dashboard/volume", body: dbVolumeDatesV1,
 			wantQuery: url.Values{"start_date": {"2026-11-30"}, "end_date": {"2026-12-02"}},
 			read: func(t *testing.T, f dbFacade) {
+				t.Helper()
+
 				got, err := f.GetVolume(context.Background(), dbOrgID, dbLedgerID,
 					models.DashboardWindow{StartDate: "2026-11-30", EndDate: "2026-12-02"})
 				require.NoError(t, err)
@@ -344,23 +360,18 @@ func TestDashboardsFacade_Reads(t *testing.T) {
 				assertDBInstant(t, "2026-12-03T00:00:00Z", got.WindowEnd)
 			},
 		},
-	}
+	}...)
 
 	// The scenarios below hold on both versions.
 	for _, s := range []string{"v1", "v2"} {
-		tests = append(tests, []struct {
-			scenario  string
-			surface   string
-			path      string
-			body      string
-			wantQuery url.Values
-			read      func(t *testing.T, f dbFacade)
-		}{
+		tests = append(tests, []readRow{
 			{
 				// Captured on /v2 (ledger-assets-v2-ledger-inexistente), served
 				// here on both versions.
 				scenario: "ledger-assets-vazios-entregues/" + s, surface: s, path: "/dashboard/assets", body: dbAssetsUnknownLedger,
 				read: func(t *testing.T, f dbFacade) {
+					t.Helper()
+
 					got, err := f.GetAssets(context.Background(), dbOrgID, dbLedgerID)
 					require.NoError(t, err)
 					require.NotNil(t, got)
@@ -372,6 +383,8 @@ func TestDashboardsFacade_Reads(t *testing.T) {
 			{
 				scenario: "ledger-metrics-status-desconhecido-entregue/" + s, surface: s, path: "/dashboard/metrics", body: dbMetricsUnknownStatus,
 				read: func(t *testing.T, f dbFacade) {
+					t.Helper()
+
 					got, err := f.GetMetrics(context.Background(), dbOrgID, dbLedgerID, models.DashboardWindow{})
 					require.NoError(t, err)
 					assert.Equal(t, int64(72), got.Total)
@@ -381,6 +394,8 @@ func TestDashboardsFacade_Reads(t *testing.T) {
 			{
 				scenario: "ledger-volume-ponto-com-ativos/" + s, surface: s, path: "/dashboard/volume", body: dbVolumePointWithAssets,
 				read: func(t *testing.T, f dbFacade) {
+					t.Helper()
+
 					got, err := f.GetVolume(context.Background(), dbOrgID, dbLedgerID, models.DashboardWindow{})
 					require.NoError(t, err)
 					require.Len(t, got.Points, 2)
@@ -590,18 +605,64 @@ func TestDashboardsFacade_WindowValueReachesTheServer(t *testing.T) {
 	}
 }
 
-func TestDashboardsFacade_ServerRefusalsKeepStatusAndCode(t *testing.T) {
-	type refusal struct {
-		name        string
-		windowed    bool // only the reads that take a window
-		status      int
-		contentType string
-		body        string
-		wantCode    string // empty: the body carries no code
+// dbRefusal is one server refusal served to a dashboard read.
+type dbRefusal struct {
+	name        string
+	windowed    bool // only the reads that take a window
+	status      int
+	contentType string
+	body        string
+	wantCode    string // empty: the body carries no code
+}
+
+// checkDBServerRefusal serves tt to read r of surface s and checks that the
+// refusal comes back with its status and code, no result, and exactly one
+// request on the read's path.
+func checkDBServerRefusal(t *testing.T, s dbSurface, r dbRead, tt dbRefusal) {
+	t.Helper()
+
+	var (
+		mu    sync.Mutex
+		paths []string
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		paths = append(paths, req.URL.Path)
+		mu.Unlock()
+
+		w.Header().Set("Content-Type", tt.contentType)
+		w.WriteHeader(tt.status)
+		_, _ = w.Write([]byte(tt.body))
+	}))
+	t.Cleanup(srv.Close)
+
+	window := models.DashboardWindow{}
+	if tt.windowed {
+		window.Period = "15d"
 	}
 
+	ok, err := r.call(context.Background(), s.facade(newTestLedgerClient(t, srv)), dbOrgID, dbLedgerID, window)
+	require.Error(t, err)
+
+	var sdkErr *sdkerrors.Error
+	require.ErrorAs(t, err, &sdkErr)
+	assert.Equal(t, tt.status, sdkerrors.GetStatusCode(err))
+
+	if tt.wantCode != "" {
+		assert.Equal(t, tt.wantCode, sdkErr.APICode)
+	}
+
+	assert.False(t, ok)
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, []string{s.prefix + dbScope + r.path}, paths, "one request, and no alternative path is tried")
+}
+
+func TestDashboardsFacade_ServerRefusalsKeepStatusAndCode(t *testing.T) {
 	for _, s := range dbSurfaces() {
-		refusals := []refusal{
+		refusals := []dbRefusal{
 			// ledger-janela-invalida-repassada-v1, ledger-janela-invalida-repassada-v2:
 			// captured bodies
 			{"ledger-janela-invalida-repassada-" + s.name, true, http.StatusBadRequest, s.refusalType, s.windowBody, "0498"},
@@ -618,43 +679,7 @@ func TestDashboardsFacade_ServerRefusalsKeepStatusAndCode(t *testing.T) {
 				}
 
 				t.Run(tt.name+"/"+r.name, func(t *testing.T) {
-					var (
-						mu    sync.Mutex
-						paths []string
-					)
-
-					srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-						mu.Lock()
-						paths = append(paths, req.URL.Path)
-						mu.Unlock()
-
-						w.Header().Set("Content-Type", tt.contentType)
-						w.WriteHeader(tt.status)
-						_, _ = w.Write([]byte(tt.body))
-					}))
-					t.Cleanup(srv.Close)
-
-					window := models.DashboardWindow{}
-					if tt.windowed {
-						window.Period = "15d"
-					}
-
-					ok, err := r.call(context.Background(), s.facade(newTestLedgerClient(t, srv)), dbOrgID, dbLedgerID, window)
-					require.Error(t, err)
-
-					var sdkErr *sdkerrors.Error
-					require.ErrorAs(t, err, &sdkErr)
-					assert.Equal(t, tt.status, sdkerrors.GetStatusCode(err))
-
-					if tt.wantCode != "" {
-						assert.Equal(t, tt.wantCode, sdkErr.APICode)
-					}
-
-					assert.False(t, ok)
-
-					mu.Lock()
-					defer mu.Unlock()
-					assert.Equal(t, []string{s.prefix + dbScope + r.path}, paths, "one request, and no alternative path is tried")
+					checkDBServerRefusal(t, s, r, tt)
 				})
 			}
 		}
