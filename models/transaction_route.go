@@ -3,6 +3,7 @@ package models
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
@@ -22,6 +23,19 @@ type TransactionRoute struct {
 	CreatedAt       time.Time        `json:"createdAt" example:"2025-01-01T00:00:00Z"`
 	UpdatedAt       time.Time        `json:"updatedAt" example:"2025-01-01T00:00:00Z"`
 	DeletedAt       *time.Time       `json:"deletedAt" example:"2025-01-01T00:00:00Z"`
+
+	// Alias is the transaction route's alias, served by the /v2 routes of
+	// Midaz v4.5.0 or later. It is empty when the route has no alias, when the
+	// server is older, and on every /v1 response: the /v1 surface does not
+	// serve it and refuses it in a request body.
+	Alias string `json:"alias,omitempty" example:"pix_out"`
+
+	// OptionalOperationRoutes are the operation routes the transaction route
+	// accepts but does not require, in the order the server serves them.
+	// Served by the /v2 routes of Midaz v4.3.0 or later. It is empty when the
+	// route has none, when the server is older, and on every /v1 response: the
+	// /v1 surface does not serve it and refuses it in a request body.
+	OptionalOperationRoutes []OperationRoute `json:"optionalOperationRoutes,omitempty"`
 }
 
 // CreateTransactionRouteInput is the SDK-native transaction-route creation payload.
@@ -30,6 +44,21 @@ type CreateTransactionRouteInput struct {
 	Description     string         `json:"description,omitempty" example:"Settlement route for service charges"`
 	Metadata        map[string]any `json:"metadata"`
 	OperationRoutes []uuid.UUID    `json:"operationRoutes,omitempty" format:"uuid"`
+
+	// Alias is the optional alias of the new transaction route: 1 to 100
+	// letters, digits, '_' or '-', and not read as a UUID, with or without
+	// hyphens. Validate refuses any other value; the value is sent as typed.
+	// Empty is omitted from the body. Valid on /v2 only, from Midaz v4.5.0;
+	// the /v1 facade refuses a filled alias before sending, because the /v1
+	// server rejects the field (code 0053).
+	Alias string `json:"alias,omitempty" example:"pix_out"`
+
+	// OptionalOperationRoutes are the IDs of the operation routes the new
+	// transaction route accepts but does not require. An empty list is omitted
+	// from the body, and the server then assumes none. Valid on /v2 only, from
+	// Midaz v4.3.0; the /v1 facade refuses a non-empty list before sending,
+	// because the /v1 server rejects the field (code 0053).
+	OptionalOperationRoutes []uuid.UUID `json:"optionalOperationRoutes,omitempty" format:"uuid"`
 
 	// parseErr stashes any UUID-parse failure from NewCreateTransactionRouteInput
 	// so it can surface from Validate(). Unexported, deliberately tag-free.
@@ -62,6 +91,10 @@ func (input *CreateTransactionRouteInput) Validate() error {
 		errs.Append("operationRoutes", "is required")
 	}
 
+	if input.Alias != "" && !isValidRouteAlias(input.Alias) {
+		errs.Append("alias", routeAliasRule)
+	}
+
 	if input.Metadata != nil {
 		if err := core.ValidateMetadata(input.Metadata); err != nil {
 			errs.Append("metadata", "invalid: "+err.Error())
@@ -82,6 +115,24 @@ type UpdateTransactionRouteInput struct {
 	Description     string         `json:"description,omitempty" example:"Settlement route for service charges"`
 	Metadata        map[string]any `json:"metadata,omitempty"`
 	OperationRoutes *[]uuid.UUID   `json:"operationRoutes,omitempty" format:"uuid"`
+
+	// Alias sets the alias of a transaction route that has none: 1 to 100
+	// letters, digits, '_' or '-', and not read as a UUID, with or without
+	// hyphens. Validate refuses any other value; the value is sent as typed.
+	// Empty is omitted from the body, so the SDK never asks to remove an
+	// alias; the server refuses to change or remove one already set (code
+	// 0584). Valid on /v2 only, from Midaz v4.5.0; the /v1 facade refuses a
+	// filled alias before sending, because the /v1 server rejects the field
+	// (code 0053).
+	Alias string `json:"alias,omitempty" example:"pix_out"`
+
+	// OptionalOperationRoutes replaces the IDs of the operation routes the
+	// transaction route accepts but does not require. A nil pointer leaves
+	// them unchanged and is omitted from the body; a pointer to an empty list
+	// is sent as [] and clears them. Valid on /v2 only, from Midaz v4.3.0; the
+	// /v1 facade refuses any non-nil value before sending, the empty list
+	// included, because the /v1 server rejects the field (code 0053).
+	OptionalOperationRoutes *[]uuid.UUID `json:"optionalOperationRoutes,omitempty" format:"uuid"`
 }
 
 // Validate validates the UpdateTransactionRouteInput fields.
@@ -99,6 +150,10 @@ func (input *UpdateTransactionRouteInput) Validate() error {
 	appendRouteTextLength(&errs, input.Title, maxRouteTitleLength, "title")
 	appendRouteTextLength(&errs, input.Description, maxRouteDescriptionLength, "description")
 
+	if input.Alias != "" && !isValidRouteAlias(input.Alias) {
+		errs.Append("alias", routeAliasRule)
+	}
+
 	if input.Metadata != nil {
 		if err := core.ValidateMetadata(input.Metadata); err != nil {
 			errs.Append("metadata", "invalid: "+err.Error())
@@ -113,7 +168,8 @@ func (input *UpdateTransactionRouteInput) hasChanges() bool {
 		return false
 	}
 
-	return input.Title != "" || input.Description != "" || input.Metadata != nil || input.OperationRoutes != nil
+	return input.Title != "" || input.Description != "" || input.Metadata != nil || input.OperationRoutes != nil ||
+		input.Alias != "" || input.OptionalOperationRoutes != nil
 }
 
 // NewCreateTransactionRouteInput creates a new CreateTransactionRouteInput with required fields.
@@ -163,6 +219,44 @@ func (input *CreateTransactionRouteInput) WithMetadata(metadata map[string]any) 
 	}
 
 	input.Metadata = cloneAnyMap(metadata)
+
+	return input
+}
+
+// WithAlias sets the alias for CreateTransactionRouteInput. Valid on /v2 only,
+// from Midaz v4.5.0; the /v1 facade refuses it. Validate checks the format.
+//
+// Parameters:
+//   - alias: The alias of the new transaction route, sent as typed
+//
+// Returns:
+//   - A pointer to the modified CreateTransactionRouteInput for method chaining
+func (input *CreateTransactionRouteInput) WithAlias(alias string) *CreateTransactionRouteInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Alias = alias
+
+	return input
+}
+
+// WithOptionalOperationRoutes sets the optional operation routes for
+// CreateTransactionRouteInput. The list is copied; an empty list is omitted
+// from the body. Valid on /v2 only, from Midaz v4.3.0; the /v1 facade refuses
+// a non-empty list.
+//
+// Parameters:
+//   - routes: The IDs of the operation routes the route accepts but does not require
+//
+// Returns:
+//   - A pointer to the modified CreateTransactionRouteInput for method chaining
+func (input *CreateTransactionRouteInput) WithOptionalOperationRoutes(routes []uuid.UUID) *CreateTransactionRouteInput {
+	if input == nil {
+		return nil
+	}
+
+	input.OptionalOperationRoutes = slices.Clone(routes)
 
 	return input
 }
@@ -222,6 +316,51 @@ func (input *UpdateTransactionRouteInput) WithMetadata(metadata map[string]any) 
 	}
 
 	input.Metadata = cloneAnyMap(metadata)
+
+	return input
+}
+
+// WithAlias sets the alias for UpdateTransactionRouteInput, for a route that
+// has none. Valid on /v2 only, from Midaz v4.5.0; the /v1 facade refuses it.
+// Validate checks the format, and the server refuses to change an alias
+// already set (code 0584).
+//
+// Parameters:
+//   - alias: The alias of the transaction route, sent as typed
+//
+// Returns:
+//   - A pointer to the modified UpdateTransactionRouteInput for method chaining
+func (input *UpdateTransactionRouteInput) WithAlias(alias string) *UpdateTransactionRouteInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Alias = alias
+
+	return input
+}
+
+// WithOptionalOperationRoutes replaces the optional operation routes for
+// UpdateTransactionRouteInput. The list is copied and always sent: an empty or
+// nil list is sent as [] and clears the optional routes. Valid on /v2 only,
+// from Midaz v4.3.0; the /v1 facade refuses it, the empty list included.
+//
+// Parameters:
+//   - routes: The IDs of the operation routes the route accepts but does not require
+//
+// Returns:
+//   - A pointer to the modified UpdateTransactionRouteInput for method chaining
+func (input *UpdateTransactionRouteInput) WithOptionalOperationRoutes(routes []uuid.UUID) *UpdateTransactionRouteInput {
+	if input == nil {
+		return nil
+	}
+
+	cloned := slices.Clone(routes)
+	if cloned == nil {
+		cloned = []uuid.UUID{}
+	}
+
+	input.OptionalOperationRoutes = &cloned
 
 	return input
 }
