@@ -200,17 +200,25 @@ func listOperationRoutesV2Params(opts models.OperationRoutesListOpts) *genledger
 	}
 }
 
-// listTransactionRoutesV2Params renders the V2 query set for this list.
+// listTransactionRoutesV2Params renders the V2 query set for this list. The
+// Alias filter rides in its generated slot, only when set; it is not carried by
+// listTransactionRoutesReqEditors, so it is sent exactly once.
 func listTransactionRoutesV2Params(opts models.TransactionRoutesListOpts) *genledger.ListTransactionRoutesV2Params {
 	v1 := listTransactionRoutesParams(opts)
 
-	return &genledger.ListTransactionRoutesV2Params{
+	params := &genledger.ListTransactionRoutesV2Params{
 		Limit:     v1.Limit,
 		StartDate: v1.StartDate,
 		EndDate:   v1.EndDate,
 		SortOrder: v1.SortOrder,
 		Cursor:    v1.Cursor,
 	}
+
+	if opts.Filters.Alias != "" {
+		params.Alias = strPtr(opts.Filters.Alias)
+	}
+
+	return params
 }
 
 // metadataFilterEditors carries the metadata predicate the generated
