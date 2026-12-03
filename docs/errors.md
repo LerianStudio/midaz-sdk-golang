@@ -203,6 +203,14 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | `IsHolderNotFound(err)` | `CRM-0006` | 404 | The referenced CRM holder does not exist. |
 | `IsFeeError(err)` | `0179`–`0233` | mixed | The fee/billing engine rejected the operation. Family predicate over the whole fee-code block. |
 | `IsPartnerRefusal(err)` | `AUT-1016`, `AUT-1017`, `AUT-1018`, `AUT-1019` | 403 (what lib-auth answers; not checked) | The server refused the partner the request was made on behalf of (the relayed partner), not the caller's own credential. `GetPartnerRefusalReason(err)` returns the reason. |
+| `IsBalanceStateUnavailable(err)` | `0542` | 503 | The current state of the balance is temporarily unavailable. Retry shortly. |
+| `IsDependencyUnavailable(err)` | `0567` | 503 | A required dependency refused the connection; nothing reached it. Retry shortly. |
+| `IsTransactionOutcomeUncertain(err)` | `0570` | 503 | The transaction was received, but its outcome could not be confirmed and it may have been applied. |
+| `IsTransactionBatchInputLegsLimitExceeded(err)` | `0515` | 400 | The transaction batch has more input debit and credit legs than the request-wide maximum. |
+| `IsAccountAdministrativeOperationInProgress(err)` | `0526` | 409 | Another operation on the account is in progress (not a closing). |
+| `IsFeeDebtRecordPending(err)` | `0529` | 409 | The pending fee debts the transaction touches have not finished being recorded. Nothing moved and nothing is reapplied. |
+| `IsAccountPlanFeeMatchAmbiguous(err)` | `0548` | 422 | More than one fee of the account plan matches the transaction. |
+| `IsOverdraftLimitBelowUsage(err)` | `0173` | 422 | The new overdraft limit is below the amount currently used. |
 
 `IsHolderNotFound` is distinct from the generic `IsNotFoundError`: it pins the CRM holder resource specifically, so a caller can tell "the holder you referenced is missing" apart from any other 404.
 
@@ -227,6 +235,23 @@ if stderrors.As(err, &sdkErr) && sdkerrors.APICodeSuffix(sdkErr.APICode) == "008
 ```
 
 Retryability note: midaz emits `0177`, `0531`, `0532` and `0535` only as a 422 (`UnprocessableOperationError`), which the SDK's retry transport does not retry. The others need no retryability override either: `0490`/`0491` (422) and `CRM-0006` (404) are already classified non-retryable by the SDK's HTTP-status→category mapping. The predicates are ergonomic — they let callers branch on the specific business condition — not a money-path concern.
+
+The ledger codes from Midaz 4.2 to 4.6 have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. The SDK's retry transport resends a `POST`, `PUT`, `PATCH` or `DELETE` when the request carries `X-Idempotency`. The one exception is a keyless `POST` to a create the ledger dedupes by a hash of the body, which is resent without a key: the `/v1` transaction creates (`json`, `inflow`, `outflow`, `annotation`, `block`, `unblock`), the `/v2` transaction creates (`direct`, `hold`, `block`, `unblock`, `batch`), and the holder and instrument creates (`bodyDedupedCreate` in `entities/idempotency.go`, pinned by `TestKeylessRetryOnlyWhereLedgerDedupesByBody`). Every other write is sent once without `X-Idempotency`. With its default retry policy the SDK does not resend these 400, 409 and 422 codes.
+
+| Code | Predicate | HTTP status | Category | `Retryable()` | Resent by the SDK | What the caller does |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0542` | `IsBalanceStateUnavailable` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | Retry shortly. On a write the SDK retried, treat it as possibly applied (see below). |
+| `0567` | `IsDependencyUnavailable` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | Retry shortly. On a write the SDK retried, treat it as possibly applied (see below). |
+| `0570` | `IsTransactionOutcomeUncertain` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | The transaction may have been applied. Resend it with the same idempotency key and the same body within the key's retention (`X-TTL`, 300 seconds by default, at most 604800) to receive the recorded result; past that window the ledger decides the resend as a new transaction. While the original request is still being decided, the resend answers `0084` (409, `IsIdempotencyError`): that is not a second post, so wait and check the transaction state. Past the window, or without a key, check the transaction state before your application sends it again; on a create the ledger dedupes by body the SDK may already have resent it. |
+| `0515` | `IsTransactionBatchInputLegsLimitExceeded` | 400 | `validation` | `false` | No | Reduce the number of legs in the batch. |
+| `0526` | `IsAccountAdministrativeOperationInProgress` | 409 | `conflict` | `false` | No | The server says a retry is valid once the operation in progress concludes; the SDK does not resend it with its default retry policy. |
+| `0529` | `IsFeeDebtRecordPending` | 409 | `conflict` | `false` | No | The server says a retry is valid once the fee debt record catches up; the SDK does not resend it with its default retry policy. |
+| `0548` | `IsAccountPlanFeeMatchAmbiguous` | 422 | `unprocessable` | `false` | No | Review the routes and schemes of the account plan fees. |
+| `0173` | `IsOverdraftLimitBelowUsage` | 422 | `unprocessable` | `false` | No | Raise the limit above the current usage, or repay the outstanding amount before reducing it. |
+
+`0570` is the one to handle with care: `Retryable()` being `true` does not mean the write did not happen. A final `0542` or `0567` on a write does not prove it either. The SDK returns only the last attempt's answer, so when it retried a write (one with `X-Idempotency`, or a keyless create the ledger dedupes by body) and an earlier attempt of the same call answered `0570` or lost its response, the final error can be `0542` or `0567` although the write happened. Treat any final 503 on a write the SDK retried as possibly applied. For a read, or a write sent once, the server's meaning stands: `0542` means the balance state is temporarily unavailable, and `0567` means a store refused the connection and nothing reached it.
+
+To resend a write that may have been applied, reuse the same idempotency key (`sdkctx.WithIdempotencyKey`) and the same body within the key's retention: the ledger holds the key for `X-TTL` seconds (`sdkctx.WithIdempotencyTTL`), 300 seconds by default and at most 604800 seconds (7 days; a larger `X-TTL` is capped without an error), and answers a resend in that window with the recorded result. While the original request is still in flight, the resend answers `0084` (409, `IsIdempotencyError`) instead: nothing was posted twice, so wait and check the transaction state. Past that window the ledger decides the resend as a new transaction, so check the transaction state instead, as you would for a write sent without a key. A key the SDK generates (`midaz.WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`) stays inside the SDK, and a new call mints a new one: supply your own stable key with `sdkctx.WithIdempotencyKey` (or the input's `IdempotencyKey` field) when you may need to resend.
 
 ### Feature-availability sentinel
 
