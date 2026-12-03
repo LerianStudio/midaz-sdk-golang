@@ -5,6 +5,7 @@ package entities
 
 import (
 	"context"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -350,6 +351,9 @@ var v2ListReads = []struct {
 			return idsOfPage(page, err, func(b models.Balance) string { return b.ID })
 		},
 	},
+	// ops-sort-created-at-v2 and ops-sort-com-outros-filtros: the sort key
+	// travels with the sort direction, limit and type filter, and the page it
+	// returns still decodes.
 	{
 		name: "V2.Operations.ListOperations",
 		wantQuery: map[string]string{
@@ -357,6 +361,7 @@ var v2ListReads = []struct {
 			"start_date": "2025-01-01", "end_date": "2025-01-31",
 			"type": "DEBIT", "direction": "debit",
 			"route_id": v2UUIDB, "route_code": "CASHOUT",
+			"sort_by": "created_at",
 		},
 		page:           `{"items":[{"id":"op-a","amount":{"value":"3"}}],"limit":5,"next_cursor":"cur-out"}`,
 		wantIDs:        []string{"op-a"},
@@ -367,6 +372,7 @@ var v2ListReads = []struct {
 			page, err := newOperationsV2Facade(newTestLedgerClient(t, srv), true).
 				ListOperations(context.Background(), v2Org, v2Ledger, v2Account, models.OperationsListOpts{
 					CursorListOpts: cursorOptsFixture(),
+					SortBy:         models.OperationsSortByCreatedAt,
 					Filters: models.AccountOperationsFilters{
 						Type: "DEBIT", Direction: "debit",
 						RouteID: v2UUIDB, RouteCode: "CASHOUT",
@@ -479,6 +485,15 @@ func TestV2ListSendsNoNarrowingWhenTheCallerSetNone(t *testing.T) {
 			t.Fatalf("%s = %v, want the parameter omitted entirely when unset", key, got)
 		}
 	}
+
+	// ops-sort-ausente-preservado on /v2: an unset sort key sends no sort_by,
+	// and the bridge adds nothing else either.
+	if _, err := newOperationsV2Facade(newTestLedgerClient(t, srv), true).
+		ListOperations(context.Background(), v2Org, v2Ledger, v2Account, models.OperationsListOpts{}); err != nil {
+		t.Fatalf("ListOperations: %v", err)
+	}
+
+	assertExactQuery(t, query, map[string]string{})
 }
 
 // The narrowing every row sets. They are constants rather than per-row values
@@ -540,6 +555,88 @@ func assertNarrowingsOnWire(t *testing.T, got url.Values, want map[string]string
 				key, got.Get(key), value)
 		}
 	}
+}
+
+// assertExactQuery checks the query that left carries exactly the wanted keys
+// and values: nothing missing and nothing extra.
+func assertExactQuery(t *testing.T, got url.Values, want map[string]string) {
+	t.Helper()
+
+	if len(got) != len(want) {
+		t.Fatalf("query = %v, want exactly %v", got, want)
+	}
+
+	for key, value := range want {
+		if got.Get(key) != value {
+			t.Fatalf("%s = %q, want %q (query %v)", key, got.Get(key), value, got)
+		}
+	}
+}
+
+// twoPageServer answers firstPage, which carries nextCursor, until a request
+// sends that cursor back, then answers lastPage. It records the query of every
+// request and fails the test past four requests, so an iterator that never
+// stops fails fast instead of hanging.
+func twoPageServer(t *testing.T, firstPage, lastPage, nextCursor string) (*httptest.Server, *[]url.Values) {
+	t.Helper()
+
+	var queries []url.Values
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		if len(queries) > 4 {
+			t.Fatalf("infinite loop: iterator did not terminate, queries=%v", queries)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Query().Get("cursor") == nextCursor {
+			_, _ = w.Write([]byte(lastPage))
+			return
+		}
+
+		_, _ = w.Write([]byte(firstPage))
+	}))
+
+	t.Cleanup(srv.Close)
+
+	return srv, &queries
+}
+
+// assertEveryPageCarries checks a two-page walk: exactly two requests, each
+// carrying key=value, the second carrying the cursor the first page returned.
+func assertEveryPageCarries(t *testing.T, queries []url.Values, key, value, wantCursor string) {
+	t.Helper()
+
+	if len(queries) != 2 {
+		t.Fatalf("requests = %d, want 2", len(queries))
+	}
+
+	for i, query := range queries {
+		if got := query.Get(key); got != value {
+			t.Fatalf("request %d %s = %q, want %q", i+1, key, got, value)
+		}
+	}
+
+	if got := queries[1].Get("cursor"); got != wantCursor {
+		t.Fatalf("second request cursor = %q, want the first page's next_cursor %q", got, wantCursor)
+	}
+}
+
+// drainSeq walks an iterator to its end and returns the first error it yields.
+// A nil iterator yields nothing, as in CollectAll.
+func drainSeq[T any](seq iter.Seq2[T, error]) error {
+	if seq == nil {
+		return nil
+	}
+
+	for _, err := range seq {
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // assertIDs compares the decoded item ids with the ids the fixture page carries.

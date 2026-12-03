@@ -265,17 +265,77 @@ func TestInstrumentUnmarshalUsesSharedTypes(t *testing.T) {
 	assert.Nil(t, instrument.DeletedAt)
 }
 
+// TestInstrumentsListOptsToQueryParams pins the query map the instruments opts
+// render. Each new filter appears only when set and is rendered as written; with
+// none of them set the map is exactly the one rendered before they existed.
 func TestInstrumentsListOptsToQueryParams(t *testing.T) {
-	opts := InstrumentsListOpts{
-		CursorListOpts: CursorListOpts{Cursor: "c-1"},
-		Filters:        InstrumentFilters{Type: "CHECKING", IncludeDeleted: true},
-	}
-
-	params := opts.ToQueryParams()
-	assert.Equal(t, "CHECKING", params["type"])
-	assert.Equal(t, "true", params["include_deleted"])
 	// Cursor renders via CursorQueryParams. Dates are NOT exercised here: this is a
 	// NoDates endpoint (see TestHoldersInstrumentsListOpts_RejectDates), so a valid
 	// opts never carries StartDate/EndDate.
-	assert.Equal(t, "c-1", params["cursor"])
+	base := CursorListOpts{Cursor: "c-1"}
+
+	tests := []struct {
+		name    string
+		filters InstrumentFilters
+		want    map[string]string
+	}{
+		{
+			name:    "instr-filtros-ausentes-preservado: existing filters only",
+			filters: InstrumentFilters{Type: "CHECKING", IncludeDeleted: true},
+			want:    map[string]string{"cursor": "c-1", "type": "CHECKING", "include_deleted": "true"},
+		},
+		{
+			name:    "banking details account",
+			filters: InstrumentFilters{BankingDetailsAccount: "111111"},
+			want:    map[string]string{"cursor": "c-1", "banking_details_account": "111111"},
+		},
+		{
+			name:    "banking details branch keeps leading zeros",
+			filters: InstrumentFilters{BankingDetailsBranch: "0002"},
+			want:    map[string]string{"cursor": "c-1", "banking_details_branch": "0002"},
+		},
+		{
+			name:    "banking details IBAN",
+			filters: InstrumentFilters{BankingDetailsIBAN: "BR1800360305000010009795493C1"},
+			want:    map[string]string{"cursor": "c-1", "banking_details_iban": "BR1800360305000010009795493C1"},
+		},
+		{
+			name:    "regulatory participant document",
+			filters: InstrumentFilters{RegulatoryFieldsParticipantDocument: "22222222000122"},
+			want:    map[string]string{"cursor": "c-1", "regulatory_fields_participant_document": "22222222000122"},
+		},
+		{
+			name:    "related party document keeps its formatting",
+			filters: InstrumentFilters{RelatedPartyDocument: "913.150.260-15"},
+			want:    map[string]string{"cursor": "c-1", "related_party_document": "913.150.260-15"},
+		},
+		{
+			name:    "related party role",
+			filters: InstrumentFilters{RelatedPartyRole: RelatedPartyRoleLegalRepresentative},
+			want:    map[string]string{"cursor": "c-1", "related_party_role": "LEGAL_REPRESENTATIVE"},
+		},
+		{
+			name: "all filters together",
+			filters: InstrumentFilters{
+				Type: "CHECKING", Document: "DOC-1", IncludeDeleted: true,
+				BankingDetailsAccount: "111111", BankingDetailsBranch: "0002", BankingDetailsIBAN: "BR18",
+				RegulatoryFieldsParticipantDocument: "22222222000122",
+				RelatedPartyDocument:                "91315026015",
+				RelatedPartyRole:                    RelatedPartyRolePrimaryHolder,
+			},
+			want: map[string]string{
+				"cursor": "c-1", "type": "CHECKING", "document": "DOC-1", "include_deleted": "true",
+				"banking_details_account": "111111", "banking_details_branch": "0002", "banking_details_iban": "BR18",
+				"regulatory_fields_participant_document": "22222222000122",
+				"related_party_document":                 "91315026015",
+				"related_party_role":                     "PRIMARY_HOLDER",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, InstrumentsListOpts{CursorListOpts: base, Filters: tt.filters}.ToQueryParams())
+		})
+	}
 }

@@ -790,6 +790,24 @@ for account, err := range c.V2.Accounts.All(ctx, orgID, ledgerID, opts) {
 
 Cursor-based endpoints (Transactions, Operations, OperationRoutes, TransactionRoutes, AssetRates) use `models.CursorListOpts` instead of `PageListOpts`. The type system prevents mixing them. See [docs/pagination.md](./pagination.md) for the full contract.
 
+The account operations list also takes a sort key, `SortBy` on `models.OperationsListOpts` (alias of `AccountOperationsListOpts`), mapped onto the generated `sort_by` slot on /v1 and copied by the /v1→/v2 bridge, so `V1.Operations`, `V1.Accounts` and `V2.Operations` all send it. `Validate` accepts `models.OperationsSortByID` (`id`, the server default) and `models.OperationsSortByCreatedAt` (`created_at`) case-insensitively and ignoring surrounding whitespace, like the server, and refuses any other value before the request; the value goes to the wire as written, and an empty key sends no `sort_by`. The server honors it from Midaz 4.3.0; an older server ignores it without error, and the SDK does not check the version. A cursor belongs to the sort key it was issued with: the iterators keep the key on every page, and a cursor reused with another key is refused by the server with 400, code `0082`.
+
+```go
+opts := models.OperationsListOpts{
+    CursorListOpts: models.CursorListOpts{Limit: 50},
+    SortBy:         models.OperationsSortByCreatedAt,
+}
+
+page, err := c.V2.Operations.ListOperations(ctx, orgID, ledgerID, accountID, opts)
+if err != nil {
+    return err
+}
+
+for _, op := range page.Items {
+    fmt.Println(op.ID, op.CreatedAt)
+}
+```
+
 Sharp edge: `Holders` and `Instruments` are cursor-paginated. Their opts (`HoldersListOpts`, `InstrumentsListOpts`) embed `CursorListOpts`, so `Cursor` seeds the first page and resumes a later one, and `Pages`/`All` inject the response `next_cursor` as a `cursor` query param and stop on an empty cursor. Dates are rejected (`ValidateCursorListOptsNoDates`) — these endpoints declare no `start_date`/`end_date`. Prefer `Pages`/`All` for full iteration; drive `List` with `Cursor` only when advancing the cursor yourself.
 
 ## CRM support
@@ -823,6 +841,24 @@ if err != nil {
 The alias accessor is **gone**. Midaz renamed the resource to *instruments* and serves it on /v2 only; the server has no alias route at any version, so the old accessor could only ever 404. `aliasesEntity`, `crmHeaders`, the `crm` URL key, `models.AliasesListOpts` and the alias builders went with it.
 
 Instruments are reached through `c.V2.Instruments`, over the Ledger plane, with the organization and holder as path segments rather than an `X-Organization-Id` header. Listing is cursor-based and rejects dates. Tenant scope comes from Access Manager/JWT claims, as before.
+
+Besides `Type`, `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six list filters mapped onto the generated `ListInstrumentsV2Params` slots: `BankingDetailsAccount`, `BankingDetailsBranch`, `BankingDetailsIBAN`, `RegulatoryFieldsParticipantDocument`, `RelatedPartyDocument` and `RelatedPartyRole`. Each is sent only when set and as written, and the server matches it exactly against the stored value (case-sensitive, no CPF/CNPJ formatting stripped). `RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or `RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`): the server answers a lowercase, padded or unknown role with an empty list and ignores a whitespace-only one (every instrument comes back), so `InstrumentsListOpts.Validate` refuses all of them before the request. The other five are free text and are not validated.
+
+```go
+page, err := c.V2.Instruments.List(ctx, orgID, holderID, models.InstrumentsListOpts{
+    Filters: models.InstrumentFilters{
+        RelatedPartyDocument: "91315026015",
+        RelatedPartyRole:     models.RelatedPartyRolePrimaryHolder,
+    },
+})
+if err != nil {
+    return err
+}
+
+for _, instrument := range page.Items {
+    fmt.Println(instrument.ID)
+}
+```
 
 An instrument belongs to an account, so the create payload names the ledger and the account alongside the holder in the path. Banking details and metadata are required too — the endpoint rejects a body missing either, and rejects any property it does not declare.
 
