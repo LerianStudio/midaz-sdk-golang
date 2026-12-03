@@ -200,11 +200,21 @@ type Entity struct {
 	// Tracer-plane accessors. NOT version-grouped: the Tracer serves one surface
 	// and carries its version in the base URL rather than in each path, so these
 	// stay flat. Nil when the Entity was built without plane clients.
-	Rules        *rulesFacade
-	Limits       *limitsFacade
-	Validations  *validationsFacade
+	Rules       *rulesFacade
+	Limits      *limitsFacade
+	Validations *validationsFacade
+
+	// Reservations is the two-phase reservation facade (reserve, confirm and
+	// release, by id or by transaction).
+	//
+	// Deprecated: the Tracer removed the reservation HTTP routes in 4.2.0, so
+	// against a Tracer from 4.2.0 on every call returns the server's 404 as
+	// *errors.Error. It is kept unchanged for Tracers before 4.2.0 and is planned
+	// for removal in the 7.0 major. To read the holds a validation placed, use
+	// Validations.ListReservations.
 	Reservations *reservationsFacade
-	AuditEvents  *auditEventsFacade
+
+	AuditEvents *auditEventsFacade
 
 	// TracerDashboards reads the Tracer dashboards: the validation metrics of a
 	// window, the daily validation series, the rules that matched most and the

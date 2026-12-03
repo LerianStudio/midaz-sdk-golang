@@ -17,6 +17,12 @@ import (
 // *errors.Error; the generated types never leak. Money (ReserveInput.Amount) is
 // shopspring/decimal end to end — never float. It reuses the shared party context
 // models (models.AccountContext et al.) verbatim.
+//
+// Deprecated: the Tracer removed the reservation HTTP routes in 4.2.0, so
+// against a Tracer from 4.2.0 on every method returns the server's 404 as
+// *errors.Error. The facade is kept unchanged for Tracers before 4.2.0 and is
+// planned for removal in the 7.0 major. To read the holds a validation placed,
+// use Validations.ListReservations.
 type reservationsFacade struct {
 	tracer *gentracer.ClientWithResponses
 }
