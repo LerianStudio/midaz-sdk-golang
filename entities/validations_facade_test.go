@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
@@ -854,5 +855,165 @@ func TestValidationsFacade_ListParamMappingSchemeAcrossPages(t *testing.T) {
 		if q.Get("scheme") != "TED" || q.Get("decision") != "DENY" || q.Get("cursor") != wantCursor {
 			t.Fatalf("request %d query = %v, want scheme TED, decision DENY, cursor %q", i, q, wantCursor)
 		}
+	}
+}
+
+// Fixtures for the reservations of a validation. Every value is non-zero and
+// distinct so a field decoded into the wrong slot cannot pass.
+const (
+	vresID1      = "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1"
+	vresID2      = "b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2"
+	vresLimit2   = "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3"
+	vresAmount1  = "79228162514264337593543950335.75"
+	vresAmount2  = "0.000000000000000001"
+	vresScopeKey = "acct:" + valAccountID + "|seg:" + valSegmentID
+)
+
+// validationReservationsJSON is the {reservations:[...]} body with one held and
+// one confirmed hold.
+func validationReservationsJSON() string {
+	return `{"reservations":[` +
+		`{"reservationId":"` + vresID1 + `","status":"RESERVED","limitId":"` + valLimitID + `",` +
+		`"transactionId":"` + v46TransactionID + `","amount":"` + vresAmount1 + `","scopeKey":"` + vresScopeKey + `",` +
+		`"periodKey":"2026-01-15","createdAt":"2026-01-15T10:00:00Z","reservationExpiresAt":"2026-01-15T10:05:00Z"},` +
+		`{"reservationId":"` + vresID2 + `","status":"CONFIRMED","limitId":"` + vresLimit2 + `",` +
+		`"transactionId":"` + v46TransactionID + `","amount":"` + vresAmount2 + `","scopeKey":"",` +
+		`"periodKey":"2026-01","createdAt":"2026-01-15T10:00:01Z","reservationExpiresAt":"2026-01-16T10:00:01Z",` +
+		`"confirmedAt":"2026-01-15T10:00:02Z","releasedAt":"2026-01-16T10:00:03Z"}]}`
+}
+
+// TestValidationsFacade_ListReservations proves the reservations of a validation
+// decode with every field, money as exact decimal, on GET
+// /v1/validations/{id}/reservations.
+func TestValidationsFacade_ListReservations(t *testing.T) {
+	var method, path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(validationReservationsJSON()))
+	}))
+	defer srv.Close()
+
+	got, err := newTestValidationsFacade(t, srv).ListReservations(context.Background(), validationID)
+	if err != nil {
+		t.Fatalf("ListReservations: %v", err)
+	}
+	if method != http.MethodGet || path != "/v1/validations/"+validationID+"/reservations" {
+		t.Fatalf("req = %s %s, want GET /v1/validations/%s/reservations", method, path, validationID)
+	}
+	if len(got) != 2 {
+		t.Fatalf("reservations = %d, want 2", len(got))
+	}
+
+	first, second := got[0], got[1]
+	if first.ReservationID != vresID1 || first.Status != "RESERVED" || first.LimitID != valLimitID ||
+		first.TransactionID != v46TransactionID || first.Amount.String() != vresAmount1 ||
+		first.ScopeKey != vresScopeKey || first.PeriodKey != "2026-01-15" ||
+		!first.CreatedAt.Equal(time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC)) ||
+		!first.ReservationExpiresAt.Equal(time.Date(2026, 1, 15, 10, 5, 0, 0, time.UTC)) ||
+		first.ConfirmedAt != nil || first.ReleasedAt != nil {
+		t.Fatalf("reservations[0] = %+v", first)
+	}
+	if second.ReservationID != vresID2 || second.Status != "CONFIRMED" || second.LimitID != vresLimit2 ||
+		!second.Amount.Equal(decimal.RequireFromString(vresAmount2)) || second.ScopeKey != "" || second.PeriodKey != "2026-01" ||
+		second.ConfirmedAt == nil || !second.ConfirmedAt.Equal(time.Date(2026, 1, 15, 10, 0, 2, 0, time.UTC)) ||
+		second.ReleasedAt == nil || !second.ReleasedAt.Equal(time.Date(2026, 1, 16, 10, 0, 3, 0, time.UTC)) {
+		t.Fatalf("reservations[1] = %+v", second)
+	}
+}
+
+// TestValidationsFacade_ListReservationsEmpty proves a validation with no holds
+// returns an empty, non-nil slice and no error, whether the server sends an
+// empty list or a null one.
+func TestValidationsFacade_ListReservationsEmpty(t *testing.T) {
+	for _, body := range []string{`{"reservations":[]}`, `{"reservations":null}`} {
+		t.Run(body, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(body))
+			}))
+			defer srv.Close()
+
+			got, err := newTestValidationsFacade(t, srv).ListReservations(context.Background(), validationID)
+			if err != nil {
+				t.Fatalf("ListReservations: %v", err)
+			}
+			if got == nil || len(got) != 0 {
+				t.Fatalf("reservations = %#v, want an empty non-nil slice", got)
+			}
+		})
+	}
+}
+
+// TestValidationsFacade_ListReservationsBadID proves an empty id, one with a
+// path separator and a dot segment are refused locally, as validation errors,
+// before any request.
+func TestValidationsFacade_ListReservationsBadID(t *testing.T) {
+	var hit bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hit = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	f := newTestValidationsFacade(t, srv)
+	for _, bad := range []string{"", "   ", validationID + "/x", "..", "../" + validationID} {
+		got, err := f.ListReservations(context.Background(), bad)
+
+		var sdkErr *sdkerrors.Error
+		if got != nil || !errors.As(err, &sdkErr) || !sdkerrors.IsValidationError(err) {
+			t.Fatalf("id %q: got (%v, %T %v), want (nil, validation *errors.Error)", bad, got, err, err)
+		}
+	}
+	if hit {
+		t.Fatalf("a bad validation id must not contact the server")
+	}
+}
+
+// TestValidationsFacade_ListReservationsNotFound proves both 404s come back as
+// *errors.Error carrying the upstream status, each sent once (a 4xx read is not
+// retried): the unknown validation (code 0432) classified as not found, and a
+// Tracer before 4.6.0 that does not serve the route.
+func TestValidationsFacade_ListReservationsNotFound(t *testing.T) {
+	tests := []struct {
+		name        string
+		contentType string
+		body        string
+		wantCode    string
+	}{
+		{"unknown validation", "application/problem+json", `{"code":"0432","title":"Not Found","status":404,"detail":"validation not found"}`, "0432"},
+		{"route not served", "text/plain; charset=utf-8", "Cannot GET /v1/validations/" + validationID + "/reservations", ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var hits int
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				hits++
+				w.Header().Set("Content-Type", tt.contentType)
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			got, err := newTestValidationsFacade(t, srv).ListReservations(context.Background(), validationID)
+
+			var sdkErr *sdkerrors.Error
+			if got != nil || !errors.As(err, &sdkErr) {
+				t.Fatalf("got (%v, %T %v), want (nil, *errors.Error)", got, err, err)
+			}
+			if status, ok := sdkerrors.ActualHTTPStatus(err); !ok || status != http.StatusNotFound {
+				t.Fatalf("upstream status = %d (%v), want 404", status, ok)
+			}
+			if !sdkerrors.IsNotFoundError(err) {
+				t.Fatalf("err = %+v, want classified as not found", sdkErr)
+			}
+			if sdkErr.APICode != tt.wantCode {
+				t.Fatalf("APICode = %q, want %q", sdkErr.APICode, tt.wantCode)
+			}
+			if hits != 1 {
+				t.Fatalf("server hits = %d, want 1", hits)
+			}
+		})
 	}
 }

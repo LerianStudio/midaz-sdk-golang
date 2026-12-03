@@ -332,6 +332,10 @@ func TestFacadeTransportError_ResponseShapes(t *testing.T) {
 			_, err := newValidationsFacade(p.Tracer).List(ctx, models.ValidationsListOpts{})
 			return err
 		}},
+		{"tracer validation reservations", "Validations.ListReservations", func(p *PlaneClients) error {
+			_, err := newValidationsFacade(p.Tracer).ListReservations(ctx, itemID)
+			return err
+		}},
 		{"tracer audit events", "AuditEvents.List", func(p *PlaneClients) error {
 			_, err := newAuditEventsFacade(p.Tracer).List(ctx, models.AuditEventRecordsListOpts{})
 			return err

@@ -290,6 +290,10 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 			_, err := c.Validations.Get(ctx, "")
 			return err
 		}},
+		{"validation reservations", "validationID", func(ctx context.Context, c *Client) error {
+			_, err := c.Validations.ListReservations(ctx, "")
+			return err
+		}},
 		{"reservations", "id", func(ctx context.Context, c *Client) error {
 			_, err := c.Reservations.Confirm(ctx, "")
 			return err
