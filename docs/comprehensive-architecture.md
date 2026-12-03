@@ -842,6 +842,24 @@ The alias accessor is **gone**. Midaz renamed the resource to *instruments* and 
 
 Instruments are reached through `c.V2.Instruments`, over the Ledger plane, with the organization and holder as path segments rather than an `X-Organization-Id` header. Listing is cursor-based and rejects dates. Tenant scope comes from Access Manager/JWT claims, as before.
 
+Besides `Type`, `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six list filters mapped onto the generated `ListInstrumentsV2Params` slots: `BankingDetailsAccount`, `BankingDetailsBranch`, `BankingDetailsIBAN`, `RegulatoryFieldsParticipantDocument`, `RelatedPartyDocument` and `RelatedPartyRole`. Each is sent only when set and as written, and the server matches it exactly against the stored value (case-sensitive, no CPF/CNPJ formatting stripped). `RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or `RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`): the server answers an unknown role, a lowercase one included, with an empty list, so `InstrumentsListOpts.Validate` refuses any other value before the request. The other five are free text and are not validated.
+
+```go
+page, err := c.V2.Instruments.List(ctx, orgID, holderID, models.InstrumentsListOpts{
+    Filters: models.InstrumentFilters{
+        RelatedPartyDocument: "91315026015",
+        RelatedPartyRole:     models.RelatedPartyRolePrimaryHolder,
+    },
+})
+if err != nil {
+    return err
+}
+
+for _, instrument := range page.Items {
+    fmt.Println(instrument.ID)
+}
+```
+
 An instrument belongs to an account, so the create payload names the ledger and the account alongside the holder in the path. Banking details and metadata are required too — the endpoint rejects a body missing either, and rejects any property it does not declare.
 
 ```go

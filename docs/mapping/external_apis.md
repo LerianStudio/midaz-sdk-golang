@@ -680,6 +680,8 @@ Ledger plane. CRM instruments under a holder, plus the holder's accounts.
 - `ListAccountsByHolderPages(ctx, organizationID, ledgerID, holderID, opts)`
 - `ListAccountsByHolderAll(ctx, organizationID, ledgerID, holderID, opts)`
 
+**List filters.** Besides `Type`, `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six filters, each sent only when set and as written: `BankingDetailsAccount` (`banking_details_account`), `BankingDetailsBranch` (`banking_details_branch`), `BankingDetailsIBAN` (`banking_details_iban`), `RegulatoryFieldsParticipantDocument` (`regulatory_fields_participant_document`), `RelatedPartyDocument` (`related_party_document`) and `RelatedPartyRole` (`related_party_role`). The server matches each one exactly against the stored value: case-sensitive, with no CPF/CNPJ formatting stripped, so a branch filter of `0002` does not match a stored `2`. The first five are free text and the SDK neither validates nor reformats them. `RelatedPartyRole` MUST be exactly one of `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`), `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`): the server answers an unknown role, a lowercase one included, with an empty list rather than an error, so `InstrumentsListOpts.Validate` refuses any other value, a lowercase or padded one included, before the request with a validation error (`errors.IsValidationError`). All set filters travel in the same request, next to `holder_id`, and `ListAll` / `ListPages` send them on every page. With none of the six set the request is the same as before they existed.
+
 The three holder-accounts methods take a ledger even though only the holder is a path segment: the endpoint declares `ledger_id` as an optional query parameter that narrows the listing to one ledger, and the SDK fills it through that parameter. The SDK keeps the ledger **required** on its own side — omitting it would silently widen the listing to every account the holder owns across the whole organization, which is never what a ledger-scoped caller meant. Pass the ledger you are addressing.
 
 #### Composition
@@ -836,7 +838,12 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
 - `models.BillingPackagesListOpts` / `BillingPackagesFilters`
 - `models.HoldersListOpts` / `HoldersFilters` (cursor base)
 - `models.InstrumentsListOpts` / `InstrumentFilters` (cursor base) - the
-  resource /v1 served as "aliases" before Midaz renamed it. V2 only.
+  resource /v1 served as "aliases" before Midaz renamed it. V2 only. Filters:
+  `Type`, `Document`, `IncludeDeleted`, `BankingDetailsAccount`,
+  `BankingDetailsBranch`, `BankingDetailsIBAN`,
+  `RegulatoryFieldsParticipantDocument`, `RelatedPartyDocument`,
+  `RelatedPartyRole` (validated against the three `RelatedPartyRole*`
+  constants); see [Instruments](#instruments).
 - `models.LedgersListOpts` / `LedgersFilters`
 - `models.OperationsListOpts` / `OperationsFilters` (cursor base) - aliases of
   `AccountOperationsListOpts` / `AccountOperationsFilters`. One server endpoint,

@@ -328,6 +328,41 @@ for op, err := range c.V2.Operations.ListOperationsAll(ctx, orgID, ledgerID, acc
   by the server with status 400 and code `0082` (`errors.GetStatusCode`,
   `(*errors.Error).APICode`).
 
+The instruments list of a holder (`c.V2.Instruments`) narrows by banking
+details, regulatory participant document and related party, through six fields
+on `models.InstrumentFilters`:
+
+```go
+opts := models.InstrumentsListOpts{
+    Filters: models.InstrumentFilters{
+        BankingDetailsAccount: "111111",
+        RelatedPartyRole:      models.RelatedPartyRoleLegalRepresentative,
+    },
+}
+
+for instrument, err := range c.V2.Instruments.ListAll(ctx, orgID, holderID, opts) {
+    if err != nil { return err }
+    process(instrument)
+}
+```
+
+- `BankingDetailsAccount`, `BankingDetailsBranch`, `BankingDetailsIBAN`,
+  `RegulatoryFieldsParticipantDocument` and `RelatedPartyDocument` are sent as
+  `banking_details_account`, `banking_details_branch`, `banking_details_iban`,
+  `regulatory_fields_participant_document` and `related_party_document`, as
+  written. The server matches each one exactly against the stored value
+  (case-sensitive, no CPF/CNPJ formatting stripped), so the SDK does not
+  validate or reformat them.
+- `RelatedPartyRole` is sent as `related_party_role` and MUST be exactly one of
+  `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`),
+  `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or
+  `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`). The server
+  answers an unknown role, a lowercase one included, with an empty list, so the
+  SDK refuses it before the request with a validation error
+  (`errors.IsValidationError`).
+- An unset filter is not sent; all set filters travel together and on every
+  page of `ListAll` / `ListPages`.
+
 ### Idempotency
 
 Random keys are off by default. Without an integrator key, a `/v1` annotation,

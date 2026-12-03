@@ -118,6 +118,16 @@ Midaz 4.3.0+ (an older server ignores it), and a cursor belongs to the sort key
 it was issued with (another key is refused with `0082`); see
 [the public API map](./mapping/external_apis.md#operations).
 
+`V2.Instruments.List` (and its iterators) narrows by six more filters on
+`models.InstrumentFilters`: `BankingDetailsAccount`, `BankingDetailsBranch`,
+`BankingDetailsIBAN`, `RegulatoryFieldsParticipantDocument`,
+`RelatedPartyDocument` and `RelatedPartyRole`. The server matches each one
+exactly against the stored value; the SDK sends them as written.
+`RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or
+`RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`); any other value, a lowercase
+one included, is refused before the request; see
+[the public API map](./mapping/external_apis.md#instruments).
+
 `c.V1` only, because `/v2` dropped them:
 
 - `AssetRates`
