@@ -724,11 +724,15 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page
 
 **Deferrable maintenance packages.** `models.CreateBillingPackageInput.Deferrable` (`*bool`, set with `WithDeferrable`) marks a maintenance package as deferrable: when a billing charge finds an account without enough balance, the unpaid rest opens a fee debt instead of refusing the item. Nil omits the key, so a caller that never sets it sends the same body as before. The field belongs to maintenance packages only: the server refuses a volume package that carries the key, even with `false` (`400`/`0053`); the SDK does not check it locally and passes the refusal on. The value is fixed at creation: `models.UpdateBillingPackageInput` does not carry it, and the server refuses it on update. `models.BillingPackage.Deferrable` is returned on every maintenance package (`false` when not deferrable) by `Create`, `Get` and the listings, and is nil on a volume package.
 
+**Timezone and accounting.** Both require Midaz 4.6.0 or later and are fixed at creation: `models.UpdateBillingPackageInput` does not carry them, since the server update accepts only `label`, `description` and `enable`. `models.CreateBillingPackageInput.Timezone` (`*string`, set with `WithTimezone`) is the IANA timezone the billing period is cut in; it drives volume packages, and a maintenance package stores it without using it. Nil omits the key and the server picks the zone: every volume package of a transaction route shares one, so it takes the route's zone, or `UTC` on the route's first package, and refuses a different one. `models.CreateBillingPackageInput.Accounting` (`*models.AccountPlanAccountingInput`, the account plan type, set with `WithAccounting`) carries the transaction route and the two operation routes of the maintenance charge transaction. It belongs to maintenance packages only: the server refuses a volume package that carries it (`400`/`0053`); the SDK does not check it locally and passes the refusal on. Nil omits either key, so a caller that never sets them sends the same body as before. On read, `models.BillingPackage.Timezone` (`string`) is returned on every package (`UTC` by default) and is empty only on a server before 4.6.0 (the field has no `omitempty`, so `json.Marshal` of a `BillingPackage` always emits `"timezone"`, empty in that case); `models.BillingPackage.Accounting` (`*models.AccountPlanAccounting`) is nil when the package has none.
+
 #### BillingCalculations
 
 Ledger plane, **ledger-scoped**. Period billing calculation; a 2xx with empty results (no packages matched) is a success, not an error. The ledger travels in the path only — the request body carries no `ledgerId` and the server rejects one that does.
 
 - `CalculateBilling(ctx, organizationID, ledgerID, input)`
+
+Each `models.BillingCalculationResult` carries `Timezone` (`string`), the IANA timezone of its billing package, where the period starts and ends at midnight. It is empty on a server before 4.6.0; the field has no `omitempty`, so `json.Marshal` of a result always emits `"timezone"`, empty in that case. The request body is unchanged.
 
 #### AccountPlans
 
