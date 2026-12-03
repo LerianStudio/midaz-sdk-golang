@@ -74,6 +74,8 @@ func TestVersionGroups_MembershipMatchesServerSurface(t *testing.T) {
 				"Organizations", "Ledgers", "Accounts", "AccountTypes", "Assets",
 				"AssetRates", "Balances", "Operations", "Portfolios", "Segments",
 				"OperationRoutes", "TransactionRoutes", "Transactions", "MetadataIndexes",
+				// Served on /v1 and /v2 from Midaz 4.6.0.
+				"Dashboards",
 			},
 			absent: []string{
 				"Holders", "Instruments", "Encryption", "Composition",
@@ -99,6 +101,8 @@ func TestVersionGroups_MembershipMatchesServerSurface(t *testing.T) {
 				"FeeDebts",
 				"FeeCharges",
 				"BillingCharges",
+				// Served on /v1 and /v2 from Midaz 4.6.0.
+				"Dashboards",
 			},
 			absent:  []string{"AssetRates"},
 			absentW: "/v2 dropped asset rates; they are V1-only",

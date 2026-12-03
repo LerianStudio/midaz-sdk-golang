@@ -149,6 +149,7 @@ func operationsByAccountV2Params(opts models.AccountOperationsListOpts) *genledg
 		StartDate: v1.StartDate,
 		EndDate:   v1.EndDate,
 		SortOrder: v1.SortOrder,
+		SortBy:    v1.SortBy,
 		Cursor:    v1.Cursor,
 		Type:      v1.Type,
 		Direction: v1.Direction,

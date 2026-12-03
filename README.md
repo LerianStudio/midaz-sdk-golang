@@ -142,7 +142,7 @@ for a resource the other version does not have is a compile error instead of a
 404:
 
 **Build against `c.V2`.** Midaz deprecated all of `/v1`, and `c.V2` is the
-wider surface — 26 services against V1's 14, not a small add-on.
+wider surface — 27 services against V1's 15, not a small add-on.
 
 ```go
 orgs, err := c.V2.Organizations.List(ctx, opts)
@@ -158,13 +158,17 @@ rate, err := c.V1.AssetRates.GetAssetRate(ctx, orgID, ledgerID, externalID)
 legacy, err := c.V1.Transactions.CreateJSON(ctx, orgID, ledgerID, sendInput)
 ```
 
-**Served by both** (13 families, same method names on each):
+**Served by both** (14 families, same method names on each):
 `Organizations`, `Ledgers`, `Accounts`, `AccountTypes`, `Assets`, `Balances`,
 `Operations`, `Portfolios`, `Segments`, `OperationRoutes`, `TransactionRoutes`,
-`Transactions`, `MetadataIndexes`. `Balances.GetBalanceTotals` (Midaz 4.4.0+)
-is served by both: it reads the sums of available and on-hold amounts and the
-count of a ledger's non-external balances for one balance key and asset; see
+`Transactions`, `MetadataIndexes`, `Dashboards`.
+`Balances.GetBalanceTotals` (Midaz 4.4.0+) is served by both: it reads the sums
+of available and on-hold amounts and the count of a ledger's non-external
+balances for one balance key and asset; see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#balances).
+`Dashboards` (Midaz 4.6.0+) reads a ledger's current position per asset, the
+transaction metrics of a window and the daily volume series; see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#dashboards).
 
 **`c.V2` only** — Midaz *removed* these from `/v1`: `Holders`, `Instruments`,
 `Encryption`, `Composition`, `ProtectionAudit`, `BillingPackages`,
@@ -215,7 +219,7 @@ base URL is bare, and a `/v1` or `/v2` suffix on it is rejected at construction.
 Tracer-plane services are **not** version-grouped — the Tracer serves one
 surface and carries its version in the base URL — so they stay flat on the
 client: `c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`,
-`c.AuditEvents`.
+`c.AuditEvents`, `c.TracerDashboards`.
 
 ### Settlement waits
 
@@ -244,6 +248,15 @@ emitted as `feeContext` and checked by `correlation.ValidateFeeContext`
 (`^[a-z][a-z0-9_]{0,49}$`); a package whose selector is
 `{"feeContext": "<label>"}` prices that posting. See
 [`docs/mapping/external_apis.md`](docs/mapping/external_apis.md).
+
+Midaz 4.6.0 adds optional fields to the fee and billing packages. A fee package
+carries `Rounding` (`models.FeeRounding`, set with `WithRounding` on create and
+update). A billing package carries `Timezone` and, on a maintenance package,
+`Accounting` (set with `WithTimezone` and `WithAccounting` on create, fixed
+afterward), and each `models.BillingCalculationResult` returns its package's
+`Timezone`. The `FeePackages` and `BillingPackages` listings send
+`SortDirection` as `sort_order`. A caller that sets none of these sends the same
+bodies and queries as before.
 
 ### Server version and fee mode
 
@@ -294,6 +307,71 @@ Page-based and cursor-based endpoints use separate opts types. See
 [`examples/05-listing-pages/`](examples/05-listing-pages/) and
 [`examples/04-listing-cursor/`](examples/04-listing-cursor/).
 
+The operations list of an account takes a sort key, `SortBy` on
+`models.OperationsListOpts` (alias of `models.AccountOperationsListOpts`), sent
+as `sort_by` by `c.V1.Operations`, `c.V1.Accounts` and `c.V2.Operations`:
+
+```go
+opts := models.OperationsListOpts{
+    CursorListOpts: models.CursorListOpts{Limit: 50},
+    SortBy:         models.OperationsSortByCreatedAt,
+}
+
+for op, err := range c.V2.Operations.ListOperationsAll(ctx, orgID, ledgerID, accountID, opts) {
+    if err != nil { return err }
+    process(op)
+}
+```
+
+- Accepted keys: `models.OperationsSortByID` (`id`, the server default) and
+  `models.OperationsSortByCreatedAt` (`created_at`: creation date, then id).
+  Like the server, the SDK compares them case-insensitively and ignores
+  surrounding whitespace; the value is sent as written. Any other value is
+  refused before the request with a validation error
+  (`errors.IsValidationError`). An empty `SortBy` sends no `sort_by`.
+- Requires Midaz 4.3.0 or newer. An older server ignores the parameter and
+  returns the default (id) order without error; the SDK does not check the
+  server version first.
+- A cursor belongs to the sort key it was issued with. `All` and `Pages` send
+  the same key on every page; passing a cursor with a different key is refused
+  by the server with status 400 and code `0082` (`errors.GetStatusCode`,
+  `(*errors.Error).APICode`).
+
+The instruments list of a holder (`c.V2.Instruments`) narrows by banking
+details, regulatory participant document and related party, through six fields
+on `models.InstrumentFilters`:
+
+```go
+opts := models.InstrumentsListOpts{
+    Filters: models.InstrumentFilters{
+        BankingDetailsAccount: "111111",
+        RelatedPartyRole:      models.RelatedPartyRoleLegalRepresentative,
+    },
+}
+
+for instrument, err := range c.V2.Instruments.ListAll(ctx, orgID, holderID, opts) {
+    if err != nil { return err }
+    process(instrument)
+}
+```
+
+- `BankingDetailsAccount`, `BankingDetailsBranch`, `BankingDetailsIBAN`,
+  `RegulatoryFieldsParticipantDocument` and `RelatedPartyDocument` are sent as
+  `banking_details_account`, `banking_details_branch`, `banking_details_iban`,
+  `regulatory_fields_participant_document` and `related_party_document`, as
+  written. The server matches each one exactly against the stored value
+  (case-sensitive, no CPF/CNPJ formatting stripped), so the SDK does not
+  validate or reformat them.
+- `RelatedPartyRole` is sent as `related_party_role` and MUST be exactly one of
+  `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`),
+  `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or
+  `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`). The server
+  answers a lowercase, padded or unknown role with an empty list and ignores a
+  whitespace-only one (every instrument comes back), so the SDK refuses all of
+  them before the request with a validation error (`errors.IsValidationError`).
+- An unset filter is not sent; all set filters travel together and on every
+  page of `ListAll` / `ListPages`.
+
 ### Idempotency
 
 Random keys are off by default. Without an integrator key, a `/v1` annotation,
@@ -323,6 +401,16 @@ ctx := sdkctx.WithoutAutoIdempotency(ctx)
 
 See
 [`examples/06-idempotency/`](examples/06-idempotency/).
+
+A holder-account create (`c.V2.Composition.CreateHolderAccount`) sends the
+context key as `X-Idempotency` and the context TTL, in seconds, as `X-TTL`;
+by default, without a key, it sends neither. The server honours both from
+Midaz 4.3.0:
+
+```go
+ctx = sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(ctx, "holder-acct-001"), 120)
+resp, err := c.V2.Composition.CreateHolderAccount(ctx, orgID, ledgerID, holderID, input)
+```
 
 ### Errors
 

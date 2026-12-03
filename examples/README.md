@@ -12,8 +12,8 @@ section below.
 ## Which surface these examples use
 
 The SDK serves **both** Midaz ledger surfaces, and the version lives in
-the request path rather than in the base URL: `c.V1.<Service>` (14
-services) and `c.V2.<Service>` (26 services). Tracer accessors are not
+the request path rather than in the base URL: `c.V1.<Service>` (15
+services) and `c.V2.<Service>` (27 services). Tracer accessors are not
 grouped — they stay flat on the client.
 
 Midaz deprecated all of /v1, so **these examples use `c.V2` by default**.

@@ -13,6 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
@@ -256,4 +259,50 @@ func TestBillingCalculateFacade_LedgerIsPathOnly(t *testing.T) {
 func newTestBillingCalculateFacade(t *testing.T, srv *httptest.Server) *billingCalculateFacade {
 	t.Helper()
 	return newBillingCalculateFacade(newTestLedgerClient(t, srv))
+}
+
+// Billing-calculate timezone exchanges, derived from the 4.6.0 contract
+// (FeeBillingCalculationResult.timezone).
+const (
+	// Derived: a billing/calculate 200 body whose result carries a timezone.
+	bctWithTimezone = `{"results":[{"billingPackageId":"01a23218-9742-79aa-b560-74edeb0dc2d3","billingPackageLabel":"VOL-SP-1796136801","billingType":"volume","period":"2026-11","timezone":"America/Sao_Paulo","totalAccounts":2,"totalCharged":1,"totalSkipped":1,"totalNetAmount":"0.3","transactionPayload":null}],"summary":{"totalResults":1,"totalVolume":1,"totalMaintenance":0,"totalNetAmount":"0.3"}}`
+	// Derived: bctWithTimezone without the timezone key.
+	bctWithoutTimezone = `{"results":[{"billingPackageId":"01a23218-9742-79aa-b560-74edeb0dc2d3","billingPackageLabel":"VOL-SP-1796136801","billingType":"volume","period":"2026-11","totalAccounts":2,"totalCharged":1,"totalSkipped":1,"totalNetAmount":"0.3","transactionPayload":null}],"summary":{"totalResults":1,"totalVolume":1,"totalMaintenance":0,"totalNetAmount":"0.3"}}`
+)
+
+// TestBillingCalculateFacade_Timezone pins, over the wire, the timezone of each
+// billing calculation result: returned when the server sends it, empty when it
+// does not, with the request body unchanged.
+func TestBillingCalculateFacade_Timezone(t *testing.T) {
+	calculate := func(t *testing.T, response string) *models.BillingCalculateResponse {
+		t.Helper()
+
+		rec, srv := newAPServer(t, http.StatusOK, response)
+
+		out, err := newTestBillingCalculateFacade(t, srv).CalculateBilling(context.Background(), billingCalcOrgID, billingCalcLedgerID,
+			models.NewBillingCalculateInput("2026-11").WithType(models.BillingPackageTypeVolume))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPost, req.method)
+		assert.Equal(t, billingCalcBase(), req.path)
+		assert.JSONEq(t, `{"period":"2026-11","type":"volume"}`, req.body)
+		require.Len(t, out.Results, 1)
+
+		return out
+	}
+
+	t.Run("calculo-devolve-timezone", func(t *testing.T) {
+		assert.Equal(t, "America/Sao_Paulo", calculate(t, bctWithTimezone).Results[0].Timezone)
+	})
+
+	t.Run("calculo-sem-timezone", func(t *testing.T) {
+		with := calculate(t, bctWithTimezone)
+		without := calculate(t, bctWithoutTimezone)
+
+		assert.Empty(t, without.Results[0].Timezone)
+
+		with.Results[0].Timezone = ""
+		assert.Equal(t, with, without, "every other field reads the same")
+	})
 }
