@@ -549,7 +549,7 @@ type ValidationsFilters struct {
 
 	// Scheme narrows to a payment scheme (e.g. PIX), sent as the scheme query
 	// parameter verbatim; the server trims, upper-cases and validates it, and
-	// answers 400 for a value out of its format. Empty means no filter.
+	// refuses a value out of its format. Empty means no filter.
 	Scheme string
 
 	// TransactionID narrows to the validations a reservation decided on for that

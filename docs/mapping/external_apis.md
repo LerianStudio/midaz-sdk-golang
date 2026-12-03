@@ -578,7 +578,7 @@ Tracer plane. Rule definitions and their lifecycle.
 - `Activate(ctx, id)`
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
-- `List(ctx, opts)` - `models.RulesFilters.Scheme` sends the `scheme` query parameter verbatim when not empty; the server normalizes it and answers `400` for a value out of its format.
+- `List(ctx, opts)` - `models.RulesFilters.Scheme` sends the `scheme` query parameter verbatim when not empty; the server normalizes it and refuses a value out of its format.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
 
