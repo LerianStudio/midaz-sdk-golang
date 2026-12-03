@@ -800,3 +800,87 @@ func readFeesThroughGet(f *transactionsV2Facade, txID string) (*models.Transacti
 func readFeesThroughGetFees(f *transactionsV2Facade, txID string) (*models.TransactionFees, error) {
 	return f.GetFees(context.Background(), feesOrgID, feesLedgerID, txID)
 }
+
+// The transaction-route ids and bodies a local Midaz ledger served on
+// 2026-12-02 (openspec change expose-organization-accounting-routes,
+// capturas/transaction-routes-organizacao.json). Compacted to one line,
+// otherwise as served. The route was created on the organization, so it
+// carries no ledgerId.
+const (
+	capturedTransactionRouteID   = "01a23816-8844-795e-9373-10d20c05b20c"
+	capturedRouteOrganizationID  = "01a23816-8781-7382-bf7d-7e22c431aa11"
+	capturedSourceOperationRoute = "01a23816-880d-7b1c-9b81-97ab3ad63228"
+	capturedDestinationOpRoute   = "01a23816-881e-7b9d-80c8-c9998d7fcf42"
+	capturedOptionalOpRoute      = "01a23816-8833-7057-9388-76cc64f4bb0d"
+)
+
+// capturedTransactionRouteOperationRoutesJSON is the operationRoutes array of
+// the captured route, in the order the create and patch responses served it.
+const capturedTransactionRouteOperationRoutesJSON = `"operationRoutes":[{"id":"01a23816-881e-7b9d-80c8-c9998d7fcf42","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR destination","description":"TR destination description","code":"TR-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.462759Z","updatedAt":"2026-12-02T18:48:50.462759Z","deletedAt":null},` +
+	`{"id":"01a23816-880d-7b1c-9b81-97ab3ad63228","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR source","description":"TR source description","code":"TR-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.445725Z","updatedAt":"2026-12-02T18:48:50.445725Z","deletedAt":null}]`
+
+// capturedOptionalOperationRouteJSON is the one optional operation route the
+// captured route was created with.
+const capturedOptionalOperationRouteJSON = `{"id":"01a23816-8833-7057-9388-76cc64f4bb0d","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR optional fee","description":"TR optional fee description","code":"TR-OPT-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.483018Z","updatedAt":"2026-12-02T18:48:50.483018Z","deletedAt":null}`
+
+// capturedCreatedTransactionRouteJSON is the 201 body of the create with alias
+// "pix_out" and one optional operation route
+// (capture tr-org-criacao-com-alias-e-opcional).
+const capturedCreatedTransactionRouteJSON = `{"id":"01a23816-8844-795e-9373-10d20c05b20c","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"Pix out","description":"Pix out route","metadata":{"channel":"pix"},"createdAt":"2026-12-02T18:48:50.50061Z","updatedAt":"2026-12-02T18:48:50.50061Z","deletedAt":null,"alias":"pix_out",` +
+	capturedTransactionRouteOperationRoutesJSON + `,"optionalOperationRoutes":[` + capturedOptionalOperationRouteJSON + `]}`
+
+// capturedClearedTransactionRouteJSON is the 200 body of the patch that sent
+// "optionalOperationRoutes":[] (capture tr-org-edicao-limpa-opcionais).
+const capturedClearedTransactionRouteJSON = `{"id":"01a23816-8844-795e-9373-10d20c05b20c","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"Pix out edited","description":"Pix out route","metadata":{"channel":"pix"},"createdAt":"2026-12-02T18:48:50.50061Z","updatedAt":"2026-12-02T18:48:50.607544Z","deletedAt":null,"alias":"pix_out",` +
+	capturedTransactionRouteOperationRoutesJSON + `,"optionalOperationRoutes":[]}`
+
+// TestV2TransactionRouteGetDeliversAliasAndOptionalRoutes pins that a /v2
+// transaction-route read reaches the caller with the alias and the optional
+// operation routes the server served, and with an empty list when the server
+// served none.
+func TestV2TransactionRouteGetDeliversAliasAndOptionalRoutes(t *testing.T) {
+	wantPath := "/v2/organizations/" + v2Org + "/ledgers/" + v2Ledger + "/transaction-routes/" + capturedTransactionRouteID
+
+	t.Run("opcionais-lidas e alias-lido", func(t *testing.T) {
+		var method, path string
+
+		srv := readCapturingServer(t, &method, &path, capturedCreatedTransactionRouteJSON)
+
+		route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
+			Get(context.Background(), v2Org, v2Ledger, capturedTransactionRouteID)
+		require.NoError(t, err)
+
+		assert.Equal(t, http.MethodGet, method)
+		assert.Equal(t, wantPath, path)
+		assert.Equal(t, capturedTransactionRouteID, route.ID.String())
+		assert.Equal(t, capturedRouteOrganizationID, route.OrganizationID.String())
+		assert.Equal(t, "00000000-0000-0000-0000-000000000000", route.LedgerID.String())
+		assert.Equal(t, "pix_out", route.Alias)
+
+		require.Len(t, route.OperationRoutes, 2)
+		assert.Equal(t, capturedDestinationOpRoute, route.OperationRoutes[0].ID.String())
+		assert.Equal(t, capturedSourceOperationRoute, route.OperationRoutes[1].ID.String())
+
+		require.Len(t, route.OptionalOperationRoutes, 1)
+		optional := route.OptionalOperationRoutes[0]
+		assert.Equal(t, capturedOptionalOpRoute, optional.ID.String())
+		assert.Equal(t, "TR optional fee", optional.Title)
+		assert.Equal(t, "TR-OPT-001", optional.Code)
+		assert.Equal(t, "source", optional.OperationType)
+	})
+
+	t.Run("opcionais-vazias-ou-ausentes: empty", func(t *testing.T) {
+		var method, path string
+
+		srv := readCapturingServer(t, &method, &path, capturedClearedTransactionRouteJSON)
+
+		route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
+			Get(context.Background(), v2Org, v2Ledger, capturedTransactionRouteID)
+		require.NoError(t, err)
+
+		assert.Equal(t, wantPath, path)
+		assert.Equal(t, "pix_out", route.Alias)
+		assert.Empty(t, route.OptionalOperationRoutes)
+		assert.Len(t, route.OperationRoutes, 2)
+	})
+}

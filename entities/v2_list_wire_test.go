@@ -855,3 +855,194 @@ func TestV2TransactionsListCombinesParentWithOtherNarrowing(t *testing.T) {
 		})
 	})
 }
+
+// capturedV2LedgerListByAliasJSON is the page a local Midaz ledger served on
+// 2026-12-02 to GET /v2/.../ledgers/{id}/transaction-routes?limit=10&alias=pix_out
+// (capture tr-ledger-v2-listagem-com-alias): the one route with that alias, an
+// organization route listed by the ledger. Compacted to one line, otherwise as
+// served.
+const capturedV2LedgerListByAliasJSON = `{"items":[{"id":"01a23816-8844-795e-9373-10d20c05b20c","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"Pix out","description":"Pix out route","metadata":{"channel":"pix"},"createdAt":"2026-12-02T18:48:50.50061Z","updatedAt":"2026-12-02T18:48:50.50061Z","deletedAt":null,"alias":"pix_out",` +
+	`"operationRoutes":[{"id":"01a23816-880d-7b1c-9b81-97ab3ad63228","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR source","description":"TR source description","code":"TR-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.445725Z","updatedAt":"2026-12-02T18:48:50.445725Z","deletedAt":null},` +
+	`{"id":"01a23816-881e-7b9d-80c8-c9998d7fcf42","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR destination","description":"TR destination description","code":"TR-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.462759Z","updatedAt":"2026-12-02T18:48:50.462759Z","deletedAt":null}],` +
+	`"optionalOperationRoutes":[` + capturedOptionalOperationRouteJSON + `]}],"limit":10}`
+
+// TestV2TransactionRoutesListFiltersByAlias pins the alias filter on the /v2
+// transaction-route list by ledger: it reaches the wire as alias, exactly once,
+// beside the filters the request editors carry, and the served page decodes.
+func TestV2TransactionRoutesListFiltersByAlias(t *testing.T) {
+	t.Run("filtro-alias-no-ledger-v2", func(t *testing.T) {
+		var query url.Values
+
+		srv := queryCapturingServer(t, &query, capturedV2LedgerListByAliasJSON)
+
+		opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Alias: "pix_out"}}
+		opts.Limit = 10
+
+		page, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		if got := query["alias"]; len(got) != 1 || got[0] != "pix_out" {
+			t.Fatalf("alias = %q, want exactly one alias=pix_out", got)
+		}
+
+		if len(page.Items) != 1 || page.Items[0].ID.String() != capturedTransactionRouteID ||
+			page.Items[0].Alias != "pix_out" || len(page.Items[0].OptionalOperationRoutes) != 1 {
+			t.Fatalf("items = %+v, want the served route with alias pix_out and one optional route", page.Items)
+		}
+	})
+
+	t.Run("filtro-alias-no-ledger-v2: beside the editor filters", func(t *testing.T) {
+		var query url.Values
+
+		srv := queryCapturingServer(t, &query, `{"items":[]}`)
+
+		opts := models.TransactionRoutesListOpts{
+			CursorListOpts: cursorOptsFixture(),
+			Filters: models.TransactionRoutesFilters{
+				Name: "Settlement", Status: "ACTIVE", OperationRouteID: v2UUIDB, Alias: "pix_out",
+			},
+		}
+
+		if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts); err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		if got := query["alias"]; len(got) != 1 || got[0] != "pix_out" {
+			t.Fatalf("alias = %q, want exactly one alias=pix_out", got)
+		}
+
+		assertNarrowingsOnWire(t, query, map[string]string{
+			"limit": "5", "cursor": "cur-in", "sort_order": "asc",
+			"start_date": "2025-01-01", "end_date": "2025-01-31",
+			"name": "Settlement", "status": "ACTIVE", "operation_route_id": v2UUIDB,
+		})
+	})
+
+	t.Run("filtro-alias-vazio-omitido", func(t *testing.T) {
+		var query url.Values
+
+		srv := queryCapturingServer(t, &query, `{"items":[]}`)
+
+		opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Name: "Settlement"}}
+		opts.Limit = 10
+
+		if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts); err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		if got, ok := query["alias"]; ok {
+			t.Fatalf("alias = %v, want the parameter omitted entirely when unset", got)
+		}
+	})
+}
+
+// twoPageAliasServer serves two cursor pages of transaction routes and records
+// the alias parameters of every request it receives.
+func twoPageAliasServer(t *testing.T, aliases *[][]string) *httptest.Server {
+	t.Helper()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*aliases = append(*aliases, r.URL.Query()["alias"])
+
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Query().Get("cursor") == "cur-2" {
+			_, _ = w.Write([]byte(`{"items":[{"id":"` + v2UUIDB + `","alias":"pix_out"}],"limit":1}`))
+			return
+		}
+
+		_, _ = w.Write([]byte(`{"items":[{"id":"` + v2UUIDA + `","alias":"pix_out"}],"limit":1,"next_cursor":"cur-2"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv
+}
+
+// TestV2TransactionRoutesListIterationKeepsTheAliasFilter pins that Pages and
+// All send the alias filter, once, on every page they request.
+func TestV2TransactionRoutesListIterationKeepsTheAliasFilter(t *testing.T) {
+	opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Alias: "pix_out"}}
+
+	iterations := []struct {
+		name string
+		walk func(f *transactionRoutesV2Facade) error
+	}{
+		{"Pages", func(f *transactionRoutesV2Facade) error {
+			return firstSeqError(f.Pages(context.Background(), v2Org, v2Ledger, opts))
+		}},
+		{"All", func(f *transactionRoutesV2Facade) error {
+			return firstSeqError(f.All(context.Background(), v2Org, v2Ledger, opts))
+		}},
+	}
+
+	for _, it := range iterations {
+		t.Run("filtro-alias-mantido-entre-paginas/"+it.name, func(t *testing.T) {
+			var aliases [][]string
+
+			srv := twoPageAliasServer(t, &aliases)
+
+			if err := it.walk(newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true)); err != nil {
+				t.Fatalf("%s: %v", it.name, err)
+			}
+
+			if len(aliases) != 2 {
+				t.Fatalf("requests = %d, want 2", len(aliases))
+			}
+
+			for i, got := range aliases {
+				if len(got) != 1 || got[0] != "pix_out" {
+					t.Fatalf("page %d alias = %q, want exactly one alias=pix_out", i+1, got)
+				}
+			}
+		})
+	}
+}
+
+// TestV2TransactionRoutesListUnchangedWithoutAlias pins that, without the alias
+// filter, the /v1 and the /v2 transaction-route lists by ledger send the query
+// they sent before.
+func TestV2TransactionRoutesListUnchangedWithoutAlias(t *testing.T) {
+	// The literal is what origin/develop sends for these opts on both surfaces:
+	// the filter editors re-encode the query in key order.
+	const want = "cursor=CUR&end_date=2026-01-31&limit=10&name=Settlement&operation_route_id=" + v2UUIDB +
+		"&sort_order=desc&start_date=2026-01-01&status=ACTIVE"
+
+	opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{
+		Name: "Settlement", Status: "ACTIVE", OperationRouteID: v2UUIDB,
+	}}
+	opts.Limit = 10
+	opts.Cursor = "CUR"
+	opts.SortDirection = models.SortDescending
+	opts.StartDate = "2026-01-01"
+	opts.EndDate = "2026-01-31"
+
+	surfaces := []struct {
+		name string
+		list func(srv *httptest.Server) error
+	}{
+		{"V2", func(srv *httptest.Server) error {
+			_, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+			return err
+		}},
+		{"V1", func(srv *httptest.Server) error {
+			_, err := newTransactionRoutesFacade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+			return err
+		}},
+	}
+
+	for _, surface := range surfaces {
+		t.Run("query-de-listagem-inalterada/"+surface.name, func(t *testing.T) {
+			var raw string
+
+			if err := surface.list(rawQueryServer(t, &raw)); err != nil {
+				t.Fatalf("List: %v", err)
+			}
+
+			if raw != want {
+				t.Fatalf("query = %q, want %q", raw, want)
+			}
+		})
+	}
+}

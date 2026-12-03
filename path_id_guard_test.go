@@ -176,6 +176,14 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 		}},
 
 		// --- V2 ledger surface ---
+		{"organization operation routes", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationOperationRoutes.Get(ctx, "org-1", "")
+			return err
+		}},
+		{"organization transaction routes", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationTransactionRoutes.Get(ctx, "org-1", "")
+			return err
+		}},
 		{"holders", "id", func(ctx context.Context, c *Client) error {
 			_, err := c.V2.Holders.Get(ctx, "org-1", "")
 			return err

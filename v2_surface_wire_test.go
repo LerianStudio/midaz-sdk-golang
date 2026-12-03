@@ -353,6 +353,48 @@ func TestV2SurfaceWirePaths(t *testing.T) {
 			return c.V2.TransactionRoutes.Delete(ctx, "org-1", "led-1", "tr-1")
 		}},
 
+		// --- routes scoped to the organization (no ledger in the path) ------
+		{"organization operation routes list", http.MethodGet, orgScope + "/operation-routes", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationOperationRoutes.List(ctx, "org-1", models.OperationRoutesListOpts{})
+			return err
+		}},
+		{"organization operation routes create", http.MethodPost, orgScope + "/operation-routes", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationOperationRoutes.Create(ctx, "org-1",
+				&models.CreateOperationRouteInput{Title: "Settle", Description: "settlement", OperationType: "source"})
+			return err
+		}},
+		{"organization operation routes get", http.MethodGet, orgScope + "/operation-routes/or-1", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationOperationRoutes.Get(ctx, "org-1", "or-1")
+			return err
+		}},
+		{"organization operation routes update", http.MethodPatch, orgScope + "/operation-routes/or-1", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationOperationRoutes.Update(ctx, "org-1", "or-1", &models.UpdateOperationRouteInput{Title: "Settle 2"})
+			return err
+		}},
+		{"organization operation routes delete", http.MethodDelete, orgScope + "/operation-routes/or-1", func(ctx context.Context, c *Client) error {
+			return c.V2.OrganizationOperationRoutes.Delete(ctx, "org-1", "or-1")
+		}},
+		{"organization transaction routes list", http.MethodGet, orgScope + "/transaction-routes", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationTransactionRoutes.List(ctx, "org-1", models.TransactionRoutesListOpts{})
+			return err
+		}},
+		{"organization transaction routes create", http.MethodPost, orgScope + "/transaction-routes", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationTransactionRoutes.Create(ctx, "org-1",
+				models.NewCreateTransactionRouteInput("Cash in", "cash in", []string{"11111111-1111-1111-1111-111111111111"}))
+			return err
+		}},
+		{"organization transaction routes get", http.MethodGet, orgScope + "/transaction-routes/tr-1", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationTransactionRoutes.Get(ctx, "org-1", "tr-1")
+			return err
+		}},
+		{"organization transaction routes update", http.MethodPatch, orgScope + "/transaction-routes/tr-1", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationTransactionRoutes.Update(ctx, "org-1", "tr-1", &models.UpdateTransactionRouteInput{Title: "Cash in 2"})
+			return err
+		}},
+		{"organization transaction routes delete", http.MethodDelete, orgScope + "/transaction-routes/tr-1", func(ctx context.Context, c *Client) error {
+			return c.V2.OrganizationTransactionRoutes.Delete(ctx, "org-1", "tr-1")
+		}},
+
 		// --- transactions (reads + lifecycle) --------------------------------
 		{"transactions list", http.MethodGet, ledgerScope + "/transactions", func(ctx context.Context, c *Client) error {
 			_, err := c.V2.Transactions.List(ctx, "org-1", "led-1", models.TransactionsListOpts{})

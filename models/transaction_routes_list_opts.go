@@ -38,6 +38,14 @@ type TransactionRoutesFilters struct {
 
 	// OperationRouteID narrows by linked operation-route ID.
 	OperationRouteID string
+
+	// Alias keeps only the transaction route whose alias is exactly this
+	// value, case included. Sent as the alias query parameter. Valid on the
+	// /v2 lists, by organization and by ledger, from Midaz v4.5.0; an alias
+	// that names no route yields an empty list. The /v1 facade refuses a
+	// filled Alias before sending, because the /v1 server ignores the
+	// parameter and returns every route.
+	Alias string
 }
 
 // Validate enforces SDK-side preconditions on TransactionRoutesListOpts.
@@ -62,6 +70,10 @@ func (o TransactionRoutesListOpts) ToQueryParams() map[string]string {
 
 	if o.Filters.OperationRouteID != "" {
 		params["operation_route_id"] = o.Filters.OperationRouteID
+	}
+
+	if o.Filters.Alias != "" {
+		params["alias"] = o.Filters.Alias
 	}
 
 	return params
