@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/config"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
@@ -267,4 +269,150 @@ func TestCompositionFacade_CreateHolderAccount_ReplaySafe(t *testing.T) {
 func newTestCompositionFacade(t *testing.T, srv *httptest.Server) *compositionFacade {
 	t.Helper()
 	return newCompositionFacade(newTestLedgerClient(t, srv), true)
+}
+
+// compositionCreatedAccountJSON is the 201 body the idempotency tests answer
+// with: the account the server committed for the request.
+const compositionCreatedAccountJSON = `{"account":{"id":"44444444-4444-4444-4444-444444444444","name":"Ops Cash","assetCode":"USD"}}`
+
+// newDefaultIdempotencyCompositionFacade builds the facade with the client's
+// default idempotency setting (config.DefaultEnableIdempotency, automatic key
+// generation off), so any X-Idempotency on the wire comes from the context.
+func newDefaultIdempotencyCompositionFacade(t *testing.T, srv *httptest.Server) *compositionFacade {
+	t.Helper()
+
+	if config.DefaultEnableIdempotency {
+		t.Fatal("these tests assume automatic idempotency keys are off by default")
+	}
+
+	return newCompositionFacade(newTestLedgerClient(t, srv), config.DefaultEnableIdempotency)
+}
+
+// TestCompositionFacade_CreateHolderAccount_IdempotencyHeaders pins the headers
+// a holder-account create sends: the context key as X-Idempotency, the context
+// TTL as X-TTL in seconds, and neither when the context carries no key.
+// Absence is asserted on the header map, not through an empty Get.
+func TestCompositionFacade_CreateHolderAccount_IdempotencyHeaders(t *testing.T) {
+	tests := []struct {
+		name    string
+		ctx     func() context.Context
+		wantKey []string
+		wantTTL []string
+	}{
+		{
+			name: "holder-acct-chave-e-ttl",
+			ctx: func() context.Context {
+				return sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(context.Background(), "k-1"), 120)
+			},
+			wantKey: []string{"k-1"},
+			wantTTL: []string{"120"},
+		},
+		{
+			name: "holder-acct-chave-sem-ttl",
+			ctx: func() context.Context {
+				return sdkctx.WithIdempotencyKey(context.Background(), "k-1")
+			},
+			wantKey: []string{"k-1"},
+		},
+		{
+			name:    "holder-acct-sem-chave-preservado",
+			ctx:     context.Background,
+			wantKey: nil,
+			wantTTL: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var headers http.Header
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				headers = r.Header.Clone()
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(compositionCreatedAccountJSON))
+			}))
+			defer srv.Close()
+
+			if _, err := newDefaultIdempotencyCompositionFacade(t, srv).CreateHolderAccount(
+				tt.ctx(), compositionFacadeOrgID, compositionFacadeLedgerID, compositionFacadeHolderID, compositionInput()); err != nil {
+				t.Fatalf("CreateHolderAccount: %v", err)
+			}
+
+			assertHeaderValues(t, headers, "X-Idempotency", tt.wantKey)
+			assertHeaderValues(t, headers, "X-TTL", tt.wantTTL)
+		})
+	}
+}
+
+// TestCompositionFacade_CreateHolderAccount_IdempotentReplay is
+// holder-acct-replay: a server that answers the same key with the same 201
+// hands the caller the same account twice, without error, and both requests
+// carry that key.
+func TestCompositionFacade_CreateHolderAccount_IdempotentReplay(t *testing.T) {
+	var keys []string
+
+	answered := map[string]string{}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.Header.Get("X-Idempotency")
+		keys = append(keys, key)
+
+		w.Header().Set("Content-Type", "application/json")
+
+		body, replayed := answered[key]
+		if replayed {
+			w.Header().Set("X-Idempotency-Replayed", "true")
+		} else {
+			body = compositionCreatedAccountJSON
+			answered[key] = body
+		}
+
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	facade := newDefaultIdempotencyCompositionFacade(t, srv)
+	ctx := sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(context.Background(), "k-1"), 120)
+
+	var accountIDs []string
+
+	for call := 1; call <= 2; call++ {
+		resp, err := facade.CreateHolderAccount(ctx, compositionFacadeOrgID, compositionFacadeLedgerID, compositionFacadeHolderID, compositionInput())
+		if err != nil {
+			t.Fatalf("call %d: CreateHolderAccount = %v, want the account without error", call, err)
+		}
+
+		if resp.Account == nil {
+			t.Fatalf("call %d: Account = nil, want the created account", call)
+		}
+
+		accountIDs = append(accountIDs, resp.Account.ID)
+	}
+
+	if accountIDs[0] != "44444444-4444-4444-4444-444444444444" || accountIDs[1] != accountIDs[0] {
+		t.Fatalf("account ids = %v, want the same account on both calls", accountIDs)
+	}
+
+	if len(keys) != 2 || keys[0] != "k-1" || keys[1] != "k-1" {
+		t.Fatalf("X-Idempotency per request = %v, want [k-1 k-1]", keys)
+	}
+}
+
+// assertHeaderValues checks every value sent for a header; a nil want means the
+// header MUST NOT be present at all.
+func assertHeaderValues(t *testing.T, headers http.Header, name string, want []string) {
+	t.Helper()
+
+	got := headers.Values(name)
+	if len(got) != len(want) {
+		t.Fatalf("%s = %v, want %v", name, got, want)
+	}
+
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("%s = %v, want %v", name, got, want)
+		}
+	}
 }
