@@ -13,11 +13,14 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 )
 
 const ruleID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
@@ -316,6 +319,31 @@ func newTestRulesFacade(t *testing.T, srv *httptest.Server) *rulesFacade {
 func newTestTracerClient(t *testing.T, srv *httptest.Server) *gentracer.ClientWithResponses {
 	t.Helper()
 
+	return newTracerClientWithRetry(t, srv, planeTestRetryOptions())
+}
+
+// tracerTestRetries is the retry budget of newRetryingTestTracerClient: a
+// retried request reaches the server 1+tracerTestRetries times.
+const tracerTestRetries = 2
+
+// newRetryingTestTracerClient is newTestTracerClient with the retry layer ON:
+// the production retryable set (retry.DefaultOptions) with tracerTestRetries
+// retries and 1 ms delays, so a test can prove which statuses are re-sent.
+func newRetryingTestTracerClient(t *testing.T, srv *httptest.Server) *gentracer.ClientWithResponses {
+	t.Helper()
+
+	opts := *retry.DefaultOptions()
+	opts.MaxRetries = tracerTestRetries
+	opts.InitialDelay = time.Millisecond
+	opts.MaxDelay = time.Millisecond
+	opts.JitterFactor = 0
+
+	return newTracerClientWithRetry(t, srv, opts)
+}
+
+func newTracerClientWithRetry(t *testing.T, srv *httptest.Server, opts retry.Options) *gentracer.ClientWithResponses {
+	t.Helper()
+
 	planes, err := newPlaneClients(planeClientsConfig{
 		ledgerURL: srv.URL,
 		tracerURL: srv.URL + "/v1",
@@ -323,13 +351,47 @@ func newTestTracerClient(t *testing.T, srv *httptest.Server) *gentracer.ClientWi
 			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
 		},
 		httpClient:   srv.Client(),
-		retryOptions: planeTestRetryOptions(),
+		retryOptions: opts,
 	})
 	if err != nil {
 		t.Fatalf("newPlaneClients: %v", err)
 	}
 
 	return planes.Tracer
+}
+
+// countTracerRequests runs call through a retrying tracer client against a
+// server that answers every request with status, contentType and body, and
+// returns how many requests reached the server with the error call returned.
+func countTracerRequests(t *testing.T, status int, contentType, body string, call func(*gentracer.ClientWithResponses) error) (int, error) {
+	t.Helper()
+
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", contentType)
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	err := call(newRetryingTestTracerClient(t, srv))
+
+	return int(hits.Load()), err
+}
+
+// assertRetryLayerActive is the control for the "a 4xx read is not retried"
+// assertions: the same call through the same retrying client is re-sent on a
+// 503, so a single request on a 4xx is the retry layer's decision, not a
+// client with retries off.
+func assertRetryLayerActive(t *testing.T, call func(*gentracer.ClientWithResponses) error) {
+	t.Helper()
+
+	hits, err := countTracerRequests(t, http.StatusServiceUnavailable, "application/problem+json",
+		`{"code":"TRACER-0503","title":"Service Unavailable","status":503}`, call)
+	if err == nil || hits != 1+tracerTestRetries {
+		t.Fatalf("503 control: %d requests (err %v), want %d: the retry layer must be active", hits, err, 1+tracerTestRetries)
+	}
 }
 
 // wireScopeBefore is the scope develop put on the wire for wireFullScope before
@@ -508,20 +570,13 @@ func withQueryParam(t *testing.T, raw string, pairs ...string) url.Values {
 
 // assertSchemeRefusedByServer proves a 400 the server returns for a scheme out
 // of its format comes back as *errors.Error classified as a validation error,
-// carrying the upstream status and code.
-func assertSchemeRefusedByServer(t *testing.T, call func(*httptest.Server) error) {
+// carrying the upstream status and code, and is sent once by a client whose
+// retry layer is on (assertRetryLayerActive is the control).
+func assertSchemeRefusedByServer(t *testing.T, call func(*gentracer.ClientWithResponses) error) {
 	t.Helper()
 
-	var hits int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		w.Header().Set("Content-Type", "application/problem+json")
-		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"code":"TRACER-0400","title":"Bad Request","status":400,"detail":"invalid scheme"}`))
-	}))
-	defer srv.Close()
-
-	err := call(srv)
+	hits, err := countTracerRequests(t, http.StatusBadRequest, "application/problem+json",
+		`{"code":"TRACER-0400","title":"Bad Request","status":400,"detail":"invalid scheme"}`, call)
 
 	var sdkErr *sdkerrors.Error
 	if !errors.As(err, &sdkErr) {
@@ -536,6 +591,8 @@ func assertSchemeRefusedByServer(t *testing.T, call func(*httptest.Server) error
 	if hits != 1 {
 		t.Fatalf("server hits = %d, want 1 (a 4xx read is not retried)", hits)
 	}
+
+	assertRetryLayerActive(t, call)
 }
 
 // rulesQueryAllBefore is the query develop sent for rulesOptsAll, recorded from
@@ -579,10 +636,13 @@ func TestRulesFacade_ListParamMapping(t *testing.T) {
 		{name: "no filter is unchanged", call: list(models.RulesListOpts{}), want: ""},
 		{name: "existing filters are unchanged", call: list(rulesOptsAll()), want: rulesQueryAllBefore},
 		{name: "scheme alone, verbatim", call: list(models.RulesListOpts{Filters: models.RulesFilters{Scheme: "pix"}}), want: "scheme=pix"},
-		{name: "scheme with the existing filters", call: list(withScheme("TED")), wantValues: withQueryParam(t, rulesQueryAllBefore, "scheme", "TED")},
+		{name: "scheme with the existing filters", call: list(withScheme("PIX")), wantValues: withQueryParam(t, rulesQueryAllBefore, "scheme", "PIX")},
 	})
 
 	t.Run("server refuses the scheme", func(t *testing.T) {
-		assertSchemeRefusedByServer(t, list(models.RulesListOpts{Filters: models.RulesFilters{Scheme: "P I X"}}))
+		assertSchemeRefusedByServer(t, func(c *gentracer.ClientWithResponses) error {
+			_, err := newRulesFacade(c, true).List(context.Background(), models.RulesListOpts{Filters: models.RulesFilters{Scheme: "P I X"}})
+			return err
+		})
 	})
 }

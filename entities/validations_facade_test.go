@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/shopspring/decimal"
@@ -285,7 +287,7 @@ func TestValidationsFacade_ListParamMapping(t *testing.T) {
 			SegmentID:       valSegmentID,
 			PortfolioID:     valPortfolioX,
 			TransactionType: "CARD",
-			Scheme:          "TED",
+			Scheme:          "CARD",
 			TransactionID:   v46TransactionID,
 		},
 	}
@@ -308,7 +310,7 @@ func TestValidationsFacade_ListParamMapping(t *testing.T) {
 		"segment_id":        valSegmentID,
 		"portfolio_id":      valPortfolioX,
 		"transaction_type":  "CARD",
-		"scheme":            "TED",
+		"scheme":            "CARD",
 		"transaction_id":    v46TransactionID,
 	} {
 		if got := q.Get(key); got != want {
@@ -794,8 +796,8 @@ func TestValidationsFacade_ListParamMappingSchemeAndTransactionID(t *testing.T) 
 		{name: "scheme alone, verbatim", call: list(models.ValidationsListOpts{Filters: models.ValidationsFilters{Scheme: "pix"}}), want: "scheme=pix"},
 		{name: "transaction id alone", call: list(models.ValidationsListOpts{Filters: models.ValidationsFilters{TransactionID: v46TransactionID}}), want: "transaction_id=" + v46TransactionID},
 		{name: "upper-case transaction id accepted", call: list(models.ValidationsListOpts{Filters: models.ValidationsFilters{TransactionID: upperTransactionID}}), want: "transaction_id=" + upperTransactionID},
-		{name: "scheme and transaction id with the existing filters", call: list(withFilters("TED", v46TransactionID)),
-			wantValues: withQueryParam(t, validationsQueryAllBefore, "scheme", "TED", "transaction_id", v46TransactionID)},
+		{name: "scheme and transaction id with the existing filters", call: list(withFilters("CARD", v46TransactionID)),
+			wantValues: withQueryParam(t, validationsQueryAllBefore, "scheme", "CARD", "transaction_id", v46TransactionID)},
 	})
 
 	t.Run("invalid transaction id refused before the wire", func(t *testing.T) {
@@ -820,7 +822,10 @@ func TestValidationsFacade_ListParamMappingSchemeAndTransactionID(t *testing.T) 
 	})
 
 	t.Run("server refuses the scheme", func(t *testing.T) {
-		assertSchemeRefusedByServer(t, list(models.ValidationsListOpts{Filters: models.ValidationsFilters{Scheme: "P I X"}}))
+		assertSchemeRefusedByServer(t, func(c *gentracer.ClientWithResponses) error {
+			_, err := newValidationsFacade(c).List(context.Background(), models.ValidationsListOpts{Filters: models.ValidationsFilters{Scheme: "P I X"}})
+			return err
+		})
 	})
 }
 
@@ -973,12 +978,20 @@ func TestValidationsFacade_ListReservationsBadID(t *testing.T) {
 }
 
 // TestValidationsFacade_ListReservationsNotFound proves both 404s come back as
-// *errors.Error carrying the upstream status, each sent once (a 4xx read is not
-// retried): the unknown validation (code 0432) classified as not found, and a
-// Tracer before 4.6.0 that does not serve the route.
-//
-//nolint:revive // cognitive-complexity: two 404 shapes, each subtest asserting type, status, class, code and request count; the complexity is the assertions, not branching logic. Matches the repo's per-test convention.
+// *errors.Error carrying the upstream status, each sent once by a client whose
+// retry layer is on (a 4xx read is not retried; the 503 control proves the
+// layer re-sends what it should): the unknown validation (code 0432) classified
+// as not found, and a Tracer before 4.6.0 that does not serve the route.
 func TestValidationsFacade_ListReservationsNotFound(t *testing.T) {
+	listReservations := func(c *gentracer.ClientWithResponses) error {
+		got, err := newValidationsFacade(c).ListReservations(context.Background(), validationID)
+		if got != nil {
+			return fmt.Errorf("got %v, want nil alongside the error: %w", got, err)
+		}
+
+		return err
+	}
+
 	tests := []struct {
 		name        string
 		contentType string
@@ -991,20 +1004,11 @@ func TestValidationsFacade_ListReservationsNotFound(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var hits int
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				hits++
-				w.Header().Set("Content-Type", tt.contentType)
-				w.WriteHeader(http.StatusNotFound)
-				_, _ = w.Write([]byte(tt.body))
-			}))
-			defer srv.Close()
-
-			got, err := newTestValidationsFacade(t, srv).ListReservations(context.Background(), validationID)
+			hits, err := countTracerRequests(t, http.StatusNotFound, tt.contentType, tt.body, listReservations)
 
 			var sdkErr *sdkerrors.Error
-			if got != nil || !errors.As(err, &sdkErr) {
-				t.Fatalf("got (%v, %T %v), want (nil, *errors.Error)", got, err, err)
+			if !errors.As(err, &sdkErr) {
+				t.Fatalf("got %T %v, want *errors.Error", err, err)
 			}
 			if status, ok := sdkerrors.ActualHTTPStatus(err); !ok || status != http.StatusNotFound {
 				t.Fatalf("upstream status = %d (%v), want 404", status, ok)
@@ -1016,8 +1020,10 @@ func TestValidationsFacade_ListReservationsNotFound(t *testing.T) {
 				t.Fatalf("APICode = %q, want %q", sdkErr.APICode, tt.wantCode)
 			}
 			if hits != 1 {
-				t.Fatalf("server hits = %d, want 1", hits)
+				t.Fatalf("server hits = %d, want 1 (a 4xx read is not retried)", hits)
 			}
 		})
 	}
+
+	t.Run("503 control is retried", func(t *testing.T) { assertRetryLayerActive(t, listReservations) })
 }

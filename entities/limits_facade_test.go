@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/shopspring/decimal"
@@ -511,10 +512,13 @@ func TestLimitsFacade_ListParamMapping(t *testing.T) {
 		{name: "no filter is unchanged", call: list(models.LimitsListOpts{}), want: ""},
 		{name: "existing filters are unchanged", call: list(limitsOptsAll()), want: limitsQueryAllBefore},
 		{name: "scheme alone, verbatim", call: list(models.LimitsListOpts{Filters: models.LimitsFilters{Scheme: "pix"}}), want: "scheme=pix"},
-		{name: "scheme with the existing filters", call: list(withScheme("TED")), wantValues: withQueryParam(t, limitsQueryAllBefore, "scheme", "TED")},
+		{name: "scheme with the existing filters", call: list(withScheme("PIX")), wantValues: withQueryParam(t, limitsQueryAllBefore, "scheme", "PIX")},
 	})
 
 	t.Run("server refuses the scheme", func(t *testing.T) {
-		assertSchemeRefusedByServer(t, list(models.LimitsListOpts{Filters: models.LimitsFilters{Scheme: "P I X"}}))
+		assertSchemeRefusedByServer(t, func(c *gentracer.ClientWithResponses) error {
+			_, err := newLimitsFacade(c, true).List(context.Background(), models.LimitsListOpts{Filters: models.LimitsFilters{Scheme: "P I X"}})
+			return err
+		})
 	})
 }

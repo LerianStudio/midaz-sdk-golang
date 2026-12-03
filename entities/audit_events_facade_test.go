@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
@@ -206,7 +207,7 @@ func TestAuditEventsFacade_ListParamMapping(t *testing.T) {
 			PortfolioID:     valPortfolioX,
 			TransactionType: "CARD",
 			MatchedRuleID:   valMatchedID,
-			Scheme:          "TED",
+			Scheme:          "CARD",
 		},
 	}
 
@@ -233,7 +234,7 @@ func TestAuditEventsFacade_ListParamMapping(t *testing.T) {
 		"portfolio_id":     valPortfolioX,
 		"transaction_type": "CARD",
 		"matched_rule_id":  valMatchedID,
-		"scheme":           "TED",
+		"scheme":           "CARD",
 	} {
 		if got := q.Get(key); got != want {
 			t.Fatalf("query %s = %q, want %q", key, got, want)
@@ -304,16 +305,19 @@ func TestAuditEventsFacade_ListParamMappingScheme(t *testing.T) {
 	}
 
 	withScheme := auditOptsAll()
-	withScheme.Filters.Scheme = "TED"
+	withScheme.Filters.Scheme = "CARD"
 
 	runListQueryCases(t, `{"auditEvents":[],"hasMore":false,"nextCursor":""}`, []listQueryCase{
 		{name: "no filter is unchanged", call: list(models.AuditEventRecordsListOpts{}), want: ""},
 		{name: "existing filters are unchanged", call: list(auditOptsAll()), want: auditQueryAllBefore},
 		{name: "scheme alone, verbatim", call: list(models.AuditEventRecordsListOpts{Filters: models.AuditEventRecordFilters{Scheme: "pix"}}), want: "scheme=pix"},
-		{name: "scheme with the existing filters", call: list(withScheme), wantValues: withQueryParam(t, auditQueryAllBefore, "scheme", "TED")},
+		{name: "scheme with the existing filters", call: list(withScheme), wantValues: withQueryParam(t, auditQueryAllBefore, "scheme", "CARD")},
 	})
 
 	t.Run("server refuses the scheme", func(t *testing.T) {
-		assertSchemeRefusedByServer(t, list(models.AuditEventRecordsListOpts{Filters: models.AuditEventRecordFilters{Scheme: "P I X"}}))
+		assertSchemeRefusedByServer(t, func(c *gentracer.ClientWithResponses) error {
+			_, err := newAuditEventsFacade(c).List(context.Background(), models.AuditEventRecordsListOpts{Filters: models.AuditEventRecordFilters{Scheme: "P I X"}})
+			return err
+		})
 	})
 }
