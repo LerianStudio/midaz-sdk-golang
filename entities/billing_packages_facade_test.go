@@ -580,3 +580,170 @@ func TestBillingPackagesFacade_BodiesWithoutDeferrableUnchanged(t *testing.T) {
 		}
 	})
 }
+
+// Billing-package timezone and accounting exchanges. The captured bodies above
+// carry no accounting and their reads carry "timezone":"UTC"; the bodies below
+// are derived from them in the shape of the 4.6.0 contract.
+const (
+	bptTimezone           = "America/Sao_Paulo"
+	bptTransactionRoute   = "5b0c3d4e-2f1a-4b6c-9d8e-7f6a5b4c3d2e"
+	bptOperationRouteFrom = "6c1d4e5f-3a2b-4c7d-8e9f-0a1b2c3d4e5f"
+	bptOperationRouteTo   = "7d2e5f6a-4b3c-4d8e-9f0a-1b2c3d4e5f6a"
+
+	// Derived: bpdVolumePlainRequest with a timezone.
+	bptVolumeTimezoneRequest = `{"label":"VOL-SEM-1796136801","type":"volume","enable":true,"eventFilter":{"transactionRoute":"route-1796136801","status":"APPROVED"},"pricingModel":"tiered","tiers":[{"minQuantity":0,"unitPrice":"0.10"}],"assetCode":"BRL","debitAccountAlias":"@cust-1796136801","creditAccountAlias":"@fees-1796136801","timezone":"America/Sao_Paulo"}`
+	// Derived: bpdVolumeCreated with the timezone of bptVolumeTimezoneRequest.
+	bptVolumeTimezoneCreated = `{"id":"01a23218-9742-79aa-b560-74edeb0dc2d3","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"VOL-SEM-1796136801","type":"volume","enable":true,"timezone":"America/Sao_Paulo","eventFilter":{"transactionRoute":"route-1796136801","status":"APPROVED"},"pricingModel":"tiered","tiers":[{"minQuantity":0,"unitPrice":"0.1"}],"assetCode":"BRL","debitAccountAlias":"@cust-1796136801","creditAccountAlias":"@fees-1796136801","createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+	// Derived: bpdMaintenanceDeferrableRequest with a timezone and accounting.
+	bptMaintenanceRequest = `{"label":"MANUT-ADIAVEL-1796136801","type":"maintenance","enable":true,"assetCode":"BRL","feeAmount":"2.00","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":true,"timezone":"America/Sao_Paulo","accounting":{"transactionRoute":"5b0c3d4e-2f1a-4b6c-9d8e-7f6a5b4c3d2e","operationRouteFrom":"6c1d4e5f-3a2b-4c7d-8e9f-0a1b2c3d4e5f","operationRouteTo":"7d2e5f6a-4b3c-4d8e-9f0a-1b2c3d4e5f6a"}}`
+	// Derived: bpdMaintenanceDeferrableRead with the timezone and accounting of
+	// bptMaintenanceRequest.
+	bptMaintenanceRead = `{"id":"01a23218-9711-75fa-ac64-30567de4d601","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"MANUT-ADIAVEL-1796136801","type":"maintenance","enable":true,"timezone":"America/Sao_Paulo","assetCode":"BRL","feeAmount":"2","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"accounting":{"transactionRoute":"5b0c3d4e-2f1a-4b6c-9d8e-7f6a5b4c3d2e","operationRouteFrom":"6c1d4e5f-3a2b-4c7d-8e9f-0a1b2c3d4e5f","operationRouteTo":"7d2e5f6a-4b3c-4d8e-9f0a-1b2c3d4e5f6a"},"deferrable":true,"createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+	// Derived: bpdVolumePlainRequest with the accounting of a maintenance
+	// package. Its refusal is not captured: the test answers with
+	// bpdErrDeferrableOnVolume, the 0053 refusal captured for deferrable on a
+	// volume package, whose detail names accounting too.
+	bptVolumeAccountingRequest = `{"label":"VOL-SEM-1796136801","type":"volume","enable":true,"eventFilter":{"transactionRoute":"route-1796136801","status":"APPROVED"},"pricingModel":"tiered","tiers":[{"minQuantity":0,"unitPrice":"0.10"}],"assetCode":"BRL","debitAccountAlias":"@cust-1796136801","creditAccountAlias":"@fees-1796136801","accounting":{"transactionRoute":"5b0c3d4e-2f1a-4b6c-9d8e-7f6a5b4c3d2e","operationRouteFrom":"6c1d4e5f-3a2b-4c7d-8e9f-0a1b2c3d4e5f","operationRouteTo":"7d2e5f6a-4b3c-4d8e-9f0a-1b2c3d4e5f6a"}}`
+	// Derived: bpdMaintenancePlainRead without the timezone key, as a server
+	// before 4.6.0 answers.
+	bptMaintenanceReadWithoutFields = `{"id":"01a23218-971d-742e-9caa-40e50f641cc3","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"MANUT-SEM-1796136801","type":"maintenance","enable":true,"assetCode":"BRL","feeAmount":"2","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":false,"createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+)
+
+// bptAccounting is the accounting of the derived create bodies.
+func bptAccounting() models.AccountPlanAccountingInput {
+	return models.AccountPlanAccountingInput{
+		TransactionRoute:   bptTransactionRoute,
+		OperationRouteFrom: bptOperationRouteFrom,
+		OperationRouteTo:   bptOperationRouteTo,
+	}
+}
+
+// TestBillingPackagesFacade_TimezoneAndAccounting pins, over the wire, the
+// optional timezone and accounting of billing packages on Create, Get, List,
+// ListAll and Update.
+func TestBillingPackagesFacade_TimezoneAndAccounting(t *testing.T) {
+	wantAccounting := models.AccountPlanAccounting{
+		TransactionRoute:   bptTransactionRoute,
+		OperationRouteFrom: bptOperationRouteFrom,
+		OperationRouteTo:   bptOperationRouteTo,
+	}
+
+	t.Run("criacao-envia-timezone", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, bptVolumeTimezoneCreated)
+
+		bp, err := newTestBillingPackagesFacade(t, srv).Create(context.Background(), bpdOrgID, bpdLedgerID,
+			bpdVolumeInput("VOL-SEM-1796136801").WithTimezone(bptTimezone))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPost, req.method)
+		assert.Equal(t, bpdPackagesURL, req.path)
+		assert.Equal(t, bptVolumeTimezoneRequest, req.body)
+		assert.Equal(t, bptTimezone, bp.Timezone)
+		assert.Nil(t, bp.Accounting)
+	})
+
+	t.Run("criacao-sem-timezone-omite-a-chave", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, bpdVolumeCreated)
+
+		bp, err := newBillingPackagesFacade(newTestLedgerClient(t, srv), false).Create(context.Background(), bpdOrgID, bpdLedgerID,
+			bpdVolumeInput("VOL-SEM-1796136801"))
+		require.NoError(t, err)
+
+		body := rec.only(t).body
+		assert.Equal(t, bpdVolumePlainRequest, body, "the body must be the one sent before the field existed")
+		assert.NotContains(t, body, `"timezone"`)
+		assert.Equal(t, "UTC", bp.Timezone, "the server picks the zone")
+	})
+
+	t.Run("criacao-manutencao-envia-accounting", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, bptMaintenanceRead)
+
+		bp, err := newTestBillingPackagesFacade(t, srv).Create(context.Background(), bpdOrgID, bpdLedgerID,
+			bpdMaintenanceInput("MANUT-ADIAVEL-1796136801").WithDeferrable(true).WithTimezone(bptTimezone).WithAccounting(bptAccounting()))
+		require.NoError(t, err)
+
+		assert.Equal(t, bptMaintenanceRequest, rec.only(t).body)
+		require.NotNil(t, bp.Accounting)
+		assert.Equal(t, wantAccounting, *bp.Accounting)
+	})
+
+	t.Run("criacao-sem-accounting-omite-a-chave", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, bpdMaintenancePlainCreated)
+
+		_, err := newTestBillingPackagesFacade(t, srv).Create(context.Background(), bpdOrgID, bpdLedgerID,
+			bpdMaintenanceInput("MANUT-SEM-1796136801"))
+		require.NoError(t, err)
+
+		body := rec.only(t).body
+		assert.Equal(t, bpdMaintenancePlainRequest, body)
+		assert.NotContains(t, body, `"accounting"`)
+	})
+
+	t.Run("volume-com-accounting-segue-para-o-servidor", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusBadRequest, bpdErrDeferrableOnVolume)
+
+		bp, err := newTestBillingPackagesFacade(t, srv).Create(context.Background(), bpdOrgID, bpdLedgerID,
+			bpdVolumeInput("VOL-SEM-1796136801").WithAccounting(bptAccounting()))
+		require.Error(t, err)
+		assert.Nil(t, bp)
+
+		assert.Equal(t, bptVolumeAccountingRequest, rec.only(t).body, "the request reaches the server with the accounting key")
+
+		var sdkErr *sdkerrors.Error
+		require.ErrorAs(t, err, &sdkErr)
+		assert.Equal(t, http.StatusBadRequest, sdkerrors.GetStatusCode(err))
+		assert.Equal(t, "0053", sdkErr.APICode)
+	})
+
+	t.Run("leitura-de-manutencao-com-timezone-e-accounting", func(t *testing.T) {
+		check := func(t *testing.T, via string, bp models.BillingPackage) {
+			t.Helper()
+
+			assert.Equal(t, bptTimezone, bp.Timezone, via)
+			require.NotNil(t, bp.Accounting, via)
+			assert.Equal(t, wantAccounting, *bp.Accounting, via)
+		}
+
+		rec, srv := newAPServer(t, http.StatusOK, bptMaintenanceRead)
+		bp, err := newTestBillingPackagesFacade(t, srv).Get(context.Background(), bpdOrgID, bpdLedgerID, bpdDeferrable)
+		require.NoError(t, err)
+		assert.Equal(t, bpdPackagesURL+"/"+bpdDeferrable, rec.only(t).path)
+		check(t, "Get", *bp)
+
+		_, srv = newAPServer(t, http.StatusOK, `{"items":[`+bptMaintenanceRead+`],"page":1,"limit":10,"total":1}`)
+		page, err := newTestBillingPackagesFacade(t, srv).List(context.Background(), bpdOrgID, bpdLedgerID, models.BillingPackagesListOpts{})
+		require.NoError(t, err)
+		require.Len(t, page.Items, 1)
+		check(t, "List", page.Items[0])
+
+		_, srv = newAPServer(t, http.StatusOK, `{"items":[`+bptMaintenanceRead+`],"page":1,"limit":10,"total":1}`)
+		all, err := CollectAll(newTestBillingPackagesFacade(t, srv).ListAll(context.Background(), bpdOrgID, bpdLedgerID, models.BillingPackagesListOpts{}))
+		require.NoError(t, err)
+		require.Len(t, all, 1)
+		check(t, "ListAll", all[0])
+	})
+
+	t.Run("leitura-de-servidor-sem-os-campos", func(t *testing.T) {
+		_, srv := newAPServer(t, http.StatusOK, bptMaintenanceReadWithoutFields)
+
+		bp, err := newTestBillingPackagesFacade(t, srv).Get(context.Background(), bpdOrgID, bpdLedgerID, bpdPlain)
+		require.NoError(t, err)
+
+		assert.Equal(t, bpdPlain, bp.ID)
+		assert.Empty(t, bp.Timezone)
+		assert.Nil(t, bp.Accounting)
+	})
+
+	t.Run("update-continua-so-com-tres-campos", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, bptMaintenanceRead)
+
+		_, err := newTestBillingPackagesFacade(t, srv).Update(context.Background(), bpdOrgID, bpdLedgerID, bpdDeferrable,
+			models.NewUpdateBillingPackageInput().WithLabel("MANUT-RENOMEADO").WithDescription("Pacote revisado").WithEnable(false))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPatch, req.method)
+		assert.Equal(t, `{"description":"Pacote revisado","enable":false,"label":"MANUT-RENOMEADO"}`, req.body)
+	})
+}
