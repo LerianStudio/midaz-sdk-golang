@@ -217,6 +217,7 @@ type CreateTransactionV2Input struct{ ... }
 type CrossLedgerSettings struct{ ... }
 type CrossLedgerTransactionGroupV2 struct{ ... }
 type CursorListOpts struct{ ... }
+type DashboardWindow struct{ ... }
 type Destination struct{ ... }
 type DistributeInput struct{ ... }
 type Fee struct{ ... }
@@ -268,6 +269,12 @@ type InstrumentFailure struct{ ... }
 type InstrumentFilters struct{ ... }
 type InstrumentsListOpts struct{ ... }
 type Ledger struct{ ... }
+type LedgerDashboardAssetPosition struct{ ... }
+type LedgerDashboardAssetVolume struct{ ... }
+type LedgerDashboardAssets struct{ ... }
+type LedgerDashboardMetrics struct{ ... }
+type LedgerDashboardVolume struct{ ... }
+type LedgerDashboardVolumePoint struct{ ... }
 type LedgerSettings struct{ ... }
 type LedgersFilters struct{ ... }
 type LedgersListOpts struct{ ... }
@@ -343,6 +350,14 @@ type SourceInput struct{ ... }
 type Status struct{ ... }
     func NewStatus(code string) Status
     func WithStatusDescription(status Status, description string) Status
+type TracerDashboardAssetAmount struct{ ... }
+type TracerDashboardFraudType struct{ ... }
+type TracerDashboardFraudTypes struct{ ... }
+type TracerDashboardMetrics struct{ ... }
+type TracerDashboardTopRule struct{ ... }
+type TracerDashboardTopRules struct{ ... }
+type TracerDashboardVolume struct{ ... }
+type TracerDashboardVolumePoint struct{ ... }
 type TracerSettings struct{ ... }
 type Transaction struct{ ... }
 type TransactionActionResponse struct{ ... }

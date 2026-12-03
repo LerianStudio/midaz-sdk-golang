@@ -78,13 +78,15 @@ accessors are therefore grouped by the version that serves them, reached as
 `c.V1.<Service>` / `c.V2.<Service>` (or through the embedded `c.Entity` field).
 The version travels in the request path, not in the base URL.
 
-**Build against `c.V2`.** It is the wider surface: 26 services against V1's 14.
+**Build against `c.V2`.** It is the wider surface: 27 services against V1's 15.
 
-Served by both (13 families):
+Served by both (14 families):
 
 - `Organizations`, `Ledgers`, `Accounts`, `AccountTypes`, `Assets`
 - `Balances`, `Operations`, `Transactions`, `MetadataIndexes`
 - `Portfolios`, `Segments`, `OperationRoutes`, `TransactionRoutes`
+- `Dashboards` (the current position per asset, the transaction metrics of a
+  window and the daily volume series of a ledger; Midaz 4.6.0+)
 
 `Balances.GetBalanceTotals` is served by both as well (the sums of available
 and on-hold amounts and the count of a ledger's non-external balances for one
@@ -114,7 +116,8 @@ balance key and asset; Midaz 4.4.0+).
 
 Tracer-plane accessors are **not** version-grouped — the Tracer serves one
 surface and versions itself in its base URL — so they stay flat on the client:
-`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`.
+`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
+`c.TracerDashboards`.
 
 ## Configuration baseline
 

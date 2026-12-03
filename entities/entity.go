@@ -205,6 +205,12 @@ type Entity struct {
 	Validations  *validationsFacade
 	Reservations *reservationsFacade
 	AuditEvents  *auditEventsFacade
+
+	// TracerDashboards reads the Tracer dashboards: the validation metrics of a
+	// window, the daily validation series, the rules that matched most and the
+	// flagged traffic per payment scheme. Reads only; the server answers with
+	// Cache-Control max-age=60.
+	TracerDashboards *tracerDashboardsFacade
 }
 
 // NewEntityWithConfig creates a new Entity using a Config object.
@@ -319,6 +325,7 @@ func (e *Entity) initServices() {
 		e.Validations = newValidationsFacade(e.planes.Tracer)
 		e.Reservations = newReservationsFacade(e.planes.Tracer)
 		e.AuditEvents = newAuditEventsFacade(e.planes.Tracer)
+		e.TracerDashboards = newTracerDashboardsFacade(e.planes.Tracer)
 	}
 }
 

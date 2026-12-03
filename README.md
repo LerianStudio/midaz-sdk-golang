@@ -142,7 +142,7 @@ for a resource the other version does not have is a compile error instead of a
 404:
 
 **Build against `c.V2`.** Midaz deprecated all of `/v1`, and `c.V2` is the
-wider surface — 26 services against V1's 14, not a small add-on.
+wider surface — 27 services against V1's 15, not a small add-on.
 
 ```go
 orgs, err := c.V2.Organizations.List(ctx, opts)
@@ -158,13 +158,17 @@ rate, err := c.V1.AssetRates.GetAssetRate(ctx, orgID, ledgerID, externalID)
 legacy, err := c.V1.Transactions.CreateJSON(ctx, orgID, ledgerID, sendInput)
 ```
 
-**Served by both** (13 families, same method names on each):
+**Served by both** (14 families, same method names on each):
 `Organizations`, `Ledgers`, `Accounts`, `AccountTypes`, `Assets`, `Balances`,
 `Operations`, `Portfolios`, `Segments`, `OperationRoutes`, `TransactionRoutes`,
-`Transactions`, `MetadataIndexes`. `Balances.GetBalanceTotals` (Midaz 4.4.0+)
-is served by both: it reads the sums of available and on-hold amounts and the
-count of a ledger's non-external balances for one balance key and asset; see
+`Transactions`, `MetadataIndexes`, `Dashboards`.
+`Balances.GetBalanceTotals` (Midaz 4.4.0+) is served by both: it reads the sums
+of available and on-hold amounts and the count of a ledger's non-external
+balances for one balance key and asset; see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#balances).
+`Dashboards` (Midaz 4.6.0+) reads a ledger's current position per asset, the
+transaction metrics of a window and the daily volume series; see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#dashboards).
 
 **`c.V2` only** — Midaz *removed* these from `/v1`: `Holders`, `Instruments`,
 `Encryption`, `Composition`, `ProtectionAudit`, `BillingPackages`,
@@ -215,7 +219,7 @@ base URL is bare, and a `/v1` or `/v2` suffix on it is rejected at construction.
 Tracer-plane services are **not** version-grouped — the Tracer serves one
 surface and carries its version in the base URL — so they stay flat on the
 client: `c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`,
-`c.AuditEvents`.
+`c.AuditEvents`, `c.TracerDashboards`.
 
 ### Settlement waits
 
