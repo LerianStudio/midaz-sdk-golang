@@ -297,6 +297,8 @@ func strPtrModel(s string) *string { return &s }
 // TestValidationRecords_V46DecisionFieldsJSON decodes the Tracer 4.6.0 decision
 // fields on both record shapes, decodes a pre-4.6.0 body with them absent, and
 // round-trips the full record through Marshal and Unmarshal with nothing lost.
+//
+//nolint:revive // cognitive-complexity: two record shapes times two bodies, each subtest decoding, asserting and re-marshaling; the complexity is the table, not branching logic. Matches the repo's per-test convention.
 func TestValidationRecords_V46DecisionFieldsJSON(t *testing.T) {
 	const recordBase = `"validationId":"val-1","requestId":"req-1","decision":"DENY","reason":"limit exceeded",` +
 		`"amount":"` + validationMoney + `","asset":"BRL","transactionType":"PIX",` +
@@ -315,6 +317,8 @@ func TestValidationRecords_V46DecisionFieldsJSON(t *testing.T) {
 
 	shapes := []shape{
 		{"TransactionValidation", recordBase, func(t *testing.T, body []byte) (v46DecisionFields, func() ([]byte, error), func(t *testing.T)) {
+			t.Helper()
+
 			var v TransactionValidation
 			if err := json.Unmarshal(body, &v); err != nil {
 				t.Fatalf("unmarshal: %v", err)
@@ -329,6 +333,8 @@ func TestValidationRecords_V46DecisionFieldsJSON(t *testing.T) {
 			return transactionValidationDecision(v), func() ([]byte, error) { return json.Marshal(v) }, legacy
 		}},
 		{"ValidationSummary", summaryBase, func(t *testing.T, body []byte) (v46DecisionFields, func() ([]byte, error), func(t *testing.T)) {
+			t.Helper()
+
 			var v ValidationSummary
 			if err := json.Unmarshal(body, &v); err != nil {
 				t.Fatalf("unmarshal: %v", err)
@@ -372,6 +378,43 @@ func TestValidationRecords_V46DecisionFieldsJSON(t *testing.T) {
 				if strings.Contains(string(out), `"`+key+`"`) {
 					t.Fatalf("absent optional %s was re-emitted: %s", key, out)
 				}
+			}
+		})
+	}
+}
+
+// TestValidationsListOpts_TransactionIDMustBeUUID pins the local refusal of a
+// transaction_id filter that is not a UUID in its 36-character hyphenated form
+// (either letter case), and that an empty one means no filter.
+func TestValidationsListOpts_TransactionIDMustBeUUID(t *testing.T) {
+	const txID = "2c2c2c2c-2c2c-4c2c-8c2c-2c2c2c2c2c2c"
+
+	tests := []struct {
+		name    string
+		id      string
+		wantErr bool
+	}{
+		{"empty is no filter", "", false},
+		{"lower-case UUID accepted", txID, false},
+		{"upper-case UUID accepted", strings.ToUpper(txID), false},
+		{"not a UUID rejected", "not-a-uuid", true},
+		{"32 digits without hyphens rejected", strings.ReplaceAll(txID, "-", ""), true},
+		{"only spaces rejected", "   ", true},
+		{"padded UUID rejected", " " + txID, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidationsListOpts{Filters: ValidationsFilters{TransactionID: tt.id}}.Validate()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Validate() err = %v, wantErr = %v", err, tt.wantErr)
+			}
+			if !tt.wantErr {
+				return
+			}
+			var sdkErr *sdkerrors.Error
+			if !errors.As(err, &sdkErr) || sdkErr.Code != sdkerrors.CodeValidation {
+				t.Fatalf("want *errors.Error code %q, got %v", sdkerrors.CodeValidation, err)
 			}
 		})
 	}
