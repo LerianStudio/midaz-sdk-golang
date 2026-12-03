@@ -9,7 +9,8 @@ package errors
 // this file changes none of that. The 503 codes (0542, 0567, 0570) are
 // CategoryNetwork and Retryable() is true; the retry round tripper still resends
 // a POST, PUT, PATCH or DELETE only when it carries X-Idempotency. The 400, 409
-// and 422 codes are not retryable and the SDK never resends them on its own.
+// and 422 codes are not retryable and the SDK does not resend them with its
+// default retry policy.
 const (
 	// APICodeBalanceStateUnavailable (0542, HTTP 503): the current state of the
 	// balance is temporarily unavailable (balance cache or operation trail could
@@ -89,7 +90,8 @@ func IsTransactionBatchInputLegsLimitExceeded(err error) bool {
 // IsAccountAdministrativeOperationInProgress reports whether err carries the
 // server's 0526 code (HTTP 409, another operation holds the account). The
 // server considers a retry valid once that operation concludes, but the SDK
-// does not resend it on its own: the caller decides when to try again.
+// does not resend it with its default retry policy: the caller decides when to
+// try again.
 func IsAccountAdministrativeOperationInProgress(err error) bool {
 	return apiCodeOf(err) == APICodeAccountAdministrativeOperationInProgress
 }
@@ -97,7 +99,8 @@ func IsAccountAdministrativeOperationInProgress(err error) bool {
 // IsFeeDebtRecordPending reports whether err carries the server's 0529 code
 // (HTTP 409, the fee debts the transaction touches are not recorded yet). The
 // server considers a retry valid once the record catches up, but the SDK does
-// not resend it on its own: the caller decides when to try again.
+// not resend it with its default retry policy: the caller decides when to try
+// again.
 func IsFeeDebtRecordPending(err error) bool {
 	return apiCodeOf(err) == APICodeFeeDebtRecordPending
 }
