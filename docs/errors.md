@@ -236,20 +236,20 @@ if stderrors.As(err, &sdkErr) && sdkerrors.APICodeSuffix(sdkErr.APICode) == "008
 
 Retryability note: midaz emits `0177`, `0531`, `0532` and `0535` only as a 422 (`UnprocessableOperationError`), which the SDK's retry transport does not retry. The others need no retryability override either: `0490`/`0491` (422) and `CRM-0006` (404) are already classified non-retryable by the SDK's HTTP-status→category mapping. The predicates are ergonomic — they let callers branch on the specific business condition — not a money-path concern.
 
-The ledger codes from Midaz 4.2 to 4.6 have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. The SDK's retry transport resends a `POST`, `PUT`, `PATCH` or `DELETE` only when the request carries `X-Idempotency`, and with its default retry policy it does not resend these 400, 409 and 422 codes.
+The ledger codes from Midaz 4.2 to 4.6 have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. The SDK's retry transport resends a `POST`, `PUT`, `PATCH` or `DELETE` when the request carries `X-Idempotency`. The one exception is a keyless `POST` to a create the ledger dedupes by a hash of the body, which is resent without a key: the `/v1` transaction creates (`json`, `inflow`, `outflow`, `annotation`, `block`, `unblock`), the `/v2` transaction creates (`direct`, `hold`, `block`, `unblock`, `batch`), and the holder and instrument creates (`bodyDedupedCreate` in `entities/idempotency.go`, pinned by `TestKeylessRetryOnlyWhereLedgerDedupesByBody`). Every other write is sent once without `X-Idempotency`. With its default retry policy the SDK does not resend these 400, 409 and 422 codes.
 
 | Code | Predicate | HTTP status | Category | `Retryable()` | Resent by the SDK | What the caller does |
 | --- | --- | --- | --- | --- | --- | --- |
-| `0542` | `IsBalanceStateUnavailable` | 503 | `network` | `true` | Yes; a write only with `X-Idempotency` | Retry shortly. |
-| `0567` | `IsDependencyUnavailable` | 503 | `network` | `true` | Yes; a write only with `X-Idempotency` | Retry shortly. |
-| `0570` | `IsTransactionOutcomeUncertain` | 503 | `network` | `true` | Yes; a write only with `X-Idempotency` | The transaction may have been applied. Resend it with the same idempotency key to receive the recorded result. Without a key, check the transaction state before sending it again. |
+| `0542` | `IsBalanceStateUnavailable` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | Retry shortly. |
+| `0567` | `IsDependencyUnavailable` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | Retry shortly. |
+| `0570` | `IsTransactionOutcomeUncertain` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | The transaction may have been applied. Resend it with the same idempotency key to receive the recorded result. Without a key, on a create the ledger dedupes by body the SDK may already have resent it: check the transaction state before sending it again from application code. |
 | `0515` | `IsTransactionBatchInputLegsLimitExceeded` | 400 | `validation` | `false` | No | Reduce the number of legs in the batch. |
 | `0526` | `IsAccountAdministrativeOperationInProgress` | 409 | `conflict` | `false` | No | The server says a retry is valid once the operation in progress concludes; the SDK does not resend it with its default retry policy. |
 | `0529` | `IsFeeDebtRecordPending` | 409 | `conflict` | `false` | No | The server says a retry is valid once the fee debt record catches up; the SDK does not resend it with its default retry policy. |
 | `0548` | `IsAccountPlanFeeMatchAmbiguous` | 422 | `unprocessable` | `false` | No | Review the routes and schemes of the account plan fees. |
 | `0173` | `IsOverdraftLimitBelowUsage` | 422 | `unprocessable` | `false` | No | Raise the limit above the current usage, or repay the outstanding amount before reducing it. |
 
-`0570` is the one to handle with care: unlike `0542` and `0567`, `Retryable()` being `true` does not mean the write did not happen. Only a resend that reuses the same idempotency key (`sdkctx.WithIdempotencyKey`) is safe.
+`0570` is the one to handle with care: unlike `0542` and `0567`, `Retryable()` being `true` does not mean the write did not happen. A resend that reuses the same idempotency key (`sdkctx.WithIdempotencyKey`) returns the recorded result. Without a key, check the transaction state before your application sends the transaction again.
 
 ### Feature-availability sentinel
 
