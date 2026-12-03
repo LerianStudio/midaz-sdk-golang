@@ -802,3 +802,211 @@ func newTestInstrumentsFacade(t *testing.T, srv *httptest.Server) *instrumentsFa
 	t.Helper()
 	return newInstrumentsFacade(newTestLedgerClient(t, srv), true)
 }
+
+// TestInstrumentsFacade_ListNewFilters pins the six banking-details, regulatory
+// and related-party filters on the wire: each one set reaches the query as
+// written, next to holder_id, and nothing else is added.
+func TestInstrumentsFacade_ListNewFilters(t *testing.T) {
+	tests := []struct {
+		name    string
+		filters models.InstrumentFilters
+		want    map[string]string
+	}{
+		{
+			name:    "instr-filtro-banking-account",
+			filters: models.InstrumentFilters{BankingDetailsAccount: "111111"},
+			want:    map[string]string{"banking_details_account": "111111"},
+		},
+		{
+			name:    "instr-filtro-banking-branch",
+			filters: models.InstrumentFilters{BankingDetailsBranch: "0002"},
+			want:    map[string]string{"banking_details_branch": "0002"},
+		},
+		{
+			name:    "instr-filtro-banking-iban",
+			filters: models.InstrumentFilters{BankingDetailsIBAN: "BR1800360305000010009795493C1"},
+			want:    map[string]string{"banking_details_iban": "BR1800360305000010009795493C1"},
+		},
+		{
+			name:    "instr-filtro-participant-document",
+			filters: models.InstrumentFilters{RegulatoryFieldsParticipantDocument: "22222222000122"},
+			want:    map[string]string{"regulatory_fields_participant_document": "22222222000122"},
+		},
+		{
+			name:    "instr-filtro-related-party-document",
+			filters: models.InstrumentFilters{RelatedPartyDocument: "91315026015"},
+			want:    map[string]string{"related_party_document": "91315026015"},
+		},
+		{
+			name:    "instr-filtro-role-valido",
+			filters: models.InstrumentFilters{RelatedPartyRole: models.RelatedPartyRoleLegalRepresentative},
+			want:    map[string]string{"related_party_role": "LEGAL_REPRESENTATIVE"},
+		},
+		{
+			name: "instr-filtros-combinados",
+			filters: models.InstrumentFilters{
+				BankingDetailsAccount: "111111",
+				RelatedPartyRole:      models.RelatedPartyRoleLegalRepresentative,
+				Document:              "DOC-1",
+			},
+			want: map[string]string{
+				"banking_details_account": "111111",
+				"related_party_role":      "LEGAL_REPRESENTATIVE",
+				"document":                "DOC-1",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var q url.Values
+
+			srv := queryCapturingServer(t, &q, `{"items":[],"limit":10}`)
+
+			if _, err := newTestInstrumentsFacade(t, srv).List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID,
+				models.InstrumentsListOpts{Filters: tt.filters}); err != nil {
+				t.Fatalf("List: %v", err)
+			}
+
+			want := map[string]string{"holder_id": instrumentsFacadeHolderID}
+			for key, value := range tt.want {
+				want[key] = value
+			}
+
+			assertExactQuery(t, q, want)
+		})
+	}
+}
+
+// TestInstrumentsFacade_ListWithoutNewFiltersUnchanged is
+// instr-filtros-ausentes-preservado: with only the filters that existed before
+// (type, document, include_deleted), the query is exactly the one sent before
+// the six new filters existed.
+func TestInstrumentsFacade_ListWithoutNewFiltersUnchanged(t *testing.T) {
+	var q url.Values
+
+	srv := queryCapturingServer(t, &q, `{"items":[],"limit":7}`)
+
+	_, err := newTestInstrumentsFacade(t, srv).List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, models.InstrumentsListOpts{
+		CursorListOpts: models.CursorListOpts{Limit: 7, SortDirection: models.SortAscending},
+		Filters:        models.InstrumentFilters{Type: "CHECKING", Document: "DOC-1", IncludeDeleted: true},
+	})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	assertExactQuery(t, q, map[string]string{
+		"holder_id": instrumentsFacadeHolderID,
+		"limit":     "7", "sort_order": "asc",
+		"type": "CHECKING", "document": "DOC-1", "include_deleted": "true",
+	})
+}
+
+// TestInstrumentsFacade_ListIteratorsKeepNewFilters is
+// instr-filtros-iterador-mantem: both iterators send the same filter on every
+// page, next to the cursor the previous page returned.
+func TestInstrumentsFacade_ListIteratorsKeepNewFilters(t *testing.T) {
+	iterators := []struct {
+		name string
+		walk func(t *testing.T, facade *instrumentsFacade, opts models.InstrumentsListOpts) error
+	}{
+		{
+			name: "instr-filtros-iterador-mantem: pages",
+			walk: func(t *testing.T, facade *instrumentsFacade, opts models.InstrumentsListOpts) error {
+				t.Helper()
+
+				for _, err := range facade.ListPages(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts) {
+					if err != nil {
+						return err
+					}
+				}
+
+				return nil
+			},
+		},
+		{
+			name: "instr-filtros-iterador-mantem: items",
+			walk: func(t *testing.T, facade *instrumentsFacade, opts models.InstrumentsListOpts) error {
+				t.Helper()
+
+				_, err := CollectAll(facade.ListAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts))
+
+				return err
+			},
+		},
+	}
+
+	for _, it := range iterators {
+		t.Run(it.name, func(t *testing.T) {
+			var queries []url.Values
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				queries = append(queries, r.URL.Query())
+				if len(queries) > 4 {
+					t.Fatalf("infinite loop: iterator did not terminate, queries=%v", queries)
+				}
+
+				w.Header().Set("Content-Type", "application/json")
+
+				if r.URL.Query().Get("cursor") == "c2" {
+					_, _ = w.Write([]byte(`{"items":[{"id":"44444444-4444-4444-4444-444444444444","holderId":"` + instrumentsFacadeHolderID + `"}],"limit":1}`))
+					return
+				}
+
+				_, _ = w.Write([]byte(`{"items":[{"id":"33333333-3333-3333-3333-333333333333","holderId":"` + instrumentsFacadeHolderID + `"}],"limit":1,"next_cursor":"c2"}`))
+			}))
+			defer srv.Close()
+
+			err := it.walk(t, newTestInstrumentsFacade(t, srv), models.InstrumentsListOpts{
+				CursorListOpts: models.CursorListOpts{Limit: 1},
+				Filters:        models.InstrumentFilters{BankingDetailsAccount: "111111"},
+			})
+			if err != nil {
+				t.Fatalf("iterate: %v", err)
+			}
+
+			if len(queries) != 2 {
+				t.Fatalf("requests = %d, want 2", len(queries))
+			}
+
+			for i, query := range queries {
+				if got := query.Get("banking_details_account"); got != "111111" {
+					t.Fatalf("request %d banking_details_account = %q, want %q", i+1, got, "111111")
+				}
+			}
+
+			if got := queries[1].Get("cursor"); got != "c2" {
+				t.Fatalf("second request cursor = %q, want the first page's next_cursor %q", got, "c2")
+			}
+		})
+	}
+}
+
+// TestInstrumentsFacade_ListRefusesUnknownRelatedPartyRole proves a role
+// outside the three known ones, including a lowercase spelling of a known one,
+// is refused locally as a validation error before any request leaves.
+func TestInstrumentsFacade_ListRefusesUnknownRelatedPartyRole(t *testing.T) {
+	tests := []struct {
+		name string
+		role string
+	}{
+		{"instr-filtro-role-desconhecido-recusado", "BOGUS"},
+		{"instr-filtro-role-minusculo-recusado", "legal_representative"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				t.Error("server must not be hit on an unknown related-party role")
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer srv.Close()
+
+			_, err := newTestInstrumentsFacade(t, srv).List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID,
+				models.InstrumentsListOpts{Filters: models.InstrumentFilters{RelatedPartyRole: tt.role}})
+			if err == nil || !sdkerrors.IsValidationError(err) {
+				t.Fatalf("List with role %q = %v, want a validation error", tt.role, err)
+			}
+		})
+	}
+}
