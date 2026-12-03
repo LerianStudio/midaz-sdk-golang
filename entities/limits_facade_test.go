@@ -4,6 +4,7 @@
 package entities
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -360,4 +361,109 @@ func TestLimitsFacade_ValidateBeforeWire(t *testing.T) {
 func newTestLimitsFacade(t *testing.T, srv *httptest.Server) *limitsFacade {
 	t.Helper()
 	return newLimitsFacade(newTestTracerClient(t, srv), true)
+}
+
+// TestLimitsFacade_ScopeSchemeResetTimeWire pins the limit bodies on the wire:
+// without Scheme they are byte for byte the develop bodies, with Scheme the
+// scope carries it, and no update body carries resetTime. It also proves Get
+// and List read scheme and resetTime back from the server, and leave resetTime
+// nil when the server does not send it.
+func TestLimitsFacade_ScopeSchemeResetTimeWire(t *testing.T) {
+	const (
+		createBefore = `{"name":"daily-cap","limitType":"DAILY","maxAmount":"` + moneyPrecise + `","asset":"BRL","scopes":[` + wireScopeBefore + `],` +
+			`"activeTimeStart":"08:00","activeTimeEnd":"20:00"}`
+		updateBefore = `{"maxAmount":"500","scopes":[` + wireScopeBefore + `]}`
+	)
+
+	srv, body := bodyRecorder(t, limitJSON(limitID, "DRAFT", moneyPrecise))
+	f := newTestLimitsFacade(t, srv)
+	ted := "TED"
+
+	create := func(scope models.Scope) func() error {
+		return func() error {
+			_, err := f.Create(context.Background(), models.NewCreateLimitInput("daily-cap", models.LimitTypeDaily,
+				decimal.RequireFromString(moneyPrecise), "BRL").WithScope(scope).WithActiveTimeWindow("08:00", "20:00"))
+			return err
+		}
+	}
+	update := func(scope models.Scope) func() error {
+		return func() error {
+			_, err := f.Update(context.Background(), limitID, models.NewUpdateLimitInput().
+				WithMaxAmount(decimal.RequireFromString("500")).WithScopes([]models.Scope{scope}))
+			return err
+		}
+	}
+
+	tests := []struct {
+		name string
+		call func() error
+		want string
+	}{
+		{"create without scheme", create(wireFullScope(nil)), createBefore},
+		{"update without scheme", update(wireFullScope(nil)), updateBefore},
+		{"create with scheme", create(wireFullScope(&ted)), strings.Replace(createBefore, wireScopeBefore, wireScopeWithScheme("TED"), 1)},
+		{"update with scheme", update(wireFullScope(&ted)), strings.Replace(updateBefore, wireScopeBefore, wireScopeWithScheme("TED"), 1)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.call(); err != nil {
+				t.Fatalf("call: %v", err)
+			}
+			if !bytes.Equal(*body, []byte(tt.want)) {
+				t.Fatalf("request body:\n got %s\nwant %s", *body, tt.want)
+			}
+			if bytes.Contains(*body, []byte("resetTime")) {
+				t.Fatalf("request body must not carry resetTime: %s", *body)
+			}
+		})
+	}
+
+	withFields := strings.Replace(limitJSON(limitID, "ACTIVE", moneyPrecise),
+		`"scopes":[{"transactionType":"`+limitScopeTxn+`"}],`,
+		`"scopes":[{"scheme":"TED","transactionType":"`+limitScopeTxn+`"}],"resetTime":"09:30",`, 1)
+
+	reads := []struct {
+		name          string
+		body          string
+		wantScheme    bool
+		wantResetTime *string
+	}{
+		{"4.6.0 limit", withFields, true, strPtr("09:30")},
+		{"pre-4.6.0 limit", limitJSON(limitID, "ACTIVE", moneyPrecise), false, nil},
+	}
+
+	for _, rd := range reads {
+		t.Run(rd.name, func(t *testing.T) {
+			getSrv, _ := bodyRecorder(t, rd.body)
+			listSrv, _ := bodyRecorder(t, `{"limits":[`+rd.body+`],"nextCursor":""}`)
+
+			lim, err := newTestLimitsFacade(t, getSrv).Get(context.Background(), limitID)
+			if err != nil {
+				t.Fatalf("Get: %v", err)
+			}
+			page, err := newTestLimitsFacade(t, listSrv).List(context.Background(), models.LimitsListOpts{})
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			if len(page.Items) != 1 {
+				t.Fatalf("List Items = %d, want 1", len(page.Items))
+			}
+
+			for name, l := range map[string]models.Limit{"Get": *lim, "List": page.Items[0]} {
+				if l.ID != limitID || l.Status != "ACTIVE" || !l.MaxAmount.Equal(decimal.RequireFromString(moneyPrecise)) || len(l.Scopes) != 1 {
+					t.Fatalf("%s existing fields = %+v", name, l)
+				}
+				if gotScheme := l.Scopes[0].Scheme; rd.wantScheme != (gotScheme != nil && *gotScheme == "TED") {
+					t.Fatalf("%s scope scheme = %v, want TED: %v", name, gotScheme, rd.wantScheme)
+				}
+				switch {
+				case rd.wantResetTime == nil && l.ResetTime != nil:
+					t.Fatalf("%s ResetTime = %q, want nil", name, *l.ResetTime)
+				case rd.wantResetTime != nil && (l.ResetTime == nil || *l.ResetTime != *rd.wantResetTime):
+					t.Fatalf("%s ResetTime = %v, want %q", name, l.ResetTime, *rd.wantResetTime)
+				}
+			}
+		})
+	}
 }

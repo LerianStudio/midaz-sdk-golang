@@ -4,6 +4,7 @@
 package entities
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -327,4 +328,113 @@ func newTestTracerClient(t *testing.T, srv *httptest.Server) *gentracer.ClientWi
 	}
 
 	return planes.Tracer
+}
+
+// wireScopeBefore is the scope develop put on the wire for wireFullScope before
+// Scope.Scheme existed, recorded from the rules and limits create/update bodies.
+const wireScopeBefore = `{"accountId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","merchantId":"ffffffff-ffff-ffff-ffff-ffffffffffff",` +
+	`"portfolioId":"66666666-7777-8888-9999-000000000000","segmentId":"11111111-2222-3333-4444-555555555555",` +
+	`"subType":"INSTANT","transactionType":"PIX"}`
+
+// wireFullScope sets every Scope field except Scheme, which the caller adds.
+func wireFullScope(scheme *string) models.Scope {
+	return models.Scope{
+		AccountID: strPtr(valAccountID), MerchantID: strPtr(valMatchedID), PortfolioID: strPtr(valPortfolioX),
+		SegmentID: strPtr(valSegmentID), SubType: strPtr("INSTANT"), TransactionType: strPtr("PIX"), Scheme: scheme,
+	}
+}
+
+// wireScopeWithScheme is wireScopeBefore with scheme in the generated key order.
+func wireScopeWithScheme(scheme string) string {
+	return strings.Replace(wireScopeBefore, `"portfolioId":"66666666-7777-8888-9999-000000000000",`,
+		`"portfolioId":"66666666-7777-8888-9999-000000000000","scheme":"`+scheme+`",`, 1)
+}
+
+// bodyRecorder is an httptest server that records the last request body and
+// answers every request with the given JSON.
+func bodyRecorder(t *testing.T, response string) (*httptest.Server, *[]byte) {
+	t.Helper()
+
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(response))
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv, &body
+}
+
+// TestRulesFacade_ScopeSchemeWire pins the rule bodies on the wire: without
+// Scheme they are byte for byte the develop bodies, with Scheme the scope
+// carries it. It also proves Get and List read scheme back from the server.
+func TestRulesFacade_ScopeSchemeWire(t *testing.T) {
+	const (
+		createBefore = `{"name":"block-high-value","description":"blocks","expression":"transaction.amount \u003e 1000","action":"DENY","scopes":[` + wireScopeBefore + `]}`
+		updateBefore = `{"name":"renamed","scopes":[` + wireScopeBefore + `]}`
+	)
+
+	srv, body := bodyRecorder(t, ruleJSON(ruleID, "DRAFT"))
+	f := newTestRulesFacade(t, srv)
+	ted := "TED"
+
+	tests := []struct {
+		name string
+		call func() error
+		want string
+	}{
+		{"create without scheme", func() error {
+			_, err := f.Create(context.Background(), models.NewCreateRuleInput("block-high-value", "transaction.amount > 1000", models.RuleActionDeny).
+				WithDescription("blocks").WithScope(wireFullScope(nil)))
+			return err
+		}, createBefore},
+		{"update without scheme", func() error {
+			_, err := f.Update(context.Background(), ruleID, models.NewUpdateRuleInput().WithName("renamed").WithScopes([]models.Scope{wireFullScope(nil)}))
+			return err
+		}, updateBefore},
+		{"create with scheme", func() error {
+			_, err := f.Create(context.Background(), models.NewCreateRuleInput("block-high-value", "transaction.amount > 1000", models.RuleActionDeny).
+				WithDescription("blocks").WithScope(wireFullScope(&ted)))
+			return err
+		}, strings.Replace(createBefore, wireScopeBefore, wireScopeWithScheme("TED"), 1)},
+		{"update with scheme", func() error {
+			_, err := f.Update(context.Background(), ruleID, models.NewUpdateRuleInput().WithName("renamed").WithScopes([]models.Scope{wireFullScope(&ted)}))
+			return err
+		}, strings.Replace(updateBefore, wireScopeBefore, wireScopeWithScheme("TED"), 1)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.call(); err != nil {
+				t.Fatalf("call: %v", err)
+			}
+			if !bytes.Equal(*body, []byte(tt.want)) {
+				t.Fatalf("request body:\n got %s\nwant %s", *body, tt.want)
+			}
+		})
+	}
+
+	withScheme := strings.Replace(ruleJSON(ruleID, "ACTIVE"), `"scopes":[{"transactionType":"PIX"}]`, `"scopes":[{"scheme":"TED","transactionType":"PIX"}]`, 1)
+	readSrv, _ := bodyRecorder(t, withScheme)
+	listSrv, _ := bodyRecorder(t, `{"rules":[`+withScheme+`],"nextCursor":""}`)
+
+	rule, err := newTestRulesFacade(t, readSrv).Get(context.Background(), ruleID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	page, err := newTestRulesFacade(t, listSrv).List(context.Background(), models.RulesListOpts{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(page.Items) != 1 {
+		t.Fatalf("List Items = %d, want 1", len(page.Items))
+	}
+
+	for name, r := range map[string]models.Rule{"Get": *rule, "List": page.Items[0]} {
+		if len(r.Scopes) != 1 || r.Scopes[0].Scheme == nil || *r.Scopes[0].Scheme != "TED" ||
+			r.Scopes[0].TransactionType == nil || *r.Scopes[0].TransactionType != "PIX" {
+			t.Fatalf("%s scopes = %+v, want scheme TED and transactionType PIX", name, r.Scopes)
+		}
+	}
 }
