@@ -8,9 +8,11 @@ package errors
 // Retryability note: the SDK classifies these codes by HTTP status only, and
 // this file changes none of that. The 503 codes (0542, 0567, 0570) are
 // CategoryNetwork and Retryable() is true; the retry round tripper still resends
-// a POST, PUT, PATCH or DELETE only when it carries X-Idempotency. The 400, 409
-// and 422 codes are not retryable and the SDK does not resend them with its
-// default retry policy.
+// a POST, PUT, PATCH or DELETE that carries X-Idempotency, and a keyless POST
+// only to a create the ledger dedupes by a hash of the body (the transaction,
+// holder and instrument creates; see bodyDedupedCreate in entities). Every
+// other keyless write is sent once. The 400, 409 and 422 codes are not
+// retryable and the SDK does not resend them with its default retry policy.
 const (
 	// APICodeBalanceStateUnavailable (0542, HTTP 503): the current state of the
 	// balance is temporarily unavailable (balance cache or operation trail could
@@ -24,9 +26,10 @@ const (
 
 	// APICodeTransactionOutcomeUncertain (0570, HTTP 503): the transaction was
 	// received, but its outcome could not be confirmed and it MAY HAVE BEEN
-	// APPLIED. Only a resend with the same idempotency key is safe: it returns
-	// the recorded result. Without a key, check the transaction state before
-	// sending it again.
+	// APPLIED. A resend with the same idempotency key returns the recorded
+	// result. Without a key, the SDK may already have resent it on a create the
+	// ledger dedupes by body: check the transaction state before the application
+	// sends it again.
 	APICodeTransactionOutcomeUncertain = "0570"
 
 	// APICodeTransactionBatchInputLegsLimitExceeded (0515, HTTP 400): the
@@ -59,23 +62,26 @@ const (
 
 // IsBalanceStateUnavailable reports whether err carries the server's 0542 code
 // (HTTP 503, balance state temporarily unavailable). The caller may retry
-// shortly; the SDK resends a write only when it carries X-Idempotency.
+// shortly; the SDK resends a write that carries X-Idempotency, or a keyless
+// create the ledger dedupes by body.
 func IsBalanceStateUnavailable(err error) bool {
 	return apiCodeOf(err) == APICodeBalanceStateUnavailable
 }
 
 // IsDependencyUnavailable reports whether err carries the server's 0567 code
 // (HTTP 503, a required store refused the connection). Nothing was applied, so
-// the caller may retry; the SDK resends a write only when it carries
-// X-Idempotency.
+// the caller may retry; the SDK resends a write that carries X-Idempotency, or
+// a keyless create the ledger dedupes by body.
 func IsDependencyUnavailable(err error) bool {
 	return apiCodeOf(err) == APICodeDependencyUnavailable
 }
 
 // IsTransactionOutcomeUncertain reports whether err carries the server's 0570
 // code (HTTP 503, transaction outcome uncertain). The transaction may have been
-// applied: resend it with the same idempotency key to receive the recorded
-// result, or, without a key, check the transaction state before sending again.
+// applied: a resend with the same idempotency key returns the recorded result.
+// Without a key, the SDK may already have resent it on a create the ledger
+// dedupes by body, so check the transaction state before the application sends
+// it again.
 func IsTransactionOutcomeUncertain(err error) bool {
 	return apiCodeOf(err) == APICodeTransactionOutcomeUncertain
 }
