@@ -4,6 +4,7 @@
 package entities
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -489,4 +490,246 @@ func TestValidationsFacade_ListMalformedBody(t *testing.T) {
 func newTestValidationsFacade(t *testing.T, srv *httptest.Server) *validationsFacade {
 	t.Helper()
 	return newValidationsFacade(newTestTracerClient(t, srv))
+}
+
+// Tracer 4.6.0 decision-field fixtures. Every value is non-zero and distinct so
+// a field the facade drops or mis-maps cannot pass as a deliberate empty.
+const (
+	v46OrgID         = "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a"
+	v46LedgerID      = "1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b1b"
+	v46TransactionID = "2c2c2c2c-2c2c-4c2c-8c2c-2c2c2c2c2c2c"
+	v46PolicyID      = "3d3d3d3d-3d3d-4d3d-8d3d-3d3d3d3d3d3d"
+	v46BindingID     = "6a6a6a6a-6a6a-4a6a-8a6a-6a6a6a6a6a6a"
+	v46SourceAmount  = "12345678901234567890.123456789"
+)
+
+// v46DecisionJSON renders the 4.6.0 decision block (no surrounding braces) with
+// the per-record outcome and instruction source.
+func v46DecisionJSON(outcome, instructionSource string) string {
+	return `"organizationId":"` + v46OrgID + `","ledgerId":"` + v46LedgerID + `",` +
+		`"transactionId":"` + v46TransactionID + `","outcome":"` + outcome + `",` +
+		`"instructionSource":"` + instructionSource + `","scheme":"PIX",` +
+		`"policies":[{"policyId":"` + v46PolicyID + `","revision":4,"controls":[` +
+		`{"control":"LIMITS","verdict":"DENY","instruction":"ENFORCE","effect":"REFUSE",` +
+		`"decidedBy":["` + valLimitID + `"],"bindingId":"` + v46BindingID + `"}]}],` +
+		`"sources":[{"accountId":"` + valAccountID + `","accountType":"deposit",` +
+		`"segmentId":"` + valSegmentID + `","portfolioId":"` + valPortfolioX + `",` +
+		`"amount":"` + v46SourceAmount + `","decision":"DENY",` +
+		`"matchedRuleIds":["` + valMatchedID + `"],"exceededLimitIds":["` + valLimitID + `"]}]`
+}
+
+// withV46Decision splices the 4.6.0 decision block into a canonical record body.
+func withV46Decision(body, outcome, instructionSource string) string {
+	return strings.TrimSuffix(body, "}") + "," + v46DecisionJSON(outcome, instructionSource) + "}"
+}
+
+// v46Read is the read side of the 4.6.0 block, shared by Get and List items.
+type v46Read struct {
+	OrganizationID, LedgerID, TransactionID, Outcome, InstructionSource *string
+	Scheme                                                              string
+	Policies                                                            []models.PolicyEvaluation
+	Sources                                                             []models.ValidationSource
+}
+
+func derefOrMissing(p *string) string {
+	if p == nil {
+		return "<nil>"
+	}
+
+	return *p
+}
+
+// assertV46Read checks every 4.6.0 field reached the public model unchanged.
+func assertV46Read(t *testing.T, got v46Read, outcome, instructionSource string) {
+	t.Helper()
+
+	for name, pair := range map[string][2]string{
+		"organizationId":    {derefOrMissing(got.OrganizationID), v46OrgID},
+		"ledgerId":          {derefOrMissing(got.LedgerID), v46LedgerID},
+		"transactionId":     {derefOrMissing(got.TransactionID), v46TransactionID},
+		"outcome":           {derefOrMissing(got.Outcome), outcome},
+		"instructionSource": {derefOrMissing(got.InstructionSource), instructionSource},
+		"scheme":            {got.Scheme, "PIX"},
+	} {
+		if pair[0] != pair[1] {
+			t.Fatalf("%s = %q, want %q", name, pair[0], pair[1])
+		}
+	}
+
+	if len(got.Policies) != 1 || got.Policies[0].PolicyID != v46PolicyID || got.Policies[0].Revision != 4 ||
+		len(got.Policies[0].Controls) != 1 {
+		t.Fatalf("policies = %+v", got.Policies)
+	}
+
+	c := got.Policies[0].Controls[0]
+	if c.Control != "LIMITS" || c.Verdict != "DENY" || c.Instruction != "ENFORCE" || c.Effect != "REFUSE" ||
+		len(c.DecidedBy) != 1 || c.DecidedBy[0] != valLimitID || derefOrMissing(c.BindingID) != v46BindingID {
+		t.Fatalf("control = %+v", c)
+	}
+
+	if len(got.Sources) != 1 {
+		t.Fatalf("sources = %+v, want 1", got.Sources)
+	}
+
+	s := got.Sources[0]
+	if s.AccountID != valAccountID || derefOrMissing(s.AccountType) != "deposit" ||
+		derefOrMissing(s.SegmentID) != valSegmentID || derefOrMissing(s.PortfolioID) != valPortfolioX ||
+		s.Amount.String() != v46SourceAmount || derefOrMissing(s.Decision) != "DENY" ||
+		len(s.MatchedRuleIDs) != 1 || s.MatchedRuleIDs[0] != valMatchedID ||
+		len(s.ExceededLimitIDs) != 1 || s.ExceededLimitIDs[0] != valLimitID {
+		t.Fatalf("source = %+v", s)
+	}
+}
+
+// TestValidationsFacade_GetV46DecisionFields proves Get carries every Tracer
+// 4.6.0 field to the public record, and that a pre-4.6.0 body still decodes
+// with the new fields at the zero value and the existing ones intact.
+func TestValidationsFacade_GetV46DecisionFields(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want func(t *testing.T, rec *models.TransactionValidation)
+	}{
+		{"4.6.0 record", withV46Decision(transactionValidationJSON(), "REFUSE", "FALLBACK"), func(t *testing.T, rec *models.TransactionValidation) {
+			t.Helper()
+			assertV46Read(t, v46Read{rec.OrganizationID, rec.LedgerID, rec.TransactionID, rec.Outcome, rec.InstructionSource, rec.Scheme, rec.Policies, rec.Sources}, "REFUSE", "FALLBACK")
+		}},
+		{"pre-4.6.0 record", transactionValidationJSON(), func(t *testing.T, rec *models.TransactionValidation) {
+			t.Helper()
+			if rec.OrganizationID != nil || rec.LedgerID != nil || rec.TransactionID != nil || rec.Outcome != nil ||
+				rec.InstructionSource != nil || rec.Scheme != "" || rec.Policies != nil || rec.Sources != nil {
+				t.Fatalf("pre-4.6.0 record decoded non-zero 4.6.0 fields: %+v", rec)
+			}
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			rec, err := newTestValidationsFacade(t, srv).Get(context.Background(), validationID)
+			if err != nil {
+				t.Fatalf("Get: %v", err)
+			}
+			if rec.ValidationID != validationID || rec.Decision != "DENY" || rec.TransactionType != "PIX" ||
+				rec.Account.AccountID != valAccountID || rec.Amount.String() != bigMoney {
+				t.Fatalf("existing fields lost: %+v", rec)
+			}
+			tt.want(t, rec)
+		})
+	}
+}
+
+// TestValidationsFacade_ListV46DecisionFields proves each List item carries its
+// own 4.6.0 fields (distinct outcome and instruction source per item) and that
+// the server cursor still reaches Pagination.NextCursor.
+func TestValidationsFacade_ListV46DecisionFields(t *testing.T) {
+	const otherID = "22222222-2222-2222-2222-222222222222"
+
+	body := `{"transactionValidations":[` +
+		withV46Decision(validationSummaryJSON(validationID), "REFUSE", "FALLBACK") + `,` +
+		withV46Decision(validationSummaryJSON(otherID), "PROCEED", "BINDING") +
+		`],"hasMore":true,"nextCursor":"cur-v46"}`
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	page, err := newTestValidationsFacade(t, srv).List(context.Background(), models.ValidationsListOpts{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if page.Pagination.NextCursor != "cur-v46" {
+		t.Fatalf("NextCursor = %q, want cur-v46", page.Pagination.NextCursor)
+	}
+	if len(page.Items) != 2 {
+		t.Fatalf("List Items = %d, want 2", len(page.Items))
+	}
+
+	for i, want := range []struct{ id, outcome, source string }{
+		{validationID, "REFUSE", "FALLBACK"},
+		{otherID, "PROCEED", "BINDING"},
+	} {
+		item := page.Items[i]
+		if item.ValidationID != want.id || item.AccountID != valAccountID || !item.Amount.Equal(decimal.RequireFromString(bigMoney)) {
+			t.Fatalf("Items[%d] existing fields = %+v", i, item)
+		}
+		assertV46Read(t, v46Read{item.OrganizationID, item.LedgerID, item.TransactionID, item.Outcome, item.InstructionSource, item.Scheme, item.Policies, item.Sources}, want.outcome, want.source)
+	}
+}
+
+// Request bodies Evaluate and EvaluateRulesOnly sent on develop before the
+// Tracer 4.6.0 read fields were added, recorded from the wire. The read fields
+// live on the response models only; these pin that the request side did not move.
+const (
+	evaluateBodyMinimal = `{"requestId":"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee","amount":"79228162514264337593543950335.75",` +
+		`"asset":"USD","transactionTimestamp":"2026-01-01T00:00:00Z",` +
+		`"account":{"accountId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","status":"ACTIVE","type":"deposit"}}`
+	evaluateBodyFull = `{"requestId":"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee","amount":"79228162514264337593543950335.75",` +
+		`"asset":"USD","transactionTimestamp":"2026-01-01T00:00:00Z",` +
+		`"account":{"accountId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","status":"ACTIVE","type":"deposit"},` +
+		`"segment":{"segmentId":"11111111-2222-3333-4444-555555555555","name":"Retail","metadata":{"tier":"gold"}},` +
+		`"portfolio":{"portfolioId":"66666666-7777-8888-9999-000000000000","name":"Private"},` +
+		`"merchant":{"merchantId":"ffffffff-ffff-ffff-ffff-ffffffffffff","category":"5411","country":"BR","name":"Padaria","metadata":{"mcc":"5411"}},` +
+		`"transactionType":"PIX","subType":"INSTANT","metadata":{"attempt":2,"channel":"mobile"}}`
+)
+
+// fullValidInput is validInput with every optional party and field set.
+func fullValidInput() *models.ValidateTransactionInput {
+	segName, pfName := "Retail", "Private"
+
+	return validInput().
+		WithSegment(models.SegmentContext{SegmentID: valSegmentID, Name: &segName, Metadata: map[string]any{"tier": "gold"}}).
+		WithPortfolio(models.PortfolioContext{PortfolioID: valPortfolioX, Name: &pfName}).
+		WithMerchant(models.MerchantContext{MerchantID: valMatchedID, Category: "5411", Country: "BR", Name: "Padaria", Metadata: map[string]any{"mcc": "5411"}}).
+		WithTransactionType("PIX").
+		WithSubType("INSTANT").
+		WithMetadata(map[string]any{"channel": "mobile", "attempt": 2})
+}
+
+// TestValidationsFacade_EvaluateBodyUnchanged pins, byte for byte, the request
+// body both verdict writes send for an input already in use before the 4.6.0
+// read fields, together with the method and path.
+func TestValidationsFacade_EvaluateBodyUnchanged(t *testing.T) {
+	inputs := []struct {
+		name  string
+		input func() *models.ValidateTransactionInput
+		want  string
+	}{
+		{"minimal", validInput, evaluateBodyMinimal},
+		{"every optional field", fullValidInput, evaluateBodyFull},
+	}
+
+	for _, ev := range evaluators {
+		for _, in := range inputs {
+			t.Run(ev.name+"/"+in.name, func(t *testing.T) {
+				var method, path string
+				var body []byte
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					method, path = r.Method, r.URL.Path
+					body, _ = io.ReadAll(r.Body)
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusCreated)
+					_, _ = w.Write([]byte(validationResponseJSON("ALLOW")))
+				}))
+				defer srv.Close()
+
+				if _, err := ev.call(newTestValidationsFacade(t, srv), context.Background(), in.input()); err != nil {
+					t.Fatalf("%s: %v", ev.name, err)
+				}
+				if method != http.MethodPost || path != ev.path {
+					t.Fatalf("req = %s %s, want POST %s", method, path, ev.path)
+				}
+				if !bytes.Equal(body, []byte(in.want)) {
+					t.Fatalf("request body changed:\n got %s\nwant %s", body, in.want)
+				}
+			})
+		}
+	}
 }
