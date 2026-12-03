@@ -769,3 +769,57 @@ func TestTransactionsListOpts_ParentTransactionFilter(t *testing.T) {
 		})
 	}
 }
+
+// TestAccountOperationsListOpts_SortBy pins the sort-key check. The server
+// compares the key case-insensitively and ignores surrounding whitespace, so
+// Validate does the same and refuses only what the server would refuse. The
+// value is not rewritten here; that it reaches the wire verbatim is asserted
+// against the facades in entities. OperationsListOpts is an alias, so the same
+// field and check apply to it.
+func TestAccountOperationsListOpts_SortBy(t *testing.T) {
+	refused := []struct {
+		name  string
+		value string
+	}{
+		{"ops-sort-invalido-recusado: amount", "amount"},
+		{"ops-sort-invalido-recusado: only spaces", "   "},
+		{"ops-sort-invalido-recusado: updated_at", "updated_at"},
+	}
+
+	for _, tt := range refused {
+		t.Run(tt.name, func(t *testing.T) {
+			err := AccountOperationsListOpts{SortBy: tt.value}.Validate()
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), "sort by must be empty, id, or created_at")
+		})
+	}
+
+	accepted := []struct {
+		name  string
+		value string
+	}{
+		{"id constant", OperationsSortByID},
+		{"created_at constant", OperationsSortByCreatedAt},
+		{"ops-sort-caixa-alta-aceita: CREATED_AT", "CREATED_AT"},
+		{"ops-sort-caixa-alta-aceita: Id", "Id"},
+		{"surrounding whitespace", "  created_at "},
+		{"unset", ""},
+	}
+
+	for _, tt := range accepted {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, AccountOperationsListOpts{SortBy: tt.value}.Validate())
+			require.NoError(t, OperationsListOpts{SortBy: tt.value}.Validate())
+		})
+	}
+
+	t.Run("cursor checks still run before the sort key", func(t *testing.T) {
+		err := AccountOperationsListOpts{
+			CursorListOpts: CursorListOpts{Limit: MaxLimit + 1},
+			SortBy:         OperationsSortByCreatedAt,
+		}.Validate()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "limit exceeds maximum")
+	})
+}
