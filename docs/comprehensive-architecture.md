@@ -334,10 +334,10 @@ Two categories of facade sit on the plane clients:
 - `Encryption` — envelope-encryption provisioning (`Provision`, `GetProvisioningStatus`).
 - `Instruments` — CRM instruments under a holder, plus the holder's accounts.
 - `Composition` — opens a holder-owned account and, when instrument fields are present, its instrument in one call.
-- `FeePackages` — organization-scoped, page-mode fee package CRUD.
+- `FeePackages` — ledger-scoped, page-mode fee package CRUD; packages carry an optional `Rounding` (Midaz 4.6.0+) and the listings send `SortDirection` as `sort_order`.
 - `FeeEstimates` — dry-run fee estimation (`EstimateFee`).
-- `BillingPackages` — organization-scoped, page-mode billing package CRUD.
-- `BillingCalculations` — period billing calculation (`CalculateBilling`).
+- `BillingPackages` — ledger-scoped, page-mode billing package CRUD; packages carry `Timezone` and, on maintenance packages, `Accounting` (Midaz 4.6.0+, fixed at creation), and the listings send `SortDirection` as `sort_order`.
+- `BillingCalculations` — period billing calculation (`CalculateBilling`); each result carries its package's `Timezone` (Midaz 4.6.0+).
 
 These accessors are nil when the entity was constructed without plane clients. See [docs/mapping/external_apis.md](./mapping/external_apis.md) for the full method signatures.
 
