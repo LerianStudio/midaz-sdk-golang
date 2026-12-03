@@ -181,77 +181,40 @@ func TestOperationsFacade_ListOperationsIteratorsKeepSortBy(t *testing.T) {
 
 	iterators := []struct {
 		name string
-		walk func(t *testing.T, facade operationsIterators, opts models.OperationsListOpts) error
+		walk func(facade operationsIterators, opts models.OperationsListOpts) error
 	}{
 		{
 			name: "ops-sort-iterador-mantem-chave: pages",
-			walk: func(t *testing.T, facade operationsIterators, opts models.OperationsListOpts) error {
-				t.Helper()
-
-				for _, err := range facade.ListOperationsPages(context.Background(), operationsOrgID, operationsLedgerID, operationsAcctID, opts) {
-					if err != nil {
-						return err
-					}
-				}
-
-				return nil
+			walk: func(facade operationsIterators, opts models.OperationsListOpts) error {
+				return drainSeq(facade.ListOperationsPages(context.Background(), operationsOrgID, operationsLedgerID, operationsAcctID, opts))
 			},
 		},
 		{
 			name: "ops-sort-iterador-mantem-chave: items",
-			walk: func(t *testing.T, facade operationsIterators, opts models.OperationsListOpts) error {
-				t.Helper()
-
-				_, err := CollectAll(facade.ListOperationsAll(context.Background(), operationsOrgID, operationsLedgerID, operationsAcctID, opts))
-
-				return err
+			walk: func(facade operationsIterators, opts models.OperationsListOpts) error {
+				return drainSeq(facade.ListOperationsAll(context.Background(), operationsOrgID, operationsLedgerID, operationsAcctID, opts))
 			},
 		},
+	}
+
+	opts := models.OperationsListOpts{
+		CursorListOpts: models.CursorListOpts{Limit: 1},
+		SortBy:         models.OperationsSortByCreatedAt,
 	}
 
 	for _, facade := range facades {
 		for _, it := range iterators {
 			t.Run(facade.name+"/"+it.name, func(t *testing.T) {
-				var queries []url.Values
+				srv, queries := twoPageServer(t,
+					`{"items":[{"id":"op-1","type":"DEBIT"}],"limit":1,"next_cursor":"op-1"}`,
+					`{"items":[{"id":"op-2","type":"CREDIT"}],"limit":1}`,
+					"op-1")
 
-				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					queries = append(queries, r.URL.Query())
-					if len(queries) > 4 {
-						t.Fatalf("infinite loop: iterator did not terminate, queries=%v", queries)
-					}
-
-					w.Header().Set("Content-Type", "application/json")
-
-					if r.URL.Query().Get("cursor") == "op-1" {
-						_, _ = w.Write([]byte(`{"items":[{"id":"op-2","type":"CREDIT"}],"limit":1}`))
-						return
-					}
-
-					_, _ = w.Write([]byte(`{"items":[{"id":"op-1","type":"DEBIT"}],"limit":1,"next_cursor":"op-1"}`))
-				}))
-				defer srv.Close()
-
-				err := it.walk(t, facade.new(t, srv), models.OperationsListOpts{
-					CursorListOpts: models.CursorListOpts{Limit: 1},
-					SortBy:         models.OperationsSortByCreatedAt,
-				})
-				if err != nil {
+				if err := it.walk(facade.new(t, srv), opts); err != nil {
 					t.Fatalf("iterate: %v", err)
 				}
 
-				if len(queries) != 2 {
-					t.Fatalf("requests = %d, want 2", len(queries))
-				}
-
-				for i, query := range queries {
-					if got := query.Get("sort_by"); got != "created_at" {
-						t.Fatalf("request %d sort_by = %q, want %q", i+1, got, "created_at")
-					}
-				}
-
-				if got := queries[1].Get("cursor"); got != "op-1" {
-					t.Fatalf("second request cursor = %q, want the first page's next_cursor %q", got, "op-1")
-				}
+				assertEveryPageCarries(t, *queries, "sort_by", "created_at", "op-1")
 			})
 		}
 	}

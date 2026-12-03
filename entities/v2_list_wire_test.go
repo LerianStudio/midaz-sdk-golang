@@ -5,6 +5,7 @@ package entities
 
 import (
 	"context"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -570,6 +571,72 @@ func assertExactQuery(t *testing.T, got url.Values, want map[string]string) {
 			t.Fatalf("%s = %q, want %q (query %v)", key, got.Get(key), value, got)
 		}
 	}
+}
+
+// twoPageServer answers firstPage, which carries nextCursor, until a request
+// sends that cursor back, then answers lastPage. It records the query of every
+// request and fails the test past four requests, so an iterator that never
+// stops fails fast instead of hanging.
+func twoPageServer(t *testing.T, firstPage, lastPage, nextCursor string) (*httptest.Server, *[]url.Values) {
+	t.Helper()
+
+	var queries []url.Values
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		if len(queries) > 4 {
+			t.Fatalf("infinite loop: iterator did not terminate, queries=%v", queries)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Query().Get("cursor") == nextCursor {
+			_, _ = w.Write([]byte(lastPage))
+			return
+		}
+
+		_, _ = w.Write([]byte(firstPage))
+	}))
+
+	t.Cleanup(srv.Close)
+
+	return srv, &queries
+}
+
+// assertEveryPageCarries checks a two-page walk: exactly two requests, each
+// carrying key=value, the second carrying the cursor the first page returned.
+func assertEveryPageCarries(t *testing.T, queries []url.Values, key, value, wantCursor string) {
+	t.Helper()
+
+	if len(queries) != 2 {
+		t.Fatalf("requests = %d, want 2", len(queries))
+	}
+
+	for i, query := range queries {
+		if got := query.Get(key); got != value {
+			t.Fatalf("request %d %s = %q, want %q", i+1, key, got, value)
+		}
+	}
+
+	if got := queries[1].Get("cursor"); got != wantCursor {
+		t.Fatalf("second request cursor = %q, want the first page's next_cursor %q", got, wantCursor)
+	}
+}
+
+// drainSeq walks an iterator to its end and returns the first error it yields.
+// A nil iterator yields nothing, as in CollectAll.
+func drainSeq[T any](seq iter.Seq2[T, error]) error {
+	if seq == nil {
+		return nil
+	}
+
+	for _, err := range seq {
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // assertIDs compares the decoded item ids with the ids the fixture page carries.

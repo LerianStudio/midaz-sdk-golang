@@ -908,76 +908,39 @@ func TestInstrumentsFacade_ListWithoutNewFiltersUnchanged(t *testing.T) {
 func TestInstrumentsFacade_ListIteratorsKeepNewFilters(t *testing.T) {
 	iterators := []struct {
 		name string
-		walk func(t *testing.T, facade *instrumentsFacade, opts models.InstrumentsListOpts) error
+		walk func(facade *instrumentsFacade, opts models.InstrumentsListOpts) error
 	}{
 		{
 			name: "instr-filtros-iterador-mantem: pages",
-			walk: func(t *testing.T, facade *instrumentsFacade, opts models.InstrumentsListOpts) error {
-				t.Helper()
-
-				for _, err := range facade.ListPages(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts) {
-					if err != nil {
-						return err
-					}
-				}
-
-				return nil
+			walk: func(facade *instrumentsFacade, opts models.InstrumentsListOpts) error {
+				return drainSeq(facade.ListPages(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts))
 			},
 		},
 		{
 			name: "instr-filtros-iterador-mantem: items",
-			walk: func(t *testing.T, facade *instrumentsFacade, opts models.InstrumentsListOpts) error {
-				t.Helper()
-
-				_, err := CollectAll(facade.ListAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts))
-
-				return err
+			walk: func(facade *instrumentsFacade, opts models.InstrumentsListOpts) error {
+				return drainSeq(facade.ListAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts))
 			},
 		},
 	}
 
+	opts := models.InstrumentsListOpts{
+		CursorListOpts: models.CursorListOpts{Limit: 1},
+		Filters:        models.InstrumentFilters{BankingDetailsAccount: "111111"},
+	}
+
 	for _, it := range iterators {
 		t.Run(it.name, func(t *testing.T) {
-			var queries []url.Values
+			srv, queries := twoPageServer(t,
+				`{"items":[{"id":"33333333-3333-3333-3333-333333333333","holderId":"`+instrumentsFacadeHolderID+`"}],"limit":1,"next_cursor":"c2"}`,
+				`{"items":[{"id":"44444444-4444-4444-4444-444444444444","holderId":"`+instrumentsFacadeHolderID+`"}],"limit":1}`,
+				"c2")
 
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				queries = append(queries, r.URL.Query())
-				if len(queries) > 4 {
-					t.Fatalf("infinite loop: iterator did not terminate, queries=%v", queries)
-				}
-
-				w.Header().Set("Content-Type", "application/json")
-
-				if r.URL.Query().Get("cursor") == "c2" {
-					_, _ = w.Write([]byte(`{"items":[{"id":"44444444-4444-4444-4444-444444444444","holderId":"` + instrumentsFacadeHolderID + `"}],"limit":1}`))
-					return
-				}
-
-				_, _ = w.Write([]byte(`{"items":[{"id":"33333333-3333-3333-3333-333333333333","holderId":"` + instrumentsFacadeHolderID + `"}],"limit":1,"next_cursor":"c2"}`))
-			}))
-			defer srv.Close()
-
-			err := it.walk(t, newTestInstrumentsFacade(t, srv), models.InstrumentsListOpts{
-				CursorListOpts: models.CursorListOpts{Limit: 1},
-				Filters:        models.InstrumentFilters{BankingDetailsAccount: "111111"},
-			})
-			if err != nil {
+			if err := it.walk(newTestInstrumentsFacade(t, srv), opts); err != nil {
 				t.Fatalf("iterate: %v", err)
 			}
 
-			if len(queries) != 2 {
-				t.Fatalf("requests = %d, want 2", len(queries))
-			}
-
-			for i, query := range queries {
-				if got := query.Get("banking_details_account"); got != "111111" {
-					t.Fatalf("request %d banking_details_account = %q, want %q", i+1, got, "111111")
-				}
-			}
-
-			if got := queries[1].Get("cursor"); got != "c2" {
-				t.Fatalf("second request cursor = %q, want the first page's next_cursor %q", got, "c2")
-			}
+			assertEveryPageCarries(t, *queries, "banking_details_account", "111111", "c2")
 		})
 	}
 }
