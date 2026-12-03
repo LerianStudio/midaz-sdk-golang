@@ -158,6 +158,7 @@ arbitrary log lines.
 (Package documentation lives in doc.go.)
 
 const APICodeSkipNotPermitted = "0490" ...
+const APICodeBalanceStateUnavailable = "0542" ...
 const APICodeParentTransactionIDNotFound = "0021" ...
 const APICodePartnerOtherTenant = "AUT-1016" ...
 var ErrValidation = &Error{ ... } ...
@@ -179,17 +180,22 @@ func GetErrorStatusCode(err error) int
 func GetStatusCode(err error) int
 func HTTPRequestSent(err error) bool
 func HTTPResponseReceived(err error) bool
+func IsAccountAdministrativeOperationInProgress(err error) bool
 func IsAccountEligibilityError(err error) bool
+func IsAccountPlanFeeMatchAmbiguous(err error) bool
 func IsAssetMismatchError(err error) bool
 func IsAuthError(err error) bool
 func IsAuthenticationError(err error) bool
 func IsAuthorizationError(err error) bool
+func IsBalanceStateUnavailable(err error) bool
 func IsBootstrapError(err error) bool
 func IsCancellationError(err error) bool
 func IsCannotRevertError(err error) bool
 func IsConfigurationError(err error) bool
 func IsConflictError(err error) bool
+func IsDependencyUnavailable(err error) bool
 func IsFeatureNotAvailable(err error) bool
+func IsFeeDebtRecordPending(err error) bool
 func IsFeeError(err error) bool
 func IsHolderNotFound(err error) bool
 func IsHolderRequired(err error) bool
@@ -199,6 +205,7 @@ func IsInternalError(err error) bool
 func IsNetworkError(err error) bool
 func IsNilInterfaceValue(value any) bool
 func IsNotFoundError(err error) bool
+func IsOverdraftLimitBelowUsage(err error) bool
 func IsPartnerRefusal(err error) bool
 func IsRateLimitError(err error) bool
 func IsResponseDecodeError(err error) bool
@@ -207,6 +214,8 @@ func IsSensitiveFieldName(name string) bool
 func IsSkipNotPermitted(err error) bool
 func IsStatusPreconditionError(err error) bool
 func IsTimeoutError(err error) bool
+func IsTransactionBatchInputLegsLimitExceeded(err error) bool
+func IsTransactionOutcomeUncertain(err error) bool
 func IsTransactionReservationDenied(err error) bool
 func IsUnprocessableError(err error) bool
 func IsValidationError(err error) bool
