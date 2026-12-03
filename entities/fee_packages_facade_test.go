@@ -957,3 +957,122 @@ func TestFeePackagesFacade_RoundingRefusedLocally(t *testing.T) {
 		}
 	}
 }
+
+// fpsTwoPages answers a fee-package listing with two pages of limit 2: a full
+// first page and a short second one, which ends the iteration.
+func fpsTwoPages(r *http.Request) (int, string) {
+	if r.URL.Query().Get("page") == "2" {
+		return http.StatusOK, `{"items":[{"id":"cccc","feeGroupLabel":"P3"}],"limit":2,"page":2,"total":1}`
+	}
+
+	return http.StatusOK, `{"items":[{"id":"aaaa","feeGroupLabel":"P1"},{"id":"bbbb","feeGroupLabel":"P2"}],"limit":2,"page":1,"total":2}`
+}
+
+// TestFeePackagesFacade_SortOrder pins that the fee-package listings pass the
+// sort direction on as sort_order, on every page of the iterators, omit it when
+// unset, and refuse an invalid one before any request.
+func TestFeePackagesFacade_SortOrder(t *testing.T) {
+	t.Run("pacotes-listagem-envia-sort-order", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, `{"items":[],"limit":3,"page":1,"total":0}`)
+
+		_, err := newTestFeePackagesFacade(t, srv).List(context.Background(), feePackagesOrgID, feePackagesLedgerID, models.PackagesListOpts{
+			PageListOpts: models.PageListOpts{Limit: 3, SortDirection: models.SortAscending},
+		})
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, feePackagesBase(), req.path)
+		assert.Equal(t, url.Values{"limit": {"3"}, "sort_order": {"asc"}}, req.query)
+	})
+
+	t.Run("pacotes-listagem-sem-ordenacao-omite-a-chave", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, `{"items":[],"limit":3,"page":1,"total":0}`)
+
+		enable := true
+		_, err := newTestFeePackagesFacade(t, srv).List(context.Background(), feePackagesOrgID, feePackagesLedgerID, models.PackagesListOpts{
+			PageListOpts: models.PageListOpts{Limit: 3},
+			Filters:      models.PackagesFilters{SegmentID: "seg-1", TransactionRoute: "route-1", Enable: &enable},
+		})
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.NotContains(t, req.query, "sort_order")
+		assert.Equal(t, url.Values{"segmentId": {"seg-1"}, "transactionRoute": {"route-1"}, "enable": {"true"}, "limit": {"3"}}, req.query,
+			"the query sent before sort_order was passed on")
+	})
+
+	t.Run("pacotes-iterador-mantem-a-ordenacao-entre-paginas", func(t *testing.T) {
+		opts := models.PackagesListOpts{PageListOpts: models.PageListOpts{Limit: 2, SortDirection: models.SortDescending}}
+
+		for _, tc := range []struct {
+			name  string
+			count func(f *feePackagesFacade) (int, error)
+		}{
+			{"All", func(f *feePackagesFacade) (int, error) {
+				items, err := CollectAll(f.All(context.Background(), feePackagesOrgID, feePackagesLedgerID, opts))
+				return len(items), err
+			}},
+			{"Pages", func(f *feePackagesFacade) (int, error) {
+				n := 0
+				for page, err := range f.Pages(context.Background(), feePackagesOrgID, feePackagesLedgerID, opts) {
+					if err != nil {
+						return n, err
+					}
+
+					n += len(page.Items)
+				}
+
+				return n, nil
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServerFunc(t, fpsTwoPages)
+
+				n, err := tc.count(newTestFeePackagesFacade(t, srv))
+				require.NoError(t, err)
+				assert.Equal(t, 3, n, "items of both pages")
+
+				reqs := rec.all()
+				require.Len(t, reqs, 2)
+				for i, req := range reqs {
+					assert.Equal(t, strconv.Itoa(i+1), req.query.Get("page"))
+					assert.Equal(t, "desc", req.query.Get("sort_order"), "page %d", i+1)
+				}
+			})
+		}
+	})
+
+	t.Run("direcao-invalida-recusada", func(t *testing.T) {
+		opts := models.PackagesListOpts{PageListOpts: models.PageListOpts{SortDirection: "up"}}
+
+		for _, tc := range []struct {
+			name string
+			call func(f *feePackagesFacade) error
+		}{
+			{"List", func(f *feePackagesFacade) error {
+				_, err := f.List(context.Background(), feePackagesOrgID, feePackagesLedgerID, opts)
+				return err
+			}},
+			{"Pages", func(f *feePackagesFacade) error {
+				for _, err := range f.Pages(context.Background(), feePackagesOrgID, feePackagesLedgerID, opts) {
+					return err
+				}
+
+				return nil
+			}},
+			{"All", func(f *feePackagesFacade) error {
+				_, err := CollectAll(f.All(context.Background(), feePackagesOrgID, feePackagesLedgerID, opts))
+				return err
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusOK, `{"items":[],"limit":10,"page":1,"total":0}`)
+
+				err := tc.call(newTestFeePackagesFacade(t, srv))
+				require.Error(t, err)
+				assert.True(t, sdkerrors.IsValidationError(err), "err = %v, want a validation error", err)
+				assert.Empty(t, rec.all(), "no request is sent")
+			})
+		}
+	})
+}

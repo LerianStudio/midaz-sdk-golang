@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -745,5 +746,124 @@ func TestBillingPackagesFacade_TimezoneAndAccounting(t *testing.T) {
 		req := rec.only(t)
 		assert.Equal(t, http.MethodPatch, req.method)
 		assert.Equal(t, `{"description":"Pacote revisado","enable":false,"label":"MANUT-RENOMEADO"}`, req.body)
+	})
+}
+
+// bpsTwoPages answers a billing-package listing with two pages of limit 2 and
+// a total of 3, so the second page ends the iteration.
+func bpsTwoPages(r *http.Request) (int, string) {
+	if r.URL.Query().Get("page") == "2" {
+		return http.StatusOK, `{"items":[{"id":"cccc","label":"B3","type":"volume"}],"page":2,"limit":2,"total":3}`
+	}
+
+	return http.StatusOK, `{"items":[{"id":"aaaa","label":"B1","type":"volume"},{"id":"bbbb","label":"B2","type":"volume"}],"page":1,"limit":2,"total":3}`
+}
+
+// TestBillingPackagesFacade_SortOrder pins that the billing-package listings
+// pass the sort direction on as sort_order, alongside the type filter and on
+// every page of the iterators, omit it when unset, and refuse an invalid one
+// before any request.
+func TestBillingPackagesFacade_SortOrder(t *testing.T) {
+	t.Run("billing-listagem-envia-sort-order", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, `{"items":[],"page":1,"limit":3,"total":0}`)
+
+		_, err := newTestBillingPackagesFacade(t, srv).List(context.Background(), bpdOrgID, bpdLedgerID, models.BillingPackagesListOpts{
+			PageListOpts: models.PageListOpts{Limit: 3, SortDirection: models.SortDescending},
+			Filters:      models.BillingPackagesFilters{Type: models.BillingPackageTypeVolume},
+		})
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, bpdPackagesURL, req.path)
+		assert.Equal(t, url.Values{"type": {"volume"}, "limit": {"3"}, "sort_order": {"desc"}}, req.query)
+	})
+
+	t.Run("billing-listagem-sem-ordenacao-omite-a-chave", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, `{"items":[],"page":1,"limit":3,"total":0}`)
+
+		_, err := newTestBillingPackagesFacade(t, srv).List(context.Background(), bpdOrgID, bpdLedgerID, models.BillingPackagesListOpts{
+			PageListOpts: models.PageListOpts{Limit: 3},
+			Filters:      models.BillingPackagesFilters{Type: models.BillingPackageTypeVolume},
+		})
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.NotContains(t, req.query, "sort_order")
+		assert.Equal(t, url.Values{"type": {"volume"}, "limit": {"3"}}, req.query, "the query sent before sort_order was passed on")
+	})
+
+	t.Run("billing-iterador-mantem-a-ordenacao-entre-paginas", func(t *testing.T) {
+		opts := models.BillingPackagesListOpts{PageListOpts: models.PageListOpts{Limit: 2, SortDirection: models.SortAscending}}
+
+		for _, tc := range []struct {
+			name  string
+			count func(f *billingPackagesFacade) (int, error)
+		}{
+			{"ListAll", func(f *billingPackagesFacade) (int, error) {
+				items, err := CollectAll(f.ListAll(context.Background(), bpdOrgID, bpdLedgerID, opts))
+				return len(items), err
+			}},
+			{"ListPages", func(f *billingPackagesFacade) (int, error) {
+				n := 0
+				for page, err := range f.ListPages(context.Background(), bpdOrgID, bpdLedgerID, opts) {
+					if err != nil {
+						return n, err
+					}
+
+					n += len(page.Items)
+				}
+
+				return n, nil
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServerFunc(t, bpsTwoPages)
+
+				n, err := tc.count(newTestBillingPackagesFacade(t, srv))
+				require.NoError(t, err)
+				assert.Equal(t, 3, n, "items of both pages")
+
+				reqs := rec.all()
+				require.Len(t, reqs, 2)
+				for i, req := range reqs {
+					assert.Equal(t, strconv.Itoa(i+1), req.query.Get("page"))
+					assert.Equal(t, "asc", req.query.Get("sort_order"), "page %d", i+1)
+				}
+			})
+		}
+	})
+
+	t.Run("direcao-invalida-recusada", func(t *testing.T) {
+		opts := models.BillingPackagesListOpts{PageListOpts: models.PageListOpts{SortDirection: "up"}}
+
+		for _, tc := range []struct {
+			name string
+			call func(f *billingPackagesFacade) error
+		}{
+			{"List", func(f *billingPackagesFacade) error {
+				_, err := f.List(context.Background(), bpdOrgID, bpdLedgerID, opts)
+				return err
+			}},
+			{"ListPages", func(f *billingPackagesFacade) error {
+				for _, err := range f.ListPages(context.Background(), bpdOrgID, bpdLedgerID, opts) {
+					return err
+				}
+
+				return nil
+			}},
+			{"ListAll", func(f *billingPackagesFacade) error {
+				_, err := CollectAll(f.ListAll(context.Background(), bpdOrgID, bpdLedgerID, opts))
+				return err
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusOK, `{"items":[],"page":1,"limit":10,"total":0}`)
+
+				err := tc.call(newTestBillingPackagesFacade(t, srv))
+				require.Error(t, err)
+				assert.True(t, sdkerrors.IsValidationError(err), "err = %v, want a validation error", err)
+				assert.Empty(t, rec.all(), "no request is sent")
+			})
+		}
 	})
 }
