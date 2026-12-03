@@ -299,7 +299,7 @@ debug / user-agent / retry tuning.
 The v4 remodel routes most traffic through two generated, typed plane clients instead of the single legacy transport. This is the current backbone of the SDK.
 
 - `internal/genledger` — the Ledger plane client (oapi-codegen `ClientWithResponses`). Serves **every** ledger resource on **both** server versions: the operation ids carry the version (`listOrganizations` for /v1, `listOrganizationsV2` for /v2), which is what lets one client and one bare base URL reach both surfaces. Backed by the `onboarding` service URL.
-- `internal/gentracer` — the Tracer plane client (oapi-codegen `ClientWithResponses`). Serves rules, limits, validations, reservations, and audit-event resources. Backed by the `tracer` service URL, which falls back to `onboarding` when unset.
+- `internal/gentracer` — the Tracer plane client (oapi-codegen `ClientWithResponses`). Serves rules, limits, validations (including the reservations of a validation), the legacy reservation routes, and audit-event resources. Backed by the `tracer` service URL, which falls back to `onboarding` when unset.
 
 `entities.PlaneClients` (`entities/plane_clients.go`) holds both clients, assembled once during entity construction by `buildPlaneClients(...)`:
 
@@ -323,8 +323,8 @@ Two categories of facade sit on the plane clients:
 
 - `Rules` — rule definitions and lifecycle (create/get/update/delete, activate/deactivate/draft, list trio).
 - `Limits` — limit definitions, lifecycle, and point-in-time usage (`GetUsage`).
-- `Validations` — evaluate a transaction against active rules/limits and read stored verdicts.
-- `Reservations` — two-phase capacity reservations, by reservation id or by transaction.
+- `Validations` — evaluate a transaction against active rules/limits, read stored verdicts (with the Tracer 4.6.0 decision fields), and read the holds of a validation (`ListReservations`, Tracer 4.6.0+).
+- `Reservations` — two-phase capacity reservations, by reservation id or by transaction. **Deprecated**: the Tracer stopped serving these routes in 4.2.0; kept unchanged for older Tracers, removal planned for the 7.0 major. Use `Validations.ListReservations` to read holds.
 - `AuditEvents` — read-only audit trail with a server-side hash-chain verdict (`Verify`); the SDK performs no crypto.
 - `TracerDashboards` — read-only dashboards: validation metrics, daily validation volume, top rules and flagged traffic per payment scheme of a window.
 
