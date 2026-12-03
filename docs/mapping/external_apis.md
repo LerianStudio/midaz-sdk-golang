@@ -321,6 +321,8 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 
 `OperationsFilters` exposes the four predicates the server honors — `Type`, `Direction`, `RouteID`, `RouteCode`. On /v1 the account-scoped list is also reachable through `V1.Accounts.ListOperations`, and the transaction-scoped update through `V1.Transactions.UpdateOperation`; /v2 spells each once, here.
 
+**Sort key.** `OperationsListOpts.SortBy` (a `string` at the top level of the opts, like `RulesListOpts.SortBy`) is sent as `sort_by` by all three list entries (`V1.Operations`, `V2.Operations`, `V1.Accounts`) and their `All` / `Pages` iterators. Accepted keys are `models.OperationsSortByID` (`id`, the server default; ids are UUIDv7, so id order follows creation) and `models.OperationsSortByCreatedAt` (`created_at`: creation date, then id). `Validate` compares case-insensitively and ignores surrounding whitespace, as the server does, and the value goes to the wire as the caller wrote it (`CREATED_AT` is sent as `CREATED_AT`). Any other value is refused before the request with a validation error (`errors.IsValidationError`). An empty `SortBy` sends no `sort_by`, so the request is the same as before the field existed. The server honors `sort_by` from Midaz 4.3.0; an older server ignores it and returns the default order without error, and the SDK does not check the server version. A cursor belongs to the sort key it was issued with: the iterators send the same key on every page, and a cursor passed with a different key is refused by the server with status 400 and code `0082` (`errors.GetStatusCode`, `(*errors.Error).APICode`).
+
 **`V2.Operations` answers with `models.Operation`, not `models.OperationV2`.** The server's v2 operation endpoints return the v1 schema; `OperationV2` appears only nested inside `models.TransactionV2.Operations`. That is a server-side inconsistency the SDK reports rather than papers over.
 
 ### OperationRoutes
@@ -838,7 +840,9 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
 - `models.LedgersListOpts` / `LedgersFilters`
 - `models.OperationsListOpts` / `OperationsFilters` (cursor base) - aliases of
   `AccountOperationsListOpts` / `AccountOperationsFilters`. One server endpoint,
-  one type, so the two spellings cannot drift apart.
+  one type, so the two spellings cannot drift apart. Also carries `SortBy`
+  (`models.OperationsSortByID`, `models.OperationsSortByCreatedAt`); see
+  [Operations](#operations).
 - `models.PackagesListOpts` / `PackagesFilters`
 - `models.OperationRoutesListOpts` / `OperationRoutesFilters` (cursor base)
 - `models.OrganizationsListOpts` / `OrganizationsFilters`

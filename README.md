@@ -298,6 +298,36 @@ Page-based and cursor-based endpoints use separate opts types. See
 [`examples/05-listing-pages/`](examples/05-listing-pages/) and
 [`examples/04-listing-cursor/`](examples/04-listing-cursor/).
 
+The operations list of an account takes a sort key, `SortBy` on
+`models.OperationsListOpts` (alias of `models.AccountOperationsListOpts`), sent
+as `sort_by` by `c.V1.Operations`, `c.V1.Accounts` and `c.V2.Operations`:
+
+```go
+opts := models.OperationsListOpts{
+    CursorListOpts: models.CursorListOpts{Limit: 50},
+    SortBy:         models.OperationsSortByCreatedAt,
+}
+
+for op, err := range c.V2.Operations.ListOperationsAll(ctx, orgID, ledgerID, accountID, opts) {
+    if err != nil { return err }
+    process(op)
+}
+```
+
+- Accepted keys: `models.OperationsSortByID` (`id`, the server default) and
+  `models.OperationsSortByCreatedAt` (`created_at`: creation date, then id).
+  Like the server, the SDK compares them case-insensitively and ignores
+  surrounding whitespace; the value is sent as written. Any other value is
+  refused before the request with a validation error
+  (`errors.IsValidationError`). An empty `SortBy` sends no `sort_by`.
+- Requires Midaz 4.3.0 or newer. An older server ignores the parameter and
+  returns the default (id) order without error; the SDK does not check the
+  server version first.
+- A cursor belongs to the sort key it was issued with. `All` and `Pages` send
+  the same key on every page; passing a cursor with a different key is refused
+  by the server with status 400 and code `0082` (`errors.GetStatusCode`,
+  `(*errors.Error).APICode`).
+
 ### Idempotency
 
 Random keys are off by default. Without an integrator key, a `/v1` annotation,
