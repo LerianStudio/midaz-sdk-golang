@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -437,4 +439,149 @@ func TestRulesFacade_ScopeSchemeWire(t *testing.T) {
 			t.Fatalf("%s scopes = %+v, want scheme TED and transactionType PIX", name, r.Scopes)
 		}
 	}
+}
+
+// listQueryCase is one list call checked against the raw query it put on the
+// wire. want is compared byte for byte; wantValues, when set, is compared as
+// parsed values instead, for combinations whose key order is the generator's.
+type listQueryCase struct {
+	name       string
+	call       func(*httptest.Server) error
+	want       string
+	wantValues url.Values
+}
+
+// runListQueryCases runs each case against a server that records the raw query
+// and answers with the given empty list body.
+func runListQueryCases(t *testing.T, emptyList string, cases []listQueryCase) {
+	t.Helper()
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var raw string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				raw = r.URL.RawQuery
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(emptyList))
+			}))
+			defer srv.Close()
+
+			if err := tc.call(srv); err != nil {
+				t.Fatalf("List: %v", err)
+			}
+
+			if tc.wantValues == nil {
+				if raw != tc.want {
+					t.Fatalf("query:\n got %q\nwant %q", raw, tc.want)
+				}
+
+				return
+			}
+
+			got, err := url.ParseQuery(raw)
+			if err != nil {
+				t.Fatalf("parse query %q: %v", raw, err)
+			}
+			if !reflect.DeepEqual(got, tc.wantValues) {
+				t.Fatalf("query values:\n got %v\nwant %v", got, tc.wantValues)
+			}
+		})
+	}
+}
+
+// withQueryParam parses a recorded raw query and adds key=value to it.
+func withQueryParam(t *testing.T, raw string, pairs ...string) url.Values {
+	t.Helper()
+
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		t.Fatalf("parse recorded query %q: %v", raw, err)
+	}
+
+	for i := 0; i+1 < len(pairs); i += 2 {
+		values.Set(pairs[i], pairs[i+1])
+	}
+
+	return values
+}
+
+// assertSchemeRefusedByServer proves a 400 the server returns for a scheme out
+// of its format comes back as *errors.Error classified as a validation error,
+// carrying the upstream status and code.
+func assertSchemeRefusedByServer(t *testing.T, call func(*httptest.Server) error) {
+	t.Helper()
+
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"code":"TRACER-0400","title":"Bad Request","status":400,"detail":"invalid scheme"}`))
+	}))
+	defer srv.Close()
+
+	err := call(srv)
+
+	var sdkErr *sdkerrors.Error
+	if !errors.As(err, &sdkErr) {
+		t.Fatalf("error type = %T (%v), want *errors.Error", err, err)
+	}
+	if !sdkerrors.IsValidationError(err) || sdkErr.APICode != "TRACER-0400" {
+		t.Fatalf("decoded error = %+v, want a validation error with code TRACER-0400", sdkErr)
+	}
+	if got, ok := sdkerrors.ActualHTTPStatus(err); !ok || got != http.StatusBadRequest {
+		t.Fatalf("upstream status = %d (%v), want 400", got, ok)
+	}
+	if hits != 1 {
+		t.Fatalf("server hits = %d, want 1 (a 4xx read is not retried)", hits)
+	}
+}
+
+// rulesQueryAllBefore is the query develop sent for rulesOptsAll, recorded from
+// the wire before the scheme filter existed.
+const rulesQueryAllBefore = `name=block&status=ACTIVE&action=DENY&account_id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa` +
+	`&segment_id=11111111-2222-3333-4444-555555555555&portfolio_id=66666666-7777-8888-9999-000000000000` +
+	`&merchant_id=ffffffff-ffff-ffff-ffff-ffffffffffff&transaction_type=PIX&sub_type=INSTANT` +
+	`&limit=25&cursor=cur-1&sort_by=name&sort_order=desc`
+
+// rulesOptsAll sets every rules list option that existed before scheme.
+func rulesOptsAll() models.RulesListOpts {
+	return models.RulesListOpts{
+		CursorListOpts: models.CursorListOpts{Limit: 25, Cursor: "cur-1", SortDirection: models.SortDescending},
+		SortBy:         "name",
+		Filters: models.RulesFilters{
+			Name: "block", Status: "ACTIVE", Action: "DENY", AccountID: valAccountID, SegmentID: valSegmentID,
+			PortfolioID: valPortfolioX, MerchantID: valMatchedID, TransactionType: "PIX", SubType: "INSTANT",
+		},
+	}
+}
+
+// TestRulesFacade_ListParamMapping proves the scheme filter reaches the wire
+// verbatim only when set, that the query without it is the one develop sent,
+// and that the server's 400 for a bad scheme is classified.
+func TestRulesFacade_ListParamMapping(t *testing.T) {
+	list := func(opts models.RulesListOpts) func(*httptest.Server) error {
+		return func(srv *httptest.Server) error {
+			_, err := newTestRulesFacade(t, srv).List(context.Background(), opts)
+			return err
+		}
+	}
+
+	withScheme := func(scheme string) models.RulesListOpts {
+		opts := rulesOptsAll()
+		opts.Filters.Scheme = scheme
+
+		return opts
+	}
+
+	runListQueryCases(t, `{"rules":[],"nextCursor":""}`, []listQueryCase{
+		{name: "no filter is unchanged", call: list(models.RulesListOpts{}), want: ""},
+		{name: "existing filters are unchanged", call: list(rulesOptsAll()), want: rulesQueryAllBefore},
+		{name: "scheme alone, verbatim", call: list(models.RulesListOpts{Filters: models.RulesFilters{Scheme: "pix"}}), want: "scheme=pix"},
+		{name: "scheme with the existing filters", call: list(withScheme("TED")), wantValues: withQueryParam(t, rulesQueryAllBefore, "scheme", "TED")},
+	})
+
+	t.Run("server refuses the scheme", func(t *testing.T) {
+		assertSchemeRefusedByServer(t, list(models.RulesListOpts{Filters: models.RulesFilters{Scheme: "P I X"}}))
+	})
 }

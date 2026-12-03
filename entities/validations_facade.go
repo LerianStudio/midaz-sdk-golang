@@ -217,5 +217,13 @@ func listValidationsParams(opts models.ValidationsListOpts) *gentracer.ListValid
 		params.TransactionType = strPtr(opts.Filters.TransactionType)
 	}
 
+	if opts.Filters.Scheme != "" {
+		params.Scheme = strPtr(opts.Filters.Scheme)
+	}
+
+	if opts.Filters.TransactionID != "" {
+		params.TransactionId = strPtr(opts.Filters.TransactionID)
+	}
+
 	return params
 }

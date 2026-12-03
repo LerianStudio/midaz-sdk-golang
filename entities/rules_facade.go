@@ -273,5 +273,9 @@ func listRulesParams(opts models.RulesListOpts) *gentracer.ListRulesParams {
 		params.SubType = strPtr(opts.Filters.SubType)
 	}
 
+	if opts.Filters.Scheme != "" {
+		params.Scheme = strPtr(opts.Filters.Scheme)
+	}
+
 	return params
 }

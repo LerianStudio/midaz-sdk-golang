@@ -467,3 +467,52 @@ func TestLimitsFacade_ScopeSchemeResetTimeWire(t *testing.T) {
 		})
 	}
 }
+
+// limitsQueryAllBefore is the query develop sent for limitsOptsAll, recorded
+// from the wire before the scheme filter existed.
+const limitsQueryAllBefore = `name=cap&status=ACTIVE&limit_type=DAILY&account_id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa` +
+	`&segment_id=11111111-2222-3333-4444-555555555555&portfolio_id=66666666-7777-8888-9999-000000000000` +
+	`&merchant_id=ffffffff-ffff-ffff-ffff-ffffffffffff&transaction_type=PIX&sub_type=INSTANT` +
+	`&limit=25&cursor=cur-1&sort_by=name&sort_order=desc`
+
+// limitsOptsAll sets every limits list option that existed before scheme.
+func limitsOptsAll() models.LimitsListOpts {
+	return models.LimitsListOpts{
+		CursorListOpts: models.CursorListOpts{Limit: 25, Cursor: "cur-1", SortDirection: models.SortDescending},
+		SortBy:         "name",
+		Filters: models.LimitsFilters{
+			Name: "cap", Status: "ACTIVE", LimitType: "DAILY", AccountID: valAccountID, SegmentID: valSegmentID,
+			PortfolioID: valPortfolioX, MerchantID: valMatchedID, TransactionType: "PIX", SubType: "INSTANT",
+		},
+	}
+}
+
+// TestLimitsFacade_ListParamMapping proves the scheme filter reaches the wire
+// verbatim only when set, that the query without it is the one develop sent,
+// and that the server's 400 for a bad scheme is classified.
+func TestLimitsFacade_ListParamMapping(t *testing.T) {
+	list := func(opts models.LimitsListOpts) func(*httptest.Server) error {
+		return func(srv *httptest.Server) error {
+			_, err := newTestLimitsFacade(t, srv).List(context.Background(), opts)
+			return err
+		}
+	}
+
+	withScheme := func(scheme string) models.LimitsListOpts {
+		opts := limitsOptsAll()
+		opts.Filters.Scheme = scheme
+
+		return opts
+	}
+
+	runListQueryCases(t, `{"limits":[],"nextCursor":""}`, []listQueryCase{
+		{name: "no filter is unchanged", call: list(models.LimitsListOpts{}), want: ""},
+		{name: "existing filters are unchanged", call: list(limitsOptsAll()), want: limitsQueryAllBefore},
+		{name: "scheme alone, verbatim", call: list(models.LimitsListOpts{Filters: models.LimitsFilters{Scheme: "pix"}}), want: "scheme=pix"},
+		{name: "scheme with the existing filters", call: list(withScheme("TED")), wantValues: withQueryParam(t, limitsQueryAllBefore, "scheme", "TED")},
+	})
+
+	t.Run("server refuses the scheme", func(t *testing.T) {
+		assertSchemeRefusedByServer(t, list(models.LimitsListOpts{Filters: models.LimitsFilters{Scheme: "P I X"}}))
+	})
+}

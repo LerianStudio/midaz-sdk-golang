@@ -284,6 +284,8 @@ func TestValidationsFacade_ListParamMapping(t *testing.T) {
 			SegmentID:       valSegmentID,
 			PortfolioID:     valPortfolioX,
 			TransactionType: "CARD",
+			Scheme:          "TED",
+			TransactionID:   v46TransactionID,
 		},
 	}
 
@@ -305,6 +307,8 @@ func TestValidationsFacade_ListParamMapping(t *testing.T) {
 		"segment_id":        valSegmentID,
 		"portfolio_id":      valPortfolioX,
 		"transaction_type":  "CARD",
+		"scheme":            "TED",
+		"transaction_id":    v46TransactionID,
 	} {
 		if got := q.Get(key); got != want {
 			t.Fatalf("query %s = %q, want %q", key, got, want)
@@ -730,6 +734,125 @@ func TestValidationsFacade_EvaluateBodyUnchanged(t *testing.T) {
 					t.Fatalf("request body changed:\n got %s\nwant %s", body, in.want)
 				}
 			})
+		}
+	}
+}
+
+// validationsQueryAllBefore is the query develop sent for validationsOptsAll,
+// recorded from the wire before the scheme and transaction_id filters existed.
+const validationsQueryAllBefore = `limit=25&cursor=cur-1&sort_by=processing_time_ms&sort_order=desc` +
+	`&start_date=2026-01-01T00%3A00%3A00Z&end_date=2026-01-31T23%3A59%3A59Z&decision=DENY` +
+	`&account_id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&matched_rule_id=ffffffff-ffff-ffff-ffff-ffffffffffff` +
+	`&exceeded_limit_id=cccccccc-cccc-cccc-cccc-cccccccccccc&segment_id=11111111-2222-3333-4444-555555555555` +
+	`&portfolio_id=66666666-7777-8888-9999-000000000000&transaction_type=CARD`
+
+// validationsOptsAll sets every validations list option that existed before
+// scheme and transaction_id.
+func validationsOptsAll() models.ValidationsListOpts {
+	return models.ValidationsListOpts{
+		CursorListOpts: models.CursorListOpts{
+			Limit: 25, Cursor: "cur-1", SortDirection: models.SortDescending,
+			StartDate: "2026-01-01T00:00:00Z", EndDate: "2026-01-31T23:59:59Z",
+		},
+		SortBy: "processing_time_ms",
+		Filters: models.ValidationsFilters{
+			Decision: "DENY", AccountID: valAccountID, MatchedRuleID: valMatchedID, ExceededLimitID: valLimitID,
+			SegmentID: valSegmentID, PortfolioID: valPortfolioX, TransactionType: "CARD",
+		},
+	}
+}
+
+// TestValidationsFacade_ListParamMappingSchemeAndTransactionID proves scheme
+// and transaction_id reach the wire only when set (scheme verbatim), that the
+// query without them is the one develop sent, that an invalid transaction id is
+// refused before any request, and that the server's 400 for a bad scheme is
+// classified.
+func TestValidationsFacade_ListParamMappingSchemeAndTransactionID(t *testing.T) {
+	list := func(opts models.ValidationsListOpts) func(*httptest.Server) error {
+		return func(srv *httptest.Server) error {
+			_, err := newTestValidationsFacade(t, srv).List(context.Background(), opts)
+			return err
+		}
+	}
+
+	withFilters := func(scheme, transactionID string) models.ValidationsListOpts {
+		opts := validationsOptsAll()
+		opts.Filters.Scheme = scheme
+		opts.Filters.TransactionID = transactionID
+
+		return opts
+	}
+
+	upperTransactionID := strings.ToUpper(v46TransactionID)
+
+	runListQueryCases(t, `{"transactionValidations":[],"nextCursor":""}`, []listQueryCase{
+		{name: "no filter is unchanged", call: list(models.ValidationsListOpts{}), want: ""},
+		{name: "existing filters are unchanged", call: list(validationsOptsAll()), want: validationsQueryAllBefore},
+		{name: "scheme alone, verbatim", call: list(models.ValidationsListOpts{Filters: models.ValidationsFilters{Scheme: "pix"}}), want: "scheme=pix"},
+		{name: "transaction id alone", call: list(models.ValidationsListOpts{Filters: models.ValidationsFilters{TransactionID: v46TransactionID}}), want: "transaction_id=" + v46TransactionID},
+		{name: "upper-case transaction id accepted", call: list(models.ValidationsListOpts{Filters: models.ValidationsFilters{TransactionID: upperTransactionID}}), want: "transaction_id=" + upperTransactionID},
+		{name: "scheme and transaction id with the existing filters", call: list(withFilters("TED", v46TransactionID)),
+			wantValues: withQueryParam(t, validationsQueryAllBefore, "scheme", "TED", "transaction_id", v46TransactionID)},
+	})
+
+	t.Run("invalid transaction id refused before the wire", func(t *testing.T) {
+		var hit bool
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			hit = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		for _, bad := range []string{"not-a-uuid", strings.ReplaceAll(v46TransactionID, "-", ""), "   ", v46TransactionID + "0"} {
+			err := list(models.ValidationsListOpts{Filters: models.ValidationsFilters{TransactionID: bad}})(srv)
+
+			var sdkErr *sdkerrors.Error
+			if !errors.As(err, &sdkErr) || sdkErr.Code != sdkerrors.CodeValidation || !sdkerrors.IsValidationError(err) {
+				t.Fatalf("TransactionID %q: err = %v, want *errors.Error code %q", bad, err, sdkerrors.CodeValidation)
+			}
+		}
+		if hit {
+			t.Fatalf("an invalid transaction id must not contact the server")
+		}
+	})
+
+	t.Run("server refuses the scheme", func(t *testing.T) {
+		assertSchemeRefusedByServer(t, list(models.ValidationsListOpts{Filters: models.ValidationsFilters{Scheme: "P I X"}}))
+	})
+}
+
+// TestValidationsFacade_ListParamMappingSchemeAcrossPages proves scheme and
+// decision ride on every cursor page, with the cursor still advancing.
+func TestValidationsFacade_ListParamMappingSchemeAcrossPages(t *testing.T) {
+	page1 := `{"transactionValidations":[` + validationSummaryJSON("11111111-1111-1111-1111-111111111111") + `],"hasMore":true,"nextCursor":"c2"}`
+	page2 := `{"transactionValidations":[` + validationSummaryJSON("22222222-2222-2222-2222-222222222222") + `],"hasMore":false,"nextCursor":""}`
+
+	var queries []url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("cursor") == "c2" {
+			_, _ = w.Write([]byte(page2))
+		} else {
+			_, _ = w.Write([]byte(page1))
+		}
+	}))
+	defer srv.Close()
+
+	all, err := CollectAll(newTestValidationsFacade(t, srv).ListAll(context.Background(), models.ValidationsListOpts{
+		Filters: models.ValidationsFilters{Decision: "DENY", Scheme: "TED"},
+	}))
+	if err != nil {
+		t.Fatalf("CollectAll: %v", err)
+	}
+	if len(all) != 2 || len(queries) != 2 {
+		t.Fatalf("collected %d validations over %d requests, want 2 over 2", len(all), len(queries))
+	}
+
+	for i, wantCursor := range []string{"", "c2"} {
+		q := queries[i]
+		if q.Get("scheme") != "TED" || q.Get("decision") != "DENY" || q.Get("cursor") != wantCursor {
+			t.Fatalf("request %d query = %v, want scheme TED, decision DENY, cursor %q", i, q, wantCursor)
 		}
 	}
 }
