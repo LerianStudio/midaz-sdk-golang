@@ -13,23 +13,34 @@ package errors
 // holder and instrument creates; see bodyDedupedCreate in entities). Every
 // other keyless write is sent once. The 400, 409 and 422 codes are not
 // retryable and the SDK does not resend them with its default retry policy.
+//
+// The SDK returns only the last attempt's answer. On a write it retried, a
+// final 0542 or 0567 can hide an earlier attempt that answered 0570 or lost its
+// response, so treat any final 503 on such a write as possibly applied. A
+// same-key resend returns the recorded result only while the ledger holds the
+// key: X-TTL seconds, 300 by default; past that window it is a new write.
 const (
 	// APICodeBalanceStateUnavailable (0542, HTTP 503): the current state of the
 	// balance is temporarily unavailable (balance cache or operation trail could
 	// not be read, or Valkey is unreachable or full on a transaction write).
-	// Retry shortly.
+	// Retry shortly. On a write the SDK retried, a final 0542 does not prove the
+	// write did not happen (see the retryability note above).
 	APICodeBalanceStateUnavailable = "0542"
 
 	// APICodeDependencyUnavailable (0567, HTTP 503): a required store refused the
-	// connection. Nothing reached it, so the request may be retried.
+	// connection, and nothing of that attempt reached it, so the request may be
+	// retried. On a write the SDK retried, a final 0567 does not prove the write
+	// did not happen (see the retryability note above).
 	APICodeDependencyUnavailable = "0567"
 
 	// APICodeTransactionOutcomeUncertain (0570, HTTP 503): the transaction was
 	// received, but its outcome could not be confirmed and it MAY HAVE BEEN
-	// APPLIED. A resend with the same idempotency key returns the recorded
-	// result. Without a key, the SDK may already have resent it on a create the
-	// ledger dedupes by body: check the transaction state before the application
-	// sends it again.
+	// APPLIED. A resend with the same idempotency key and body returns the
+	// recorded result while the ledger holds the key (X-TTL seconds, 300 by
+	// default); past that window the ledger decides it as a new transaction.
+	// Past the window, or without a key, check the transaction state before the
+	// application sends it again; on a create the ledger dedupes by body the SDK
+	// may already have resent it.
 	APICodeTransactionOutcomeUncertain = "0570"
 
 	// APICodeTransactionBatchInputLegsLimitExceeded (0515, HTTP 400): the
@@ -63,25 +74,29 @@ const (
 // IsBalanceStateUnavailable reports whether err carries the server's 0542 code
 // (HTTP 503, balance state temporarily unavailable). The caller may retry
 // shortly; the SDK resends a write that carries X-Idempotency, or a keyless
-// create the ledger dedupes by body.
+// create the ledger dedupes by body. On a write the SDK retried, treat a final
+// 0542 as possibly applied: an earlier attempt may have answered 0570.
 func IsBalanceStateUnavailable(err error) bool {
 	return apiCodeOf(err) == APICodeBalanceStateUnavailable
 }
 
 // IsDependencyUnavailable reports whether err carries the server's 0567 code
-// (HTTP 503, a required store refused the connection). Nothing was applied, so
-// the caller may retry; the SDK resends a write that carries X-Idempotency, or
-// a keyless create the ledger dedupes by body.
+// (HTTP 503, a required store refused the connection; nothing of that attempt
+// reached it). The caller may retry; the SDK resends a write that carries
+// X-Idempotency, or a keyless create the ledger dedupes by body. On a write the
+// SDK retried, treat a final 0567 as possibly applied: an earlier attempt may
+// have answered 0570.
 func IsDependencyUnavailable(err error) bool {
 	return apiCodeOf(err) == APICodeDependencyUnavailable
 }
 
 // IsTransactionOutcomeUncertain reports whether err carries the server's 0570
 // code (HTTP 503, transaction outcome uncertain). The transaction may have been
-// applied: a resend with the same idempotency key returns the recorded result.
-// Without a key, the SDK may already have resent it on a create the ledger
-// dedupes by body, so check the transaction state before the application sends
-// it again.
+// applied: a resend with the same idempotency key and body returns the recorded
+// result while the ledger holds the key (X-TTL seconds, 300 by default). Past
+// that window, or without a key, check the transaction state before the
+// application sends it again; on a create the ledger dedupes by body the SDK may
+// already have resent it.
 func IsTransactionOutcomeUncertain(err error) bool {
 	return apiCodeOf(err) == APICodeTransactionOutcomeUncertain
 }
