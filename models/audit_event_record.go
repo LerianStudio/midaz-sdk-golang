@@ -147,6 +147,11 @@ type AuditEventRecordFilters struct {
 	PortfolioID     string
 	TransactionType string
 	MatchedRuleID   string
+
+	// Scheme narrows to a payment scheme (e.g. PIX), sent as the scheme query
+	// parameter verbatim; the server trims, upper-cases and validates it, and
+	// answers 400 for a value out of its format. Empty means no filter.
+	Scheme string
 }
 
 // Validate enforces the shared cursor-list preconditions (limit bounds, sort

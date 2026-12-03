@@ -206,6 +206,7 @@ func TestAuditEventsFacade_ListParamMapping(t *testing.T) {
 			PortfolioID:     valPortfolioX,
 			TransactionType: "CARD",
 			MatchedRuleID:   valMatchedID,
+			Scheme:          "TED",
 		},
 	}
 
@@ -232,6 +233,7 @@ func TestAuditEventsFacade_ListParamMapping(t *testing.T) {
 		"portfolio_id":     valPortfolioX,
 		"transaction_type": "CARD",
 		"matched_rule_id":  valMatchedID,
+		"scheme":           "TED",
 	} {
 		if got := q.Get(key); got != want {
 			t.Fatalf("query %s = %q, want %q", key, got, want)
@@ -263,4 +265,55 @@ func TestAuditEventsFacade_ListError(t *testing.T) {
 func newTestAuditEventsFacade(t *testing.T, srv *httptest.Server) *auditEventsFacade {
 	t.Helper()
 	return newAuditEventsFacade(newTestTracerClient(t, srv))
+}
+
+// auditQueryAllBefore is the query develop sent for auditOptsAll, recorded from
+// the wire before the scheme filter existed.
+const auditQueryAllBefore = `start_date=2026-01-01T00%3A00%3A00Z&end_date=2026-01-31T23%3A59%3A59Z` +
+	`&event_type=TRANSACTION_VALIDATED&action=VALIDATE&result=ALLOW&resource_type=transaction` +
+	`&resource_id=cccccccc-cccc-cccc-cccc-cccccccccccc&actor_type=system&actor_id=svc-1` +
+	`&account_id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&segment_id=11111111-2222-3333-4444-555555555555` +
+	`&portfolio_id=66666666-7777-8888-9999-000000000000&transaction_type=CARD` +
+	`&matched_rule_id=ffffffff-ffff-ffff-ffff-ffffffffffff&limit=25&cursor=cur-1&sort_by=event_type&sort_order=desc`
+
+// auditOptsAll sets every audit-events list option that existed before scheme.
+func auditOptsAll() models.AuditEventRecordsListOpts {
+	return models.AuditEventRecordsListOpts{
+		CursorListOpts: models.CursorListOpts{
+			Limit: 25, Cursor: "cur-1", SortDirection: models.SortDescending,
+			StartDate: "2026-01-01T00:00:00Z", EndDate: "2026-01-31T23:59:59Z",
+		},
+		SortBy: "event_type",
+		Filters: models.AuditEventRecordFilters{
+			EventType: "TRANSACTION_VALIDATED", Action: "VALIDATE", Result: "ALLOW", ResourceType: "transaction",
+			ResourceID: valLimitID, ActorType: "system", ActorID: "svc-1", AccountID: valAccountID,
+			SegmentID: valSegmentID, PortfolioID: valPortfolioX, TransactionType: "CARD", MatchedRuleID: valMatchedID,
+		},
+	}
+}
+
+// TestAuditEventsFacade_ListParamMappingScheme proves the scheme filter reaches
+// the wire verbatim only when set, that the query without it is the one develop
+// sent, and that the server's 400 for a bad scheme is classified.
+func TestAuditEventsFacade_ListParamMappingScheme(t *testing.T) {
+	list := func(opts models.AuditEventRecordsListOpts) func(*httptest.Server) error {
+		return func(srv *httptest.Server) error {
+			_, err := newTestAuditEventsFacade(t, srv).List(context.Background(), opts)
+			return err
+		}
+	}
+
+	withScheme := auditOptsAll()
+	withScheme.Filters.Scheme = "TED"
+
+	runListQueryCases(t, `{"auditEvents":[],"hasMore":false,"nextCursor":""}`, []listQueryCase{
+		{name: "no filter is unchanged", call: list(models.AuditEventRecordsListOpts{}), want: ""},
+		{name: "existing filters are unchanged", call: list(auditOptsAll()), want: auditQueryAllBefore},
+		{name: "scheme alone, verbatim", call: list(models.AuditEventRecordsListOpts{Filters: models.AuditEventRecordFilters{Scheme: "pix"}}), want: "scheme=pix"},
+		{name: "scheme with the existing filters", call: list(withScheme), wantValues: withQueryParam(t, auditQueryAllBefore, "scheme", "TED")},
+	})
+
+	t.Run("server refuses the scheme", func(t *testing.T) {
+		assertSchemeRefusedByServer(t, list(models.AuditEventRecordsListOpts{Filters: models.AuditEventRecordFilters{Scheme: "P I X"}}))
+	})
 }
