@@ -500,9 +500,10 @@ func balancesByAccountParams(opts models.CursorListOpts) *genledger.GetAllBalanc
 	return params
 }
 
-// operationsByAccountParams renders the cursor/sort/date fields plus the
-// endpoint-specific filters (type/direction/route) the operations sub-list
-// honors. Every filter has a native slot here, so no request editor is needed.
+// operationsByAccountParams renders the cursor/sort/date fields, the sort key
+// (sent verbatim, as the caller set it) and the endpoint-specific filters
+// (type/direction/route) the operations sub-list honors. Every filter has a
+// native slot here, so no request editor is needed.
 func operationsByAccountParams(opts models.AccountOperationsListOpts) *genledger.GetAllOperationsByAccountParams {
 	params := &genledger.GetAllOperationsByAccountParams{}
 
@@ -516,6 +517,10 @@ func operationsByAccountParams(opts models.AccountOperationsListOpts) *genledger
 
 	if opts.SortDirection != "" {
 		params.SortOrder = strPtr(string(opts.SortDirection))
+	}
+
+	if opts.SortBy != "" {
+		params.SortBy = strPtr(opts.SortBy)
 	}
 
 	if opts.StartDate != "" {

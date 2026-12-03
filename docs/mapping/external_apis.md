@@ -321,6 +321,8 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 
 `OperationsFilters` exposes the four predicates the server honors — `Type`, `Direction`, `RouteID`, `RouteCode`. On /v1 the account-scoped list is also reachable through `V1.Accounts.ListOperations`, and the transaction-scoped update through `V1.Transactions.UpdateOperation`; /v2 spells each once, here.
 
+**Sort key.** `OperationsListOpts.SortBy` (a `string` at the top level of the opts, like `RulesListOpts.SortBy`) is sent as `sort_by` by all three list entries (`V1.Operations`, `V2.Operations`, `V1.Accounts`) and their `All` / `Pages` iterators. Accepted keys are `models.OperationsSortByID` (`id`, the server default; ids are UUIDv7, so id order follows creation) and `models.OperationsSortByCreatedAt` (`created_at`: creation date, then id). `Validate` compares case-insensitively and ignores surrounding whitespace, as the server does, and the value goes to the wire as the caller wrote it (`CREATED_AT` is sent as `CREATED_AT`). Any other value is refused before the request with a validation error (`errors.IsValidationError`). An empty `SortBy` sends no `sort_by`, so the request is the same as before the field existed. The server honors `sort_by` from Midaz 4.3.0; an older server ignores it and returns the default order without error, and the SDK does not check the server version. A cursor belongs to the sort key it was issued with: the iterators send the same key on every page, and a cursor passed with a different key is refused by the server with status 400 and code `0082` (`errors.GetStatusCode`, `(*errors.Error).APICode`).
+
 **`V2.Operations` answers with `models.Operation`, not `models.OperationV2`.** The server's v2 operation endpoints return the v1 schema; `OperationV2` appears only nested inside `models.TransactionV2.Operations`. That is a server-side inconsistency the SDK reports rather than papers over.
 
 ### OperationRoutes
@@ -678,13 +680,15 @@ Ledger plane. CRM instruments under a holder, plus the holder's accounts.
 - `ListAccountsByHolderPages(ctx, organizationID, ledgerID, holderID, opts)`
 - `ListAccountsByHolderAll(ctx, organizationID, ledgerID, holderID, opts)`
 
+**List filters.** Besides `Type`, `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six filters, each sent only when set and as written: `BankingDetailsAccount` (`banking_details_account`), `BankingDetailsBranch` (`banking_details_branch`), `BankingDetailsIBAN` (`banking_details_iban`), `RegulatoryFieldsParticipantDocument` (`regulatory_fields_participant_document`), `RelatedPartyDocument` (`related_party_document`) and `RelatedPartyRole` (`related_party_role`). The server matches each one exactly against the stored value: case-sensitive, with no CPF/CNPJ formatting stripped, so a branch filter of `0002` does not match a stored `2`. The first five are free text and the SDK neither validates nor reformats them. `RelatedPartyRole` MUST be exactly one of `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`), `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`): the server answers a lowercase, padded or unknown role with an empty list rather than an error and ignores a whitespace-only one (every instrument comes back), so `InstrumentsListOpts.Validate` refuses all of them before the request with a validation error (`errors.IsValidationError`). All set filters travel in the same request, next to `holder_id`, and `ListAll` / `ListPages` send them on every page. With none of the six set the request is the same as before they existed.
+
 The three holder-accounts methods take a ledger even though only the holder is a path segment: the endpoint declares `ledger_id` as an optional query parameter that narrows the listing to one ledger, and the SDK fills it through that parameter. The SDK keeps the ledger **required** on its own side — omitting it would silently widen the listing to every account the holder owns across the whole organization, which is never what a ledger-scoped caller meant. Pass the ledger you are addressing.
 
 #### Composition
 
 Ledger plane. Opens a holder-owned account and, when instrument fields are present, its instrument in one call. A populated `InstrumentError` on a 2xx response means the account committed but the instrument write failed (no rollback) — that is a success, not an error.
 
-- `CreateHolderAccount(ctx, organizationID, ledgerID, holderID, input)`
+- `CreateHolderAccount(ctx, organizationID, ledgerID, holderID, input)` - Sends the key from `sdkctx.WithIdempotencyKey` as `X-Idempotency` and the TTL from `sdkctx.WithIdempotencyTTL` (seconds) as `X-TTL`; with no key in the context and automatic keys off (the default) it sends neither. The server honours both headers from Midaz 4.3.0; when it answers a repeated key with the original response, the SDK returns that account as a success.
 
 #### FeePackages
 
@@ -841,11 +845,18 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
   is sent as `sort_order`; the date-range fields are not.
 - `models.HoldersListOpts` / `HoldersFilters` (cursor base)
 - `models.InstrumentsListOpts` / `InstrumentFilters` (cursor base) - the
-  resource /v1 served as "aliases" before Midaz renamed it. V2 only.
+  resource /v1 served as "aliases" before Midaz renamed it. V2 only. Filters:
+  `Type`, `Document`, `IncludeDeleted`, `BankingDetailsAccount`,
+  `BankingDetailsBranch`, `BankingDetailsIBAN`,
+  `RegulatoryFieldsParticipantDocument`, `RelatedPartyDocument`,
+  `RelatedPartyRole` (validated against the three `RelatedPartyRole*`
+  constants); see [Instruments](#instruments).
 - `models.LedgersListOpts` / `LedgersFilters`
 - `models.OperationsListOpts` / `OperationsFilters` (cursor base) - aliases of
   `AccountOperationsListOpts` / `AccountOperationsFilters`. One server endpoint,
-  one type, so the two spellings cannot drift apart.
+  one type, so the two spellings cannot drift apart. Also carries `SortBy`
+  (`models.OperationsSortByID`, `models.OperationsSortByCreatedAt`); see
+  [Operations](#operations).
 - `models.PackagesListOpts` / `PackagesFilters` - `SortDirection` is sent as
   `sort_order`; the date-range fields are not.
 - `models.OperationRoutesListOpts` / `OperationRoutesFilters` (cursor base)

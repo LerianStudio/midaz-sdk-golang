@@ -307,6 +307,71 @@ Page-based and cursor-based endpoints use separate opts types. See
 [`examples/05-listing-pages/`](examples/05-listing-pages/) and
 [`examples/04-listing-cursor/`](examples/04-listing-cursor/).
 
+The operations list of an account takes a sort key, `SortBy` on
+`models.OperationsListOpts` (alias of `models.AccountOperationsListOpts`), sent
+as `sort_by` by `c.V1.Operations`, `c.V1.Accounts` and `c.V2.Operations`:
+
+```go
+opts := models.OperationsListOpts{
+    CursorListOpts: models.CursorListOpts{Limit: 50},
+    SortBy:         models.OperationsSortByCreatedAt,
+}
+
+for op, err := range c.V2.Operations.ListOperationsAll(ctx, orgID, ledgerID, accountID, opts) {
+    if err != nil { return err }
+    process(op)
+}
+```
+
+- Accepted keys: `models.OperationsSortByID` (`id`, the server default) and
+  `models.OperationsSortByCreatedAt` (`created_at`: creation date, then id).
+  Like the server, the SDK compares them case-insensitively and ignores
+  surrounding whitespace; the value is sent as written. Any other value is
+  refused before the request with a validation error
+  (`errors.IsValidationError`). An empty `SortBy` sends no `sort_by`.
+- Requires Midaz 4.3.0 or newer. An older server ignores the parameter and
+  returns the default (id) order without error; the SDK does not check the
+  server version first.
+- A cursor belongs to the sort key it was issued with. `All` and `Pages` send
+  the same key on every page; passing a cursor with a different key is refused
+  by the server with status 400 and code `0082` (`errors.GetStatusCode`,
+  `(*errors.Error).APICode`).
+
+The instruments list of a holder (`c.V2.Instruments`) narrows by banking
+details, regulatory participant document and related party, through six fields
+on `models.InstrumentFilters`:
+
+```go
+opts := models.InstrumentsListOpts{
+    Filters: models.InstrumentFilters{
+        BankingDetailsAccount: "111111",
+        RelatedPartyRole:      models.RelatedPartyRoleLegalRepresentative,
+    },
+}
+
+for instrument, err := range c.V2.Instruments.ListAll(ctx, orgID, holderID, opts) {
+    if err != nil { return err }
+    process(instrument)
+}
+```
+
+- `BankingDetailsAccount`, `BankingDetailsBranch`, `BankingDetailsIBAN`,
+  `RegulatoryFieldsParticipantDocument` and `RelatedPartyDocument` are sent as
+  `banking_details_account`, `banking_details_branch`, `banking_details_iban`,
+  `regulatory_fields_participant_document` and `related_party_document`, as
+  written. The server matches each one exactly against the stored value
+  (case-sensitive, no CPF/CNPJ formatting stripped), so the SDK does not
+  validate or reformat them.
+- `RelatedPartyRole` is sent as `related_party_role` and MUST be exactly one of
+  `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`),
+  `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or
+  `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`). The server
+  answers a lowercase, padded or unknown role with an empty list and ignores a
+  whitespace-only one (every instrument comes back), so the SDK refuses all of
+  them before the request with a validation error (`errors.IsValidationError`).
+- An unset filter is not sent; all set filters travel together and on every
+  page of `ListAll` / `ListPages`.
+
 ### Idempotency
 
 Random keys are off by default. Without an integrator key, a `/v1` annotation,
@@ -336,6 +401,16 @@ ctx := sdkctx.WithoutAutoIdempotency(ctx)
 
 See
 [`examples/06-idempotency/`](examples/06-idempotency/).
+
+A holder-account create (`c.V2.Composition.CreateHolderAccount`) sends the
+context key as `X-Idempotency` and the context TTL, in seconds, as `X-TTL`;
+by default, without a key, it sends neither. The server honours both from
+Midaz 4.3.0:
+
+```go
+ctx = sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(ctx, "holder-acct-001"), 120)
+resp, err := c.V2.Composition.CreateHolderAccount(ctx, orgID, ledgerID, holderID, input)
+```
 
 ### Errors
 

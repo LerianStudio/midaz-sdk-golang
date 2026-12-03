@@ -110,6 +110,27 @@ balance key and asset; Midaz 4.4.0+).
   creating single-use block exceptions; the SDK follows the Midaz 4.6.0
   contract)
 
+The account operations list takes a sort key on all three entries that serve
+it (`V1.Operations`, `V2.Operations` and `V1.Accounts`, through
+`ListOperations` and its iterators): `SortBy` on `models.OperationsListOpts`,
+sent as `sort_by`, accepts
+`models.OperationsSortByID` (`id`, the default) and
+`models.OperationsSortByCreatedAt` (`created_at`), compared case-insensitively
+and sent as written; any other value is refused before the request. It requires
+Midaz 4.3.0+ (an older server ignores it), and a cursor belongs to the sort key
+it was issued with (another key is refused with `0082`); see
+[the public API map](./mapping/external_apis.md#operations).
+
+`V2.Instruments.List` (and its iterators) narrows by six more filters on
+`models.InstrumentFilters`: `BankingDetailsAccount`, `BankingDetailsBranch`,
+`BankingDetailsIBAN`, `RegulatoryFieldsParticipantDocument`,
+`RelatedPartyDocument` and `RelatedPartyRole`. The server matches each one
+exactly against the stored value; the SDK sends them as written.
+`RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or
+`RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`); any other value, a lowercase
+one included, is refused before the request; see
+[the public API map](./mapping/external_apis.md#instruments).
+
 `c.V1` only, because `/v2` dropped them:
 
 - `AssetRates`
