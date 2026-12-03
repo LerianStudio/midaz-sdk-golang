@@ -357,9 +357,9 @@ for instrument, err := range c.V2.Instruments.ListAll(ctx, orgID, holderID, opts
   `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`),
   `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or
   `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`). The server
-  answers an unknown role, a lowercase one included, with an empty list, so the
-  SDK refuses it before the request with a validation error
-  (`errors.IsValidationError`).
+  answers a lowercase, padded or unknown role with an empty list and ignores a
+  whitespace-only one (every instrument comes back), so the SDK refuses all of
+  them before the request with a validation error (`errors.IsValidationError`).
 - An unset filter is not sent; all set filters travel together and on every
   page of `ListAll` / `ListPages`.
 

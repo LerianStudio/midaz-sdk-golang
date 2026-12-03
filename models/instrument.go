@@ -471,9 +471,9 @@ type InstrumentFilters struct {
 	// RelatedPartyRole narrows to instruments with any related party in this
 	// role (sent as related_party_role). It MUST be empty or exactly one of
 	// RelatedPartyRolePrimaryHolder, RelatedPartyRoleLegalRepresentative or
-	// RelatedPartyRoleResponsibleParty: the server compares case-sensitively and
-	// answers an unknown role with an empty list, so Validate refuses any other
-	// value before the request.
+	// RelatedPartyRoleResponsibleParty: the server answers a lowercase, padded or
+	// unknown role with an empty list and ignores a whitespace-only one (every
+	// instrument comes back), so Validate refuses all of them before the request.
 	RelatedPartyRole string
 }
 
@@ -493,10 +493,10 @@ func (o InstrumentsListOpts) Validate() error {
 	return validateRelatedPartyRoleFilter(operation, o.Filters.RelatedPartyRole)
 }
 
-// validateRelatedPartyRoleFilter refuses a role filter that is not one of the
-// three known roles; the server answers an unknown role with an empty list. The
-// comparison is exact: the server compares roles case-sensitively, and a
-// lowercase or padded role is refused here rather than normalized.
+// validateRelatedPartyRoleFilter refuses a role filter that is not exactly one
+// of the three known roles, without normalizing it: the server answers a
+// lowercase, padded or unknown role with an empty list and ignores a
+// whitespace-only one (every instrument comes back).
 func validateRelatedPartyRoleFilter(operation, role string) error {
 	switch role {
 	case "", RelatedPartyRolePrimaryHolder, RelatedPartyRoleLegalRepresentative, RelatedPartyRoleResponsibleParty:
