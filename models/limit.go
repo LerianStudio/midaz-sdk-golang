@@ -82,8 +82,8 @@ type Limit struct {
 	// ResetAt is when the current accrual window next resets.
 	ResetAt *time.Time `json:"resetAt,omitempty"`
 
-	// ResetTime is the time of day the accrual window resets (HH:MM, e.g.
-	// 09:00), as Tracer 4.6.0 returns it. Nil when the server does not send it.
+	// ResetTime is the time of day the accrual window resets (time of day,
+	// e.g. 09:00), as Tracer 4.6.0 returns it. Nil when the server does not send it.
 	// Read-only here: it is immutable after create and UpdateLimitInput never
 	// carries it.
 	ResetTime *string `json:"resetTime,omitempty"`
@@ -440,6 +440,11 @@ type LimitsFilters struct {
 	MerchantID      string
 	TransactionType string
 	SubType         string
+
+	// Scheme narrows to a payment scheme (e.g. PIX), sent as the scheme query
+	// parameter verbatim; the server trims, upper-cases and validates it, and
+	// answers 400 for a value out of its format. Empty means no filter.
+	Scheme string
 }
 
 // Validate enforces the shared cursor-list preconditions (limit bounds, sort

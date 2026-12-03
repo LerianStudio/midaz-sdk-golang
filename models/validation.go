@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 	"github.com/shopspring/decimal"
 )
@@ -545,6 +546,17 @@ type ValidationsFilters struct {
 	SegmentID       string
 	PortfolioID     string
 	TransactionType string
+
+	// Scheme narrows to a payment scheme (e.g. PIX), sent as the scheme query
+	// parameter verbatim; the server trims, upper-cases and validates it, and
+	// answers 400 for a value out of its format. Empty means no filter.
+	Scheme string
+
+	// TransactionID narrows to the validations a reservation decided on for that
+	// ledger transaction, sent as transaction_id. It MUST be a UUID in its
+	// 36-character hyphenated form (either letter case); Validate refuses any
+	// other value before the request is sent. Empty means no filter.
+	TransactionID string
 }
 
 // Validate enforces the shared cursor-list preconditions (limit bounds, sort
@@ -552,7 +564,21 @@ type ValidationsFilters struct {
 // ListValidationsParams has native start_date/end_date slots — but the tracer
 // server strict-parses those as RFC3339, so this defers to
 // ValidateCursorListOptsRFC3339Dates (diverging from the ledger plane's
-// YYYY-MM-DD). Filter values are passed through; the server validates them.
+// YYYY-MM-DD). Filters.TransactionID, when set, must be a UUID. The other
+// filter values are passed through; the server validates them.
 func (o ValidationsListOpts) Validate() error {
-	return ValidateCursorListOptsRFC3339Dates("ValidationsListOpts.Validate", o.CursorListOpts)
+	const operation = "ValidationsListOpts.Validate"
+
+	if err := ValidateCursorListOptsRFC3339Dates(operation, o.CursorListOpts); err != nil {
+		return err
+	}
+
+	// Filled is tested without trimming, as on the other filters: a value of
+	// only spaces is a value the caller set, and it is not a UUID.
+	if o.Filters.TransactionID != "" && !validation.IsValidUUID(o.Filters.TransactionID) {
+		return sdkerrors.NewValidationError(operation,
+			"TransactionID must be a valid UUID", fmt.Errorf("got %q", o.Filters.TransactionID))
+	}
+
+	return nil
 }
