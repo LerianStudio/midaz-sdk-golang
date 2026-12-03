@@ -368,6 +368,8 @@ func newTestLimitsFacade(t *testing.T, srv *httptest.Server) *limitsFacade {
 // scope carries it, and no update body carries resetTime. It also proves Get
 // and List read scheme and resetTime back from the server, and leave resetTime
 // nil when the server does not send it.
+//
+//nolint:revive // cognitive-complexity: four body cases and two read cases, each Get plus List with its own server; the complexity is the table, not branching logic. Matches the repo's per-test convention.
 func TestLimitsFacade_ScopeSchemeResetTimeWire(t *testing.T) {
 	const (
 		createBefore = `{"name":"daily-cap","limitType":"DAILY","maxAmount":"` + moneyPrecise + `","asset":"BRL","scopes":[` + wireScopeBefore + `],` +
@@ -401,8 +403,8 @@ func TestLimitsFacade_ScopeSchemeResetTimeWire(t *testing.T) {
 	}{
 		{"create without scheme", create(wireFullScope(nil)), createBefore},
 		{"update without scheme", update(wireFullScope(nil)), updateBefore},
-		{"create with scheme", create(wireFullScope(&ted)), strings.Replace(createBefore, wireScopeBefore, wireScopeWithScheme("TED"), 1)},
-		{"update with scheme", update(wireFullScope(&ted)), strings.Replace(updateBefore, wireScopeBefore, wireScopeWithScheme("TED"), 1)},
+		{"create with scheme", create(wireFullScope(&ted)), strings.Replace(createBefore, wireScopeBefore, wireScopeWithSchemeTED(), 1)},
+		{"update with scheme", update(wireFullScope(&ted)), strings.Replace(updateBefore, wireScopeBefore, wireScopeWithSchemeTED(), 1)},
 	}
 
 	for _, tt := range tests {

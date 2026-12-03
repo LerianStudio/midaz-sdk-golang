@@ -346,10 +346,11 @@ func wireFullScope(scheme *string) models.Scope {
 	}
 }
 
-// wireScopeWithScheme is wireScopeBefore with scheme in the generated key order.
-func wireScopeWithScheme(scheme string) string {
+// wireScopeWithSchemeTED is wireScopeBefore with scheme TED in the generated
+// key order.
+func wireScopeWithSchemeTED() string {
 	return strings.Replace(wireScopeBefore, `"portfolioId":"66666666-7777-8888-9999-000000000000",`,
-		`"portfolioId":"66666666-7777-8888-9999-000000000000","scheme":"`+scheme+`",`, 1)
+		`"portfolioId":"66666666-7777-8888-9999-000000000000","scheme":"TED",`, 1)
 }
 
 // bodyRecorder is an httptest server that records the last request body and
@@ -399,11 +400,11 @@ func TestRulesFacade_ScopeSchemeWire(t *testing.T) {
 			_, err := f.Create(context.Background(), models.NewCreateRuleInput("block-high-value", "transaction.amount > 1000", models.RuleActionDeny).
 				WithDescription("blocks").WithScope(wireFullScope(&ted)))
 			return err
-		}, strings.Replace(createBefore, wireScopeBefore, wireScopeWithScheme("TED"), 1)},
+		}, strings.Replace(createBefore, wireScopeBefore, wireScopeWithSchemeTED(), 1)},
 		{"update with scheme", func() error {
 			_, err := f.Update(context.Background(), ruleID, models.NewUpdateRuleInput().WithName("renamed").WithScopes([]models.Scope{wireFullScope(&ted)}))
 			return err
-		}, strings.Replace(updateBefore, wireScopeBefore, wireScopeWithScheme("TED"), 1)},
+		}, strings.Replace(updateBefore, wireScopeBefore, wireScopeWithSchemeTED(), 1)},
 	}
 
 	for _, tt := range tests {

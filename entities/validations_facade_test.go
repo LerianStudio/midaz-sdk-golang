@@ -701,6 +701,8 @@ func fullValidInput() *models.ValidateTransactionInput {
 // TestValidationsFacade_EvaluateBodyUnchanged pins, byte for byte, the request
 // body both verdict writes send for an input already in use before the 4.6.0
 // read fields, together with the method and path.
+//
+//nolint:revive // cognitive-complexity: two verdict writes times two inputs, each subtest with its own server closure; the complexity is the table, not branching logic. Matches the repo's per-test convention.
 func TestValidationsFacade_EvaluateBodyUnchanged(t *testing.T) {
 	inputs := []struct {
 		name  string
@@ -974,6 +976,8 @@ func TestValidationsFacade_ListReservationsBadID(t *testing.T) {
 // *errors.Error carrying the upstream status, each sent once (a 4xx read is not
 // retried): the unknown validation (code 0432) classified as not found, and a
 // Tracer before 4.6.0 that does not serve the route.
+//
+//nolint:revive // cognitive-complexity: two 404 shapes, each subtest asserting type, status, class, code and request count; the complexity is the assertions, not branching logic. Matches the repo's per-test convention.
 func TestValidationsFacade_ListReservationsNotFound(t *testing.T) {
 	tests := []struct {
 		name        string

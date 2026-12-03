@@ -111,6 +111,8 @@ func reservationsPreservationCases() []reservationsPreservationCase {
 // path and body as before, decodes a Tracer that serves the route as before, and
 // returns the same *errors.Error as before against a Tracer that answers 404 for
 // the route, with one request and no version check in front of it.
+//
+//nolint:revive // cognitive-complexity: five methods times two servers, each subtest checking request, result and error; the complexity is the table, not branching logic. Matches the repo's per-test convention.
 func TestReservationsFacade_PreservedAfterDeprecation(t *testing.T) {
 	for _, tc := range reservationsPreservationCases() {
 		for _, served := range []bool{true, false} {

@@ -197,6 +197,8 @@ func (f *validationsFacade) ListAll(ctx context.Context, opts models.Validations
 // listValidationsParams renders the typed opts into the generated
 // ListValidationsParams. Every filter has a native *string slot; there is no
 // request editor.
+//
+//nolint:gocyclo,cyclop // A flat sequence of independent, optional filter guards (one per query param); complexity is one guard per filter the facade exposes, not branching logic. Any "simplification" (loop/table) would obscure the exact query-param wiring this validations list depends on.
 func listValidationsParams(opts models.ValidationsListOpts) *gentracer.ListValidationsParams {
 	params := &gentracer.ListValidationsParams{}
 
