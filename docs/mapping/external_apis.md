@@ -692,7 +692,7 @@ Ledger plane. Opens a holder-owned account and, when instrument fields are prese
 
 #### FeePackages
 
-Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` and stops on `!HasMore()`). The read model carries `MetadataSelector` (Midaz v4.2.0+; nil on older ledgers); `CreatePackageInput` does not set it, and the Midaz package update does not accept it.
+Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` and stops on `!HasMore()`). The read model carries `MetadataSelector` (Midaz v4.2.0+; nil on older ledgers); `CreatePackageInput` does not set it, and the Midaz package update does not accept it. The listings send `limit`, `page`, the `PackagesFilters` (`segmentId`, `transactionRoute`, `enable`) and `SortDirection` as `sort_order` (by creation time; empty omits the key and keeps the server default, `desc`), on every page of `Pages` and `All`; an invalid direction is refused before any request. `StartDate` and `EndDate` are not sent.
 
 - `List(ctx, organizationID, ledgerID, opts)`
 - `Pages(ctx, organizationID, ledgerID, opts)`
@@ -704,6 +704,8 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` 
 
 **Deferrable fees.** `models.Fee.Deferrable` (`*bool`) marks a fee as deferrable: on a `/v2` direct transaction, the share the payer cannot fund opens a fee debt (see `FeeDebts`) instead of refusing the transaction. Nil omits the key, so a caller that never sets it sends the same body as before. On `Update` (fees sent with `WithFees`), nil keeps the stored value, and `true` and `false` turn deferral on and off. The server refuses a fee that is both deductible (`IsDeductibleFrom` true) and deferrable with `422`/`0530`, on create and on update (where it checks the sent fee against the stored one); the SDK does not check it locally and passes the refusal on. The read returns `deferrable` on every fee (`false` when not deferrable), so fees read and sent back on `Update` carry the stored value; nil on read means the server sent no key.
 
+**Package rounding.** `models.FeePackage.Rounding`, `CreatePackageInput.Rounding` and `UpdatePackageInput.Rounding` (`*models.FeeRounding`, the same type as the account plan rounding, set with `WithRounding`) round every fee the package charges to one scale (`Scale`, 0 to 18) with one mode (`FeeRoundingModeFloor` or `FeeRoundingModeHalfUp`). Requires Midaz 4.6.0 or later. Nil omits the key, so a caller that never sets it sends the same body as before; a rounding of scale 0 is sent and is distinct from no rounding. `Validate` refuses, before any request, a scale outside 0 to 18 (`rounding.scale`) or another mode (`rounding.mode`), on create and on update. On `Update`, a rounding alone is a valid change; it replaces the stored rounding whole, and an update cannot remove a stored rounding. The read returns the key only on a package that has a rounding, so nil on read means none (or an earlier server). A server before 4.6.0 refuses a body carrying `rounding` (closed schema); the SDK passes the `400` on as any other package error, without a retry.
+
 #### FeeEstimates
 
 Ledger plane, **ledger-scoped**. Dry-run fee estimation; a 2xx with `feesApplied:null` (no rules matched) is a success, not an error.
@@ -714,7 +716,7 @@ Ledger plane, **ledger-scoped**. Dry-run fee estimation; a 2xx with `feesApplied
 
 #### BillingPackages
 
-Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page++` and stops on `!HasMore()`).
+Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page++` and stops on `!HasMore()`). The listings send `limit`, `page`, the `type` filter and `SortDirection` as `sort_order` (by creation time; empty omits the key and keeps the server default, `desc`), on every page of `ListPages` and `ListAll`; an invalid direction is refused before any request. `StartDate` and `EndDate` are not sent.
 
 - `List(ctx, organizationID, ledgerID, opts)`
 - `ListPages(ctx, organizationID, ledgerID, opts)`
@@ -726,11 +728,15 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page
 
 **Deferrable maintenance packages.** `models.CreateBillingPackageInput.Deferrable` (`*bool`, set with `WithDeferrable`) marks a maintenance package as deferrable: when a billing charge finds an account without enough balance, the unpaid rest opens a fee debt instead of refusing the item. Nil omits the key, so a caller that never sets it sends the same body as before. The field belongs to maintenance packages only: the server refuses a volume package that carries the key, even with `false` (`400`/`0053`); the SDK does not check it locally and passes the refusal on. The value is fixed at creation: `models.UpdateBillingPackageInput` does not carry it, and the server refuses it on update. `models.BillingPackage.Deferrable` is returned on every maintenance package (`false` when not deferrable) by `Create`, `Get` and the listings, and is nil on a volume package.
 
+**Timezone and accounting.** Both require Midaz 4.6.0 or later and are fixed at creation: `models.UpdateBillingPackageInput` does not carry them, since the server update accepts only `label`, `description` and `enable`. `models.CreateBillingPackageInput.Timezone` (`*string`, set with `WithTimezone`) is the IANA timezone the billing period is cut in; it drives volume packages, and a maintenance package stores it without using it. Nil omits the key and the server picks the zone: every volume package of a transaction route shares one, so it takes the route's zone, or `UTC` on the route's first package, and refuses a different one. `models.CreateBillingPackageInput.Accounting` (`*models.AccountPlanAccountingInput`, the account plan type, set with `WithAccounting`) carries the transaction route and the two operation routes of the maintenance charge transaction. It belongs to maintenance packages only: the server refuses a volume package that carries it (`400`/`0053`); the SDK does not check it locally and passes the refusal on. Nil omits either key, so a caller that never sets them sends the same body as before. On read, `models.BillingPackage.Timezone` (`string`) is returned on every package (`UTC` by default) and is empty only on a server before 4.6.0 (the field has no `omitempty`, so `json.Marshal` of a `BillingPackage` always emits `"timezone"`, empty in that case); `models.BillingPackage.Accounting` (`*models.AccountPlanAccounting`) is nil when the package has none.
+
 #### BillingCalculations
 
 Ledger plane, **ledger-scoped**. Period billing calculation; a 2xx with empty results (no packages matched) is a success, not an error. The ledger travels in the path only — the request body carries no `ledgerId` and the server rejects one that does.
 
 - `CalculateBilling(ctx, organizationID, ledgerID, input)`
+
+Each `models.BillingCalculationResult` carries `Timezone` (`string`), the IANA timezone of its billing package, where the period starts and ends at midnight. It is empty on a server before 4.6.0; the field has no `omitempty`, so `json.Marshal` of a result always emits `"timezone"`, empty in that case. The request body is unchanged.
 
 #### AccountPlans
 
@@ -835,7 +841,8 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
 - `models.BalancesListOpts` (cursor base, **no Filters**) - the balance lists
   honor no predicate: the account is a path segment on the account-scoped
   list, and there is no asset-code or status filter to narrow by.
-- `models.BillingPackagesListOpts` / `BillingPackagesFilters`
+- `models.BillingPackagesListOpts` / `BillingPackagesFilters` - `SortDirection`
+  is sent as `sort_order`; the date-range fields are not.
 - `models.HoldersListOpts` / `HoldersFilters` (cursor base)
 - `models.InstrumentsListOpts` / `InstrumentFilters` (cursor base) - the
   resource /v1 served as "aliases" before Midaz renamed it. V2 only. Filters:
@@ -850,7 +857,8 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
   one type, so the two spellings cannot drift apart. Also carries `SortBy`
   (`models.OperationsSortByID`, `models.OperationsSortByCreatedAt`); see
   [Operations](#operations).
-- `models.PackagesListOpts` / `PackagesFilters`
+- `models.PackagesListOpts` / `PackagesFilters` - `SortDirection` is sent as
+  `sort_order`; the date-range fields are not.
 - `models.OperationRoutesListOpts` / `OperationRoutesFilters` (cursor base)
 - `models.OrganizationsListOpts` / `OrganizationsFilters`
 - `models.PortfoliosListOpts` / `PortfoliosFilters`

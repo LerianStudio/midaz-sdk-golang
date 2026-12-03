@@ -185,8 +185,9 @@ func (f *billingPackagesFacade) Delete(ctx context.Context, orgID, ledgerID, id 
 }
 
 // listBillingPackagesParams renders the typed opts into the generated params.
-// Both filters have a native slot, and the pagination fields serialize to the
-// *string form the generated query layer expects.
+// Both filters have a native slot, the pagination fields serialize to the
+// *string form the generated query layer expects, and a set SortDirection
+// rides as sort_order.
 func listBillingPackagesParams(opts models.BillingPackagesListOpts) *genledger.GetAllBillingPackagesV2Params {
 	params := &genledger.GetAllBillingPackagesV2Params{}
 
@@ -196,6 +197,10 @@ func listBillingPackagesParams(opts models.BillingPackagesListOpts) *genledger.G
 
 	if opts.Page > 0 {
 		params.Page = strPtr(strconv.Itoa(opts.Page))
+	}
+
+	if opts.SortDirection != "" {
+		params.SortOrder = strPtr(string(opts.SortDirection))
 	}
 
 	if opts.Filters.Type != "" {

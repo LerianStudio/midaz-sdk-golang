@@ -96,7 +96,10 @@ balance key and asset; Midaz 4.4.0+).
 
 - `Holders`, `Instruments`, `Encryption`, `Composition`, `ProtectionAudit`
 - `BillingPackages`, `FeePackages`, `FeeEstimates`, `BillingCalculations`
-  (ledger-scoped on `/v2` — the family moved from organization scope)
+  (ledger-scoped on `/v2` — the family moved from organization scope; package
+  `rounding`, billing-package `timezone` and `accounting`, the calculation
+  result `timezone` and `sort_order` on the package listings follow the Midaz
+  4.6.0 contract)
 - `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+)
 - `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)

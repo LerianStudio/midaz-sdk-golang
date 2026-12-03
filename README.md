@@ -249,6 +249,15 @@ emitted as `feeContext` and checked by `correlation.ValidateFeeContext`
 `{"feeContext": "<label>"}` prices that posting. See
 [`docs/mapping/external_apis.md`](docs/mapping/external_apis.md).
 
+Midaz 4.6.0 adds optional fields to the fee and billing packages. A fee package
+carries `Rounding` (`models.FeeRounding`, set with `WithRounding` on create and
+update). A billing package carries `Timezone` and, on a maintenance package,
+`Accounting` (set with `WithTimezone` and `WithAccounting` on create, fixed
+afterward), and each `models.BillingCalculationResult` returns its package's
+`Timezone`. The `FeePackages` and `BillingPackages` listings send
+`SortDirection` as `sort_order`. A caller that sets none of these sends the same
+bodies and queries as before.
+
 ### Server version and fee mode
 
 Midaz v4 applies fees inside the ledger; v3 does not. Ask the ledger which

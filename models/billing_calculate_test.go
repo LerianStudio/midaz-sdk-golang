@@ -6,6 +6,8 @@ package models
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // TestBillingCalculateResponse_MoneyRoundTrip locks the money third rail: the
@@ -101,4 +103,45 @@ func containsSub(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+// Billing-calculate timezone fixtures, derived from the 4.6.0 contract
+// (FeeBillingCalculationResult.timezone): one volume result with the package
+// timezone, and the same result without the key, as an earlier server answers.
+const (
+	// Derived: a billing/calculate 200 body whose result carries a timezone.
+	derivedBillingCalculateWithTimezone = `{"results":[{"billingPackageId":"01a23218-9742-79aa-b560-74edeb0dc2d3","billingPackageLabel":"VOL-SP-1796136801","billingType":"volume","period":"2026-11","timezone":"America/Sao_Paulo","totalAccounts":2,"totalCharged":1,"totalSkipped":1,"totalNetAmount":"0.3","transactionPayload":null}],"summary":{"totalResults":1,"totalVolume":1,"totalMaintenance":0,"totalNetAmount":"0.3"}}`
+	// Derived: derivedBillingCalculateWithTimezone without the timezone key.
+	derivedBillingCalculateWithoutTimezone = `{"results":[{"billingPackageId":"01a23218-9742-79aa-b560-74edeb0dc2d3","billingPackageLabel":"VOL-SP-1796136801","billingType":"volume","period":"2026-11","totalAccounts":2,"totalCharged":1,"totalSkipped":1,"totalNetAmount":"0.3","transactionPayload":null}],"summary":{"totalResults":1,"totalVolume":1,"totalMaintenance":0,"totalNetAmount":"0.3"}}`
+)
+
+// TestBillingCalculateResult_Timezone pins the timezone of a billing
+// calculation result: read when the server sends it, empty when it does not,
+// with every other field unchanged.
+func TestBillingCalculateResult_Timezone(t *testing.T) {
+	decode := func(t *testing.T, body string) BillingCalculateResponse {
+		t.Helper()
+
+		var resp BillingCalculateResponse
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		require.Len(t, resp.Results, 1)
+
+		return resp
+	}
+
+	t.Run("calculo-devolve-timezone", func(t *testing.T) {
+		require.Equal(t, "America/Sao_Paulo", decode(t, derivedBillingCalculateWithTimezone).Results[0].Timezone)
+	})
+
+	t.Run("calculo-sem-timezone", func(t *testing.T) {
+		with := decode(t, derivedBillingCalculateWithTimezone)
+		without := decode(t, derivedBillingCalculateWithoutTimezone)
+
+		require.Empty(t, without.Results[0].Timezone)
+
+		// Every other field reads the same as with the key.
+		with.Results[0].Timezone = ""
+		require.Equal(t, with, without)
+		require.Equal(t, "0.3", without.Results[0].TotalNetAmount)
+	})
 }

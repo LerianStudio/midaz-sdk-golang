@@ -441,3 +441,146 @@ func TestFeePackage_Deferrable(t *testing.T) {
 		require.NoError(t, input.Validate(), "the server owns the 0530 refusal")
 	})
 }
+
+// Fee-package rounding fixtures. capturedFeePackagePlainRequest and
+// capturedFeePackagePlainRead above are the captured create body and read of a
+// package with no rounding; the bodies below are derived from them by adding
+// the rounding key, in the shape of the 4.6.0 contract (FeeRounding, omitted
+// when the package has none).
+const (
+	// Derived: capturedFeePackagePlainRequest with a rounding of scale 2 and
+	// mode floor, in the SDK's key order.
+	derivedFeePackageRoundingRequest = `{"feeGroupLabel":"PKG-SEM-1796136801","segmentId":null,"transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10.00","maximumAmount":"100000.00","fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount"}},"enable":true,"rounding":{"scale":2,"mode":"floor"}}`
+	// Derived: capturedFeePackagePlainRequest with a rounding of scale 0 and
+	// mode halfUp, in the SDK's key order.
+	derivedFeePackageRoundingScaleZeroRequest = `{"feeGroupLabel":"PKG-SEM-1796136801","segmentId":null,"transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10.00","maximumAmount":"100000.00","fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount"}},"enable":true,"rounding":{"scale":0,"mode":"halfUp"}}`
+	// Derived: capturedFeePackagePlainRead with a rounding of scale 2 and mode
+	// floor.
+	derivedFeePackageRoundingRead = `{"id":"01a23218-9779-7814-900a-9d8b6c03a72a","feeGroupLabel":"PKG-SEM-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"simples":{"feeLabel":"Simples","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":false}},"rounding":{"scale":2,"mode":"floor"},"enable":true,"createdAt":"2026-12-01T14:53:22.169Z","updatedAt":"2026-12-01T14:53:22.169Z","deletedAt":null}`
+)
+
+// requireSameBytes fails unless got is byte for byte equal to want. It backs
+// the scenarios whose spec requires the body sent to be identical to the one
+// sent before the change; a semantic JSON comparison would hide a change of key
+// order or spacing there.
+func requireSameBytes(t *testing.T, want, got, label string) {
+	t.Helper()
+
+	if got != want {
+		t.Fatalf("%s: not byte for byte equal\nwant: %s\ngot:  %s", label, want, got)
+	}
+}
+
+// plainPackageInput builds the create input of capturedFeePackagePlainRequest.
+func plainPackageInput() *CreatePackageInput {
+	return NewCreatePackageInput("PKG-SEM-1796136801", "10.00", "100000.00", map[string]Fee{
+		"simples": capturedFee("Simples", "1.00"),
+	}).WithTransactionRoute("f08e57b5-65de-4683-be6d-3a4c16861afe").WithEnable(true)
+}
+
+// TestFeePackage_Rounding pins the optional rounding of a fee package: the key
+// is sent only when the caller sets it, scale zero is distinct from no
+// rounding, an update may change only the rounding, and the read keeps an
+// absent rounding nil.
+func TestFeePackage_Rounding(t *testing.T) {
+	t.Run("criacao-envia-rounding", func(t *testing.T) {
+		input := plainPackageInput().WithRounding(FeeRounding{Scale: 2, Mode: FeeRoundingModeFloor})
+
+		require.NoError(t, input.Validate())
+		require.JSONEq(t, derivedFeePackageRoundingRequest, marshalFeeInput(t, input))
+	})
+
+	t.Run("criacao-sem-rounding-omite-a-chave", func(t *testing.T) {
+		got := marshalFeeInput(t, plainPackageInput())
+
+		requireSameBytes(t, capturedFeePackagePlainRequest, got, "the body must be the one sent before the field existed")
+		require.NotContains(t, got, `"rounding"`)
+	})
+
+	t.Run("criacao-com-escala-zero", func(t *testing.T) {
+		input := plainPackageInput().WithRounding(FeeRounding{Scale: 0, Mode: FeeRoundingModeHalfUp})
+
+		require.NoError(t, input.Validate())
+
+		got := marshalFeeInput(t, input)
+		require.JSONEq(t, derivedFeePackageRoundingScaleZeroRequest, got)
+		require.Contains(t, got, `"rounding":{"scale":0,"mode":"halfUp"}`, "scale zero is sent, not omitted")
+	})
+
+	t.Run("update-somente-rounding", func(t *testing.T) {
+		input := NewUpdatePackageInput().WithRounding(FeeRounding{Scale: 4, Mode: FeeRoundingModeHalfUp})
+
+		require.NoError(t, input.Validate(), "an update that only sets the rounding is not empty")
+		require.JSONEq(t, `{"rounding":{"scale":4,"mode":"halfUp"}}`, marshalFeeInput(t, input))
+	})
+
+	t.Run("update-sem-rounding-preserva-o-corpo", func(t *testing.T) {
+		input := NewUpdatePackageInput().WithDescription("Pacote de tarifa revisado")
+
+		require.NoError(t, input.Validate())
+		requireSameBytes(t, `{"description":"Pacote de tarifa revisado"}`, marshalFeeInput(t, input), "the update body must be the one sent before the field existed")
+	})
+
+	t.Run("leitura-com-rounding", func(t *testing.T) {
+		fp := unmarshalFeePackage(t, derivedFeePackageRoundingRead)
+
+		require.NotNil(t, fp.Rounding)
+		require.Equal(t, FeeRounding{Scale: 2, Mode: FeeRoundingModeFloor}, *fp.Rounding)
+	})
+
+	t.Run("leitura-sem-rounding", func(t *testing.T) {
+		fp := unmarshalFeePackage(t, capturedFeePackagePlainRead)
+
+		require.Equal(t, "01a23218-9779-7814-900a-9d8b6c03a72a", fp.ID, "the rest of the package is read")
+		require.Nil(t, fp.Rounding, "absent, not a rounding of scale zero")
+	})
+
+	t.Run("nil-safe builders", func(t *testing.T) {
+		var create *CreatePackageInput
+		require.Nil(t, create.WithRounding(FeeRounding{Scale: 2, Mode: FeeRoundingModeFloor}))
+
+		var update *UpdatePackageInput
+		require.Nil(t, update.WithRounding(FeeRounding{Scale: 2, Mode: FeeRoundingModeFloor}))
+	})
+}
+
+// TestFeePackage_RoundingValidate pins the local refusal of a fee-package
+// rounding out of the contract, on create and on update, with the same rule as
+// the account plan rounding: scale from 0 to 18, mode floor or halfUp.
+func TestFeePackage_RoundingValidate(t *testing.T) {
+	tests := []struct {
+		name     string
+		rounding FeeRounding
+		wantKey  string
+		okKey    string
+	}{
+		{"escala-fora-da-faixa-recusada", FeeRounding{Scale: 19, Mode: FeeRoundingModeFloor}, "rounding.scale", "rounding.mode"},
+		{"escala-fora-da-faixa-recusada/negative", FeeRounding{Scale: -1, Mode: FeeRoundingModeHalfUp}, "rounding.scale", "rounding.mode"},
+		{"modo-desconhecido-recusado", FeeRounding{Scale: 2, Mode: "ceil"}, "rounding.mode", "rounding.scale"},
+		{"modo-desconhecido-recusado/empty", FeeRounding{Scale: 2}, "rounding.mode", "rounding.scale"},
+		{"largest scale accepted", FeeRounding{Scale: 18, Mode: FeeRoundingModeFloor}, "", ""},
+	}
+
+	for _, tt := range tests {
+		for _, op := range []struct {
+			name     string
+			validate func() error
+		}{
+			{"create", plainPackageInput().WithRounding(tt.rounding).Validate},
+			{"update", NewUpdatePackageInput().WithRounding(tt.rounding).Validate},
+		} {
+			t.Run(tt.name+"/"+op.name, func(t *testing.T) {
+				err := op.validate()
+				if tt.wantKey == "" {
+					require.NoError(t, err)
+
+					return
+				}
+
+				require.Error(t, err)
+				require.True(t, fieldError(t, err, tt.wantKey), "err = %v, want %s", err, tt.wantKey)
+				require.False(t, fieldError(t, err, tt.okKey), "err = %v, must not cite %s", err, tt.okKey)
+			})
+		}
+	}
+}
