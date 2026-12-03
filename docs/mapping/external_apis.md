@@ -578,7 +578,7 @@ Tracer plane. Rule definitions and their lifecycle.
 - `Activate(ctx, id)`
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
-- `List(ctx, opts)` - `models.RulesFilters.Scheme` sends the `scheme` query parameter verbatim when not empty; the server normalizes it and refuses a value out of its format.
+- `List(ctx, opts)` - `models.RulesFilters.Scheme` sends the `scheme` query parameter verbatim when not empty; the server normalizes it and refuses a value out of its format. The server reads `transaction_type` (`models.RulesFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
 
@@ -596,7 +596,7 @@ Tracer plane. Limit definitions, their lifecycle, and point-in-time usage.
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
 - `GetUsage(ctx, id)`
-- `List(ctx, opts)` - `models.LimitsFilters.Scheme` sends the `scheme` query parameter verbatim when not empty.
+- `List(ctx, opts)` - `models.LimitsFilters.Scheme` sends the `scheme` query parameter verbatim when not empty. The server reads `transaction_type` (`models.LimitsFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
 
@@ -609,7 +609,7 @@ Tracer plane. Evaluate a transaction against the active rules/limits and read st
 - `Evaluate(ctx, input)`
 - `EvaluateRulesOnly(ctx, input)` - `POST /v1/validations/rules-only`: rules only, no limit checked or counted; gate it with `midaz.SupportsRulesOnly`.
 - `Get(ctx, id)`
-- `List(ctx, opts)` - `models.ValidationsFilters.Scheme` sends `scheme` verbatim and `models.ValidationsFilters.TransactionID` sends `transaction_id`, each only when not empty; `ValidationsListOpts.Validate` refuses a `TransactionID` that is not a UUID before the request.
+- `List(ctx, opts)` - `models.ValidationsFilters.Scheme` sends `scheme` verbatim and `models.ValidationsFilters.TransactionID` sends `transaction_id`, each only when not empty; `ValidationsListOpts.Validate` refuses a `TransactionID` that is not a UUID before the request. The server reads `transaction_type` (`models.ValidationsFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
 - `ListReservations(ctx, validationID)` - `GET /v1/validations/{validation_id}/reservations` (Tracer 4.6.0+). Returns `[]models.ValidationReservation`: `ReservationID`, `Status` (`RESERVED`, `CONFIRMED`, `RELEASED` or `EXPIRED`), `LimitID`, `TransactionID`, decimal `Amount`, `ScopeKey`, `PeriodKey`, `CreatedAt`, `ReservationExpiresAt`, and the optional `ConfirmedAt` and `ReleasedAt`. A validation with no holds returns an empty, non-nil slice. An unknown validation (`404`, code `0432`) and a Tracer that does not serve the route (`404`) both return `*errors.Error`.
@@ -632,7 +632,7 @@ Tracer plane. Two-phase capacity reservations, by reservation id or by transacti
 
 Tracer plane. Read-only audit trail with a server-side hash-chain verdict (the SDK performs no crypto).
 
-- `List(ctx, opts)` - `models.AuditEventRecordFilters.Scheme` sends the `scheme` query parameter verbatim when not empty.
+- `List(ctx, opts)` - `models.AuditEventRecordFilters.Scheme` sends the `scheme` query parameter verbatim when not empty. The server reads `transaction_type` (`models.AuditEventRecordFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
 - `Get(ctx, id)`
