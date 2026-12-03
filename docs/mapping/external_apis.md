@@ -172,7 +172,7 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `Client.Rules` (`Client.Entity.Rules` compatibility path)
 - `Client.Limits` (`Client.Entity.Limits` compatibility path)
 - `Client.Validations` (`Client.Entity.Validations` compatibility path)
-- `Client.Reservations` (`Client.Entity.Reservations` compatibility path)
+- `Client.Reservations` (`Client.Entity.Reservations` compatibility path) - **Deprecated**: the Tracer stopped serving the reservation routes in 4.2.0; kept unchanged for older Tracers, removal planned for the 7.0 major. Read the holds of a validation with `Validations.ListReservations`.
 - `Client.AuditEvents` (`Client.Entity.AuditEvents` compatibility path)
 - `Client.TracerDashboards` (`Client.Entity.TracerDashboards` compatibility path)
 
@@ -578,9 +578,11 @@ Tracer plane. Rule definitions and their lifecycle.
 - `Activate(ctx, id)`
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
-- `List(ctx, opts)`
+- `List(ctx, opts)` - `models.RulesFilters.Scheme` sends the `scheme` query parameter verbatim when not empty; the server normalizes it and answers `400` for a value out of its format.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
+
+`models.Scope.Scheme` (`*string`, Tracer 4.6.0) reads the scope's payment scheme and, when set, sends it in the create and update bodies; left nil, the scope encodes as before. `Scope` is shared by rules and limits.
 
 #### Limits
 
@@ -594,9 +596,11 @@ Tracer plane. Limit definitions, their lifecycle, and point-in-time usage.
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
 - `GetUsage(ctx, id)`
-- `List(ctx, opts)`
+- `List(ctx, opts)` - `models.LimitsFilters.Scheme` sends the `scheme` query parameter verbatim when not empty.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
+
+`models.Limit.ResetTime` (`*string`, Tracer 4.6.0) reads the time of day the window resets (e.g. `09:00`); nil when the server does not send it. It is read only: `UpdateLimitInput` never carries it.
 
 #### Validations
 
@@ -605,11 +609,16 @@ Tracer plane. Evaluate a transaction against the active rules/limits and read st
 - `Evaluate(ctx, input)`
 - `EvaluateRulesOnly(ctx, input)` - `POST /v1/validations/rules-only`: rules only, no limit checked or counted; gate it with `midaz.SupportsRulesOnly`.
 - `Get(ctx, id)`
-- `List(ctx, opts)`
+- `List(ctx, opts)` - `models.ValidationsFilters.Scheme` sends `scheme` verbatim and `models.ValidationsFilters.TransactionID` sends `transaction_id`, each only when not empty; `ValidationsListOpts.Validate` refuses a `TransactionID` that is not a UUID before the request.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
+- `ListReservations(ctx, validationID)` - `GET /v1/validations/{validation_id}/reservations` (Tracer 4.6.0+). Returns `[]models.ValidationReservation`: `ReservationID`, `Status` (`RESERVED`, `CONFIRMED`, `RELEASED` or `EXPIRED`), `LimitID`, `TransactionID`, decimal `Amount`, `ScopeKey`, `PeriodKey`, `CreatedAt`, `ReservationExpiresAt`, and the optional `ConfirmedAt` and `ReleasedAt`. A validation with no holds returns an empty, non-nil slice. An unknown validation (`404`, code `0432`) and a Tracer that does not serve the route (`404`) both return `*errors.Error`.
+
+`models.TransactionValidation` (from `Get`) and `models.ValidationSummary` (from `List`) read the Tracer 4.6.0 decision fields: `Outcome`, `InstructionSource`, `Policies` (`[]models.PolicyEvaluation`, each with `[]models.ControlEvaluation`), `Sources` (`[]models.ValidationSource`, decimal `Amount`), `Scheme`, `OrganizationID`, `LedgerID` and `TransactionID`. A Tracer before 4.6.0 leaves them at the zero value.
 
 #### Reservations
+
+**Deprecated.** The Tracer stopped serving these routes in 4.2.0, so against a Tracer from 4.2.0 on every method returns the server's `404` as `*errors.Error`. The facade is kept unchanged for older Tracers and is planned for removal in the 7.0 major; read the holds of a validation with `Validations.ListReservations`.
 
 Tracer plane. Two-phase capacity reservations, by reservation id or by transaction.
 
@@ -623,7 +632,7 @@ Tracer plane. Two-phase capacity reservations, by reservation id or by transacti
 
 Tracer plane. Read-only audit trail with a server-side hash-chain verdict (the SDK performs no crypto).
 
-- `List(ctx, opts)`
+- `List(ctx, opts)` - `models.AuditEventRecordFilters.Scheme` sends the `scheme` query parameter verbatim when not empty.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
 - `Get(ctx, id)`
