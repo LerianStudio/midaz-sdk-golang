@@ -203,6 +203,14 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | `IsHolderNotFound(err)` | `CRM-0006` | 404 | The referenced CRM holder does not exist. |
 | `IsFeeError(err)` | `0179`–`0233` | mixed | The fee/billing engine rejected the operation. Family predicate over the whole fee-code block. |
 | `IsPartnerRefusal(err)` | `AUT-1016`, `AUT-1017`, `AUT-1018`, `AUT-1019` | 403 (what lib-auth answers; not checked) | The server refused the partner the request was made on behalf of (the relayed partner), not the caller's own credential. `GetPartnerRefusalReason(err)` returns the reason. |
+| `IsBalanceStateUnavailable(err)` | `0542` | 503 | The current state of the balance is temporarily unavailable. Retry shortly. |
+| `IsDependencyUnavailable(err)` | `0567` | 503 | A required dependency refused the connection; nothing reached it. Retry shortly. |
+| `IsTransactionOutcomeUncertain(err)` | `0570` | 503 | The transaction was received, but its outcome could not be confirmed and it may have been applied. |
+| `IsTransactionBatchInputLegsLimitExceeded(err)` | `0515` | 400 | The transaction batch has more input debit and credit legs than the request-wide maximum. |
+| `IsAccountAdministrativeOperationInProgress(err)` | `0526` | 409 | Another operation on the account is in progress (not a closing). |
+| `IsFeeDebtRecordPending(err)` | `0529` | 409 | The pending fee debts the transaction touches have not finished being recorded. Nothing moved and nothing is reapplied. |
+| `IsAccountPlanFeeMatchAmbiguous(err)` | `0548` | 422 | More than one fee of the account plan matches the transaction. |
+| `IsOverdraftLimitBelowUsage(err)` | `0173` | 422 | The new overdraft limit is below the amount currently used. |
 
 `IsHolderNotFound` is distinct from the generic `IsNotFoundError`: it pins the CRM holder resource specifically, so a caller can tell "the holder you referenced is missing" apart from any other 404.
 
@@ -227,6 +235,21 @@ if stderrors.As(err, &sdkErr) && sdkerrors.APICodeSuffix(sdkErr.APICode) == "008
 ```
 
 Retryability note: midaz emits `0177`, `0531`, `0532` and `0535` only as a 422 (`UnprocessableOperationError`), which the SDK's retry transport does not retry. The others need no retryability override either: `0490`/`0491` (422) and `CRM-0006` (404) are already classified non-retryable by the SDK's HTTP-status→category mapping. The predicates are ergonomic — they let callers branch on the specific business condition — not a money-path concern.
+
+The ledger codes from Midaz 4.2 to 4.6 have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. The SDK's retry transport resends a `POST`, `PUT`, `PATCH` or `DELETE` only when the request carries `X-Idempotency`, and with its default retry policy it does not resend these 400, 409 and 422 codes.
+
+| Code | Predicate | HTTP status | Category | `Retryable()` | Resent by the SDK | What the caller does |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0542` | `IsBalanceStateUnavailable` | 503 | `network` | `true` | Yes; a write only with `X-Idempotency` | Retry shortly. |
+| `0567` | `IsDependencyUnavailable` | 503 | `network` | `true` | Yes; a write only with `X-Idempotency` | Retry shortly. |
+| `0570` | `IsTransactionOutcomeUncertain` | 503 | `network` | `true` | Yes; a write only with `X-Idempotency` | The transaction may have been applied. Resend it with the same idempotency key to receive the recorded result. Without a key, check the transaction state before sending it again. |
+| `0515` | `IsTransactionBatchInputLegsLimitExceeded` | 400 | `validation` | `false` | No | Reduce the number of legs in the batch. |
+| `0526` | `IsAccountAdministrativeOperationInProgress` | 409 | `conflict` | `false` | No | The server says a retry is valid once the operation in progress concludes; the SDK does not resend it with its default retry policy. |
+| `0529` | `IsFeeDebtRecordPending` | 409 | `conflict` | `false` | No | The server says a retry is valid once the fee debt record catches up; the SDK does not resend it with its default retry policy. |
+| `0548` | `IsAccountPlanFeeMatchAmbiguous` | 422 | `unprocessable` | `false` | No | Review the routes and schemes of the account plan fees. |
+| `0173` | `IsOverdraftLimitBelowUsage` | 422 | `unprocessable` | `false` | No | Raise the limit above the current usage, or repay the outstanding amount before reducing it. |
+
+`0570` is the one to handle with care: unlike `0542` and `0567`, `Retryable()` being `true` does not mean the write did not happen. Only a resend that reuses the same idempotency key (`sdkctx.WithIdempotencyKey`) is safe.
 
 ### Feature-availability sentinel
 
