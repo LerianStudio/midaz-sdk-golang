@@ -82,8 +82,8 @@ type Limit struct {
 	// ResetAt is when the current accrual window next resets.
 	ResetAt *time.Time `json:"resetAt,omitempty"`
 
-	// ResetTime is the time of day the accrual window resets (time of day,
-	// e.g. 09:00), as Tracer 4.6.0 returns it. Nil when the server does not send it.
+	// ResetTime is the time of day the accrual window resets (e.g. 09:00), as
+	// Tracer 4.6.0 returns it. Nil when the server does not send it.
 	// Read-only here: it is immutable after create and UpdateLimitInput never
 	// carries it.
 	ResetTime *string `json:"resetTime,omitempty"`
