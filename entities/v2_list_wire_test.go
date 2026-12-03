@@ -350,6 +350,9 @@ var v2ListReads = []struct {
 			return idsOfPage(page, err, func(b models.Balance) string { return b.ID })
 		},
 	},
+	// ops-sort-created-at-v2 and ops-sort-com-outros-filtros: the sort key
+	// travels with the sort direction, limit and type filter, and the page it
+	// returns still decodes.
 	{
 		name: "V2.Operations.ListOperations",
 		wantQuery: map[string]string{
@@ -357,6 +360,7 @@ var v2ListReads = []struct {
 			"start_date": "2025-01-01", "end_date": "2025-01-31",
 			"type": "DEBIT", "direction": "debit",
 			"route_id": v2UUIDB, "route_code": "CASHOUT",
+			"sort_by": "created_at",
 		},
 		page:           `{"items":[{"id":"op-a","amount":{"value":"3"}}],"limit":5,"next_cursor":"cur-out"}`,
 		wantIDs:        []string{"op-a"},
@@ -367,6 +371,7 @@ var v2ListReads = []struct {
 			page, err := newOperationsV2Facade(newTestLedgerClient(t, srv), true).
 				ListOperations(context.Background(), v2Org, v2Ledger, v2Account, models.OperationsListOpts{
 					CursorListOpts: cursorOptsFixture(),
+					SortBy:         models.OperationsSortByCreatedAt,
 					Filters: models.AccountOperationsFilters{
 						Type: "DEBIT", Direction: "debit",
 						RouteID: v2UUIDB, RouteCode: "CASHOUT",
@@ -479,6 +484,15 @@ func TestV2ListSendsNoNarrowingWhenTheCallerSetNone(t *testing.T) {
 			t.Fatalf("%s = %v, want the parameter omitted entirely when unset", key, got)
 		}
 	}
+
+	// ops-sort-ausente-preservado on /v2: an unset sort key sends no sort_by,
+	// and the bridge adds nothing else either.
+	if _, err := newOperationsV2Facade(newTestLedgerClient(t, srv), true).
+		ListOperations(context.Background(), v2Org, v2Ledger, v2Account, models.OperationsListOpts{}); err != nil {
+		t.Fatalf("ListOperations: %v", err)
+	}
+
+	assertExactQuery(t, query, map[string]string{})
 }
 
 // The narrowing every row sets. They are constants rather than per-row values
@@ -538,6 +552,22 @@ func assertNarrowingsOnWire(t *testing.T, got url.Values, want map[string]string
 		if got.Get(key) != value {
 			t.Fatalf("%s = %q, want %q — a narrowing the caller set never reached the server",
 				key, got.Get(key), value)
+		}
+	}
+}
+
+// assertExactQuery checks the query that left carries exactly the wanted keys
+// and values: nothing missing and nothing extra.
+func assertExactQuery(t *testing.T, got url.Values, want map[string]string) {
+	t.Helper()
+
+	if len(got) != len(want) {
+		t.Fatalf("query = %v, want exactly %v", got, want)
+	}
+
+	for key, value := range want {
+		if got.Get(key) != value {
+			t.Fatalf("%s = %q, want %q (query %v)", key, got.Get(key), value, got)
 		}
 	}
 }
