@@ -823,3 +823,64 @@ func TestAccountOperationsListOpts_SortBy(t *testing.T) {
 		assert.Contains(t, err.Error(), "limit exceeds maximum")
 	})
 }
+
+// TestInstrumentsListOpts_RelatedPartyRoleFilter pins the role check. The
+// server compares the role exactly and answers an unknown one with an empty
+// list, which reads as "no instruments", so Validate refuses anything but the
+// three known roles, without normalizing case or whitespace. The other five new
+// filters are free text and are not validated.
+func TestInstrumentsListOpts_RelatedPartyRoleFilter(t *testing.T) {
+	refused := []struct {
+		name  string
+		value string
+	}{
+		{"instr-filtro-role-desconhecido-recusado: BOGUS", "BOGUS"},
+		{"instr-filtro-role-minusculo-recusado: legal_representative", "legal_representative"},
+		{"padded role", " LEGAL_REPRESENTATIVE "},
+		{"only spaces", "   "},
+	}
+
+	for _, tt := range refused {
+		t.Run(tt.name, func(t *testing.T) {
+			err := InstrumentsListOpts{Filters: InstrumentFilters{RelatedPartyRole: tt.value}}.Validate()
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), "Filters.RelatedPartyRole", "the refusal must name the filter")
+		})
+	}
+
+	accepted := []struct {
+		name  string
+		value string
+	}{
+		{"primary holder", RelatedPartyRolePrimaryHolder},
+		{"legal representative", RelatedPartyRoleLegalRepresentative},
+		{"responsible party", RelatedPartyRoleResponsibleParty},
+		{"unset", ""},
+	}
+
+	for _, tt := range accepted {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, InstrumentsListOpts{Filters: InstrumentFilters{RelatedPartyRole: tt.value}}.Validate())
+		})
+	}
+
+	t.Run("free-text filters are not validated", func(t *testing.T) {
+		require.NoError(t, InstrumentsListOpts{Filters: InstrumentFilters{
+			BankingDetailsAccount:               " 111 111 ",
+			BankingDetailsBranch:                "0002",
+			BankingDetailsIBAN:                  "br18 0036",
+			RegulatoryFieldsParticipantDocument: "22.222.222/0001-22",
+			RelatedPartyDocument:                "913.150.260-15",
+		}}.Validate())
+	})
+
+	t.Run("dates are still refused first", func(t *testing.T) {
+		err := InstrumentsListOpts{
+			CursorListOpts: CursorListOpts{StartDate: "2026-01-01"},
+			Filters:        InstrumentFilters{RelatedPartyRole: "BOGUS"},
+		}.Validate()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "date filtering is not supported")
+	})
+}

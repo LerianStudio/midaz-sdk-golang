@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation/core"
 )
@@ -439,14 +440,72 @@ type InstrumentFilters struct {
 
 	// IncludeDeleted, when true, includes soft-deleted instruments.
 	IncludeDeleted bool
+
+	// BankingDetailsAccount narrows by banking details account number (sent as
+	// banking_details_account). The server matches the stored value exactly,
+	// case-sensitive; the SDK sends it as written.
+	BankingDetailsAccount string
+
+	// BankingDetailsBranch narrows by banking details branch (sent as
+	// banking_details_branch). The server matches the stored value exactly,
+	// case-sensitive; the SDK sends it as written.
+	BankingDetailsBranch string
+
+	// BankingDetailsIBAN narrows by banking details IBAN (sent as
+	// banking_details_iban). The server matches the stored value exactly,
+	// case-sensitive; the SDK sends it as written.
+	BankingDetailsIBAN string
+
+	// RegulatoryFieldsParticipantDocument narrows by the regulatory participant
+	// document (sent as regulatory_fields_participant_document). The server
+	// matches the stored value exactly and strips no CPF/CNPJ formatting; the
+	// SDK sends it as written.
+	RegulatoryFieldsParticipantDocument string
+
+	// RelatedPartyDocument narrows to instruments with any related party holding
+	// this document (sent as related_party_document). The server matches the
+	// stored value exactly and strips no CPF/CNPJ formatting; the SDK sends it
+	// as written.
+	RelatedPartyDocument string
+
+	// RelatedPartyRole narrows to instruments with any related party in this
+	// role (sent as related_party_role). It MUST be empty or exactly one of
+	// RelatedPartyRolePrimaryHolder, RelatedPartyRoleLegalRepresentative or
+	// RelatedPartyRoleResponsibleParty: the server compares case-sensitively and
+	// answers an unknown role with an empty list, so Validate refuses any other
+	// value before the request.
+	RelatedPartyRole string
 }
 
 // Validate enforces the shared cursor-list preconditions (limit bounds, sort
 // direction) and REJECTS any date filter: the generated ListInstrumentsParams has
 // no start_date/end_date slot, so a date would validate then silently drop,
-// returning the full unfiltered set.
+// returning the full unfiltered set. It also refuses a Filters.RelatedPartyRole
+// that is not exactly one of the three known roles. The other filters are free
+// text and pass through unchanged.
 func (o InstrumentsListOpts) Validate() error {
-	return ValidateCursorListOptsNoDates("InstrumentsListOpts.Validate", o.CursorListOpts)
+	const operation = "InstrumentsListOpts.Validate"
+
+	if err := ValidateCursorListOptsNoDates(operation, o.CursorListOpts); err != nil {
+		return err
+	}
+
+	return validateRelatedPartyRoleFilter(operation, o.Filters.RelatedPartyRole)
+}
+
+// validateRelatedPartyRoleFilter refuses a role filter that is not one of the
+// three known roles; the server answers an unknown role with an empty list. The
+// comparison is exact: the server compares roles case-sensitively, and a
+// lowercase or padded role is refused here rather than normalized.
+func validateRelatedPartyRoleFilter(operation, role string) error {
+	switch role {
+	case "", RelatedPartyRolePrimaryHolder, RelatedPartyRoleLegalRepresentative, RelatedPartyRoleResponsibleParty:
+		return nil
+	default:
+		return sdkerrors.NewValidationError(operation,
+			"Filters.RelatedPartyRole must be empty, PRIMARY_HOLDER, LEGAL_REPRESENTATIVE, or RESPONSIBLE_PARTY",
+			fmt.Errorf("got %q", role))
+	}
 }
 
 // ToQueryParams renders an InstrumentsListOpts into the wire query map.
@@ -466,6 +525,30 @@ func (o InstrumentsListOpts) ToQueryParams() map[string]string {
 
 	if o.Filters.IncludeDeleted {
 		params["include_deleted"] = "true"
+	}
+
+	if o.Filters.BankingDetailsAccount != "" {
+		params["banking_details_account"] = o.Filters.BankingDetailsAccount
+	}
+
+	if o.Filters.BankingDetailsBranch != "" {
+		params["banking_details_branch"] = o.Filters.BankingDetailsBranch
+	}
+
+	if o.Filters.BankingDetailsIBAN != "" {
+		params["banking_details_iban"] = o.Filters.BankingDetailsIBAN
+	}
+
+	if o.Filters.RegulatoryFieldsParticipantDocument != "" {
+		params["regulatory_fields_participant_document"] = o.Filters.RegulatoryFieldsParticipantDocument
+	}
+
+	if o.Filters.RelatedPartyDocument != "" {
+		params["related_party_document"] = o.Filters.RelatedPartyDocument
+	}
+
+	if o.Filters.RelatedPartyRole != "" {
+		params["related_party_role"] = o.Filters.RelatedPartyRole
 	}
 
 	return params
