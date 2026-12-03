@@ -688,7 +688,7 @@ Ledger plane. Opens a holder-owned account and, when instrument fields are prese
 
 #### FeePackages
 
-Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` and stops on `!HasMore()`). The read model carries `MetadataSelector` (Midaz v4.2.0+; nil on older ledgers); `CreatePackageInput` does not set it, and the Midaz package update does not accept it.
+Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` and stops on `!HasMore()`). The read model carries `MetadataSelector` (Midaz v4.2.0+; nil on older ledgers); `CreatePackageInput` does not set it, and the Midaz package update does not accept it. The listings send `limit`, `page`, the `PackagesFilters` (`segmentId`, `transactionRoute`, `enable`) and `SortDirection` as `sort_order` (by creation time; empty omits the key and keeps the server default, `desc`), on every page of `Pages` and `All`; an invalid direction is refused before any request. `StartDate` and `EndDate` are not sent.
 
 - `List(ctx, organizationID, ledgerID, opts)`
 - `Pages(ctx, organizationID, ledgerID, opts)`
@@ -712,7 +712,7 @@ Ledger plane, **ledger-scoped**. Dry-run fee estimation; a 2xx with `feesApplied
 
 #### BillingPackages
 
-Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page++` and stops on `!HasMore()`).
+Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page++` and stops on `!HasMore()`). The listings send `limit`, `page`, the `type` filter and `SortDirection` as `sort_order` (by creation time; empty omits the key and keeps the server default, `desc`), on every page of `ListPages` and `ListAll`; an invalid direction is refused before any request. `StartDate` and `EndDate` are not sent.
 
 - `List(ctx, organizationID, ledgerID, opts)`
 - `ListPages(ctx, organizationID, ledgerID, opts)`
@@ -837,7 +837,8 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
 - `models.BalancesListOpts` (cursor base, **no Filters**) - the balance lists
   honor no predicate: the account is a path segment on the account-scoped
   list, and there is no asset-code or status filter to narrow by.
-- `models.BillingPackagesListOpts` / `BillingPackagesFilters`
+- `models.BillingPackagesListOpts` / `BillingPackagesFilters` - `SortDirection`
+  is sent as `sort_order`; the date-range fields are not.
 - `models.HoldersListOpts` / `HoldersFilters` (cursor base)
 - `models.InstrumentsListOpts` / `InstrumentFilters` (cursor base) - the
   resource /v1 served as "aliases" before Midaz renamed it. V2 only.
@@ -845,7 +846,8 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
 - `models.OperationsListOpts` / `OperationsFilters` (cursor base) - aliases of
   `AccountOperationsListOpts` / `AccountOperationsFilters`. One server endpoint,
   one type, so the two spellings cannot drift apart.
-- `models.PackagesListOpts` / `PackagesFilters`
+- `models.PackagesListOpts` / `PackagesFilters` - `SortDirection` is sent as
+  `sort_order`; the date-range fields are not.
 - `models.OperationRoutesListOpts` / `OperationRoutesFilters` (cursor base)
 - `models.OrganizationsListOpts` / `OrganizationsFilters`
 - `models.PortfoliosListOpts` / `PortfoliosFilters`
