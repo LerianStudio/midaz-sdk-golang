@@ -508,7 +508,7 @@ const (
 func v46DecisionJSON(outcome, instructionSource string) string {
 	return `"organizationId":"` + v46OrgID + `","ledgerId":"` + v46LedgerID + `",` +
 		`"transactionId":"` + v46TransactionID + `","outcome":"` + outcome + `",` +
-		`"instructionSource":"` + instructionSource + `","scheme":"PIX",` +
+		`"instructionSource":"` + instructionSource + `","scheme":"TED",` +
 		`"policies":[{"policyId":"` + v46PolicyID + `","revision":4,"controls":[` +
 		`{"control":"LIMITS","verdict":"DENY","instruction":"ENFORCE","effect":"REFUSE",` +
 		`"decidedBy":["` + valLimitID + `"],"bindingId":"` + v46BindingID + `"}]}],` +
@@ -549,7 +549,7 @@ func assertV46Read(t *testing.T, got v46Read, outcome, instructionSource string)
 		"transactionId":     {derefOrMissing(got.TransactionID), v46TransactionID},
 		"outcome":           {derefOrMissing(got.Outcome), outcome},
 		"instructionSource": {derefOrMissing(got.InstructionSource), instructionSource},
-		"scheme":            {got.Scheme, "PIX"},
+		"scheme":            {got.Scheme, "TED"},
 	} {
 		if pair[0] != pair[1] {
 			t.Fatalf("%s = %q, want %q", name, pair[0], pair[1])

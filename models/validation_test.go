@@ -192,7 +192,7 @@ const (
 // and the list item, without the surrounding braces.
 const v46DecisionFieldsJSON = `"organizationId":"` + v46OrgID + `","ledgerId":"` + v46LedgerID + `",` +
 	`"transactionId":"` + v46TransactionID + `","outcome":"REFUSE","instructionSource":"FALLBACK",` +
-	`"scheme":"PIX",` +
+	`"scheme":"TED",` +
 	`"policies":[{"policyId":"` + v46PolicyID + `","revision":7,"controls":[` +
 	`{"control":"RULES","verdict":"DENY","instruction":"ENFORCE","effect":"REFUSE",` +
 	`"decidedBy":["` + v46RuleID + `"],"bindingId":"` + v46BindingID + `"},` +
@@ -236,8 +236,8 @@ func assertV46DecisionFields(t *testing.T, got v46DecisionFields) {
 		}
 	}
 
-	if got.Scheme != "PIX" {
-		t.Fatalf("scheme = %q, want PIX", got.Scheme)
+	if got.Scheme != "TED" {
+		t.Fatalf("scheme = %q, want TED", got.Scheme)
 	}
 
 	if len(got.Policies) != 1 || got.Policies[0].PolicyID != v46PolicyID || got.Policies[0].Revision != 7 {
