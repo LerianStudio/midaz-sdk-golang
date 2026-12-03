@@ -78,13 +78,15 @@ accessors are therefore grouped by the version that serves them, reached as
 `c.V1.<Service>` / `c.V2.<Service>` (or through the embedded `c.Entity` field).
 The version travels in the request path, not in the base URL.
 
-**Build against `c.V2`.** It is the wider surface: 28 services against V1's 14.
+**Build against `c.V2`.** It is the wider surface: 29 services against V1's 15.
 
-Served by both (13 families):
+Served by both (14 families):
 
 - `Organizations`, `Ledgers`, `Accounts`, `AccountTypes`, `Assets`
 - `Balances`, `Operations`, `Transactions`, `MetadataIndexes`
 - `Portfolios`, `Segments`, `OperationRoutes`, `TransactionRoutes`
+- `Dashboards` (the current position per asset, the transaction metrics of a
+  window and the daily volume series of a ledger; Midaz 4.6.0+)
 
 `Balances.GetBalanceTotals` is served by both as well (the sums of available
 and on-hold amounts and the count of a ledger's non-external balances for one
@@ -94,7 +96,10 @@ balance key and asset; Midaz 4.4.0+).
 
 - `Holders`, `Instruments`, `Encryption`, `Composition`, `ProtectionAudit`
 - `BillingPackages`, `FeePackages`, `FeeEstimates`, `BillingCalculations`
-  (ledger-scoped on `/v2` — the family moved from organization scope)
+  (ledger-scoped on `/v2` — the family moved from organization scope; package
+  `rounding`, billing-package `timezone` and `accounting`, the calculation
+  result `timezone` and `sort_order` on the package listings follow the Midaz
+  4.6.0 contract)
 - `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+)
 - `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
@@ -107,6 +112,27 @@ balance key and asset; Midaz 4.4.0+).
   creating single-use block exceptions; the SDK follows the Midaz 4.6.0
   contract)
 
+The account operations list takes a sort key on all three entries that serve
+it (`V1.Operations`, `V2.Operations` and `V1.Accounts`, through
+`ListOperations` and its iterators): `SortBy` on `models.OperationsListOpts`,
+sent as `sort_by`, accepts
+`models.OperationsSortByID` (`id`, the default) and
+`models.OperationsSortByCreatedAt` (`created_at`), compared case-insensitively
+and sent as written; any other value is refused before the request. It requires
+Midaz 4.3.0+ (an older server ignores it), and a cursor belongs to the sort key
+it was issued with (another key is refused with `0082`); see
+[the public API map](./mapping/external_apis.md#operations).
+
+`V2.Instruments.List` (and its iterators) narrows by six more filters on
+`models.InstrumentFilters`: `BankingDetailsAccount`, `BankingDetailsBranch`,
+`BankingDetailsIBAN`, `RegulatoryFieldsParticipantDocument`,
+`RelatedPartyDocument` and `RelatedPartyRole`. The server matches each one
+exactly against the stored value; the SDK sends them as written.
+`RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or
+`RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`); any other value, a lowercase
+one included, is refused before the request; see
+[the public API map](./mapping/external_apis.md#instruments).
+
 `c.V1` only, because `/v2` dropped them:
 
 - `AssetRates`
@@ -116,7 +142,8 @@ balance key and asset; Midaz 4.4.0+).
 
 Tracer-plane accessors are **not** version-grouped — the Tracer serves one
 surface and versions itself in its base URL — so they stay flat on the client:
-`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`.
+`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
+`c.TracerDashboards`.
 
 ## Configuration baseline
 

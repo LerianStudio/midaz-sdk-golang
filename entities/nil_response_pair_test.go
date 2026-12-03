@@ -150,6 +150,10 @@ func responseHelperProbes(spanCtx context.Context) []nilPairProbe {
 			_, err := readBalanceTotals("op", nil, nil)
 			require.ErrorIs(t, err, errNoResponse)
 		}},
+		{"readDashboard", func(t require.TestingT) {
+			_, err := readDashboard[models.LedgerDashboardMetrics]("op", nil, nil, dashboardMetricsRequired, dashboardMetricsLists)
+			require.ErrorIs(t, err, errNoResponse)
+		}},
 		{"readList", func(t require.TestingT) {
 			_, err := readList[models.Account]("op", nil, nil)
 			require.ErrorIs(t, err, errNoResponse)

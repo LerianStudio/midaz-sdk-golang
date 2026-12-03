@@ -5,6 +5,7 @@ package models
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -343,5 +344,162 @@ func TestBillingPackage_Deferrable(t *testing.T) {
 	t.Run("WithDeferrable on a nil receiver", func(t *testing.T) {
 		var input *CreateBillingPackageInput
 		require.Nil(t, input.WithDeferrable(true))
+	})
+}
+
+// Billing-package timezone and accounting fixtures. The captured bodies above
+// carry no accounting, and the captured reads carry "timezone":"UTC"; the
+// bodies below are derived from them in the shape of the 4.6.0 contract.
+const (
+	bpTimezone           = "America/Sao_Paulo"
+	bpTransactionRoute   = "5b0c3d4e-2f1a-4b6c-9d8e-7f6a5b4c3d2e"
+	bpOperationRouteFrom = "6c1d4e5f-3a2b-4c7d-8e9f-0a1b2c3d4e5f"
+	bpOperationRouteTo   = "7d2e5f6a-4b3c-4d8e-9f0a-1b2c3d4e5f6a"
+
+	// Derived: capturedVolumePlainRequest with a timezone.
+	derivedVolumeTimezoneRequest = `{"label":"VOL-SEM-1796136801","type":"volume","enable":true,"eventFilter":{"transactionRoute":"route-1796136801","status":"APPROVED"},"pricingModel":"tiered","tiers":[{"minQuantity":0,"unitPrice":"0.10"}],"assetCode":"BRL","debitAccountAlias":"@cust-1796136801","creditAccountAlias":"@fees-1796136801","timezone":"America/Sao_Paulo"}`
+	// Derived: capturedMaintenanceDeferrableRequest with a timezone and accounting.
+	derivedMaintenanceTimezoneAccountingRequest = `{"label":"MANUT-ADIAVEL-1796136801","type":"maintenance","enable":true,"assetCode":"BRL","feeAmount":"2.00","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":true,"timezone":"America/Sao_Paulo","accounting":{"transactionRoute":"5b0c3d4e-2f1a-4b6c-9d8e-7f6a5b4c3d2e","operationRouteFrom":"6c1d4e5f-3a2b-4c7d-8e9f-0a1b2c3d4e5f","operationRouteTo":"7d2e5f6a-4b3c-4d8e-9f0a-1b2c3d4e5f6a"}}`
+	// Derived: capturedMaintenancePlainRequest with accounting.
+	derivedMaintenanceAccountingRequest = `{"label":"MANUT-SEM-1796136801","type":"maintenance","enable":true,"assetCode":"BRL","feeAmount":"2.00","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"accounting":{"transactionRoute":"5b0c3d4e-2f1a-4b6c-9d8e-7f6a5b4c3d2e","operationRouteFrom":"6c1d4e5f-3a2b-4c7d-8e9f-0a1b2c3d4e5f","operationRouteTo":"7d2e5f6a-4b3c-4d8e-9f0a-1b2c3d4e5f6a"}}`
+	// Derived: capturedVolumePlainRequest with the accounting of a maintenance
+	// package, which the server refuses with 400/0053.
+	derivedVolumeAccountingRequest = `{"label":"VOL-SEM-1796136801","type":"volume","enable":true,"eventFilter":{"transactionRoute":"route-1796136801","status":"APPROVED"},"pricingModel":"tiered","tiers":[{"minQuantity":0,"unitPrice":"0.10"}],"assetCode":"BRL","debitAccountAlias":"@cust-1796136801","creditAccountAlias":"@fees-1796136801","accounting":{"transactionRoute":"5b0c3d4e-2f1a-4b6c-9d8e-7f6a5b4c3d2e","operationRouteFrom":"6c1d4e5f-3a2b-4c7d-8e9f-0a1b2c3d4e5f","operationRouteTo":"7d2e5f6a-4b3c-4d8e-9f0a-1b2c3d4e5f6a"}}`
+	// Derived: capturedMaintenancePlainRead (timezone UTC, captured) with accounting.
+	derivedMaintenanceAccountingRead = `{"id":"01a23218-971d-742e-9caa-40e50f641cc3","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"MANUT-SEM-1796136801","type":"maintenance","enable":true,"timezone":"UTC","assetCode":"BRL","feeAmount":"2","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"accounting":{"transactionRoute":"5b0c3d4e-2f1a-4b6c-9d8e-7f6a5b4c3d2e","operationRouteFrom":"6c1d4e5f-3a2b-4c7d-8e9f-0a1b2c3d4e5f","operationRouteTo":"7d2e5f6a-4b3c-4d8e-9f0a-1b2c3d4e5f6a"},"deferrable":false,"createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+	// Derived: capturedMaintenancePlainRead without the timezone key, as a
+	// server before 4.6.0 answers.
+	derivedMaintenanceReadWithoutFields = `{"id":"01a23218-971d-742e-9caa-40e50f641cc3","organizationId":"01a23218-96bf-7b94-b29a-fd709be894dd","ledgerId":"01a23218-96ca-7715-b090-e036f095d240","label":"MANUT-SEM-1796136801","type":"maintenance","enable":true,"assetCode":"BRL","feeAmount":"2","maintenanceCreditAccount":"@fees-1796136801","accountTarget":{"aliases":["@cust-1796136801"]},"deferrable":false,"createdAt":"2026-12-01T14:53:22Z","updatedAt":"2026-12-01T14:53:22Z"}`
+)
+
+// bpAccountingInput is the accounting of the derived create bodies.
+func bpAccountingInput() AccountPlanAccountingInput {
+	return AccountPlanAccountingInput{
+		TransactionRoute:   bpTransactionRoute,
+		OperationRouteFrom: bpOperationRouteFrom,
+		OperationRouteTo:   bpOperationRouteTo,
+	}
+}
+
+// TestBillingPackage_TimezoneAndAccounting pins the optional timezone and
+// accounting of a billing package: the keys are sent only when the caller sets
+// them, the read keeps them, and an earlier server's read leaves them empty.
+func TestBillingPackage_TimezoneAndAccounting(t *testing.T) {
+	t.Run("criacao-envia-timezone", func(t *testing.T) {
+		input := capturedVolumeInput("VOL-SEM-1796136801").WithTimezone(bpTimezone)
+
+		require.NoError(t, input.Validate())
+		require.JSONEq(t, derivedVolumeTimezoneRequest, marshalBillingInput(t, input))
+	})
+
+	t.Run("criacao-sem-timezone-omite-a-chave", func(t *testing.T) {
+		got := marshalBillingInput(t, capturedVolumeInput("VOL-SEM-1796136801"))
+
+		requireSameBytes(t, capturedVolumePlainRequest, got, "the body must be the one sent before the field existed")
+		require.NotContains(t, got, `"timezone"`)
+	})
+
+	t.Run("criacao-manutencao-envia-accounting", func(t *testing.T) {
+		input := capturedMaintenanceInput("MANUT-SEM-1796136801").WithAccounting(bpAccountingInput())
+
+		require.NoError(t, input.Validate())
+		require.JSONEq(t, derivedMaintenanceAccountingRequest, marshalBillingInput(t, input))
+
+		all := capturedMaintenanceInput("MANUT-ADIAVEL-1796136801").WithDeferrable(true).WithTimezone(bpTimezone).WithAccounting(bpAccountingInput())
+		require.JSONEq(t, derivedMaintenanceTimezoneAccountingRequest, marshalBillingInput(t, all), "deferrable, timezone and accounting together")
+	})
+
+	t.Run("criacao-sem-accounting-omite-a-chave", func(t *testing.T) {
+		got := marshalBillingInput(t, capturedMaintenanceInput("MANUT-SEM-1796136801"))
+
+		requireSameBytes(t, capturedMaintenancePlainRequest, got, "the body must be the one sent before the field existed")
+		require.NotContains(t, got, `"accounting"`)
+	})
+
+	t.Run("volume-com-accounting-segue-para-o-servidor", func(t *testing.T) {
+		input := capturedVolumeInput("VOL-SEM-1796136801").WithAccounting(bpAccountingInput())
+
+		require.NoError(t, input.Validate(), "the server owns the volume refusal")
+		require.JSONEq(t, derivedVolumeAccountingRequest, marshalBillingInput(t, input))
+	})
+
+	t.Run("leitura-de-manutencao-com-timezone-e-accounting", func(t *testing.T) {
+		bp := unmarshalBillingPackage(t, derivedMaintenanceAccountingRead)
+
+		require.Equal(t, "UTC", bp.Timezone)
+		require.NotNil(t, bp.Accounting)
+		require.Equal(t, AccountPlanAccounting{
+			TransactionRoute:   bpTransactionRoute,
+			OperationRouteFrom: bpOperationRouteFrom,
+			OperationRouteTo:   bpOperationRouteTo,
+		}, *bp.Accounting)
+	})
+
+	t.Run("leitura-de-servidor-sem-os-campos", func(t *testing.T) {
+		bp := unmarshalBillingPackage(t, derivedMaintenanceReadWithoutFields)
+
+		require.Equal(t, "MANUT-SEM-1796136801", bp.Label, "the rest of the package is read")
+		require.Empty(t, bp.Timezone)
+		require.Nil(t, bp.Accounting)
+	})
+
+	t.Run("nil-safe builders", func(t *testing.T) {
+		var input *CreateBillingPackageInput
+		require.Nil(t, input.WithTimezone(bpTimezone))
+		require.Nil(t, input.WithAccounting(bpAccountingInput()))
+	})
+}
+
+// TestBillingPackage_UpdateUnchanged pins that the billing-package update keeps
+// carrying only label, description and enable: timezone and accounting are
+// fixed at creation and the server update does not accept them.
+func TestBillingPackage_UpdateUnchanged(t *testing.T) {
+	t.Run("update-continua-so-com-tres-campos", func(t *testing.T) {
+		input := NewUpdateBillingPackageInput().WithLabel("MANUT-RENOMEADO").WithDescription("Pacote revisado").WithEnable(false)
+
+		require.NoError(t, input.Validate())
+		requireSameBytes(t, `{"description":"Pacote revisado","enable":false,"label":"MANUT-RENOMEADO"}`, marshalUpdateBillingInput(t, input), "the update body must be the one sent before the change")
+
+		typ := reflect.TypeFor[UpdateBillingPackageInput]()
+		fields := make([]string, 0, typ.NumField())
+		for i := range typ.NumField() {
+			fields = append(fields, typ.Field(i).Name)
+		}
+
+		require.Equal(t, []string{"Label", "Description", "Enable"}, fields, "the update input gains no field")
+	})
+}
+
+// marshalUpdateBillingInput marshals an update input and fails the test on error.
+func marshalUpdateBillingInput(t *testing.T, input *UpdateBillingPackageInput) string {
+	t.Helper()
+
+	b, err := json.Marshal(input)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+
+	return string(b)
+}
+
+// TestBillingPackage_CreateBodiesPreserved pins, byte for byte, the create
+// bodies of the captured exchanges for a caller that sets neither timezone nor
+// accounting: volume and maintenance, with and without deferrable.
+func TestBillingPackage_CreateBodiesPreserved(t *testing.T) {
+	t.Run("preservacao-do-corpo-de-criacao", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			input *CreateBillingPackageInput
+			want  string
+		}{
+			{"maintenance", capturedMaintenanceInput("MANUT-SEM-1796136801"), capturedMaintenancePlainRequest},
+			{"maintenance deferrable", capturedMaintenanceInput("MANUT-ADIAVEL-1796136801").WithDeferrable(true), capturedMaintenanceDeferrableRequest},
+			{"volume", capturedVolumeInput("VOL-SEM-1796136801"), capturedVolumePlainRequest},
+			{"volume deferrable false", capturedVolumeInput("VOL-FALSE-1796136801").WithDeferrable(false), capturedVolumeDeferrableFalseRequest},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				requireSameBytes(t, tc.want, marshalBillingInput(t, tc.input), tc.name)
+			})
+		}
 	})
 }

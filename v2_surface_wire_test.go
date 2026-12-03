@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -231,6 +232,20 @@ func TestV2SurfaceWirePaths(t *testing.T) {
 			return err
 		}},
 
+		// --- dashboards -----------------------------------------------------
+		{"dashboard assets", http.MethodGet, ledgerScope + "/dashboard/assets", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Dashboards.GetAssets(ctx, "org-1", "led-1")
+			return err
+		}},
+		{"dashboard metrics", http.MethodGet, ledgerScope + "/dashboard/metrics", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Dashboards.GetMetrics(ctx, "org-1", "led-1", models.DashboardWindow{})
+			return err
+		}},
+		{"dashboard volume", http.MethodGet, ledgerScope + "/dashboard/volume", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Dashboards.GetVolume(ctx, "org-1", "led-1", models.DashboardWindow{})
+			return err
+		}},
+
 		// --- operations -----------------------------------------------------
 		{"operations list", http.MethodGet, ledgerScope + "/accounts/acc-1/operations", func(ctx context.Context, c *Client) error {
 			_, err := c.V2.Operations.ListOperations(ctx, "org-1", "led-1", "acc-1", models.OperationsListOpts{})
@@ -447,6 +462,36 @@ func TestV2SurfaceWirePaths(t *testing.T) {
 	}
 }
 
+// TestV2DashboardWireQuery pins the query of a windowed /v2 dashboard read
+// through the public client. TestV2SurfaceWirePaths checks method and path
+// only, so the window travels here: each field as given, and nothing else.
+func TestV2DashboardWireQuery(t *testing.T) {
+	var (
+		mu          sync.Mutex
+		seenQueries []url.Values
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seenQueries = append(seenQueries, r.URL.Query())
+		mu.Unlock()
+
+		writeV2WireResponse(w, r)
+	}))
+	defer srv.Close()
+
+	c, err := New(WithConfig(createTestConfig(t)), WithBaseURL(srv.URL))
+	require.NoError(t, err)
+
+	_, err = c.V2.Dashboards.GetVolume(context.Background(), "org-1", "led-1",
+		models.DashboardWindow{StartDate: "2026-11-30T00:00:00-03:00", EndDate: "2026-12-02 23:59:59"})
+	require.NoError(t, err)
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Equal(t, []url.Values{{"start_date": {"2026-11-30T00:00:00-03:00"}, "end_date": {"2026-12-02 23:59:59"}}}, seenQueries)
+}
+
 // writeV2WireResponse answers each shape the routing table needs. A count is a
 // HEAD reply carrying only the total header; a delete is a bodiless 204;
 // everything else gets a body shaped by the path.
@@ -477,6 +522,13 @@ func v2WireBody(path string) string {
 	switch {
 	case strings.HasSuffix(path, "/balances/metrics/totals"):
 		return `{"balanceKey":"default","assetCode":"BRL","available":"150.5","onHold":"0","count":2}`
+	case strings.HasSuffix(path, "/dashboard/assets"):
+		return `{"assets":[],"updatedAt":"2026-12-02T19:53:00Z"}`
+	case strings.HasSuffix(path, "/dashboard/metrics"):
+		return `{"total":0,"byStatus":{},"volumeByAsset":[],"reversalsByAsset":[],` +
+			`"windowStart":"2026-11-25T19:54:00Z","windowEnd":"2026-12-02T19:54:00Z","updatedAt":"2026-12-02T19:53:00Z"}`
+	case strings.HasSuffix(path, "/dashboard/volume"):
+		return `{"points":[],"windowStart":"2026-11-25T19:54:00Z","windowEnd":"2026-12-02T19:54:00Z","updatedAt":"2026-12-02T19:53:00Z"}`
 	case strings.Contains(path, "/operations/"):
 		// An operation's amount is an object, not a scalar — a body that spells
 		// it as a string decodes into nothing and would make this table green

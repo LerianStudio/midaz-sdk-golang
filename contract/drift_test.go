@@ -56,12 +56,13 @@ func TestTransactionStatusMatchesServer(t *testing.T) {
 	}
 }
 
-// TestLifecycleErrorCodesMatchServer pins the SDK's typed lifecycle / revert API
-// codes to the server's error values (the server declares them as
-// errors.New("00NN"), so the code is the error string).
+// TestLifecycleErrorCodesMatchServer pins the SDK's typed API codes (lifecycle /
+// revert, catalog, and the ledger codes from Midaz v4.2 to v4.6 in
+// pkg/errors/ledger_codes.go) to the server's error values (the server declares
+// them as errors.New("00NN"), so the code is the error string).
 //
-// Same enumeration gap as above: a new server lifecycle error code is not
-// auto-detected; add it to both pkg/errors and this table.
+// Same enumeration gap as above: a new server error code is not auto-detected;
+// add it to both pkg/errors and this table.
 func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -83,12 +84,20 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"reservation-review", sdkerrors.APICodeTransactionReservationReview, srvconst.ErrTransactionReservationReview},
 		{"reservation-rejected", sdkerrors.APICodeTransactionReservationRejected, srvconst.ErrTransactionReservationRejected},
 		{"reservation-rule-denied", sdkerrors.APICodeTransactionReservationRuleDenied, srvconst.ErrTransactionReservationRuleDenied},
+		{"balance-state-unavailable", sdkerrors.APICodeBalanceStateUnavailable, srvconst.ErrBalanceStateUnavailable},
+		{"dependency-unavailable", sdkerrors.APICodeDependencyUnavailable, srvconst.ErrDependencyUnavailable},
+		{"transaction-outcome-uncertain", sdkerrors.APICodeTransactionOutcomeUncertain, srvconst.ErrTransactionOutcomeUncertain},
+		{"batch-input-legs-limit-exceeded", sdkerrors.APICodeTransactionBatchInputLegsLimitExceeded, srvconst.ErrTransactionBatchInputLegsLimitExceeded},
+		{"account-administrative-operation-in-progress", sdkerrors.APICodeAccountAdministrativeOperationInProgress, srvconst.ErrAccountAdministrativeOperationInProgress},
+		{"fee-debt-record-pending", sdkerrors.APICodeFeeDebtRecordPending, srvconst.ErrFeeDebtRecordPending},
+		{"account-plan-fee-match-ambiguous", sdkerrors.APICodeAccountPlanFeeMatchAmbiguous, srvconst.ErrAccountPlanFeeMatchAmbiguous},
+		{"overdraft-limit-below-usage", sdkerrors.APICodeOverdraftLimitBelowUsage, srvconst.ErrOverdraftLimitBelowUsage},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			assert.Equal(t, c.server.Error(), c.sdk,
-				"SDK lifecycle API code %q drifted from server constant", c.name)
+				"SDK API code %q drifted from server constant", c.name)
 		})
 	}
 }

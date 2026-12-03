@@ -148,14 +148,14 @@ Ledger-plane accessors are grouped by the **server version that serves them**: `
 
 The grouping is a fact about the server, not a style choice. Midaz carries the version inside each operation path (`/v1/organizations`, `/v2/organizations`), deprecated all of /v1 while keeping it alive, and did not mirror every resource across the two. Grouping turns that asymmetry into a compile error rather than a 404. Base URLs carry no version — a `/v1` or `/v2` suffix on the Ledger base URL is rejected at construction.
 
-`V1Services`, 14 members:
+`V1Services`, 15 members:
 
-- `Client.V1.Organizations`, `Client.V1.Ledgers`, `Client.V1.Accounts`, `Client.V1.AccountTypes`, `Client.V1.Assets`, `Client.V1.Portfolios`, `Client.V1.Segments`, `Client.V1.OperationRoutes`, `Client.V1.TransactionRoutes`, `Client.V1.MetadataIndexes`, `Client.V1.Balances`, `Client.V1.Operations`, `Client.V1.Transactions`
+- `Client.V1.Organizations`, `Client.V1.Ledgers`, `Client.V1.Accounts`, `Client.V1.AccountTypes`, `Client.V1.Assets`, `Client.V1.Portfolios`, `Client.V1.Segments`, `Client.V1.OperationRoutes`, `Client.V1.TransactionRoutes`, `Client.V1.MetadataIndexes`, `Client.V1.Balances`, `Client.V1.Operations`, `Client.V1.Transactions`, `Client.V1.Dashboards`
 - `Client.V1.AssetRates` - **V1 only.** /v2 dropped the resource.
 
-`V2Services`, 28 members — wider than V1, and the surface to build against:
+`V2Services`, 29 members — wider than V1, and the surface to build against:
 
-- Dual-served families: `Client.V2.Organizations`, `Client.V2.Ledgers`, `Client.V2.Accounts`, `Client.V2.AccountTypes`, `Client.V2.Assets`, `Client.V2.Portfolios`, `Client.V2.Segments`, `Client.V2.OperationRoutes`, `Client.V2.TransactionRoutes`, `Client.V2.MetadataIndexes`, `Client.V2.Balances`, `Client.V2.Operations`, `Client.V2.Transactions`
+- Dual-served families: `Client.V2.Organizations`, `Client.V2.Ledgers`, `Client.V2.Accounts`, `Client.V2.AccountTypes`, `Client.V2.Assets`, `Client.V2.Portfolios`, `Client.V2.Segments`, `Client.V2.OperationRoutes`, `Client.V2.TransactionRoutes`, `Client.V2.MetadataIndexes`, `Client.V2.Balances`, `Client.V2.Operations`, `Client.V2.Transactions`, `Client.V2.Dashboards`
 - **V2 only** (Midaz removed these from /v1): `Client.V2.Holders`, `Client.V2.Instruments`, `Client.V2.Encryption`, `Client.V2.Composition`, `Client.V2.ProtectionAudit`, `Client.V2.BillingPackages`, `Client.V2.FeePackages`, `Client.V2.FeeEstimates`, `Client.V2.BillingCalculations`
 - **V2 only, never served on /v1** (Midaz 4.4.0+): `Client.V2.AccountPlans`
 - **V2 only**, contract adopted at Midaz 4.6.0: `Client.V2.FeeCharges`, `Client.V2.BillingCharges`, `Client.V2.FeeDebts`
@@ -175,6 +175,7 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `Client.Validations` (`Client.Entity.Validations` compatibility path)
 - `Client.Reservations` (`Client.Entity.Reservations` compatibility path)
 - `Client.AuditEvents` (`Client.Entity.AuditEvents` compatibility path)
+- `Client.TracerDashboards` (`Client.Entity.TracerDashboards` compatibility path)
 
 `Client.Entity.Planes()` returns the raw generated Ledger and Tracer clients as an escape hatch; their methods and types follow the vendored Midaz spec and may change whenever it is re-vendored, so they are outside the SDK's compatibility promise.
 
@@ -320,6 +321,8 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 - `UpdateTransactionOperation(ctx, orgID, ledgerID, transactionID, operationID, input)`
 
 `OperationsFilters` exposes the four predicates the server honors — `Type`, `Direction`, `RouteID`, `RouteCode`. On /v1 the account-scoped list is also reachable through `V1.Accounts.ListOperations`, and the transaction-scoped update through `V1.Transactions.UpdateOperation`; /v2 spells each once, here.
+
+**Sort key.** `OperationsListOpts.SortBy` (a `string` at the top level of the opts, like `RulesListOpts.SortBy`) is sent as `sort_by` by all three list entries (`V1.Operations`, `V2.Operations`, `V1.Accounts`) and their `All` / `Pages` iterators. Accepted keys are `models.OperationsSortByID` (`id`, the server default; ids are UUIDv7, so id order follows creation) and `models.OperationsSortByCreatedAt` (`created_at`: creation date, then id). `Validate` compares case-insensitively and ignores surrounding whitespace, as the server does, and the value goes to the wire as the caller wrote it (`CREATED_AT` is sent as `CREATED_AT`). Any other value is refused before the request with a validation error (`errors.IsValidationError`). An empty `SortBy` sends no `sort_by`, so the request is the same as before the field existed. The server honors `sort_by` from Midaz 4.3.0; an older server ignores it and returns the default order without error, and the SDK does not check the server version. A cursor belongs to the sort key it was issued with: the iterators send the same key on every page, and a cursor passed with a different key is refused by the server with status 400 and code `0082` (`errors.GetStatusCode`, `(*errors.Error).APICode`).
 
 **`V2.Operations` answers with `models.Operation`, not `models.OperationV2`.** The server's v2 operation endpoints return the v1 schema; `OperationV2` appears only nested inside `models.TransactionV2.Operations`. That is a server-side inconsistency the SDK reports rather than papers over.
 
@@ -580,6 +583,25 @@ To count any other span set `StartDate` and `EndDate` as `YYYY-MM-DD`, the **sam
 
 `List` returns a non-paginated `[]models.MetadataIndex` slice. There are no `All` or `Pages` helpers because the service does not use the SDK `ListResponse` pagination envelope.
 
+### Dashboards
+
+Served on both surfaces: `V1.Dashboards` and `V2.Dashboards`. Midaz 4.6.0+. Read only.
+
+- `GetAssets(ctx, orgID, ledgerID)` - Sends `GET /v1/organizations/{orgID}/ledgers/{ledgerID}/dashboard/assets` on `V1.Dashboards`, and the same path under `/v2` on `V2.Dashboards`, with no body and no query, and returns `*models.LedgerDashboardAssets`: per asset, the `Asset` code, the number of `Accounts` that hold it and the summed `Available` and `OnHold` (decimals, decoded without floating point), plus `UpdatedAt`.
+- `GetMetrics(ctx, orgID, ledgerID, window)` - Sends `GET .../dashboard/metrics` with the window as query, and returns `*models.LedgerDashboardMetrics`: the `Total` of transactions in the window, `ByStatus` (a `map[string]int64` keyed by the status the server sends, unknown ones included), `VolumeByAsset` and `ReversalsByAsset` (`Asset`, decimal `Amount`, `Transactions`), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetVolume(ctx, orgID, ledgerID, window)` - Sends `GET .../dashboard/volume` with the window as query, and returns `*models.LedgerDashboardVolume`: the `Points` of the series (`Date` as `yyyy-mm-dd` text, `Transactions`, `ByAsset`), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+
+**The window: `models.DashboardWindow`.** Three strings, `Period`, `StartDate` and `EndDate`, sent as `period`, `start_date` and `end_date` exactly as given (no trimming, no reformatting); an empty field is left out of the query. The zero value sends no window, and the server answers for its default, the last 30 days. The server accepts `Period` `7d`, `30d` or `90d`, and a date as RFC3339, `yyyy-mm-dd` or `yyyy-mm-dd hh:mm:ss` (the last two read in UTC); an end at `00:00:00` or `23:59:59` covers that whole day in its own time zone, and the window may not exceed 90 days. `Period` and the dates are mutually exclusive. `GetAssets` takes no window: it is the position now, read from the balances.
+
+**What is refused, and where.** The SDK refuses before sending an empty or unsafe organization or ledger id, and an ambiguous window: a `Period` together with any date, or only one of the two dates (a validation error naming the operation; a blank `Period` is not empty and counts as set). Every other window value goes to the server, which refuses an unknown period, a malformed date or a window longer than 90 days with `400`/`0498`. Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`) in both the `/v2` `problem+json` and the `/v1` legacy shape. A `2xx` that lacks a top-level field the contract requires (an empty body, `null`, `{}`, an object missing any of them, or carrying a non-list one as `null`) is a response-decode error with a nil result; a list sent as `null` is accepted and delivered as a nil slice, and zeros are delivered. Only the top level is checked, not the fields of the list items. A `503` is retried by the default read retry policy. Against a server without the routes the SDK passes the `404`/`0484` refusal on (inferred from the answer for a route that does not exist; not executed against an older server; the server version is not checked first).
+
+**Reading the answers.**
+
+- The server sends each answer with `Cache-Control: private, max-age=60`, so it may be up to 60 seconds old; `UpdatedAt` says when it was computed.
+- A ledger that does not exist answers `GetAssets` with no positions and `GetMetrics` with zeros and empty lists, not an error.
+- Amounts are per asset and are never summed across assets. `VolumeByAsset` is the gross settled volume (transactions in status `APPROVED`), reversal legs included; `ReversalsByAsset` is the part of it made of reversal legs. A net volume cannot be derived from the two alone.
+- The volume series has one point per UTC day the window touches, days without transactions included, in the order the server sent them. The window is not aligned to midnight, so a `7d` window may answer eight points.
+
 ### CRM services
 
 There is no CRM plane and no CRM base URL. Midaz folded these resources into the ledger surface, so they route over the **Ledger** plane client like every other ledger accessor, and they are **/v2 only** — Midaz removed CRM from /v1. Tenant scope is derived from Access Manager/JWT claims; the SDK does not expose or send `X-Tenant-ID`.
@@ -602,7 +624,7 @@ The shared CRM value types the alias models used to carry — `BankingDetails`, 
 
 ### Plane-native accessors (v4 remodel)
 
-Concrete facades added in the v4 remodel over the typed generated plane clients (`internal/gentracer` for the Tracer plane, `internal/genledger` for the ledger-plane extensions). Their public surface is exactly `models.*` + `*errors.Error`; the generated types never leak. Tracer-plane accessors (`Rules`, `Limits`, `Validations`, `Reservations`, `AuditEvents`) are flat — they are not scoped by organization/ledger path segments. The ledger-plane accessors carry organization (and where noted, ledger/holder) path scope.
+Concrete facades added in the v4 remodel over the typed generated plane clients (`internal/gentracer` for the Tracer plane, `internal/genledger` for the ledger-plane extensions). Their public surface is exactly `models.*` + `*errors.Error`; the generated types never leak. Tracer-plane accessors (`Rules`, `Limits`, `Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`) are flat — they are not scoped by organization/ledger path segments. The ledger-plane accessors carry organization (and where noted, ledger/holder) path scope.
 
 #### Rules
 
@@ -666,6 +688,26 @@ Tracer plane. Read-only audit trail with a server-side hash-chain verdict (the S
 - `Get(ctx, id)`
 - `Verify(ctx, id)`
 
+#### TracerDashboards
+
+Tracer plane. Midaz 4.6.0+. Read only. Every method sends a `GET` with no body, with the window as query, under the Tracer base URL (which carries `/v1`).
+
+- `GetMetrics(ctx, window)` - Sends `GET /v1/dashboard/metrics` and returns `*models.TracerDashboardMetrics`: `TransactionsProcessed`, the decision counts `Allowed`, `FraudsBlocked` and `ManualReviews`, the rates `ApprovalRate`, `FraudDetectionRate` and `ManualReviewRate`, the blocked amount per asset `AmountSavedByAsset` (`Asset`, decimal `Amount`), the optional `AmountSaved` and `Asset`, `AvgProcessingTimeMs`, the live counts `ActiveRules` and `ActiveLimits`, and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetVolume(ctx, window)` - Sends `GET /v1/dashboard/volume` and returns `*models.TracerDashboardVolume`: the `Points` of the series (`Date` as `yyyy-mm-dd` text, `Volume`, the number of validations of the day), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetTopRules(ctx, window)` - Sends `GET /v1/dashboard/top-rules` and returns `*models.TracerDashboardTopRules`: up to ten `Rules`, ordered by how often they matched (`Name`, `Matches`, `Executions`, `DetectionRate`, `AvgProcessingMs`, the optional `ProductType`), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetFraudTypes(ctx, window)` - Sends `GET /v1/dashboard/fraud-types` and returns `*models.TracerDashboardFraudTypes`: the flagged validations (decided `DENY` or `REVIEW`) per payment scheme in `Types` (`Type`, `Count`, `Percentage`, `Total`), the ten schemes that flag most plus, when there are more, one `OTHER` slice summing the rest; `TotalFlagged`; and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+
+**The window** is the same `models.DashboardWindow` the ledger `Dashboards` take, with the same rules: sent exactly as given, an empty field left out of the query, the zero value answered with the server default of the last 30 days, `Period` (`7d`, `30d` or `90d`) and the dates mutually exclusive.
+
+**What is refused, and where.** The SDK refuses before sending an ambiguous window: a `Period` together with any date, or only one of the two dates (a validation error naming the operation; a blank `Period` is not empty and counts as set). Every other window value goes to the server, which refuses an unknown period with `400`/`0498` (a malformed date or a window longer than 90 days is refused the same way on the ledger; not captured on the Tracer). Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); a `401` is returned with its status; under Bearer auth the auth layer first refreshes the token and replays the request once, and a Tracer API key (`MIDAZ_TRACER_API_KEY`) is not refreshed. A `2xx` that lacks a top-level field the contract requires (an empty body, `null`, `{}`, an object missing any of them, or carrying a non-list one as `null`) is a response-decode error with a nil result; a list sent as `null` is accepted and delivered as a nil slice, and the optional `amountSaved`, `asset` and `productType` may be absent. Only the top level is checked, not the fields of the list items. A `503` is retried by the default read retry policy. Against a server without the routes the SDK passes the `404`/`0484` refusal on (inferred from the answer for a route that does not exist; not executed against an older server; the server version is not checked first).
+
+**Reading the answers.**
+
+- The server sends each answer with `Cache-Control: private, max-age=60`, so it may be up to 60 seconds old; `UpdatedAt` is the instant the server stamped on it.
+- The rates (`ApprovalRate`, `FraudDetectionRate`, `ManualReviewRate`, `DetectionRate`) and `Percentage` are proportions between 0 and 1, delivered as the server sent them: `0.4` is 40%, and a `Percentage` of `1` is the whole of the flagged traffic.
+- Blocked amounts are per asset and are never summed across assets. `AmountSaved` and `Asset` come only when exactly one asset carried blocked value, and are nil otherwise.
+- The volume series carries only the days that had validations; the SDK does not add the missing days, so a window without validations answers no points. This differs from the ledger series, which carries every day.
+
 #### ProtectionAudit
 
 Ledger plane. Protection (envelope-encryption) audit trail. A `404` means the feature is disabled for the deployment (legacy mode), distinct from an empty result set.
@@ -697,17 +739,19 @@ Ledger plane. CRM instruments under a holder, plus the holder's accounts.
 - `ListAccountsByHolderPages(ctx, organizationID, ledgerID, holderID, opts)`
 - `ListAccountsByHolderAll(ctx, organizationID, ledgerID, holderID, opts)`
 
+**List filters.** Besides `Type`, `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six filters, each sent only when set and as written: `BankingDetailsAccount` (`banking_details_account`), `BankingDetailsBranch` (`banking_details_branch`), `BankingDetailsIBAN` (`banking_details_iban`), `RegulatoryFieldsParticipantDocument` (`regulatory_fields_participant_document`), `RelatedPartyDocument` (`related_party_document`) and `RelatedPartyRole` (`related_party_role`). The server matches each one exactly against the stored value: case-sensitive, with no CPF/CNPJ formatting stripped, so a branch filter of `0002` does not match a stored `2`. The first five are free text and the SDK neither validates nor reformats them. `RelatedPartyRole` MUST be exactly one of `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`), `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`): the server answers a lowercase, padded or unknown role with an empty list rather than an error and ignores a whitespace-only one (every instrument comes back), so `InstrumentsListOpts.Validate` refuses all of them before the request with a validation error (`errors.IsValidationError`). All set filters travel in the same request, next to `holder_id`, and `ListAll` / `ListPages` send them on every page. With none of the six set the request is the same as before they existed.
+
 The three holder-accounts methods take a ledger even though only the holder is a path segment: the endpoint declares `ledger_id` as an optional query parameter that narrows the listing to one ledger, and the SDK fills it through that parameter. The SDK keeps the ledger **required** on its own side — omitting it would silently widen the listing to every account the holder owns across the whole organization, which is never what a ledger-scoped caller meant. Pass the ledger you are addressing.
 
 #### Composition
 
 Ledger plane. Opens a holder-owned account and, when instrument fields are present, its instrument in one call. A populated `InstrumentError` on a 2xx response means the account committed but the instrument write failed (no rollback) — that is a success, not an error.
 
-- `CreateHolderAccount(ctx, organizationID, ledgerID, holderID, input)`
+- `CreateHolderAccount(ctx, organizationID, ledgerID, holderID, input)` - Sends the key from `sdkctx.WithIdempotencyKey` as `X-Idempotency` and the TTL from `sdkctx.WithIdempotencyTTL` (seconds) as `X-TTL`; with no key in the context and automatic keys off (the default) it sends neither. The server honours both headers from Midaz 4.3.0; when it answers a repeated key with the original response, the SDK returns that account as a success.
 
 #### FeePackages
 
-Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` and stops on `!HasMore()`). The read model carries `MetadataSelector` (Midaz v4.2.0+; nil on older ledgers); `CreatePackageInput` does not set it, and the Midaz package update does not accept it.
+Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` and stops on `!HasMore()`). The read model carries `MetadataSelector` (Midaz v4.2.0+; nil on older ledgers); `CreatePackageInput` does not set it, and the Midaz package update does not accept it. The listings send `limit`, `page`, the `PackagesFilters` (`segmentId`, `transactionRoute`, `enable`) and `SortDirection` as `sort_order` (by creation time; empty omits the key and keeps the server default, `desc`), on every page of `Pages` and `All`; an invalid direction is refused before any request. `StartDate` and `EndDate` are not sent.
 
 - `List(ctx, organizationID, ledgerID, opts)`
 - `Pages(ctx, organizationID, ledgerID, opts)`
@@ -719,6 +763,8 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` 
 
 **Deferrable fees.** `models.Fee.Deferrable` (`*bool`) marks a fee as deferrable: on a `/v2` direct transaction, the share the payer cannot fund opens a fee debt (see `FeeDebts`) instead of refusing the transaction. Nil omits the key, so a caller that never sets it sends the same body as before. On `Update` (fees sent with `WithFees`), nil keeps the stored value, and `true` and `false` turn deferral on and off. The server refuses a fee that is both deductible (`IsDeductibleFrom` true) and deferrable with `422`/`0530`, on create and on update (where it checks the sent fee against the stored one); the SDK does not check it locally and passes the refusal on. The read returns `deferrable` on every fee (`false` when not deferrable), so fees read and sent back on `Update` carry the stored value; nil on read means the server sent no key.
 
+**Package rounding.** `models.FeePackage.Rounding`, `CreatePackageInput.Rounding` and `UpdatePackageInput.Rounding` (`*models.FeeRounding`, the same type as the account plan rounding, set with `WithRounding`) round every fee the package charges to one scale (`Scale`, 0 to 18) with one mode (`FeeRoundingModeFloor` or `FeeRoundingModeHalfUp`). Requires Midaz 4.6.0 or later. Nil omits the key, so a caller that never sets it sends the same body as before; a rounding of scale 0 is sent and is distinct from no rounding. `Validate` refuses, before any request, a scale outside 0 to 18 (`rounding.scale`) or another mode (`rounding.mode`), on create and on update. On `Update`, a rounding alone is a valid change; it replaces the stored rounding whole, and an update cannot remove a stored rounding. The read returns the key only on a package that has a rounding, so nil on read means none (or an earlier server). A server before 4.6.0 refuses a body carrying `rounding` (closed schema); the SDK passes the `400` on as any other package error, without a retry.
+
 #### FeeEstimates
 
 Ledger plane, **ledger-scoped**. Dry-run fee estimation; a 2xx with `feesApplied:null` (no rules matched) is a success, not an error.
@@ -729,7 +775,7 @@ Ledger plane, **ledger-scoped**. Dry-run fee estimation; a 2xx with `feesApplied
 
 #### BillingPackages
 
-Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page++` and stops on `!HasMore()`).
+Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page++` and stops on `!HasMore()`). The listings send `limit`, `page`, the `type` filter and `SortDirection` as `sort_order` (by creation time; empty omits the key and keeps the server default, `desc`), on every page of `ListPages` and `ListAll`; an invalid direction is refused before any request. `StartDate` and `EndDate` are not sent.
 
 - `List(ctx, organizationID, ledgerID, opts)`
 - `ListPages(ctx, organizationID, ledgerID, opts)`
@@ -741,11 +787,15 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page
 
 **Deferrable maintenance packages.** `models.CreateBillingPackageInput.Deferrable` (`*bool`, set with `WithDeferrable`) marks a maintenance package as deferrable: when a billing charge finds an account without enough balance, the unpaid rest opens a fee debt instead of refusing the item. Nil omits the key, so a caller that never sets it sends the same body as before. The field belongs to maintenance packages only: the server refuses a volume package that carries the key, even with `false` (`400`/`0053`); the SDK does not check it locally and passes the refusal on. The value is fixed at creation: `models.UpdateBillingPackageInput` does not carry it, and the server refuses it on update. `models.BillingPackage.Deferrable` is returned on every maintenance package (`false` when not deferrable) by `Create`, `Get` and the listings, and is nil on a volume package.
 
+**Timezone and accounting.** Both require Midaz 4.6.0 or later and are fixed at creation: `models.UpdateBillingPackageInput` does not carry them, since the server update accepts only `label`, `description` and `enable`. `models.CreateBillingPackageInput.Timezone` (`*string`, set with `WithTimezone`) is the IANA timezone the billing period is cut in; it drives volume packages, and a maintenance package stores it without using it. Nil omits the key and the server picks the zone: every volume package of a transaction route shares one, so it takes the route's zone, or `UTC` on the route's first package, and refuses a different one. `models.CreateBillingPackageInput.Accounting` (`*models.AccountPlanAccountingInput`, the account plan type, set with `WithAccounting`) carries the transaction route and the two operation routes of the maintenance charge transaction. It belongs to maintenance packages only: the server refuses a volume package that carries it (`400`/`0053`); the SDK does not check it locally and passes the refusal on. Nil omits either key, so a caller that never sets them sends the same body as before. On read, `models.BillingPackage.Timezone` (`string`) is returned on every package (`UTC` by default) and is empty only on a server before 4.6.0 (the field has no `omitempty`, so `json.Marshal` of a `BillingPackage` always emits `"timezone"`, empty in that case); `models.BillingPackage.Accounting` (`*models.AccountPlanAccounting`) is nil when the package has none.
+
 #### BillingCalculations
 
 Ledger plane, **ledger-scoped**. Period billing calculation; a 2xx with empty results (no packages matched) is a success, not an error. The ledger travels in the path only — the request body carries no `ledgerId` and the server rejects one that does.
 
 - `CalculateBilling(ctx, organizationID, ledgerID, input)`
+
+Each `models.BillingCalculationResult` carries `Timezone` (`string`), the IANA timezone of its billing package, where the period starts and ends at midnight. It is empty on a server before 4.6.0; the field has no `omitempty`, so `json.Marshal` of a result always emits `"timezone"`, empty in that case. The request body is unchanged.
 
 #### AccountPlans
 
@@ -850,15 +900,24 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
 - `models.BalancesListOpts` (cursor base, **no Filters**) - the balance lists
   honor no predicate: the account is a path segment on the account-scoped
   list, and there is no asset-code or status filter to narrow by.
-- `models.BillingPackagesListOpts` / `BillingPackagesFilters`
+- `models.BillingPackagesListOpts` / `BillingPackagesFilters` - `SortDirection`
+  is sent as `sort_order`; the date-range fields are not.
 - `models.HoldersListOpts` / `HoldersFilters` (cursor base)
 - `models.InstrumentsListOpts` / `InstrumentFilters` (cursor base) - the
-  resource /v1 served as "aliases" before Midaz renamed it. V2 only.
+  resource /v1 served as "aliases" before Midaz renamed it. V2 only. Filters:
+  `Type`, `Document`, `IncludeDeleted`, `BankingDetailsAccount`,
+  `BankingDetailsBranch`, `BankingDetailsIBAN`,
+  `RegulatoryFieldsParticipantDocument`, `RelatedPartyDocument`,
+  `RelatedPartyRole` (validated against the three `RelatedPartyRole*`
+  constants); see [Instruments](#instruments).
 - `models.LedgersListOpts` / `LedgersFilters`
 - `models.OperationsListOpts` / `OperationsFilters` (cursor base) - aliases of
   `AccountOperationsListOpts` / `AccountOperationsFilters`. One server endpoint,
-  one type, so the two spellings cannot drift apart.
-- `models.PackagesListOpts` / `PackagesFilters`
+  one type, so the two spellings cannot drift apart. Also carries `SortBy`
+  (`models.OperationsSortByID`, `models.OperationsSortByCreatedAt`); see
+  [Operations](#operations).
+- `models.PackagesListOpts` / `PackagesFilters` - `SortDirection` is sent as
+  `sort_order`; the date-range fields are not.
 - `models.OperationRoutesListOpts` / `OperationRoutesFilters` (cursor base)
 - `models.OrganizationsListOpts` / `OrganizationsFilters`
 - `models.PortfoliosListOpts` / `PortfoliosFilters`
@@ -972,6 +1031,7 @@ Use `github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors`.
 - Accessors: `GetErrorCategory`, `GetStatusCode`, `GetErrorCode`, `GetErrorDetails`, `GetTransactionErrorContext`, `(*Error).GetUpstreamBody`, `(*Error).IsUpstreamBodyTruncated`, `(*Error).GetUpstreamBodyOriginalBytes`.
 - Code helper: `APICodeSuffix` returns the four-digit suffix of a raw API code (`"CRM-0006"` gives `"0006"`, `"0084"` gives `"0084"`); `""` when the part after the last `-` is not exactly four digits; spaces are not trimmed.
 - v4 plane predicates (added with the plane-native accessors): `IsSkipNotPermitted`, `IsTransactionReservationDenied` (`0177`, `0531`, `0532`, `0535`: the Tracer refused the reservation), `IsHolderRequired`, `IsHolderNotFound`, `IsFeeError`, and `IsFeatureNotAvailable` (a `404` from `Encryption` / `ProtectionAudit` meaning the feature is disabled for the deployment, distinct from a generic not-found).
+- Ledger code predicates (Midaz 4.2 to 4.6, one predicate per code, exact match on the outermost SDK error): `IsBalanceStateUnavailable` (`APICodeBalanceStateUnavailable`, `0542`, 503), `IsDependencyUnavailable` (`APICodeDependencyUnavailable`, `0567`, 503), `IsTransactionOutcomeUncertain` (`APICodeTransactionOutcomeUncertain`, `0570`, 503: may have been applied; a resend with the same idempotency key and body within the key's `X-TTL` retention, 300 s by default and at most 604800 s, returns the recorded result, or `0084` while the original is still in flight), `IsTransactionBatchInputLegsLimitExceeded` (`APICodeTransactionBatchInputLegsLimitExceeded`, `0515`, 400), `IsAccountAdministrativeOperationInProgress` (`APICodeAccountAdministrativeOperationInProgress`, `0526`, 409), `IsFeeDebtRecordPending` (`APICodeFeeDebtRecordPending`, `0529`, 409), `IsAccountPlanFeeMatchAmbiguous` (`APICodeAccountPlanFeeMatchAmbiguous`, `0548`, 422) and `IsOverdraftLimitBelowUsage` (`APICodeOverdraftLimitBelowUsage`, `0173`, 422). Classification comes from the HTTP status, and retry follows the existing rules (`X-Idempotency`, or a keyless create the ledger dedupes by body), unchanged. The SDK returns only the last attempt's answer, so on a write it retried a final `0542` or `0567` can hide an earlier `0570`: treat it as possibly applied.
 - Partner refusal (lib-auth `auth/middleware/actor.go` codes): `IsPartnerRefusal` and `GetPartnerRefusalReason` (type `PartnerRefusalReason`: `PartnerRefusalOtherTenant`, `PartnerRefusalSuspended`, `PartnerRefusalNoLongerValid`, `PartnerRefusalNotAllowed`) over `APICodePartnerOtherTenant` (`AUT-1016`), `APICodePartnerSuspended` (`AUT-1017`), `APICodePartnerNoLongerValid` (`AUT-1018`) and `APICodePartnerNotAllowed` (`AUT-1019`): the server refused the relayed partner. Whole-code, case-sensitive match after trimming spaces, on every SDK error in the chain (outermost first; in an `errors.Join` tree only the branch of the first SDK error found), status not considered; `AUT-1020` (the caller's own credential) does not match. The error's existing classification (`permission_error`, `authorization`) is unchanged.
 - Constructors: `NewValidationError`, `NewInvalidInputError`, `NewMissingParameterError`, `NewNotFoundError`, `NewAuthenticationError`, `NewAuthorizationError`, `NewConflictError`, `NewRateLimitError`, `NewTimeoutError`, `NewCancellationError`, `NewNetworkError`, `NewUpstreamHTTPError`, `NewInternalError`, `NewConfigurationError`, `NewUnprocessableError`, `NewInsufficientBalanceError`, `NewAssetMismatchError`, `NewAccountEligibilityError`.
 - Midaz wire errors may include `code`, `title`, `message`, `entityType`, and `fields`; CRM errors may include `err`. The SDK preserves expanded envelope data on `Error.APICode`, `Error.Title`, `Error.EntityType`, `Error.Fields`, and `Error.Details` when available. Received upstream 4xx/5xx responses attach raw, unredacted, truncated body text on `Error.UpstreamBody` only when error body exposure is explicitly enabled.

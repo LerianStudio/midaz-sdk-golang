@@ -29,7 +29,7 @@ import "github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 //
 // The Tracer plane is NOT grouped: it versions itself in its base URL, serves one
 // surface, and its accessors stay flat on [Entity] (Rules, Limits, Validations,
-// Reservations, AuditEvents).
+// Reservations, AuditEvents, TracerDashboards).
 
 // V1Services is the Midaz /v1 ledger surface: deprecated server-side but alive,
 // and still the only version that serves asset rates and the legacy transaction
@@ -86,6 +86,11 @@ type V1Services struct {
 	// MetadataIndexes is the global metadata-index surface (/v1/settings/...,
 	// not organization-scoped).
 	MetadataIndexes *metadataIndexesFacade
+
+	// Dashboards reads the ledger dashboards: the current position per asset,
+	// the transaction metrics of a window and the daily volume series. Reads
+	// only; the server answers with Cache-Control max-age=60.
+	Dashboards *dashboardsFacade
 }
 
 // V2Services is the current Midaz /v2 ledger surface, and the one to build
@@ -240,6 +245,11 @@ type V2Services struct {
 	// may resend one once after a 401 re-authentication).
 	// Full reference: docs/mapping/external_apis.md, section BillingCharges.
 	BillingCharges *billingChargesFacade
+
+	// Dashboards reads the ledger dashboards: the current position per asset,
+	// the transaction metrics of a window and the daily volume series. Reads
+	// only; the server answers with Cache-Control max-age=60.
+	Dashboards *dashboardsV2Facade
 }
 
 // newV1Services wires every V1 ledger accessor over one plane client.
@@ -259,6 +269,7 @@ func newV1Services(ledger *genledger.ClientWithResponses, enableIdempotency bool
 		TransactionRoutes: newTransactionRoutesFacade(ledger, enableIdempotency),
 		Transactions:      newTransactionsFacade(ledger, enableIdempotency),
 		MetadataIndexes:   newMetadataIndexesFacade(ledger, enableIdempotency),
+		Dashboards:        newDashboardsFacade(ledger),
 	}
 }
 
@@ -293,5 +304,6 @@ func newV2Services(ledger *genledger.ClientWithResponses, enableIdempotency bool
 		FeeDebts:                      newFeeDebtsFacade(ledger, enableIdempotency),
 		FeeCharges:                    newFeeChargesFacade(ledger, enableIdempotency),
 		BillingCharges:                newBillingChargesFacade(ledger),
+		Dashboards:                    newDashboardsV2Facade(ledger),
 	}
 }
