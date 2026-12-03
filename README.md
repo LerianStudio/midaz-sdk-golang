@@ -393,6 +393,16 @@ ctx := sdkctx.WithoutAutoIdempotency(ctx)
 See
 [`examples/06-idempotency/`](examples/06-idempotency/).
 
+A holder-account create (`c.V2.Composition.CreateHolderAccount`) sends the
+context key as `X-Idempotency` and the context TTL, in seconds, as `X-TTL`;
+by default, without a key, it sends neither. The server honours both from
+Midaz 4.3.0:
+
+```go
+ctx = sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(ctx, "holder-acct-001"), 120)
+resp, err := c.V2.Composition.CreateHolderAccount(ctx, orgID, ledgerID, holderID, input)
+```
+
 ### Errors
 
 Every error is a `*pkg/errors.Error`. Use the typed predicates or

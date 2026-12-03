@@ -688,7 +688,7 @@ The three holder-accounts methods take a ledger even though only the holder is a
 
 Ledger plane. Opens a holder-owned account and, when instrument fields are present, its instrument in one call. A populated `InstrumentError` on a 2xx response means the account committed but the instrument write failed (no rollback) — that is a success, not an error.
 
-- `CreateHolderAccount(ctx, organizationID, ledgerID, holderID, input)`
+- `CreateHolderAccount(ctx, organizationID, ledgerID, holderID, input)` - Sends the key from `sdkctx.WithIdempotencyKey` as `X-Idempotency` and the TTL from `sdkctx.WithIdempotencyTTL` (seconds) as `X-TTL`; with no key in the context and automatic keys off (the default) it sends neither. The server honours both headers from Midaz 4.3.0; when it answers a repeated key with the original response, the SDK returns that account as a success.
 
 #### FeePackages
 
