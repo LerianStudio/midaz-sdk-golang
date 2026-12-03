@@ -459,6 +459,18 @@ const (
 	derivedFeePackageRoundingRead = `{"id":"01a23218-9779-7814-900a-9d8b6c03a72a","feeGroupLabel":"PKG-SEM-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"simples":{"feeLabel":"Simples","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":false}},"rounding":{"scale":2,"mode":"floor"},"enable":true,"createdAt":"2026-12-01T14:53:22.169Z","updatedAt":"2026-12-01T14:53:22.169Z","deletedAt":null}`
 )
 
+// requireSameBytes fails unless got is byte for byte equal to want. It backs
+// the scenarios whose spec requires the body sent to be identical to the one
+// sent before the change; a semantic JSON comparison would hide a change of key
+// order or spacing there.
+func requireSameBytes(t *testing.T, want, got, label string) {
+	t.Helper()
+
+	if got != want {
+		t.Fatalf("%s: not byte for byte equal\nwant: %s\ngot:  %s", label, want, got)
+	}
+}
+
 // plainPackageInput builds the create input of capturedFeePackagePlainRequest.
 func plainPackageInput() *CreatePackageInput {
 	return NewCreatePackageInput("PKG-SEM-1796136801", "10.00", "100000.00", map[string]Fee{
@@ -475,13 +487,13 @@ func TestFeePackage_Rounding(t *testing.T) {
 		input := plainPackageInput().WithRounding(FeeRounding{Scale: 2, Mode: FeeRoundingModeFloor})
 
 		require.NoError(t, input.Validate())
-		require.Equal(t, derivedFeePackageRoundingRequest, marshalFeeInput(t, input))
+		require.JSONEq(t, derivedFeePackageRoundingRequest, marshalFeeInput(t, input))
 	})
 
 	t.Run("criacao-sem-rounding-omite-a-chave", func(t *testing.T) {
 		got := marshalFeeInput(t, plainPackageInput())
 
-		require.Equal(t, capturedFeePackagePlainRequest, got, "the body must be the one sent before the field existed")
+		requireSameBytes(t, capturedFeePackagePlainRequest, got, "the body must be the one sent before the field existed")
 		require.NotContains(t, got, `"rounding"`)
 	})
 
@@ -491,7 +503,7 @@ func TestFeePackage_Rounding(t *testing.T) {
 		require.NoError(t, input.Validate())
 
 		got := marshalFeeInput(t, input)
-		require.Equal(t, derivedFeePackageRoundingScaleZeroRequest, got)
+		require.JSONEq(t, derivedFeePackageRoundingScaleZeroRequest, got)
 		require.Contains(t, got, `"rounding":{"scale":0,"mode":"halfUp"}`, "scale zero is sent, not omitted")
 	})
 
@@ -499,14 +511,14 @@ func TestFeePackage_Rounding(t *testing.T) {
 		input := NewUpdatePackageInput().WithRounding(FeeRounding{Scale: 4, Mode: FeeRoundingModeHalfUp})
 
 		require.NoError(t, input.Validate(), "an update that only sets the rounding is not empty")
-		require.Equal(t, `{"rounding":{"scale":4,"mode":"halfUp"}}`, marshalFeeInput(t, input))
+		require.JSONEq(t, `{"rounding":{"scale":4,"mode":"halfUp"}}`, marshalFeeInput(t, input))
 	})
 
 	t.Run("update-sem-rounding-preserva-o-corpo", func(t *testing.T) {
 		input := NewUpdatePackageInput().WithDescription("Pacote de tarifa revisado")
 
 		require.NoError(t, input.Validate())
-		require.Equal(t, `{"description":"Pacote de tarifa revisado"}`, marshalFeeInput(t, input))
+		requireSameBytes(t, `{"description":"Pacote de tarifa revisado"}`, marshalFeeInput(t, input), "the update body must be the one sent before the field existed")
 	})
 
 	t.Run("leitura-com-rounding", func(t *testing.T) {

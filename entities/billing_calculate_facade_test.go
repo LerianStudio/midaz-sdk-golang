@@ -286,7 +286,7 @@ func TestBillingCalculateFacade_Timezone(t *testing.T) {
 		req := rec.only(t)
 		assert.Equal(t, http.MethodPost, req.method)
 		assert.Equal(t, billingCalcBase(), req.path)
-		assert.Equal(t, `{"period":"2026-11","type":"volume"}`, req.body)
+		assert.JSONEq(t, `{"period":"2026-11","type":"volume"}`, req.body)
 		require.Len(t, out.Results, 1)
 
 		return out

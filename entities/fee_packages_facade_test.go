@@ -776,6 +776,18 @@ const (
 	fprErrUnknownRounding = `{"type":"https://errors.lerian.studio/v1/0053","title":"Unexpected Fields in the Request","status":400,"detail":"The request body contains more fields than expected. Please send only the allowed fields as per the documentation. The unexpected fields are listed in the fields object.","errors":[{"message":"unexpected field","location":"rounding","value":{"scale":2,"mode":"floor"}}],"code":"0053"}`
 )
 
+// requireSameBytes fails unless got is byte for byte equal to want. It backs
+// the scenarios whose spec requires the body sent to be identical to the one
+// sent before the change; a semantic JSON comparison would hide a change of key
+// order or spacing there.
+func requireSameBytes(t *testing.T, want, got, label string) {
+	t.Helper()
+
+	if got != want {
+		t.Fatalf("%s: not byte for byte equal\nwant: %s\ngot:  %s", label, want, got)
+	}
+}
+
 // fprPlainInput builds the create input of fpdPlainRequest.
 func fprPlainInput() *models.CreatePackageInput {
 	return fpdCreateInput("PKG-SEM-1796136801", "f08e57b5-65de-4683-be6d-3a4c16861afe", "simples", fpdFee("Simples", "1.00", false))
@@ -814,7 +826,7 @@ func TestFeePackagesFacade_Rounding(t *testing.T) {
 		req := rec.only(t)
 		assert.Equal(t, http.MethodPost, req.method)
 		assert.Equal(t, fpdPackagesURL, req.path)
-		assert.Equal(t, fprRoundingRequest, req.body)
+		assert.JSONEq(t, fprRoundingRequest, req.body)
 
 		require.NotNil(t, pkg.Rounding)
 		assert.Equal(t, models.FeeRounding{Scale: 2, Mode: models.FeeRoundingModeFloor}, *pkg.Rounding)
@@ -827,7 +839,7 @@ func TestFeePackagesFacade_Rounding(t *testing.T) {
 		require.NoError(t, err)
 
 		body := rec.only(t).body
-		assert.Equal(t, fpdPlainRequest, body, "the body must be the one sent before the field existed")
+		requireSameBytes(t, fpdPlainRequest, body, "the body must be the one sent before the field existed")
 		assert.NotContains(t, body, `"rounding"`)
 		assert.Nil(t, pkg.Rounding)
 	})
@@ -842,7 +854,7 @@ func TestFeePackagesFacade_Rounding(t *testing.T) {
 		req := rec.only(t)
 		assert.Equal(t, http.MethodPatch, req.method)
 		assert.Equal(t, fpdPackagesURL+"/"+fpdPlain, req.path)
-		assert.Equal(t, fprUpdateRoundingRequest, req.body)
+		assert.JSONEq(t, fprUpdateRoundingRequest, req.body)
 
 		require.NotNil(t, pkg.Rounding)
 		assert.Equal(t, models.FeeRounding{Scale: 4, Mode: models.FeeRoundingModeHalfUp}, *pkg.Rounding)
@@ -855,7 +867,7 @@ func TestFeePackagesFacade_Rounding(t *testing.T) {
 			models.NewUpdatePackageInput().WithDescription("Pacote de tarifa revisado"))
 		require.NoError(t, err)
 
-		assert.Equal(t, `{"description":"Pacote de tarifa revisado"}`, rec.only(t).body)
+		requireSameBytes(t, `{"description":"Pacote de tarifa revisado"}`, rec.only(t).body, "the update body must be the one sent before the field existed")
 	})
 
 	t.Run("leitura-com-rounding", func(t *testing.T) {
@@ -902,7 +914,7 @@ func TestFeePackagesFacade_Rounding(t *testing.T) {
 		assert.Nil(t, pkg)
 
 		req := rec.only(t)
-		assert.Equal(t, fprRoundingRequest, req.body, "the request is sent once, with the rounding key")
+		assert.JSONEq(t, fprRoundingRequest, req.body, "the request is sent once, with the rounding key")
 		assert.NotEmpty(t, req.header.Get(idempotencyHeader), "the create carries a key, so a retryable write would be retried")
 
 		var sdkErr *sdkerrors.Error

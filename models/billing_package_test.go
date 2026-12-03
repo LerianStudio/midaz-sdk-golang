@@ -389,13 +389,13 @@ func TestBillingPackage_TimezoneAndAccounting(t *testing.T) {
 		input := capturedVolumeInput("VOL-SEM-1796136801").WithTimezone(bpTimezone)
 
 		require.NoError(t, input.Validate())
-		require.Equal(t, derivedVolumeTimezoneRequest, marshalBillingInput(t, input))
+		require.JSONEq(t, derivedVolumeTimezoneRequest, marshalBillingInput(t, input))
 	})
 
 	t.Run("criacao-sem-timezone-omite-a-chave", func(t *testing.T) {
 		got := marshalBillingInput(t, capturedVolumeInput("VOL-SEM-1796136801"))
 
-		require.Equal(t, capturedVolumePlainRequest, got, "the body must be the one sent before the field existed")
+		requireSameBytes(t, capturedVolumePlainRequest, got, "the body must be the one sent before the field existed")
 		require.NotContains(t, got, `"timezone"`)
 	})
 
@@ -403,16 +403,16 @@ func TestBillingPackage_TimezoneAndAccounting(t *testing.T) {
 		input := capturedMaintenanceInput("MANUT-SEM-1796136801").WithAccounting(bpAccountingInput())
 
 		require.NoError(t, input.Validate())
-		require.Equal(t, derivedMaintenanceAccountingRequest, marshalBillingInput(t, input))
+		require.JSONEq(t, derivedMaintenanceAccountingRequest, marshalBillingInput(t, input))
 
 		all := capturedMaintenanceInput("MANUT-ADIAVEL-1796136801").WithDeferrable(true).WithTimezone(bpTimezone).WithAccounting(bpAccountingInput())
-		require.Equal(t, derivedMaintenanceTimezoneAccountingRequest, marshalBillingInput(t, all), "deferrable, timezone and accounting together")
+		require.JSONEq(t, derivedMaintenanceTimezoneAccountingRequest, marshalBillingInput(t, all), "deferrable, timezone and accounting together")
 	})
 
 	t.Run("criacao-sem-accounting-omite-a-chave", func(t *testing.T) {
 		got := marshalBillingInput(t, capturedMaintenanceInput("MANUT-SEM-1796136801"))
 
-		require.Equal(t, capturedMaintenancePlainRequest, got)
+		requireSameBytes(t, capturedMaintenancePlainRequest, got, "the body must be the one sent before the field existed")
 		require.NotContains(t, got, `"accounting"`)
 	})
 
@@ -420,7 +420,7 @@ func TestBillingPackage_TimezoneAndAccounting(t *testing.T) {
 		input := capturedVolumeInput("VOL-SEM-1796136801").WithAccounting(bpAccountingInput())
 
 		require.NoError(t, input.Validate(), "the server owns the volume refusal")
-		require.Equal(t, derivedVolumeAccountingRequest, marshalBillingInput(t, input))
+		require.JSONEq(t, derivedVolumeAccountingRequest, marshalBillingInput(t, input))
 	})
 
 	t.Run("leitura-de-manutencao-com-timezone-e-accounting", func(t *testing.T) {
@@ -458,7 +458,7 @@ func TestBillingPackage_UpdateUnchanged(t *testing.T) {
 		input := NewUpdateBillingPackageInput().WithLabel("MANUT-RENOMEADO").WithDescription("Pacote revisado").WithEnable(false)
 
 		require.NoError(t, input.Validate())
-		require.Equal(t, `{"description":"Pacote revisado","enable":false,"label":"MANUT-RENOMEADO"}`, marshalUpdateBillingInput(t, input))
+		requireSameBytes(t, `{"description":"Pacote revisado","enable":false,"label":"MANUT-RENOMEADO"}`, marshalUpdateBillingInput(t, input), "the update body must be the one sent before the change")
 
 		typ := reflect.TypeFor[UpdateBillingPackageInput]()
 		fields := make([]string, 0, typ.NumField())
@@ -498,7 +498,7 @@ func TestBillingPackage_CreateBodiesPreserved(t *testing.T) {
 			{"volume deferrable false", capturedVolumeInput("VOL-FALSE-1796136801").WithDeferrable(false), capturedVolumeDeferrableFalseRequest},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				require.Equal(t, tc.want, marshalBillingInput(t, tc.input))
+				requireSameBytes(t, tc.want, marshalBillingInput(t, tc.input), tc.name)
 			})
 		}
 	})

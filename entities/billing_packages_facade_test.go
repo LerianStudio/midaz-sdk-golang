@@ -639,7 +639,7 @@ func TestBillingPackagesFacade_TimezoneAndAccounting(t *testing.T) {
 		req := rec.only(t)
 		assert.Equal(t, http.MethodPost, req.method)
 		assert.Equal(t, bpdPackagesURL, req.path)
-		assert.Equal(t, bptVolumeTimezoneRequest, req.body)
+		assert.JSONEq(t, bptVolumeTimezoneRequest, req.body)
 		assert.Equal(t, bptTimezone, bp.Timezone)
 		assert.Nil(t, bp.Accounting)
 	})
@@ -652,7 +652,7 @@ func TestBillingPackagesFacade_TimezoneAndAccounting(t *testing.T) {
 		require.NoError(t, err)
 
 		body := rec.only(t).body
-		assert.Equal(t, bpdVolumePlainRequest, body, "the body must be the one sent before the field existed")
+		requireSameBytes(t, bpdVolumePlainRequest, body, "the body must be the one sent before the field existed")
 		assert.NotContains(t, body, `"timezone"`)
 		assert.Equal(t, "UTC", bp.Timezone, "the server picks the zone")
 	})
@@ -664,7 +664,7 @@ func TestBillingPackagesFacade_TimezoneAndAccounting(t *testing.T) {
 			bpdMaintenanceInput("MANUT-ADIAVEL-1796136801").WithDeferrable(true).WithTimezone(bptTimezone).WithAccounting(bptAccounting()))
 		require.NoError(t, err)
 
-		assert.Equal(t, bptMaintenanceRequest, rec.only(t).body)
+		assert.JSONEq(t, bptMaintenanceRequest, rec.only(t).body)
 		require.NotNil(t, bp.Accounting)
 		assert.Equal(t, wantAccounting, *bp.Accounting)
 	})
@@ -677,7 +677,7 @@ func TestBillingPackagesFacade_TimezoneAndAccounting(t *testing.T) {
 		require.NoError(t, err)
 
 		body := rec.only(t).body
-		assert.Equal(t, bpdMaintenancePlainRequest, body)
+		requireSameBytes(t, bpdMaintenancePlainRequest, body, "the body must be the one sent before the field existed")
 		assert.NotContains(t, body, `"accounting"`)
 	})
 
@@ -689,7 +689,7 @@ func TestBillingPackagesFacade_TimezoneAndAccounting(t *testing.T) {
 		require.Error(t, err)
 		assert.Nil(t, bp)
 
-		assert.Equal(t, bptVolumeAccountingRequest, rec.only(t).body, "the request reaches the server with the accounting key")
+		assert.JSONEq(t, bptVolumeAccountingRequest, rec.only(t).body, "the request reaches the server with the accounting key")
 
 		var sdkErr *sdkerrors.Error
 		require.ErrorAs(t, err, &sdkErr)
@@ -745,7 +745,7 @@ func TestBillingPackagesFacade_TimezoneAndAccounting(t *testing.T) {
 
 		req := rec.only(t)
 		assert.Equal(t, http.MethodPatch, req.method)
-		assert.Equal(t, `{"description":"Pacote revisado","enable":false,"label":"MANUT-RENOMEADO"}`, req.body)
+		requireSameBytes(t, `{"description":"Pacote revisado","enable":false,"label":"MANUT-RENOMEADO"}`, req.body, "the update body must be the one sent before the change")
 	})
 }
 
