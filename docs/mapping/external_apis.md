@@ -153,12 +153,13 @@ The grouping is a fact about the server, not a style choice. Midaz carries the v
 - `Client.V1.Organizations`, `Client.V1.Ledgers`, `Client.V1.Accounts`, `Client.V1.AccountTypes`, `Client.V1.Assets`, `Client.V1.Portfolios`, `Client.V1.Segments`, `Client.V1.OperationRoutes`, `Client.V1.TransactionRoutes`, `Client.V1.MetadataIndexes`, `Client.V1.Balances`, `Client.V1.Operations`, `Client.V1.Transactions`, `Client.V1.Dashboards`
 - `Client.V1.AssetRates` - **V1 only.** /v2 dropped the resource.
 
-`V2Services`, 27 members — wider than V1, and the surface to build against:
+`V2Services`, 29 members — wider than V1, and the surface to build against:
 
 - Dual-served families: `Client.V2.Organizations`, `Client.V2.Ledgers`, `Client.V2.Accounts`, `Client.V2.AccountTypes`, `Client.V2.Assets`, `Client.V2.Portfolios`, `Client.V2.Segments`, `Client.V2.OperationRoutes`, `Client.V2.TransactionRoutes`, `Client.V2.MetadataIndexes`, `Client.V2.Balances`, `Client.V2.Operations`, `Client.V2.Transactions`, `Client.V2.Dashboards`
 - **V2 only** (Midaz removed these from /v1): `Client.V2.Holders`, `Client.V2.Instruments`, `Client.V2.Encryption`, `Client.V2.Composition`, `Client.V2.ProtectionAudit`, `Client.V2.BillingPackages`, `Client.V2.FeePackages`, `Client.V2.FeeEstimates`, `Client.V2.BillingCalculations`
 - **V2 only, never served on /v1** (Midaz 4.4.0+): `Client.V2.AccountPlans`
 - **V2 only**, contract adopted at Midaz 4.6.0: `Client.V2.FeeCharges`, `Client.V2.BillingCharges`, `Client.V2.FeeDebts`
+- **V2 only**, organization-scoped routes with no ledger in the path (Midaz 4.1.0+): `Client.V2.OrganizationOperationRoutes`, `Client.V2.OrganizationTransactionRoutes`
 
 Two V2 members differ in **shape** from their V1 namesake rather than only in path:
 
@@ -344,6 +345,64 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 - `Create(ctx, organizationID, ledgerID, input)`
 - `Update(ctx, organizationID, ledgerID, transactionRouteID, input)`
 - `Delete(ctx, organizationID, ledgerID, transactionRouteID)`
+
+#### Alias and optional operation routes
+
+Two transaction-route fields that only the `/v2` transaction-route facades, `V2.TransactionRoutes` and `V2.OrganizationTransactionRoutes`, send and read. Both are sent only when filled, so a body that leaves them unset is unchanged.
+
+| Field | Where | Minimum Midaz | Wire |
+|---|---|---|---|
+| `Alias` (`string`) | `TransactionRoute`, `CreateTransactionRouteInput`, `UpdateTransactionRouteInput`; builder `WithAlias` on both inputs | v4.5.0 | `alias`, omitted when empty |
+| `OptionalOperationRoutes` | `TransactionRoute` (`[]OperationRoute`), `CreateTransactionRouteInput` (`[]uuid.UUID`), `UpdateTransactionRouteInput` (`*[]uuid.UUID`); builder `WithOptionalOperationRoutes` on both inputs | v4.3.0 | `optionalOperationRoutes` |
+
+- `Alias` is validated locally on create and update: 1 to 100 letters, digits, `_` or `-`, and not a UUID with or without hyphens. The value is sent as typed. An empty alias means "not informed": the SDK cannot ask to remove an alias, and the server refuses to change or remove one already set (`422`, code `0584`).
+- `OptionalOperationRoutes` on create: an empty list is omitted and the server assumes none. On update: a nil pointer leaves the list unchanged; a pointer to an empty list is sent as `[]` and clears it. `WithOptionalOperationRoutes` on the update input always sets the pointer, so a nil or empty argument clears.
+- On a response, both are empty when the route has none and on every `/v1` response; they are also expected to be empty from a `/v2` server older than the versions above. The `/v1` read and list of a route that has an alias and an optional route were observed serving neither field, and serving the optional route inside `operationRoutes`, beside the required ones.
+- `V1.TransactionRoutes.Create` refuses a filled `Alias` or a non-empty `OptionalOperationRoutes`, and `V1.TransactionRoutes.Update` refuses a filled `Alias` or any non-nil `OptionalOperationRoutes` (the empty list included), with a validation error that names the field and points at the `/v2` method. No request is sent: the `/v1` server was observed rejecting both fields with `400`, code `0053`, on create (alias, a non-empty list and the empty list) and on update (alias, a non-empty list and the empty list). The check runs after the path ids and before `Validate`, so a nil input still gets the usual input error.
+- Against a `/v2` server older than the versions above, the server's refusal is passed through unchanged and the request is not resent without the fields. This was not observed against an old server; the refusal is expected to look like the `/v1` one for the same fields (`400`, code `0053`).
+
+### OrganizationOperationRoutes
+
+`Client.V2.OrganizationOperationRoutes`, **V2 only**, Midaz v4.1.0+: the operation-route surface scoped to an organization, `/v2/organizations/{organizationID}/operation-routes`, with no ledger in the path.
+
+- `List(ctx, organizationID, opts)`
+- `All(ctx, organizationID, opts)`
+- `Pages(ctx, organizationID, opts)`
+- `Get(ctx, organizationID, operationRouteID)`
+- `Create(ctx, organizationID, input)`
+- `Update(ctx, organizationID, operationRouteID, input)`
+- `Delete(ctx, organizationID, operationRouteID)`
+
+It takes the inputs, opts and model of `V2.OperationRoutes`: the same create input sends the same body, and the same opts send the same query, on both.
+
+- Validated locally, with no request sent: an empty or path-unsafe `organizationID` or `operationRouteID`, the list opts (`Validate`), a nil input, and an update with no field set.
+- A route created here belongs to the organization. The server returns it without `ledgerId`, so its `LedgerID` is the zero UUID.
+- The organization scope reaches the routes of every ledger under it: `List` returns them beside the organization's own, each with its `ledgerId`, and `Get`, `Update` and `Delete` act on a ledger route by ID.
+- `Get` of a missing route answers `404`, code `0101`.
+- Writes follow the `X-Idempotency` rule of `V2.OperationRoutes`: no key by default, a generated key when idempotency is enabled (`MIDAZ_IDEMPOTENCY=true` / `midaz.WithIdempotency(true)`), and the key from `sdkctx.WithIdempotencyKey` whenever one is supplied.
+- A server older than v4.1.0 is expected to answer the path with `404`, as the `/v1` surface does for it (code `0484`). This was not observed against an old server. The SDK passes the refusal through unchanged.
+
+### OrganizationTransactionRoutes
+
+`Client.V2.OrganizationTransactionRoutes`, **V2 only**, Midaz v4.1.0+: the transaction-route surface scoped to an organization, `/v2/organizations/{organizationID}/transaction-routes`, with no ledger in the path.
+
+- `List(ctx, organizationID, opts)`
+- `All(ctx, organizationID, opts)`
+- `Pages(ctx, organizationID, opts)`
+- `Get(ctx, organizationID, transactionRouteID)`
+- `Create(ctx, organizationID, input)`
+- `Update(ctx, organizationID, transactionRouteID, input)`
+- `Delete(ctx, organizationID, transactionRouteID)`
+
+It takes the inputs, opts and model of `V2.TransactionRoutes`, including `Alias`, `OptionalOperationRoutes` and the `Alias` list filter (see "Alias and optional operation routes" above): the same create input sends the same body, and the same opts send the same query, on both.
+
+- Validated locally, with no request sent: an empty or path-unsafe `organizationID` or `transactionRouteID`, the list opts (`Validate`), a nil input, an update with no field set, and an `Alias` on the create or update input outside the route-alias rule. The list filter `Filters.Alias` is not checked locally; the server decides (an alias that names no route answers an empty page).
+- `Filters.Alias` is sent as `alias`, once, on every page, and only when filled; an alias that names no route answers an empty page.
+- A route created here belongs to the organization. The server returns it without `ledgerId`, so its `LedgerID` is the zero UUID. The `/v2` list by ledger also returns that route, still without `ledgerId`.
+- The organization scope reaches the routes of every ledger under it: `List` returns them beside the organization's own, each with its `ledgerId`, and `Get`, `Update` and `Delete` act on a ledger route by ID.
+- `Get` of a missing route answers `404`, code `0105`. Changing or removing an alias already set answers `422`, code `0584`.
+- Writes follow the `X-Idempotency` rule of `V2.TransactionRoutes`, the same as `V2.OrganizationOperationRoutes` above.
+- A server older than v4.1.0 is expected to answer the path with `404`, as the `/v1` surface does for it (code `0484`); one older than v4.3.0 or v4.5.0 is expected to refuse `optionalOperationRoutes` or `alias`. Neither was observed against an old server. The SDK passes the refusal through unchanged.
 
 ### Transactions
 
@@ -864,7 +923,16 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
 - `models.PortfoliosListOpts` / `PortfoliosFilters`
 - `models.SegmentsListOpts` / `SegmentsFilters`
 - `models.TransactionsListOpts` / `TransactionsFilters` (cursor base)
-- `models.TransactionRoutesListOpts` / `TransactionRoutesFilters` (cursor base)
+- `models.TransactionRoutesListOpts` / `TransactionRoutesFilters{Name, Status, OperationRouteID, Alias}` (cursor base) -
+  `Alias` keeps only the route whose alias is exactly that value, case
+  included, and is sent as `alias` only when filled. It is honored by the `/v2`
+  list by ledger (`V2.TransactionRoutes.List`, `Pages`, `All`) and by
+  organization (`V2.OrganizationTransactionRoutes.List`, `Pages`, `All`), Midaz
+  v4.5.0+;
+  an alias that names no route yields an empty page. `V1.TransactionRoutes.List`,
+  `Pages` and `All` refuse a filled `Alias` with a validation error and send no
+  request, because the `/v1` server ignores the parameter and returns every
+  route.
 
 Each per-entity opts struct exposes:
 

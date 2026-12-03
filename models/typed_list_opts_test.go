@@ -770,6 +770,28 @@ func TestTransactionsListOpts_ParentTransactionFilter(t *testing.T) {
 	}
 }
 
+func TestTransactionRoutesListOpts_AliasFilter(t *testing.T) {
+	t.Run("alias filter rendered", func(t *testing.T) {
+		opts := TransactionRoutesListOpts{
+			CursorListOpts: CursorListOpts{Limit: 10},
+			Filters:        TransactionRoutesFilters{Alias: "pix_out"},
+		}
+		require.NoError(t, opts.Validate())
+		assert.Equal(t, map[string]string{"limit": "10", "alias": "pix_out"}, opts.ToQueryParams())
+	})
+
+	t.Run("filtro-alias-vazio-omitido", func(t *testing.T) {
+		opts := TransactionRoutesListOpts{
+			CursorListOpts: CursorListOpts{Limit: 10},
+			Filters:        TransactionRoutesFilters{Name: "transfer"},
+		}
+		require.NoError(t, opts.Validate())
+		params := opts.ToQueryParams()
+		assert.Equal(t, map[string]string{"limit": "10", "name": "transfer"}, params)
+		assert.NotContains(t, params, "alias")
+	})
+}
+
 // TestAccountOperationsListOpts_SortBy pins the sort-key check. The server
 // compares the key case-insensitively and ignores surrounding whitespace, so
 // Validate does the same and refuses only what the server would refuse. The
