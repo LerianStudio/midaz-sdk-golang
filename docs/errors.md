@@ -215,6 +215,8 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | `IsAccountTransactionRestricted(err)` | `0024` | 422 | The send or receive permission of a balance of the transaction refuses the movement. Not an account block. |
 | `IsAccountClosed(err)` | `0519` | 422 | An account of the operation is closed. Unblocking it does not reopen it. |
 | `IsAccountingRouteRefusal(err)` | `0101`–`0106`, `0114`–`0117`, `0152`, `0155`, `0157`, `0158`, `0492` | 400, 404 or 422 | An accounting route refused the transaction. Family predicate over a closed list of 15 codes. |
+| `IsPendingTransactionLocked(err)` | `0486` | 409 | The ledger answers a commit or cancel of a pending transaction with this code when a transition holds the transaction: the same transition still in progress, or the opposite transition that already won. The predicate decides by the code alone and does not tell the two apart. |
+| `IsTransactionAlreadyTransitioned(err)` | `0511` | 409 | Declared by the server for a commit or cancel that finds the opposite transition already applied. The current ledger does not emit this code. |
 
 `IsHolderNotFound` is distinct from the generic `IsNotFoundError`: it pins the CRM holder resource specifically, so a caller can tell "the holder you referenced is missing" apart from any other 404.
 
@@ -289,6 +291,27 @@ if sdkerrors.IsAccountBlocked(err) || sdkerrors.IsAccountTransactionRestricted(e
 ```
 
 `IsAccountingRouteRefusal` is a family predicate over a closed list of 15 codes: `0101`, `0102`, `0103`, `0104`, `0105`, `0106`, `0114`, `0115`, `0116`, `0117`, `0152`, `0155`, `0157`, `0158` and `0492`. Other route codes, such as `0150` and `0255`, do not match, and a route code the server adds later matches only once a new SDK version adds it to the list. The predicate decides by the code alone, and `0101` and `0105` are also answered by a read, update or delete of an operation or transaction route that does not exist (`0105` also by a fee configuration that names one), so it reports `true` on those calls too. The call made tells them apart, and `IsNotFoundError` stays `true` for both.
+
+The transition codes, with which the ledger answers a commit or cancel of a pending transaction, have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. Both are 409, so `IsConflictError` is `true`, `Retryable()` is `false`, and the SDK does not resend them with its default retry policy. The two predicates read only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and do not check the HTTP status.
+
+| Code | Constant | Predicate | HTTP status | Category | `Retryable()` | What the caller does |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0486` | `APICodePendingTransactionLocked` | `IsPendingTransactionLocked` | 409 | `conflict` | `false` | Do not resend the call because of it. Read the transaction to learn its status. |
+| `0511` | `APICodeTransactionAlreadyTransitioned` | `IsTransactionAlreadyTransitioned` | 409 | `conflict` | `false` | Read the transaction to learn its status. The current ledger does not emit this code. |
+
+`0486` has two meanings. Either the same transition is still in progress, for example two commits of the same pending transaction sent at once, and the ledger answers the one that lost with the `X-Idempotency-Held: true` response header; or the opposite transition already won, a cancel after a commit or a commit after a cancel, and the answer carries no such header. The SDK does not expose that header on the error, so `IsPendingTransactionLocked` reports `true` for both and cannot tell them apart. The second meaning lasts 300 seconds after the winning transition; past that window the same call answers `0099` (`IsStatusPreconditionError`). Repeating the transition that won is answered as a success (a replay of the recorded result), not with `0486`. The predicate decides by the code alone, so it also reports `true` if the ledger sends `0486` on a call other than commit or cancel.
+
+The server's message for `0486` says to retry shortly, but `Retryable()` is `false` and the SDK does not resend it with its default retry policy. Do not resend the call because of it: read the transaction instead. A `0486` that comes back after the SDK itself resent the call may answer the caller's own first attempt, still in flight, so it does not prove that the transition did not happen.
+
+`IsStatusPreconditionError` matches only `0099` and does not match `0486`. A caller that wants to cover the opposite transition both inside and past the 300-second window combines the two predicates, then reads the transaction. `0099` is not specific to the opposite transition: it is the status refusal for any commit or cancel of a transaction that is not `PENDING` (and for a revert of one that is not `APPROVED`), so the combined check also matches those:
+
+```go
+if sdkerrors.IsPendingTransactionLocked(err) || sdkerrors.IsStatusPreconditionError(err) {
+    // This answer does not confirm the transition: read the transaction to learn its status.
+}
+```
+
+`0511` is declared by the server for a commit or cancel that finds the opposite transition already applied. The current ledger does not emit it: it has had no production emitter since Midaz v4.1.0, although the server still declares the constant and maps it to 409. The constant and the predicate exist so that a caller does not compare the string by hand if a server version emits it again; against the current ledger, `IsTransactionAlreadyTransitioned` does not report `true`.
 
 ### Feature-availability sentinel
 
