@@ -1,0 +1,7 @@
+package utils // import "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/utils"
+
+Package utils provides common utility functions for the Midaz SDK.
+
+func IsValidUUID(s string) bool
+func NewUUID() string
+func ValidateMetadata(m map[string]any) error

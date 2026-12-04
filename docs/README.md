@@ -28,6 +28,8 @@ Generate or refresh static package docs with:
 make docs
 ```
 
+The generated `docs/godoc/` index is versioned, and `make verify-sdk` fails when it no longer matches the code. To fix it, run `make docs` and commit the result.
+
 Run an interactive Go documentation server with:
 
 ```bash
@@ -41,17 +43,29 @@ Generated docs currently include:
 - [Root package](./godoc/index.txt)
 - [Entities package](./godoc/entities/index.txt)
 - [Models package](./godoc/models/index.txt)
+- [Correlation package](./godoc/models/correlation/index.txt)
+- [Correlation test package](./godoc/models/correlation/correlationtest/index.txt)
 - [Auth package](./godoc/pkg/auth/index.txt)
 - [Config package](./godoc/pkg/config/index.txt)
 - [Errors package](./godoc/pkg/errors/index.txt)
 - [Observability package](./godoc/pkg/observability/index.txt)
 - [SDK context package](./godoc/pkg/sdkctx/index.txt)
 - [Validation package](./godoc/pkg/validation/index.txt)
+- [Validation core package](./godoc/pkg/validation/core/index.txt)
 - [Concurrent package](./godoc/pkg/concurrent/index.txt)
 - [Retry package](./godoc/pkg/retry/index.txt)
 - [Performance package](./godoc/pkg/performance/index.txt)
 - [Generator package](./godoc/pkg/generator/index.txt)
 - [Format package](./godoc/pkg/format/index.txt)
+- [Transaction package](./godoc/pkg/transaction/index.txt)
+- [Accounts package](./godoc/pkg/accounts/index.txt)
+- [Conversion package](./godoc/pkg/conversion/index.txt)
+- [Data package](./godoc/pkg/data/index.txt)
+- [Integrity package](./godoc/pkg/integrity/index.txt)
+- [Security package](./godoc/pkg/security/index.txt)
+- [Server version package](./godoc/pkg/serverversion/index.txt)
+- [Stats package](./godoc/pkg/stats/index.txt)
+- [Utils package](./godoc/pkg/utils/index.txt)
 
 ## Package structure
 

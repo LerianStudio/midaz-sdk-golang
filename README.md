@@ -641,7 +641,7 @@ precedence rules.
 Generate docs locally:
 
 ```bash
-make docs       # static HTML to docs/godoc/
+make docs       # plain-text package indexes to docs/godoc/
 make godoc      # interactive server at http://localhost:6060
 ```
 
@@ -681,7 +681,7 @@ make examples-test
 ```bash
 make test                    # unit tests
 make coverage                # HTML coverage report under artifacts/
-make verify-sdk              # API compatibility + parity checks
+make verify-sdk              # reference and API compatibility checks, config parity, codegen and godoc drift, examples
 make examples-test           # build every example, run example tests
 make ci                      # full local pipeline: tidy + fmt + lint + gosec + test + verify-sdk
 ```

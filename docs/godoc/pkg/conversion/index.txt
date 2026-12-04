@@ -1,0 +1,26 @@
+package conversion // import "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/conversion"
+
+Package conversion provides utilities for converting between different data
+formats and creating human-readable representations of Midaz SDK models.
+
+Package conversion provides utilities for converting between different data
+formats and creating human-readable representations of Midaz SDK models.
+
+Package conversion provides utilities for converting between different data
+formats and creating human-readable representations of Midaz SDK models.
+
+func ConvertMetadataToTags(metadata map[string]any) []string
+func ConvertTagsToMetadata(metadata map[string]any, tags []string) map[string]any
+func ConvertToISODate(t time.Time) string
+func ConvertToISODateTime(t time.Time) string
+func CreateMetadata(data map[string]any) map[string]any
+func EnhanceMetadata(current map[string]any, additional map[string]any) map[string]any
+func FilterSlice[T any](slice []T, filterFn func(T) bool) []T
+func MapSlice[T any, R any](slice []T, mapFn func(T) R) []R
+func MapStruct[T any](data T) map[string]any
+func ModelConverter(source, target any) error
+func PtrValue[T any](ptr *T, defaultValue T) T
+func ReduceSlice[T any, R any](slice []T, initial R, reduceFn func(R, T) R) R
+func ToPtr[T any](value T) *T
+func UnmapStruct[T any](data map[string]any, target *T)
+type ValueConverter func(source, target reflect.Value)

@@ -67,7 +67,8 @@ coverage.xml
 # Documentation artifacts
 /docs/codereview/*
 !/docs/codereview/go.mod
-/docs/godoc # Since it's auto-generated during the CI/CD process
+# docs/godoc/ is versioned: do not ignore it. `make docs` generates it and
+# `make verify-sdk` fails when it no longer matches the code.
 /doc/tmp/
 /docs/tmp/
 
