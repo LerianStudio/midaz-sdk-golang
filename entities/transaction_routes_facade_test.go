@@ -451,6 +451,66 @@ func TestTransactionRoutesFacade_V1RefusesV2OnlyBodyFields(t *testing.T) {
 	}
 }
 
+// TestTransactionRoutesFacade_V1RefusesOperationRouteLinks pins that /v1 Create
+// and Update refuse OperationRouteLinks before any request: the /v1 server
+// rejects objects in operationRoutes with code 0094. Update refuses the empty
+// list too, because it would be sent as [].
+func TestTransactionRoutesFacade_V1RefusesOperationRouteLinks(t *testing.T) {
+	const id = "55555555-5555-5555-5555-555555555555"
+
+	links := []models.TransactionRouteLink{
+		{ID: uuid.MustParse("66666666-6666-6666-6666-666666666666"), Alias: "src"},
+		{ID: uuid.MustParse("77777777-7777-7777-7777-777777777777"), Alias: "fees", Optional: true},
+	}
+	malformed := []models.TransactionRouteLink{{ID: uuid.MustParse("66666666-6666-6666-6666-666666666666"), Alias: "a b"}}
+
+	calls := []struct {
+		name     string
+		v2Method string
+		call     func(f *transactionRoutesFacade) error
+	}{
+		{"v1-create-com-links-recusado", "V2.TransactionRoutes.Create", func(f *transactionRoutesFacade) error {
+			_, err := f.Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
+				models.NewCreateTransactionRouteInput("Settlement", "settlement route", nil).WithOperationRouteLinks(links))
+			return err
+		}},
+		{"v1-update-com-links-recusado", "V2.TransactionRoutes.Update", func(f *transactionRoutesFacade) error {
+			_, err := f.Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id,
+				models.NewUpdateTransactionRouteInput().WithOperationRouteLinks(links))
+			return err
+		}},
+		{"v1-update-com-links-recusado/the empty list", "V2.TransactionRoutes.Update", func(f *transactionRoutesFacade) error {
+			_, err := f.Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id,
+				models.NewUpdateTransactionRouteInput().WithTitle("Renamed").WithOperationRouteLinks([]models.TransactionRouteLink{}))
+			return err
+		}},
+		// A malformed link alias gets the /v2 answer, not the alias format rule.
+		{"v1-recusa-antes-da-regra-de-alias/Create", "V2.TransactionRoutes.Create", func(f *transactionRoutesFacade) error {
+			_, err := f.Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
+				models.NewCreateTransactionRouteInput("Settlement", "settlement route", nil).WithOperationRouteLinks(malformed))
+			return err
+		}},
+		{"v1-recusa-antes-da-regra-de-alias/Update", "V2.TransactionRoutes.Update", func(f *transactionRoutesFacade) error {
+			_, err := f.Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id,
+				models.NewUpdateTransactionRouteInput().WithOperationRouteLinks(malformed))
+			return err
+		}},
+	}
+
+	for _, tt := range calls {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+
+			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusInternalServerError, unreachedServerBody)))
+			assertRefusedOnV1(t, err, &requests, "OperationRouteLinks", tt.v2Method)
+
+			if strings.Contains(err.Error(), "operationRoutes[0].alias") || strings.Contains(err.Error(), "must not be a UUID") {
+				t.Fatalf("err = %v, want the /v2 refusal, not the alias format rule", err)
+			}
+		})
+	}
+}
+
 // TestTransactionRoutesFacade_V1CreateSendsAnEmptyOptionalList pins that /v1
 // Create refuses only a non-empty optional list: an empty one is omitted from
 // the body, so the request goes out as before.
@@ -640,6 +700,151 @@ func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 
 			assertRequest(t, got, http.MethodPatch, surface.collectionPath+"/"+id, wantUpdate)
 		})
+	}
+
+	// corpo-create-uuid-inalterado and corpo-update-uuid-inalterado: the
+	// inputs of capturas/antes-corpos.txt (openspec change
+	// accept-transaction-route-link-object), sent through the facades. The
+	// literals are what origin/develop serialized for the same inputs. /v1
+	// refuses the route alias and the optional routes, so those rows run on
+	// /v2 only.
+	const (
+		src = "01a23816-880d-7b1c-9b81-97ab3ad63228"
+		dst = "01a23816-881e-7b9d-80c8-c9998d7fcf42"
+		opt = "01a23816-8833-7057-9388-76cc64f4bb0d"
+	)
+
+	requiredIDs := []uuid.UUID{uuid.MustParse(src), uuid.MustParse(dst)}
+	emptyIDs := []uuid.UUID{}
+
+	createRows := []struct {
+		name   string
+		v2Only bool
+		input  func() *models.CreateTransactionRouteInput
+		want   string
+	}{
+		{"minimal", false, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "", []string{src, dst})
+		}, `{"title":"Pix out","metadata":null,"operationRoutes":["` + src + `","` + dst + `"]}`},
+		{"nil metadata", false, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).WithMetadata(nil)
+		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"]}`},
+		{"route alias", true, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).WithAlias("pix_out")
+		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"],"alias":"pix_out"}`},
+		{"optional operation routes", true, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).
+				WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(opt)})
+		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"],` +
+			`"optionalOperationRoutes":["` + opt + `"]}`},
+	}
+
+	updateRows := []struct {
+		name   string
+		v2Only bool
+		input  func() *models.UpdateTransactionRouteInput
+		want   string
+	}{
+		{"title only", false, func() *models.UpdateTransactionRouteInput {
+			return models.NewUpdateTransactionRouteInput().WithTitle("Pix out edited")
+		}, `{"title":"Pix out edited"}`},
+		{"operation routes", false, func() *models.UpdateTransactionRouteInput {
+			return &models.UpdateTransactionRouteInput{OperationRoutes: &requiredIDs}
+		}, `{"operationRoutes":["` + src + `","` + dst + `"]}`},
+		{"empty operation routes", false, func() *models.UpdateTransactionRouteInput {
+			return &models.UpdateTransactionRouteInput{OperationRoutes: &emptyIDs}
+		}, `{"operationRoutes":[]}`},
+		{"optional operation routes", true, func() *models.UpdateTransactionRouteInput {
+			return models.NewUpdateTransactionRouteInput().WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(opt)})
+		}, `{"optionalOperationRoutes":["` + opt + `"]}`},
+	}
+
+	for _, surface := range surfaces {
+		for _, row := range createRows {
+			if row.v2Only && surface.name == "V1" {
+				continue
+			}
+
+			t.Run("corpo-create-uuid-inalterado/"+row.name+"/"+surface.name, func(t *testing.T) {
+				var got unchangedWriteRequest
+
+				srv := unchangedWriteServer(t, &got, `{"id":"`+id+`"}`)
+
+				if _, err := surface.facade(srv).Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, row.input()); err != nil {
+					t.Fatalf("Create: %v", err)
+				}
+
+				assertRequest(t, got, http.MethodPost, surface.collectionPath, row.want)
+			})
+		}
+
+		for _, row := range updateRows {
+			if row.v2Only && surface.name == "V1" {
+				continue
+			}
+
+			t.Run("corpo-update-uuid-inalterado/"+row.name+"/"+surface.name, func(t *testing.T) {
+				var got unchangedWriteRequest
+
+				srv := unchangedWriteServer(t, &got, `{"id":"`+id+`"}`)
+
+				if _, err := surface.facade(srv).Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id, row.input()); err != nil {
+					t.Fatalf("Update: %v", err)
+				}
+
+				assertRequest(t, got, http.MethodPatch, surface.collectionPath+"/"+id, row.want)
+			})
+		}
+	}
+}
+
+// capturedV1LinkedTransactionRouteJSON is the response body of
+// GET /v1/organizations/{id}/ledgers/{id}/transaction-routes/{id} for a route
+// created on /v2 with links "src", without alias and optional "fees" (capture
+// tr-v1-get-sem-alias of the openspec change
+// accept-transaction-route-link-object, capturas/). /v1 serves no link alias
+// and lists the optional link among operationRoutes.
+const capturedV1LinkedTransactionRouteJSON = `{"id":"01a24263-74c8-7b87-b957-627bd681a186","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Pix out links","description":"Pix out route with links","operationRoutes":[` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link source","description":"Link source description","code":"LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.867443Z","updatedAt":"2026-12-04T18:49:03.867443Z","deletedAt":null},` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link destination","description":"Link destination description","code":"LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.888049Z","updatedAt":"2026-12-04T18:49:03.888049Z","deletedAt":null},` +
+	`{"id":"01a24263-749b-7992-a5e1-cd76ca7c6bb2","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link optional fee","description":"Link optional fee description","code":"LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.899625Z","updatedAt":"2026-12-04T18:49:03.899625Z","deletedAt":null}],"createdAt":"2026-12-04T18:49:03.94475Z","updatedAt":"2026-12-04T18:49:03.94475Z","deletedAt":null}`
+
+// TestTransactionRoutesFacade_V1GetLeavesLinkAliasEmpty pins
+// leitura-v1-sem-alias: a /v1 read of a route whose links have aliases on
+// /v2 decodes with every link alias empty and no error.
+func TestTransactionRoutesFacade_V1GetLeavesLinkAliasEmpty(t *testing.T) {
+	const id = "01a24263-74c8-7b87-b957-627bd681a186"
+
+	var m, p string
+
+	srv := readCapturingServer(t, &m, &p, capturedV1LinkedTransactionRouteJSON)
+
+	route, err := newTestTransactionRoutesFacade(t, srv).Get(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+
+	if m != http.MethodGet || p != transactionRoutesBase()+"/"+id {
+		t.Fatalf("get req = %s %s", m, p)
+	}
+
+	wantCodes := []string{"LNK-SRC-001", "LNK-DST-001", "LNK-FEE-001"}
+	if route == nil || len(route.OperationRoutes) != len(wantCodes) {
+		t.Fatalf("Get returned %+v, want the three links the server sent", route)
+	}
+
+	for i, link := range route.OperationRoutes {
+		if link.Code != wantCodes[i] {
+			t.Fatalf("operationRoutes[%d].Code = %q, want %q", i, link.Code, wantCodes[i])
+		}
+
+		if link.Alias != "" {
+			t.Fatalf("operationRoutes[%d].Alias = %q, want empty on /v1", i, link.Alias)
+		}
+	}
+
+	if route.Alias != "" || len(route.OptionalOperationRoutes) != 0 {
+		t.Fatalf("route alias = %q, optional = %d, want both empty on /v1", route.Alias, len(route.OptionalOperationRoutes))
 	}
 }
 
