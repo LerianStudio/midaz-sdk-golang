@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -1260,7 +1261,7 @@ func TestV2TransactionRouteWritesOperationRouteLinks(t *testing.T) {
 // the same write with plain UUIDs.
 type linkWrite struct {
 	name, method, path string
-	call               func(client *genledger.ClientWithResponses, enableIdempotency bool, ctx context.Context, withLinks bool) error
+	call               func(ctx context.Context, client *genledger.ClientWithResponses, enableIdempotency bool, withLinks bool) error
 }
 
 // transactionRouteLinkWrites is the create and the update of the by-ledger and
@@ -1289,22 +1290,22 @@ func transactionRouteLinkWrites() []linkWrite {
 
 	return []linkWrite{
 		{"V2.TransactionRoutes.Create", http.MethodPost, v2LedgerTransactionRoutesPath,
-			func(client *genledger.ClientWithResponses, enable bool, ctx context.Context, withLinks bool) error {
+			func(ctx context.Context, client *genledger.ClientWithResponses, enable bool, withLinks bool) error {
 				_, err := newTransactionRoutesV2Facade(client, enable).Create(ctx, v2Org, v2Ledger, createInput(withLinks))
 				return err
 			}},
 		{"V2.TransactionRoutes.Update", http.MethodPatch, v2LedgerTransactionRoutesPath + "/" + linkCapturedRouteID,
-			func(client *genledger.ClientWithResponses, enable bool, ctx context.Context, withLinks bool) error {
+			func(ctx context.Context, client *genledger.ClientWithResponses, enable bool, withLinks bool) error {
 				_, err := newTransactionRoutesV2Facade(client, enable).Update(ctx, v2Org, v2Ledger, linkCapturedRouteID, updateInput(withLinks))
 				return err
 			}},
 		{"V2.OrganizationTransactionRoutes.Create", http.MethodPost, orgPath,
-			func(client *genledger.ClientWithResponses, enable bool, ctx context.Context, withLinks bool) error {
+			func(ctx context.Context, client *genledger.ClientWithResponses, enable bool, withLinks bool) error {
 				_, err := newOrganizationTransactionRoutesV2Facade(client, enable).Create(ctx, v2Org, createInput(withLinks))
 				return err
 			}},
 		{"V2.OrganizationTransactionRoutes.Update", http.MethodPatch, orgPath + "/" + linkCapturedRouteID,
-			func(client *genledger.ClientWithResponses, enable bool, ctx context.Context, withLinks bool) error {
+			func(ctx context.Context, client *genledger.ClientWithResponses, enable bool, withLinks bool) error {
 				_, err := newOrganizationTransactionRoutesV2Facade(client, enable).Update(ctx, v2Org, linkCapturedRouteID, updateInput(withLinks))
 				return err
 			}},
@@ -1338,7 +1339,7 @@ func TestV2TransactionRouteLinks_Idempotency(t *testing.T) {
 
 				t.Run(name, func(t *testing.T) {
 					checkOrgWriteKeys(t, capturedLinkCreatedRouteJSON, write.method, write.path, func(srv *httptest.Server) error {
-						return write.call(newTestLedgerClient(t, srv), policy.enable, policy.ctx, withLinks)
+						return write.call(policy.ctx, newTestLedgerClient(t, srv), policy.enable, withLinks)
 					}, policy.keysOK, policy.want)
 				})
 			}
@@ -1351,34 +1352,20 @@ func TestV2TransactionRouteLinks_Idempotency(t *testing.T) {
 	for _, policy := range policies {
 		for _, write := range transactionRouteLinkWrites() {
 			t.Run("idempotencia-e-reenvio-inalterados/resend/"+policy.name+"/"+write.name, func(t *testing.T) {
-				type attempt struct {
-					body string
-					keys []string
-				}
+				send := func(withLinks bool) []apRequest {
+					var calls atomic.Int32
 
-				send := func(withLinks bool) []attempt {
-					var attempts []attempt
-
-					srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-						raw, _ := io.ReadAll(r.Body)
-						attempts = append(attempts, attempt{body: string(raw), keys: r.Header.Values(idempotencyHeader)})
-
-						w.Header().Set("Content-Type", "application/json")
-
-						if len(attempts) == 1 {
-							w.WriteHeader(http.StatusServiceUnavailable)
-							_, _ = w.Write([]byte(`{"code":"0000","title":"Service Unavailable","message":"try again"}`))
-
-							return
+					rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+						if calls.Add(1) == 1 {
+							return http.StatusServiceUnavailable, ""
 						}
 
-						_, _ = w.Write([]byte(capturedLinkCreatedRouteJSON))
-					}))
-					t.Cleanup(srv.Close)
+						return http.StatusOK, capturedLinkCreatedRouteJSON
+					})
 
-					_ = write.call(newRetryingTestLedgerClient(t, srv), policy.enable, policy.ctx, withLinks)
+					_ = write.call(policy.ctx, newRetryingTestLedgerClient(t, srv), policy.enable, withLinks)
 
-					return attempts
+					return rec.all()
 				}
 
 				plain, linked := send(false), send(true)
@@ -1387,14 +1374,15 @@ func TestV2TransactionRouteLinks_Idempotency(t *testing.T) {
 					t.Fatalf("attempts = %d with links, %d with plain UUIDs, want the same", len(linked), len(plain))
 				}
 
-				if wantAttempts := map[bool]int{false: 1, true: 2}[!noIdempotencyKey(linked[0].keys)]; len(linked) != wantAttempts {
-					t.Fatalf("attempts = %d, want %d for keys %q", len(linked), wantAttempts, linked[0].keys)
+				keys := linked[0].header.Values(idempotencyHeader)
+				if wantAttempts := map[bool]int{false: 1, true: 2}[!noIdempotencyKey(keys)]; len(linked) != wantAttempts {
+					t.Fatalf("attempts = %d, want %d for keys %q", len(linked), wantAttempts, keys)
 				}
 
-				for i := range linked {
-					if !reflect.DeepEqual(linked[i].keys, linked[0].keys) || linked[i].body != linked[0].body {
+				for i, req := range linked {
+					if got := req.header.Values(idempotencyHeader); !reflect.DeepEqual(got, keys) || req.body != linked[0].body {
 						t.Fatalf("attempt %d sent keys %q and body %q, want the first attempt's %q and %q",
-							i, linked[i].keys, linked[i].body, linked[0].keys, linked[0].body)
+							i, got, req.body, keys, linked[0].body)
 					}
 				}
 			})
