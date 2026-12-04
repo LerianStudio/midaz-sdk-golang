@@ -128,7 +128,7 @@ func TestIsPendingTransactionLocked(t *testing.T) {
 // TestIsPendingTransactionLockedMeaningsIndistinguishable pins a documented
 // limitation: 0486 has two meanings on the server (the same transition still
 // in progress, or the opposite transition that already won), told apart only
-// by the Idempotency-Held response header. *Error cannot carry the response
+// by the X-Idempotency-Held response header. *Error cannot carry the response
 // header, so any two 0486 errors are indistinguishable to the predicates: both
 // report true from IsPendingTransactionLocked and every lifecycle predicate
 // answers them alike. Revisit this test if *Error ever gains headers.

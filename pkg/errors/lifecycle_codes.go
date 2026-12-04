@@ -47,7 +47,7 @@ const (
 	// APICodePendingTransactionLocked (0486, HTTP 409): a commit or cancel of a
 	// pending transaction found it locked by a transition. The code has two
 	// meanings: the same transition is still in progress (the ledger sends the
-	// Idempotency-Held: true response header), or the opposite transition
+	// X-Idempotency-Held: true response header), or the opposite transition
 	// already won (no such header). The SDK does not expose that header, so the
 	// two cannot be told apart from the error. The second meaning lasts 300
 	// seconds after the winning transition; past that window the same call
@@ -112,7 +112,7 @@ func IsCannotRevertError(err error) bool {
 // IsPendingTransactionLocked reports whether err carries the server's 0486
 // code (HTTP 409, the pending transaction is locked by a transition). It
 // reports true for both meanings of the code, which it cannot tell apart
-// because the SDK does not expose the Idempotency-Held response header: the
+// because the SDK does not expose the X-Idempotency-Held response header: the
 // same transition still in progress, or the opposite transition that already
 // won (for 300 seconds after it; past that window the call answers 0099).
 //
