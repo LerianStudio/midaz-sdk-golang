@@ -870,3 +870,61 @@ func TestUpdateLedgerSettingsInput_WithCrossLedgerEnabledNilReceiver(t *testing.
 
 	assert.Nil(t, input.WithCrossLedgerEnabled(true))
 }
+
+// TestUpdateLedgerSettingsInput_Balances pins the balances patch block: a
+// patch that sets only the retention is a change and goes out as exactly that
+// block, an explicit 0 survives omitempty, and a balances block without a
+// value is still an empty patch.
+func TestUpdateLedgerSettingsInput_Balances(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    *UpdateLedgerSettingsInput
+		wantErr  string
+		wantJSON string
+	}{
+		{
+			name:     "only balances retention",
+			input:    NewUpdateLedgerSettingsInput().WithBalancesDeletedRetentionDays(30),
+			wantJSON: `{"balances":{"deletedRetentionDays":30}}`,
+		},
+		{
+			name:     "explicit zero balances retention",
+			input:    NewUpdateLedgerSettingsInput().WithBalancesDeletedRetentionDays(0),
+			wantJSON: `{"balances":{"deletedRetentionDays":0}}`,
+		},
+		{
+			name:     "balances retention with an accounting flag",
+			input:    NewUpdateLedgerSettingsInput().WithBalancesDeletedRetentionDays(30).WithRequireHolder(true),
+			wantJSON: `{"accounting":{"requireHolder":true},"balances":{"deletedRetentionDays":30}}`,
+		},
+		{
+			name:    "balances block without deletedRetentionDays is rejected as empty",
+			input:   &UpdateLedgerSettingsInput{Balances: &UpdateLedgerSettingsBalancesInput{}},
+			wantErr: "empty update payload not allowed",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.input.Validate()
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+
+			data, err := json.Marshal(tt.input)
+			require.NoError(t, err)
+
+			assert.JSONEq(t, tt.wantJSON, string(data))
+		})
+	}
+}
+
+func TestUpdateLedgerSettingsInput_WithBalancesDeletedRetentionDaysNilReceiver(t *testing.T) {
+	var input *UpdateLedgerSettingsInput
+
+	assert.Nil(t, input.WithBalancesDeletedRetentionDays(30))
+}
