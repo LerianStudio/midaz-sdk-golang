@@ -211,6 +211,10 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | `IsFeeDebtRecordPending(err)` | `0529` | 409 | The pending fee debts the transaction touches have not finished being recorded. Nothing moved and nothing is reapplied. |
 | `IsAccountPlanFeeMatchAmbiguous(err)` | `0548` | 422 | More than one fee of the account plan matches the transaction. |
 | `IsOverdraftLimitBelowUsage(err)` | `0173` | 422 | The new overdraft limit is below the amount currently used. |
+| `IsAccountBlocked(err)` | `0502` | 422 | A source or destination account of the transaction is blocked. The code does not say which leg. |
+| `IsAccountTransactionRestricted(err)` | `0024` | 422 | The send or receive permission of a balance of the transaction refuses the movement. Not an account block. |
+| `IsAccountClosed(err)` | `0519` | 422 | An account of the operation is closed. Unblocking it does not reopen it. |
+| `IsAccountingRouteRefusal(err)` | `0101`–`0106`, `0114`–`0117`, `0152`, `0155`, `0157`, `0158`, `0492` | 400, 404 or 422 | An accounting route refused the transaction. Family predicate over a closed list of 15 codes. |
 
 `IsHolderNotFound` is distinct from the generic `IsNotFoundError`: it pins the CRM holder resource specifically, so a caller can tell "the holder you referenced is missing" apart from any other 404.
 
@@ -252,6 +256,39 @@ The ledger codes from Midaz 4.2 to 4.6 have no override either: the SDK classifi
 `0570` is the one to handle with care: `Retryable()` being `true` does not mean the write did not happen. A final `0542` or `0567` on a write does not prove it either. The SDK returns only the last attempt's answer, so when it retried a write (one with `X-Idempotency`, or a keyless create the ledger dedupes by body) and an earlier attempt of the same call answered `0570` or lost its response, the final error can be `0542` or `0567` although the write happened. Treat any final 503 on a write the SDK retried as possibly applied. For a read, or a write sent once, the server's meaning stands: `0542` means the balance state is temporarily unavailable, and `0567` means a store refused the connection and nothing reached it.
 
 To resend a write that may have been applied, reuse the same idempotency key (`sdkctx.WithIdempotencyKey`) and the same body within the key's retention: the ledger holds the key for `X-TTL` seconds (`sdkctx.WithIdempotencyTTL`), 300 seconds by default and at most 604800 seconds (7 days; a larger `X-TTL` is capped without an error), and answers a resend in that window with the recorded result. While the original request is still in flight, the resend answers `0084` (409, `IsIdempotencyError`) instead: nothing was posted twice, so wait and check the transaction state. Past that window the ledger decides the resend as a new transaction, so check the transaction state instead, as you would for a write sent without a key. A key the SDK generates (`midaz.WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`) stays inside the SDK, and a new call mints a new one: supply your own stable key with `sdkctx.WithIdempotencyKey` (or the input's `IdempotencyKey` field) when you may need to resend.
+
+The refusal codes, with which the ledger refuses a posting because of the account, the balance or the accounting route, have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. None of them is retryable, and the SDK does not resend them with its default retry policy. Sending the same request again gets the same refusal until the account, the balance or the route configuration changes. The four refusal predicates read only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and do not check the HTTP status; a caller that wants to set aside other statuses checks them on top.
+
+| Code | Constant | Predicate | HTTP status | Category | `Retryable()` | What the caller does |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0502` | `APICodeAccountBlocked` | `IsAccountBlocked` | 422 | `unprocessable` | `false` | Unblock the account, then send the transaction again. |
+| `0024` | `APICodeAccountStatusTransactionRestriction` | `IsAccountTransactionRestricted` | 422 | `unprocessable` | `false` | Enable the balance's `allowSending` or `allowReceiving` permission. Unblocking the account does not resolve it. |
+| `0519` | `APICodeAccountClosed` | `IsAccountClosed` | 422 | `unprocessable` | `false` | Do not send it again: a closed account accepts no further movements, and unblocking it does not reopen it. |
+| `0492` | `APICodeOverdraftRouteNotConfigured` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Configure an overdraft accounting entry on the operation route. |
+| `0101` | `APICodeOperationRouteNotFound` | `IsAccountingRouteRefusal` | 404 | `not_found` | `false` | Use an operation route that exists. Also answered by a read, update or delete of an operation route that does not exist. |
+| `0102` | `APICodeNoOperationRoutesFound` | `IsAccountingRouteRefusal` | 404 | `not_found` | `false` | Review the search criteria or create the operation routes. |
+| `0103` | `APICodeInvalidOperationRouteType` | `IsAccountingRouteRefusal` | 400 | `validation` | `false` | Use `source`, `destination` or `bidirectional` as the operation route type. |
+| `0104` | `APICodeMissingOperationRoutes` | `IsAccountingRouteRefusal` | 400 | `validation` | `false` | Include at least one operation route of each type (debit and credit). |
+| `0105` | `APICodeTransactionRouteNotFound` | `IsAccountingRouteRefusal` | 404 | `not_found` | `false` | Use a transaction route that exists. Also answered by a read, update or delete of a transaction route that does not exist, and by a fee configuration that names one. |
+| `0106` | `APICodeNoTransactionRoutesFound` | `IsAccountingRouteRefusal` | 404 | `not_found` | `false` | Review the search criteria or create the transaction routes. |
+| `0114` | `APICodeTransactionRouteNotInformed` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Inform the transaction route: route validation is enabled on the ledger. |
+| `0115` | `APICodeInvalidTransactionRouteID` | `IsAccountingRouteRefusal` | 400 | `validation` | `false` | Send the transaction route ID as a valid UUID. |
+| `0116` | `APICodeAccountingRouteCountMismatch` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Match the transaction's operations to the source and destination operation routes of the transaction route. |
+| `0117` | `APICodeAccountingRouteNotFound` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Use operation routes that belong to the transaction route. |
+| `0152` | `APICodeDirectionRouteMismatch` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Match each operation's direction to the operation type of its route. |
+| `0155` | `APICodeInvalidRouteAction` | `IsAccountingRouteRefusal` | 400 | `validation` | `false` | Send a valid route action. |
+| `0157` | `APICodeNoRoutesForAction` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Configure operation routes for the action on the transaction route. |
+| `0158` | `APICodeTooManyOperationRoutes` | `IsAccountingRouteRefusal` | 400 | `validation` | `false` | Reduce the number of operation routes. |
+
+`IsAccountBlocked` matches only `0502` and does not say which leg was refused: a blocked source and a blocked destination answer the same status and code. `0024` is not an account block. The server's message speaks of account status, but the server raises it only from the balance send and receive permission check, so unblocking the account does not resolve it, and `IsAccountBlocked` does not match it. A consumer that wants to treat both as a blocked movement combines the two predicates:
+
+```go
+if sdkerrors.IsAccountBlocked(err) || sdkerrors.IsAccountTransactionRestricted(err) {
+    // The account is blocked, or a balance does not permit the movement.
+}
+```
+
+`IsAccountingRouteRefusal` is a family predicate over a closed list of 15 codes: `0101`, `0102`, `0103`, `0104`, `0105`, `0106`, `0114`, `0115`, `0116`, `0117`, `0152`, `0155`, `0157`, `0158` and `0492`. Other route codes, such as `0150` and `0255`, do not match, and a route code the server adds later matches only once a new SDK version adds it to the list. The predicate decides by the code alone, and `0101` and `0105` are also answered by a read, update or delete of an operation or transaction route that does not exist (`0105` also by a fee configuration that names one), so it reports `true` on those calls too. The call made tells them apart, and `IsNotFoundError` stays `true` for both.
 
 ### Feature-availability sentinel
 

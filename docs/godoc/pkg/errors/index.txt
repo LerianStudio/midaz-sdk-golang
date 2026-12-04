@@ -161,6 +161,7 @@ const APICodeSkipNotPermitted = "0490" ...
 const APICodeBalanceStateUnavailable = "0542" ...
 const APICodeParentTransactionIDNotFound = "0021" ...
 const APICodePartnerOtherTenant = "AUT-1016" ...
+const APICodeAccountStatusTransactionRestriction = "0024" ...
 var ErrValidation = &Error{ ... } ...
 var ErrFeatureNotAvailable = errors.New("feature not available")
 func APICodeSuffix(code string) string
@@ -181,8 +182,12 @@ func GetStatusCode(err error) int
 func HTTPRequestSent(err error) bool
 func HTTPResponseReceived(err error) bool
 func IsAccountAdministrativeOperationInProgress(err error) bool
+func IsAccountBlocked(err error) bool
+func IsAccountClosed(err error) bool
 func IsAccountEligibilityError(err error) bool
 func IsAccountPlanFeeMatchAmbiguous(err error) bool
+func IsAccountTransactionRestricted(err error) bool
+func IsAccountingRouteRefusal(err error) bool
 func IsAssetMismatchError(err error) bool
 func IsAuthError(err error) bool
 func IsAuthenticationError(err error) bool
