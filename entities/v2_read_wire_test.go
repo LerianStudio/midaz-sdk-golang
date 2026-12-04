@@ -187,12 +187,74 @@ func TestV2LedgerSettingsDecodeCrossLedger(t *testing.T) {
 	}
 }
 
-// TestV2LedgerSettingsDecodeRealMidazResponse decodes a settings body captured
-// verbatim from a Midaz server that reports crossLedger.
+// TestV2LedgerSettingsDecodeBalances guards the optional balances block.
 //
-// The body also carries fields the SDK does not model (tracer.flow and the
-// balances block); the decode must ignore them rather than fail, and still hand
-// back crossLedger with the value the server sent.
+// The block is a pointer so that "the server did not report it" (nil, a server
+// older than v4.5.0) stays distinct from "the ledger keeps deleted balances
+// forever" (DeletedRetentionDays 0). A decode that fabricated a zero block for
+// an older server would read as a deliberate setting the server never sent.
+func TestV2LedgerSettingsDecodeBalances(t *testing.T) {
+	const blocks = `"accounting":{"requireHolder":true,"validateAccountType":true,"validateRoutes":true},` +
+		`"overrides":{"allowFeeSkip":true,"allowHolderSkip":true,"allowTracerSkip":true},` +
+		`"tracer":{"failPosture":"strict","mode":"sync","timeoutMs":1500}`
+
+	cases := []struct {
+		name string
+		body string
+		want *models.BalanceRetentionSettings
+	}{
+		{
+			name: "retention reported",
+			body: `{` + blocks + `,"balances":{"deletedRetentionDays":30}}`,
+			want: &models.BalanceRetentionSettings{DeletedRetentionDays: 30},
+		},
+		{
+			name: "zero retention reported",
+			body: `{` + blocks + `,"balances":{"deletedRetentionDays":0}}`,
+			want: &models.BalanceRetentionSettings{DeletedRetentionDays: 0},
+		},
+		{
+			name: "absent on a server without the block",
+			body: `{` + blocks + `}`,
+			want: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			settings, err := newLedgersV2Facade(newTestLedgerClient(t, emptyBodyServer(t, http.StatusOK, tc.body)), true).
+				GetSettings(context.Background(), v2Org, v2UUIDA)
+			if err != nil {
+				t.Fatalf("GetSettings: %v", err)
+			}
+
+			if (settings.Balances != nil) != (tc.want != nil) {
+				t.Fatalf("balances = %+v, want %+v — nil only when the server did not report the block", settings.Balances, tc.want)
+			}
+
+			if tc.want != nil && settings.Balances.DeletedRetentionDays != tc.want.DeletedRetentionDays {
+				t.Fatalf("balances.deletedRetentionDays = %d, want %d", settings.Balances.DeletedRetentionDays, tc.want.DeletedRetentionDays)
+			}
+
+			want := models.LedgerSettings{
+				Accounting: models.AccountingValidation{RequireHolder: true, ValidateAccountType: true, ValidateRoutes: true},
+				Overrides:  models.OverridePolicy{AllowFeeSkip: true, AllowHolderSkip: true, AllowTracerSkip: true},
+				Tracer:     models.TracerSettings{FailPosture: "strict", Mode: "sync", TimeoutMs: 1500},
+			}
+
+			if settings.Accounting != want.Accounting || settings.Overrides != want.Overrides || settings.Tracer != want.Tracer {
+				t.Fatalf("settings = %+v, want the three blocks the server sent: %+v", settings, want)
+			}
+		})
+	}
+}
+
+// TestV2LedgerSettingsDecodeRealMidazResponse decodes a settings body captured
+// verbatim from a Midaz server that reports crossLedger and balances.
+//
+// The body also carries a field the SDK does not model (tracer.flow); the
+// decode must ignore it rather than fail, and still hand back crossLedger and
+// balances with the values the server sent.
 func TestV2LedgerSettingsDecodeRealMidazResponse(t *testing.T) {
 	const body = `{"accounting":{"validateAccountType":false,"validateRoutes":false,"requireHolder":false},"tracer":{"mode":"off","failPosture":"closed","timeoutMs":250,"flow":"reserve"},"overrides":{"allowFeeSkip":false,"allowTracerSkip":false,"allowHolderSkip":false},"crossLedger":{"enabled":true},"balances":{"deletedRetentionDays":0}}`
 
@@ -204,6 +266,10 @@ func TestV2LedgerSettingsDecodeRealMidazResponse(t *testing.T) {
 
 	if settings.CrossLedger == nil || !settings.CrossLedger.Enabled {
 		t.Fatalf("crossLedger = %+v, want a block with enabled=true", settings.CrossLedger)
+	}
+
+	if settings.Balances == nil || settings.Balances.DeletedRetentionDays != 0 {
+		t.Fatalf("balances = %+v, want a block with deletedRetentionDays=0", settings.Balances)
 	}
 
 	if settings.Tracer.Mode != "off" || settings.Tracer.FailPosture != "closed" || settings.Tracer.TimeoutMs != 250 {
