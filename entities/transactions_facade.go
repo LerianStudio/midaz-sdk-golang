@@ -11,6 +11,7 @@ import (
 	"iter"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
@@ -552,12 +553,16 @@ func (f *transactionsFacade) All(ctx context.Context, orgID, ledgerID string, op
 // TransactionsListOpts answers "how many transactions today", which a caller
 // reading it as the ledger total will misread — and the number looks plausible.
 //
-// To count any other span, set StartDate and EndDate as YYYY-MM-DD — the SAME
-// format List takes, from the same opts struct. Both bounds name a WHOLE day and
-// both are inclusive: 2026-01-01 to 2026-01-31 counts from the first instant of
-// January 1st through the last instant of January 31st. (The endpoint itself
-// parses RFC3339 rather than YYYY-MM-DD; countTransactionsParams widens the days
-// to the boundary instants, so the caller never carries two date formats.)
+// To count any other span, set StartDate and EndDate in the SAME formats List
+// takes, from the same opts struct: a pure date (YYYY-MM-DD) or a date-time in
+// RFC3339 (with "Z" or an offset), YYYY-MM-DDTHH:MM:SS or YYYY-MM-DD HH:MM:SS,
+// where a value without a zone is read as UTC. The two bounds may use different
+// formats. A pure date names a WHOLE day and both bounds are inclusive:
+// 2026-01-01 to 2026-01-31 counts from the first instant of January 1st through
+// the last instant of January 31st. A date-time bound names that exact instant.
+// (countTransactionsParams sends every bound as an RFC3339 instant, because a
+// Midaz ledger before v4.5.0 accepts only RFC3339 on this endpoint, so the caller
+// never carries two date formats.)
 //
 // It calls the LOWER-LEVEL raw CountTransactionsByFilters (returning the raw
 // *http.Response) rather than the generated WithResponse variant on purpose: a
@@ -656,12 +661,12 @@ func listTransactionsParams(opts models.TransactionsListOpts) *genledger.GetAllT
 
 // The instants a named DAY widens to on the count endpoint.
 //
-// The count endpoint strict-parses its dates as RFC3339
+// A Midaz ledger before v4.5.0 strict-parses the count dates as RFC3339
 // (count_transactions_by_filters.go:57 and 69, time.Parse(time.RFC3339, ...)),
-// while every list on this plane takes YYYY-MM-DD (httputils.go:176). Callers
-// pass ONE opts struct to both, so the SDK keeps ONE caller-facing format —
-// YYYY-MM-DD — and widens it here rather than making the same two fields mean
-// different things depending on which method reads them.
+// while every list on this plane also takes a pure YYYY-MM-DD date. Callers pass
+// ONE opts struct to both, so the SDK keeps ONE set of caller-facing formats and
+// widens a pure date here rather than making the same two fields mean different
+// things depending on which method reads them.
 //
 // The chosen instants are the server's own: with no dates at all buildCountFilter
 // fills start = today 00:00:00 UTC and end = today 23:59:59.999999999 UTC
@@ -678,9 +683,11 @@ const (
 // honors (status/route/start_date/end_date). Cursor/limit/sort do not apply to
 // a count. Shared by both surfaces: countTransactionsV2Params delegates here.
 //
-// The date pair arrives as YYYY-MM-DD — opts.Validate() has already proved that,
-// and Count is the only caller — and leaves widened to the day boundaries the
-// endpoint's RFC3339 parser needs.
+// The date pair arrives in a format models.ParseDateRangeBound recognizes —
+// opts.Validate() has already proved that, and Count is the only caller. A pure
+// date leaves widened to the day boundaries above, byte for byte as before; a
+// date-time leaves as the same instant in RFC3339 UTC, so a ledger that accepts
+// only RFC3339 on this endpoint still parses it.
 func countTransactionsParams(opts models.TransactionsListOpts) *genledger.CountTransactionsByFiltersParams {
 	params := &genledger.CountTransactionsByFiltersParams{}
 
@@ -693,14 +700,37 @@ func countTransactionsParams(opts models.TransactionsListOpts) *genledger.CountT
 	}
 
 	if opts.StartDate != "" {
-		params.StartDate = strPtr(opts.StartDate + countStartOfDayUTC)
+		params.StartDate = strPtr(countDateBound(opts.StartDate, countStartOfDayUTC))
 	}
 
 	if opts.EndDate != "" {
-		params.EndDate = strPtr(opts.EndDate + countEndOfDayUTC)
+		params.EndDate = strPtr(countDateBound(opts.EndDate, countEndOfDayUTC))
 	}
 
 	return params
+}
+
+// countDateBound renders one count date bound for the wire. A pure date gets
+// daySuffix appended, unchanged from the pure-date-only behavior; a date-time is
+// re-emitted as the same instant in RFC3339 UTC. A value that does not parse
+// (unreachable after opts.Validate()) goes through as written, and so does an
+// offset value whose UTC year would leave 0..9999, which RFC3339 cannot spell.
+func countDateBound(value, daySuffix string) string {
+	instant, hasTime, err := models.ParseDateRangeBound(value, false)
+	if err != nil {
+		return value
+	}
+
+	if !hasTime {
+		return value + daySuffix
+	}
+
+	utc := instant.UTC()
+	if utc.Year() < 0 || utc.Year() > 9999 {
+		return value
+	}
+
+	return utc.Format(time.RFC3339Nano)
 }
 
 // applyIdempotency stamps the resolved key/TTL onto a generated create's params
