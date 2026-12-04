@@ -212,6 +212,7 @@ func IsNilInterfaceValue(value any) bool
 func IsNotFoundError(err error) bool
 func IsOverdraftLimitBelowUsage(err error) bool
 func IsPartnerRefusal(err error) bool
+func IsPendingTransactionLocked(err error) bool
 func IsRateLimitError(err error) bool
 func IsResponseDecodeError(err error) bool
 func IsRevertAlreadyExistsError(err error) bool
@@ -219,6 +220,7 @@ func IsSensitiveFieldName(name string) bool
 func IsSkipNotPermitted(err error) bool
 func IsStatusPreconditionError(err error) bool
 func IsTimeoutError(err error) bool
+func IsTransactionAlreadyTransitioned(err error) bool
 func IsTransactionBatchInputLegsLimitExceeded(err error) bool
 func IsTransactionOutcomeUncertain(err error) bool
 func IsTransactionReservationDenied(err error) bool

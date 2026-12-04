@@ -77,6 +77,8 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"ambiguous-revert", sdkerrors.APICodeAmbiguousRevert, srvconst.ErrTransactionAmbiguous},
 		{"parent-id-same-id", sdkerrors.APICodeParentIDSameID, srvconst.ErrParentIDSameID},
 		{"status-precondition", sdkerrors.APICodeStatusPreconditionFailed, srvconst.ErrCommitTransactionNotPending},
+		{"pending-transaction-locked", sdkerrors.APICodePendingTransactionLocked, srvconst.ErrPendingTransactionLocked},
+		{"transaction-already-transitioned", sdkerrors.APICodeTransactionAlreadyTransitioned, srvconst.ErrTransactionAlreadyTransitioned},
 		{"revert-only-bidirectional", sdkerrors.APICodeRevertOnlyBidirectional, srvconst.ErrRevertOnlyBidirectional},
 		{"holder-not-found", sdkerrors.APICodeHolderNotFound, srvconst.ErrHolderNotFound},
 		{"holder-required", sdkerrors.APICodeHolderRequired, srvconst.ErrHolderRequired},
