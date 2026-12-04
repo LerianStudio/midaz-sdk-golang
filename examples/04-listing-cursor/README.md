@@ -36,7 +36,9 @@ than a silent full scan.
 window is **today**, not the ledger: leave the dates unset and the server
 fills in the current UTC day. Both dates take the same spellings `List`
 takes: a `YYYY-MM-DD` day, as in this example, names a whole, inclusive day,
-and a date-time such as RFC 3339 names that exact instant.
+and a date-time such as RFC 3339 names that exact instant, except an end at
+`00:00:00` or `23:59:59` in its own offset, which the server reads as the
+whole day.
 
 ## When to use this pattern
 
