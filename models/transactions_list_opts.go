@@ -62,7 +62,8 @@ type TransactionsListOpts struct {
 //     same formats List takes: a YYYY-MM-DD date names a WHOLE day and both
 //     ends are inclusive, so 2026-01-01 through 2026-01-31 covers all of
 //     January; a date-time names that exact instant, read as UTC when it
-//     carries no zone.
+//     carries no zone, except an end at 00:00:00 or 23:59:59 in its own
+//     offset, which the server reads as the whole day.
 //
 // Read together: Status and Route are honoured on Count and refused on List; the
 // metadata predicate is honoured on List and refused on Count; ParentTransactionID
