@@ -29,8 +29,9 @@ type Ledger struct {
 // LedgerSettings is the SDK-native ledger settings response type. It mirrors the
 // generated wire shape: accounting validation, transaction-level override
 // policy, and tracer behavior are required blocks (non-pointer); the
-// cross-ledger block is optional (pointer) and omitted from the wire body when
-// nil, so a creation payload that does not set it is unchanged.
+// cross-ledger and balances blocks are optional (pointer) and omitted from the
+// wire body when nil, so a creation payload that does not set them is
+// unchanged.
 type LedgerSettings struct {
 	Accounting AccountingValidation `json:"accounting"`
 	Overrides  OverridePolicy       `json:"overrides"`
@@ -40,6 +41,13 @@ type LedgerSettings struct {
 	// is distinct from a block with Enabled false. Requires Midaz v4.1.0 or
 	// later.
 	CrossLedger *CrossLedgerSettings `json:"crossLedger,omitempty"`
+	// Balances reports how long deleted balances are kept before they are
+	// archived. It is nil when the server does not report the block, which is
+	// distinct from a block with DeletedRetentionDays 0. Because LedgerSettings
+	// is also CreateLedgerInput.Settings, settings read from a ledger and reused
+	// in a creation payload carry the retention along. Requires Midaz v4.5.0 or
+	// later.
+	Balances *BalanceRetentionSettings `json:"balances,omitempty"`
 }
 
 // CrossLedgerSettings is the cross-ledger settings block of a ledger. Requires
@@ -48,6 +56,15 @@ type CrossLedgerSettings struct {
 	// Enabled reports whether the ledger may take part in cross-ledger
 	// transactions.
 	Enabled bool `json:"enabled"`
+}
+
+// BalanceRetentionSettings is the balances settings block of a ledger. Requires
+// Midaz v4.5.0 or later.
+type BalanceRetentionSettings struct {
+	// DeletedRetentionDays is how many days a deleted balance is kept before it
+	// is archived. The server accepts 0 to 3650 whole days; 0 keeps deleted
+	// balances forever.
+	DeletedRetentionDays int64 `json:"deletedRetentionDays"`
 }
 
 // AccountingValidation is the accounting-related validation settings struct.
@@ -101,9 +118,18 @@ type UpdateLedgerSettingsCrossLedgerInput struct {
 	Enabled *bool `json:"enabled,omitempty"`
 }
 
+// UpdateLedgerSettingsBalancesInput is the partial balances settings payload.
+// Requires Midaz v4.5.0 or later.
+type UpdateLedgerSettingsBalancesInput struct {
+	// DeletedRetentionDays sets how many days a deleted balance is kept before
+	// it is archived. The server accepts 0 to 3650 whole days; 0 keeps deleted
+	// balances forever.
+	DeletedRetentionDays *int64 `json:"deletedRetentionDays,omitempty"`
+}
+
 // UpdateLedgerSettingsInput is the partial ledger settings patch payload. It
-// carries the accounting, overrides, tracer and crossLedger settings blocks;
-// each is omitted from the wire body until a setter touches it.
+// carries the accounting, overrides, tracer, crossLedger and balances settings
+// blocks; each is omitted from the wire body until a setter touches it.
 type UpdateLedgerSettingsInput struct {
 	Accounting *UpdateLedgerSettingsAccountingInput `json:"accounting,omitempty"`
 	Overrides  *UpdateLedgerSettingsOverridesInput  `json:"overrides,omitempty"`
@@ -111,6 +137,9 @@ type UpdateLedgerSettingsInput struct {
 	// CrossLedger is the cross-ledger block. Requires Midaz v4.1.0 or later;
 	// an older server rejects a patch that carries it.
 	CrossLedger *UpdateLedgerSettingsCrossLedgerInput `json:"crossLedger,omitempty"`
+	// Balances is the balances retention block. Requires Midaz v4.5.0 or
+	// later; an older server rejects a patch that carries it.
+	Balances *UpdateLedgerSettingsBalancesInput `json:"balances,omitempty"`
 }
 
 // NewUpdateLedgerSettingsInput creates a new empty ledger settings patch.
@@ -269,31 +298,88 @@ func (input *UpdateLedgerSettingsInput) WithCrossLedgerEnabled(enabled bool) *Up
 	return input
 }
 
+// WithBalancesDeletedRetentionDays sets the balances deletedRetentionDays, the
+// number of days a deleted balance is kept before it is archived. The server
+// accepts 0 to 3650 whole days; 0 keeps deleted balances forever and is sent
+// explicitly. The SDK does not validate the range: the server answers a value
+// outside it with a 400 and code 0176. Requires Midaz v4.5.0 or later; an older
+// server rejects the field with a validation error.
+func (input *UpdateLedgerSettingsInput) WithBalancesDeletedRetentionDays(days int64) *UpdateLedgerSettingsInput {
+	if input == nil {
+		return nil
+	}
+
+	if input.Balances == nil {
+		input.Balances = &UpdateLedgerSettingsBalancesInput{}
+	}
+
+	input.Balances.DeletedRetentionDays = &days
+
+	return input
+}
+
+// hasChanges reports whether any accounting field has been set.
+func (input *UpdateLedgerSettingsAccountingInput) hasChanges() bool {
+	if input == nil {
+		return false
+	}
+
+	return input.RequireHolder != nil ||
+		input.ValidateAccountType != nil ||
+		input.ValidateRoutes != nil
+}
+
+// hasChanges reports whether any override-policy field has been set.
+func (input *UpdateLedgerSettingsOverridesInput) hasChanges() bool {
+	if input == nil {
+		return false
+	}
+
+	return input.AllowFeeSkip != nil ||
+		input.AllowHolderSkip != nil ||
+		input.AllowTracerSkip != nil
+}
+
+// hasChanges reports whether any tracer field has been set.
+func (input *UpdateLedgerSettingsTracerInput) hasChanges() bool {
+	if input == nil {
+		return false
+	}
+
+	return input.FailPosture != nil ||
+		input.Mode != nil ||
+		input.TimeoutMs != nil
+}
+
+// hasChanges reports whether the cross-ledger enabled flag has been set.
+func (input *UpdateLedgerSettingsCrossLedgerInput) hasChanges() bool {
+	if input == nil {
+		return false
+	}
+
+	return input.Enabled != nil
+}
+
+// hasChanges reports whether the balances retention has been set.
+func (input *UpdateLedgerSettingsBalancesInput) hasChanges() bool {
+	if input == nil {
+		return false
+	}
+
+	return input.DeletedRetentionDays != nil
+}
+
 // hasChanges reports whether any field on the patch has been set.
 func (input *UpdateLedgerSettingsInput) hasChanges() bool {
 	if input == nil {
 		return false
 	}
 
-	if input.Accounting != nil && (input.Accounting.RequireHolder != nil ||
-		input.Accounting.ValidateAccountType != nil ||
-		input.Accounting.ValidateRoutes != nil) {
-		return true
-	}
-
-	if input.Overrides != nil && (input.Overrides.AllowFeeSkip != nil ||
-		input.Overrides.AllowHolderSkip != nil ||
-		input.Overrides.AllowTracerSkip != nil) {
-		return true
-	}
-
-	if input.Tracer != nil && (input.Tracer.FailPosture != nil ||
-		input.Tracer.Mode != nil ||
-		input.Tracer.TimeoutMs != nil) {
-		return true
-	}
-
-	return input.CrossLedger != nil && input.CrossLedger.Enabled != nil
+	return input.Accounting.hasChanges() ||
+		input.Overrides.hasChanges() ||
+		input.Tracer.hasChanges() ||
+		input.CrossLedger.hasChanges() ||
+		input.Balances.hasChanges()
 }
 
 // Validate validates the UpdateLedgerSettingsInput fields.

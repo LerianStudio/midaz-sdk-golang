@@ -158,7 +158,7 @@ Important path groups:
 
 - Organizations: `/organizations`, `/organizations/{id}`
 - Ledgers: `/organizations/{organizationID}/ledgers`, `/organizations/{organizationID}/ledgers/{ledgerID}`
-- Ledger settings: `/organizations/{organizationID}/ledgers/{ledgerID}/settings` with `GET` and `PATCH` for the `accounting`, `overrides`, `tracer`, and `crossLedger` (Midaz v4.1.0+) blocks.
+- Ledger settings: `/organizations/{organizationID}/ledgers/{ledgerID}/settings` with `GET` and `PATCH` for the `accounting`, `overrides`, `tracer`, `crossLedger` (Midaz v4.1.0+), and `balances` (Midaz v4.5.0+) blocks.
 - Accounts: `/organizations/{organizationID}/ledgers/{ledgerID}/accounts`, `/organizations/{organizationID}/ledgers/{ledgerID}/accounts/{accountID}`, `/organizations/{organizationID}/ledgers/{ledgerID}/accounts/alias/{alias}`, `/organizations/{organizationID}/ledgers/{ledgerID}/accounts/external/{assetCode}`
   - **/v2 only**, since v4.6.0: `POST /v2/organizations/{organizationID}/ledgers/{ledgerID}/accounts/{accountID}/close` (`closeAccountV2`), which `V2.Accounts.Close` calls with no body and decides on the status alone through `deleteResource`, and `POST /v2/organizations/{organizationID}/ledgers/{ledgerID}/accounts/block-exceptions` (`createAccountBlockExceptionsV2`), which `V2.Accounts.CreateBlockExceptions` calls through `CreateAccountBlockExceptionsV2WithBody` with the marshalled `models.CreateAccountBlockExceptionsInput`. Both calls pass no request editor, so neither carries `X-Idempotency` and the retry layer sends each once; both are listed in `unstampedWrites` of the idempotency stamp scan.
 - Balances: `/organizations/{organizationID}/ledgers/{ledgerID}/balances`, `/organizations/{organizationID}/ledgers/{ledgerID}/balances/{balanceID}`, `/organizations/{organizationID}/ledgers/{ledgerID}/balances/{balanceID}/history?date={date}`, `/organizations/{organizationID}/ledgers/{ledgerID}/balances/metrics/totals?balance_key={key}&asset_code={code}` (Midaz v4.4.0+, `getBalanceTotals` and `getBalanceTotalsV2`)
@@ -203,7 +203,7 @@ Common builders:
 - `models.NewUpdateOrganizationInput()`
 - `models.NewCreateLedgerInput(name)`
 - `models.NewUpdateLedgerInput()`
-- `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, and `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field).
+- `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field), and `WithBalancesDeletedRetentionDays(days int64)` (Midaz v4.5.0+; an older server refuses the field). The server accepts 0 to 3650 whole days for the retention, and 0 keeps deleted balances forever and is sent explicitly; the SDK does not check the range, and the server refuses a value outside it with `400` and code `0176`.
 - `models.NewCreateAccountInput(name, assetCode, accountType)`
 - `models.NewUpdateAccountInput()`
 - `models.NewCreateAccountTypeInput(name, keyValue)` with `WithDescription`, `WithDefaultDirection` ("credit" or "debit", Midaz v4.0.0+), and `WithMetadata`.

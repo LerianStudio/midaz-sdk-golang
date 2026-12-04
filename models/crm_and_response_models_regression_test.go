@@ -81,6 +81,13 @@ func TestCRMAndResponseModelsLedgerSettingsExplicitFalseCrossLedgerSerializes(t 
 	assert.JSONEq(t, `{"crossLedger":{"enabled":false}}`, string(data))
 }
 
+func TestCRMAndResponseModelsLedgerSettingsExplicitZeroBalancesRetentionSerializes(t *testing.T) {
+	data, err := json.Marshal(NewUpdateLedgerSettingsInput().WithBalancesDeletedRetentionDays(0))
+	require.NoError(t, err)
+
+	assert.JSONEq(t, `{"balances":{"deletedRetentionDays":0}}`, string(data))
+}
+
 // TestErrorResponseJSONContract historically pinned down the
 // JSON shape of the legacy models.ErrorResponse public type. v3
 // Batch 8E removed that type — the canonical SDK error shape is
