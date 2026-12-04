@@ -162,8 +162,8 @@ func (f *ledgersFacade) Delete(ctx context.Context, orgID, id string) error {
 }
 
 // GetSettings retrieves the settings for a ledger (accounting, overrides,
-// tracer, and crossLedger when the server reports it), normalized into the
-// public model.
+// tracer, and crossLedger and balances when the server reports them),
+// normalized into the public model.
 func (f *ledgersFacade) GetSettings(ctx context.Context, orgID, id string) (*models.LedgerSettings, error) {
 	const operation = "Ledgers.GetSettings"
 
