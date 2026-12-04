@@ -343,9 +343,11 @@ func marshalWithOperationRouteLinks(body any, links []TransactionRouteLink) ([]b
 		return nil, err
 	}
 
+	// bytes.Buffer writes never fail; the results are discarded explicitly,
+	// as the repository does for its strings.Builder writes.
 	var out bytes.Buffer
 
-	out.WriteByte('{')
+	_ = out.WriteByte('{')
 
 	for first := true; decoder.More(); first = false {
 		token, err := decoder.Token()
@@ -369,20 +371,20 @@ func marshalWithOperationRouteLinks(body any, links []TransactionRouteLink) ([]b
 		}
 
 		if !first {
-			out.WriteByte(',')
+			_ = out.WriteByte(',')
 		}
 
-		out.Write(keyJSON)
-		out.WriteByte(':')
+		_, _ = out.Write(keyJSON)
+		_ = out.WriteByte(':')
 
 		if key == "operationRoutes" {
-			out.Write(linksJSON)
+			_, _ = out.Write(linksJSON)
 		} else {
-			out.Write(value)
+			_, _ = out.Write(value)
 		}
 	}
 
-	out.WriteByte('}')
+	_ = out.WriteByte('}')
 
 	return out.Bytes(), nil
 }
