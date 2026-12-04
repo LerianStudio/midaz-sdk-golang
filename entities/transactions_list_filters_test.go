@@ -499,25 +499,33 @@ func TestTransactionCountTakesADateTimeRange(t *testing.T) {
 					t.Fatalf("Count: %v", err)
 				}
 
-				for key, want := range map[string]string{"start_date": tt.wantStart, "end_date": tt.wantEnd} {
-					if want == "" {
-						if got.Has(key) {
-							t.Fatalf("%s must be omitted when unset, got %q", key, got.Get(key))
-						}
-
-						continue
-					}
-
-					if got.Get(key) != want {
-						t.Fatalf("%s = %q, want %q", key, got.Get(key), want)
-					}
-
-					if _, err := time.Parse(time.RFC3339, got.Get(key)); err != nil {
-						t.Fatalf("%s = %q does not parse as RFC3339: %v", key, got.Get(key), err)
-					}
-				}
+				assertCountDateParam(t, got, "start_date", tt.wantStart)
+				assertCountDateParam(t, got, "end_date", tt.wantEnd)
 			})
 		}
+	}
+}
+
+// assertCountDateParam checks one date key of a captured Count query: an empty
+// want means the key must be absent; otherwise the value must equal want and
+// parse as RFC3339.
+func assertCountDateParam(t *testing.T, got url.Values, key, want string) {
+	t.Helper()
+
+	if want == "" {
+		if got.Has(key) {
+			t.Fatalf("%s must be omitted when unset, got %q", key, got.Get(key))
+		}
+
+		return
+	}
+
+	if got.Get(key) != want {
+		t.Fatalf("%s = %q, want %q", key, got.Get(key), want)
+	}
+
+	if _, err := time.Parse(time.RFC3339, got.Get(key)); err != nil {
+		t.Fatalf("%s = %q does not parse as RFC3339: %v", key, got.Get(key), err)
 	}
 }
 
