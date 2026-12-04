@@ -1,0 +1,23 @@
+package accounts // import "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/accounts"
+
+Package accounts provides account management utilities for the Midaz SDK.
+
+This package contains functions for common operations when working with Midaz
+accounts: - Account management (filtering, finding, summarizing) - Balance
+formatting and reporting
+
+These utilities make it easier to work with account data models and perform
+common tasks without having to write boilerplate code.
+
+func FormatAccountSummary(account *Account) string
+func GetAccountIdentifier(account *Account) string
+type Account struct{ ... }
+    func FilterAccounts(accounts []Account, filters map[string]string) []Account
+    func FindAccountByAlias(accounts []Account, alias string) *Account
+    func FindAccountByID(accounts []Account, id string) *Account
+    func FindAccountsByAssetCode(accounts []Account, assetCode string) []Account
+    func FindAccountsByStatus(accounts []Account, status string) []Account
+type AccountBalanceSummary struct{ ... }
+    func GetAccountBalanceSummary(account *Account, balance *Balance) (AccountBalanceSummary, error)
+type Balance struct{ ... }
+type Status struct{ ... }

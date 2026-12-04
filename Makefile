@@ -345,7 +345,11 @@ godoc:
 	fi
 	@godoc -http=:6060
 
-# List of packages to generate documentation for
+# List of packages to generate documentation for.
+# pkg/version is deliberately left out: its `go doc` prints
+# `const Version = "<version>"`, which the release rewrites on every version
+# without regenerating the index, so check-godoc-drift would go red after each
+# release.
 PACKAGES := \
 	$(MODULE) \
 	$(MODULE)/entities \
@@ -364,7 +368,15 @@ PACKAGES := \
 	$(MODULE)/pkg/generator \
 	$(MODULE)/pkg/retry \
 	$(MODULE)/pkg/transaction \
-	$(MODULE)/pkg/performance
+	$(MODULE)/pkg/performance \
+	$(MODULE)/pkg/accounts \
+	$(MODULE)/pkg/conversion \
+	$(MODULE)/pkg/data \
+	$(MODULE)/pkg/integrity \
+	$(MODULE)/pkg/security \
+	$(MODULE)/pkg/serverversion \
+	$(MODULE)/pkg/stats \
+	$(MODULE)/pkg/utils
 
 godoc-static:
 	$(call print_header,"Generating static documentation")
