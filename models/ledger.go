@@ -318,35 +318,68 @@ func (input *UpdateLedgerSettingsInput) WithBalancesDeletedRetentionDays(days in
 	return input
 }
 
+// hasChanges reports whether any accounting field has been set.
+func (input *UpdateLedgerSettingsAccountingInput) hasChanges() bool {
+	if input == nil {
+		return false
+	}
+
+	return input.RequireHolder != nil ||
+		input.ValidateAccountType != nil ||
+		input.ValidateRoutes != nil
+}
+
+// hasChanges reports whether any override-policy field has been set.
+func (input *UpdateLedgerSettingsOverridesInput) hasChanges() bool {
+	if input == nil {
+		return false
+	}
+
+	return input.AllowFeeSkip != nil ||
+		input.AllowHolderSkip != nil ||
+		input.AllowTracerSkip != nil
+}
+
+// hasChanges reports whether any tracer field has been set.
+func (input *UpdateLedgerSettingsTracerInput) hasChanges() bool {
+	if input == nil {
+		return false
+	}
+
+	return input.FailPosture != nil ||
+		input.Mode != nil ||
+		input.TimeoutMs != nil
+}
+
+// hasChanges reports whether the cross-ledger enabled flag has been set.
+func (input *UpdateLedgerSettingsCrossLedgerInput) hasChanges() bool {
+	if input == nil {
+		return false
+	}
+
+	return input.Enabled != nil
+}
+
+// hasChanges reports whether the balances retention has been set.
+func (input *UpdateLedgerSettingsBalancesInput) hasChanges() bool {
+	if input == nil {
+		return false
+	}
+
+	return input.DeletedRetentionDays != nil
+}
+
 // hasChanges reports whether any field on the patch has been set.
 func (input *UpdateLedgerSettingsInput) hasChanges() bool {
 	if input == nil {
 		return false
 	}
 
-	if input.Accounting != nil && (input.Accounting.RequireHolder != nil ||
-		input.Accounting.ValidateAccountType != nil ||
-		input.Accounting.ValidateRoutes != nil) {
-		return true
-	}
-
-	if input.Overrides != nil && (input.Overrides.AllowFeeSkip != nil ||
-		input.Overrides.AllowHolderSkip != nil ||
-		input.Overrides.AllowTracerSkip != nil) {
-		return true
-	}
-
-	if input.Tracer != nil && (input.Tracer.FailPosture != nil ||
-		input.Tracer.Mode != nil ||
-		input.Tracer.TimeoutMs != nil) {
-		return true
-	}
-
-	if input.Balances != nil && input.Balances.DeletedRetentionDays != nil {
-		return true
-	}
-
-	return input.CrossLedger != nil && input.CrossLedger.Enabled != nil
+	return input.Accounting.hasChanges() ||
+		input.Overrides.hasChanges() ||
+		input.Tracer.hasChanges() ||
+		input.CrossLedger.hasChanges() ||
+		input.Balances.hasChanges()
 }
 
 // Validate validates the UpdateLedgerSettingsInput fields.
