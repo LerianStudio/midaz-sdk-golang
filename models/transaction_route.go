@@ -124,7 +124,8 @@ type CreateTransactionRouteInput struct {
 	// objects, each with the operation route ID, an optional alias and
 	// whether the link is optional, sent in the given order under the JSON
 	// key operationRoutes. When filled it is the whole list, and an empty
-	// list is not sent. Fill it or OperationRoutes, not both; Validate
+	// list is not sent. When filled, OperationRoutes is not sent, even if
+	// Validate was not called. Fill it or OperationRoutes, not both; Validate
 	// refuses both and checks each alias. Valid on /v2 only, from Midaz
 	// v4.5.0; the /v1 facade refuses a non-empty list before sending, because
 	// the /v1 server rejects objects in operationRoutes (code 0094).
@@ -184,6 +185,9 @@ func (input *CreateTransactionRouteInput) Validate() error {
 // place of OperationRoutes; every other key keeps its position and value.
 // Without links the body is the one the tags alone produce. The receiver is a
 // value so the input encodes the same way by value and by pointer.
+// The method always encodes with json.Marshal, so '<', '>' and '&' in
+// strings are escaped as \u003c, \u003e and \u0026 even when the input is
+// encoded by a json.Encoder with SetEscapeHTML(false).
 func (input CreateTransactionRouteInput) MarshalJSON() ([]byte, error) {
 	type plain CreateTransactionRouteInput
 
@@ -237,14 +241,15 @@ type UpdateTransactionRouteInput struct {
 	// objects, each with the operation route ID, an optional alias and
 	// whether the link is optional, sent in the given order under the JSON
 	// key operationRoutes. A nil pointer leaves the links unchanged and is
-	// omitted from the body; a pointer to an empty list is sent as []. Set it
-	// or OperationRoutes, not both; Validate refuses both and checks each
-	// alias. Observed on the server: a link sent without alias keeps the
-	// alias it already has, and an optional link is not removed from the
-	// route only because it is missing from this list. Valid on /v2 only,
-	// from Midaz v4.5.0; the /v1 facade refuses any non-nil value before
-	// sending, the empty list included, because the /v1 server rejects
-	// objects in operationRoutes (code 0094).
+	// omitted from the body; a pointer to an empty list is sent as []. When
+	// set, it is the whole list and OperationRoutes is not sent, even if
+	// Validate was not called. Set it or OperationRoutes, not both; Validate
+	// refuses both and checks each alias. Observed on the server: a link sent
+	// without alias keeps the alias it already has, and an optional link is
+	// not removed from the route only because it is missing from this list.
+	// Valid on /v2 only, from Midaz v4.5.0; the /v1 facade refuses any
+	// non-nil value before sending, the empty list included, because the /v1
+	// server rejects objects in operationRoutes (code 0094).
 	OperationRouteLinks *[]TransactionRouteLink `json:"-"`
 }
 
@@ -299,6 +304,9 @@ func (input *UpdateTransactionRouteInput) hasChanges() bool {
 // keeps its position and value. Without links the body is the one the tags
 // alone produce. The receiver is a value so the input encodes the same way by
 // value and by pointer.
+// The method always encodes with json.Marshal, so '<', '>' and '&' in
+// strings are escaped as \u003c, \u003e and \u0026 even when the input is
+// encoded by a json.Encoder with SetEscapeHTML(false).
 func (input UpdateTransactionRouteInput) MarshalJSON() ([]byte, error) {
 	type plain UpdateTransactionRouteInput
 
