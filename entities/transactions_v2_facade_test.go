@@ -620,7 +620,7 @@ func TestTransactionsCountV2SendsTheSameDateTimeBoundsAsV1(t *testing.T) {
 			return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
 		})
 
-		assert.Equal(t, "2026-12-04T20:36:00Z", v2.Get("start_date"))
+		assert.Equal(t, "2026-12-04T17:36:00-03:00", v2.Get("start_date"))
 		assert.Equal(t, "2026-12-04T20:36:40Z", v2.Get("end_date"))
 		assert.Equal(t, v1.Get("start_date"), v2.Get("start_date"))
 		assert.Equal(t, v1.Get("end_date"), v2.Get("end_date"))

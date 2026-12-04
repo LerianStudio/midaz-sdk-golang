@@ -559,10 +559,15 @@ func (f *transactionsFacade) All(ctx context.Context, orgID, ledgerID string, op
 // where a value without a zone is read as UTC. The two bounds may use different
 // formats. A pure date names a WHOLE day and both bounds are inclusive:
 // 2026-01-01 to 2026-01-31 counts from the first instant of January 1st through
-// the last instant of January 31st. A date-time bound names that exact instant.
-// (countTransactionsParams sends every bound as an RFC3339 instant, because a
-// Midaz ledger before v4.5.0 accepts only RFC3339 on this endpoint, so the caller
-// never carries two date formats.)
+// the last instant of January 31st. A date-time bound names that exact instant,
+// except an end at 00:00:00 or 23:59:59 in its own offset, which the server
+// reads as the whole day.
+// (countTransactionsParams sends every bound as RFC3339, because a Midaz ledger
+// before v4.5.0 accepts only RFC3339 on this endpoint: a pure date is widened to
+// the day boundaries, a zoneless date-time gets "Z" with the same clock, and an
+// RFC3339 value goes as written. An offset is not converted to UTC because the
+// server reads an end whose clock, in its own offset, shows 00:00:00 or 23:59:59
+// as the whole day, and Count must keep agreeing with List.)
 //
 // It calls the LOWER-LEVEL raw CountTransactionsByFilters (returning the raw
 // *http.Response) rather than the generated WithResponse variant on purpose: a
@@ -663,10 +668,10 @@ func listTransactionsParams(opts models.TransactionsListOpts) *genledger.GetAllT
 //
 // A Midaz ledger before v4.5.0 strict-parses the count dates as RFC3339
 // (count_transactions_by_filters.go:57 and 69, time.Parse(time.RFC3339, ...)),
-// while every list on this plane also takes a pure YYYY-MM-DD date. Callers pass
-// ONE opts struct to both, so the SDK keeps ONE set of caller-facing formats and
-// widens a pure date here rather than making the same two fields mean different
-// things depending on which method reads them.
+// while every list on this plane also takes a pure YYYY-MM-DD date and zoneless
+// date-times. Callers pass ONE opts struct to both, so the SDK keeps ONE set of
+// caller-facing formats and widens a pure date here rather than making the same
+// two fields mean different things depending on which method reads them.
 //
 // The chosen instants are the server's own: with no dates at all buildCountFilter
 // fills start = today 00:00:00 UTC and end = today 23:59:59.999999999 UTC
@@ -685,9 +690,10 @@ const (
 //
 // The date pair arrives in a format models.ParseDateRangeBound recognizes —
 // opts.Validate() has already proved that, and Count is the only caller. A pure
-// date leaves widened to the day boundaries above, byte for byte as before; a
-// date-time leaves as the same instant in RFC3339 UTC, so a ledger that accepts
-// only RFC3339 on this endpoint still parses it.
+// date leaves widened to the day boundaries above, byte for byte as before; an
+// RFC3339 date-time leaves as written and a zoneless one leaves in RFC3339 with
+// "Z" (see countDateBound), so a ledger that accepts only RFC3339 on this
+// endpoint still parses every bound.
 func countTransactionsParams(opts models.TransactionsListOpts) *genledger.CountTransactionsByFiltersParams {
 	params := &genledger.CountTransactionsByFiltersParams{}
 
@@ -710,12 +716,19 @@ func countTransactionsParams(opts models.TransactionsListOpts) *genledger.CountT
 	return params
 }
 
-// countDateBound renders one count date bound for the wire. A pure date gets
-// daySuffix appended, unchanged from the pure-date-only behavior; a date-time is
-// re-emitted as the same instant in RFC3339 UTC. A value that does not parse
-// (unreachable after opts.Validate()) goes through as written, and so does an
-// offset value whose UTC year would leave 0..9999, which RFC3339 cannot spell.
+// countDateBound renders one count date bound for the wire. A value that is
+// already RFC3339 (with "Z" or an offset) goes through as written: the server
+// reads an end whose clock, in its own offset, shows 00:00:00 or 23:59:59 as the
+// whole day, so converting it would change that clock and Count would stop
+// agreeing with List. A zoneless date-time is re-emitted in RFC3339 with "Z" and
+// the same clock, and a pure date gets daySuffix appended, unchanged from the
+// pure-date-only behavior. A value that does not parse (unreachable after
+// opts.Validate()) goes through as written.
 func countDateBound(value, daySuffix string) string {
+	if _, err := time.Parse(time.RFC3339, value); err == nil {
+		return value
+	}
+
 	instant, hasTime, err := models.ParseDateRangeBound(value, false)
 	if err != nil {
 		return value
@@ -725,12 +738,7 @@ func countDateBound(value, daySuffix string) string {
 		return value + daySuffix
 	}
 
-	utc := instant.UTC()
-	if utc.Year() < 0 || utc.Year() > 9999 {
-		return value
-	}
-
-	return utc.Format(time.RFC3339Nano)
+	return instant.Format(time.RFC3339Nano)
 }
 
 // applyIdempotency stamps the resolved key/TTL onto a generated create's params

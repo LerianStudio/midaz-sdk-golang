@@ -423,10 +423,12 @@ func TestTransactionListSendsDateBoundsAsWritten(t *testing.T) {
 }
 
 // TestTransactionCountTakesADateTimeRange pins the date-time half of the Count
-// wire contract on BOTH surfaces: a bound with a time leaves as the same
-// instant in RFC3339 UTC, so a ledger that strict-parses RFC3339 on the count
-// endpoint still reads it, while a pure-date bound keeps its day suffix. An
-// empty want means the key must be absent.
+// wire contract on BOTH surfaces: an RFC3339 bound (with "Z" or an offset)
+// leaves as written, so the server reads its clock in its own offset exactly as
+// List does; a zoneless date-time leaves in RFC3339 with "Z" and the same clock,
+// so a ledger that strict-parses RFC3339 on the count endpoint still reads it;
+// a pure-date bound keeps its day suffix. An empty want means the key must be
+// absent.
 func TestTransactionCountTakesADateTimeRange(t *testing.T) {
 	tests := []struct {
 		name               string
@@ -441,14 +443,29 @@ func TestTransactionCountTakesADateTimeRange(t *testing.T) {
 			wantEnd:   "2026-12-04T20:36:40Z",
 		},
 		{
-			name:      "count-converte-offset-para-utc",
+			name:      "count-envia-offset-como-escrito",
 			start:     "2026-12-04T17:36:00-03:00",
-			wantStart: "2026-12-04T20:36:00Z",
+			wantStart: "2026-12-04T17:36:00-03:00",
+		},
+		{
+			name:    "count-preserva-fim-com-offset-a-meia-noite",
+			end:     "2026-12-04T00:00:00-03:00",
+			wantEnd: "2026-12-04T00:00:00-03:00",
+		},
+		{
+			name:      "count sends a plus offset intact",
+			start:     "2026-12-04T23:36:00+03:00",
+			wantStart: "2026-12-04T23:36:00+03:00",
 		},
 		{
 			name:    "count-le-valor-sem-fuso-como-utc",
 			end:     "2026-12-04 20:36:40",
 			wantEnd: "2026-12-04T20:36:40Z",
+		},
+		{
+			name:      "count reads a zoneless T value as UTC",
+			start:     "2026-12-04T20:36:00",
+			wantStart: "2026-12-04T20:36:00Z",
 		},
 		{
 			name:      "count-com-formatos-mistos",
@@ -465,20 +482,25 @@ func TestTransactionCountTakesADateTimeRange(t *testing.T) {
 			wantEnd:   "2026-12-04T23:59:59.999999999Z",
 		},
 		{
-			name:      "count sends an offset start as written when UTC leaves year 0",
+			name:      "count sends an offset start at the year-0 edge as written",
 			start:     "0000-01-01T00:00:00+01:00",
 			wantStart: "0000-01-01T00:00:00+01:00",
 		},
 		{
-			name:    "count sends an offset end as written when UTC passes year 9999",
+			name:    "count sends an offset end at the year-9999 edge as written",
 			end:     "9999-12-31T23:59:59-01:00",
 			wantEnd: "9999-12-31T23:59:59-01:00",
 		},
 		{
+			name:    "count adds Z to a zoneless T value with fractional seconds",
+			end:     "2026-12-04T20:36:40.5",
+			wantEnd: "2026-12-04T20:36:40.5Z",
+		},
+		{
 			name:      "count keeps fractional seconds",
-			start:     "2026-12-04T20:36:00.5Z",
+			start:     "2026-12-04T17:36:00.50-03:00",
 			end:       "2026-12-04 20:36:40.123456789",
-			wantStart: "2026-12-04T20:36:00.5Z",
+			wantStart: "2026-12-04T17:36:00.50-03:00",
 			wantEnd:   "2026-12-04T20:36:40.123456789Z",
 		},
 		{
