@@ -119,6 +119,11 @@ balance key and asset; Midaz 4.4.0+).
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
 - `OrganizationOperationRoutes`, `OrganizationTransactionRoutes` (route CRUD
   scoped to an organization, with no ledger in the path; Midaz 4.1.0+)
+- `OperationRouteLinks` on the transaction-route inputs, sent by
+  `TransactionRoutes` and `OrganizationTransactionRoutes` (the links of a
+  transaction route as objects with an alias and an optional flag, read back in
+  `OperationRoute.Alias`; Midaz 4.5.0+). `V1.TransactionRoutes` refuses them
+  before sending.
 - `Transactions.GetFees` and the fee list of a `/v2` transaction
   (`models.TransactionV2.Fees`; the SDK follows the Midaz 4.6.0 contract)
 - `Accounts.Close` and `Accounts.CreateBlockExceptions`, methods of the

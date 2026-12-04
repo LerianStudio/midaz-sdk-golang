@@ -195,6 +195,25 @@ are `c.V2` only: the route CRUD scoped to an organization, with no ledger in the
 path. A route created there comes back with a zero `LedgerID`, and both also
 reach the routes of every ledger under the organization — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#organizationoperationroutes).
+On `c.V2.TransactionRoutes` and `c.V2.OrganizationTransactionRoutes` (Midaz
+4.5.0+), a transaction route can link its operation routes as objects, each
+with an alias and an optional flag, through `OperationRouteLinks`; the
+response returns the alias of each link in `OperationRoute.Alias`. Fill
+`OperationRoutes` or `OperationRouteLinks`, not both. `c.V1.TransactionRoutes`
+refuses the links before sending — see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#operation-route-links).
+
+```go
+input := models.NewCreateTransactionRouteInput("Pix out", "Pix out route", nil).
+    WithOperationRouteLinks([]models.TransactionRouteLink{
+        {ID: sourceRouteID, Alias: "src"},
+        {ID: destinationRouteID},
+        {ID: feeRouteID, Alias: "fees", Optional: true},
+    })
+route, err := c.V2.TransactionRoutes.Create(ctx, orgID, ledgerID, input)
+// route.OperationRoutes[i].Alias and route.OptionalOperationRoutes[i].Alias
+// carry the alias of each link; empty for a link without alias.
+```
 
 **`c.V1` only** — `/v2` dropped these: `AssetRates`, and the four transaction
 creation styles `CreateJSON` / `CreateInflow` / `CreateOutflow` /
