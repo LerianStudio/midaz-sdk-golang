@@ -46,15 +46,15 @@ const capturedV1TransactionRouteJSON = `{"id":"01a23816-8844-795e-9373-10d20c05b
 	`{"id":"01a23816-8833-7057-9388-76cc64f4bb0d","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR optional fee","description":"TR optional fee description","code":"TR-OPT-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.483018Z","updatedAt":"2026-12-02T18:48:50.483018Z","deletedAt":null}],` +
 	`"createdAt":"2026-12-02T18:48:50.50061Z","updatedAt":"2026-12-02T18:48:50.50061Z","deletedAt":null}`
 
-// linkAliasTransactionRouteJSON is a /v2 transaction route response whose
-// links carry aliases: the required source link with alias "src", the
-// required destination link without alias and the optional link with alias
-// "fees". Derived from capturedCreatedTransactionRouteJSON by adding the
-// alias of each link, the shape the local ledger serves.
-const linkAliasTransactionRouteJSON = `{"id":"01a23816-8844-795e-9373-10d20c05b20c","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"Pix out","description":"Pix out route","metadata":{"channel":"pix"},"createdAt":"2026-12-02T18:48:50.50061Z","updatedAt":"2026-12-02T18:48:50.50061Z","deletedAt":null,"alias":"pix_out",` +
-	`"operationRoutes":[{"id":"01a23816-881e-7b9d-80c8-c9998d7fcf42","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR destination","description":"TR destination description","code":"TR-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.462759Z","updatedAt":"2026-12-02T18:48:50.462759Z","deletedAt":null},` +
-	`{"id":"01a23816-880d-7b1c-9b81-97ab3ad63228","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR source","description":"TR source description","code":"TR-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.445725Z","updatedAt":"2026-12-02T18:48:50.445725Z","deletedAt":null,"alias":"src"}],` +
-	`"optionalOperationRoutes":[{"id":"01a23816-8833-7057-9388-76cc64f4bb0d","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR optional fee","description":"TR optional fee description","code":"TR-OPT-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.483018Z","updatedAt":"2026-12-02T18:48:50.483018Z","deletedAt":null,"alias":"fees"}]}`
+// linkAliasTransactionRouteJSON is the response body of
+// GET /v2/organizations/{id}/ledgers/{id}/transaction-routes/{id} (capture
+// tr-ledger-get of the openspec change accept-transaction-route-link-object,
+// capturas/): the required source link with alias "src", the required
+// destination link without alias and the optional link with alias "fees".
+const linkAliasTransactionRouteJSON = `{"id":"01a24263-74c8-7b87-b957-627bd681a186","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Pix out links","description":"Pix out route with links","createdAt":"2026-12-04T18:49:03.94475Z","updatedAt":"2026-12-04T18:49:03.94475Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link source","description":"Link source description","code":"LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.867443Z","updatedAt":"2026-12-04T18:49:03.867443Z","deletedAt":null,"alias":"src"},` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link destination","description":"Link destination description","code":"LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.888049Z","updatedAt":"2026-12-04T18:49:03.888049Z","deletedAt":null}],` +
+	`"optionalOperationRoutes":[{"id":"01a24263-749b-7992-a5e1-cd76ca7c6bb2","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link optional fee","description":"Link optional fee description","code":"LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.899625Z","updatedAt":"2026-12-04T18:49:03.899625Z","deletedAt":null,"alias":"fees"}]}`
 
 func TestTransactionRouteInputs_NewBuildersNilSafe(t *testing.T) {
 	var (
@@ -663,33 +663,37 @@ func TestTransactionRoute_DecodesCapturedResponses(t *testing.T) {
 	})
 
 	t.Run("leitura-alias-links-obrigatorios-e-opcionais", func(t *testing.T) {
-		route := decode(t, linkAliasTransactionRouteJSON)
+		var route TransactionRoute
+		require.NoError(t, json.Unmarshal([]byte(linkAliasTransactionRouteJSON), &route))
 
-		assert.Equal(t, "pix_out", route.Alias)
+		assert.Equal(t, uuid.MustParse("01a24263-74c8-7b87-b957-627bd681a186"), route.ID)
+		assert.Equal(t, uuid.MustParse("01a24263-7470-7348-9ea8-5e6300884316"), route.LedgerID)
+		assert.Equal(t, "Pix out links", route.Title)
+		assert.Empty(t, route.Alias)
 
 		require.Len(t, route.OperationRoutes, 2)
-		destination := route.OperationRoutes[0]
-		assert.Equal(t, capturedDestinationRouteID, destination.ID)
-		assert.Empty(t, destination.Alias)
-		assert.Equal(t, "TR destination", destination.Title)
-		assert.Equal(t, "TR-DST-001", destination.Code)
-		assert.Equal(t, "destination", destination.OperationType)
-
-		source := route.OperationRoutes[1]
-		assert.Equal(t, capturedSourceRouteID, source.ID)
+		source := route.OperationRoutes[0]
+		assert.Equal(t, uuid.MustParse("01a24263-747b-76c9-8708-cd130f0b0f19"), source.ID)
 		assert.Equal(t, "src", source.Alias)
-		assert.Equal(t, "TR source", source.Title)
-		assert.Equal(t, "TR-SRC-001", source.Code)
+		assert.Equal(t, "Link source", source.Title)
+		assert.Equal(t, "LNK-SRC-001", source.Code)
 		assert.Equal(t, "source", source.OperationType)
 		require.NotNil(t, source.Account)
 		assert.Equal(t, "alias", source.Account.RuleType)
 		assert.Equal(t, "@cash", source.Account.ValidIf)
 
+		destination := route.OperationRoutes[1]
+		assert.Equal(t, uuid.MustParse("01a24263-7490-70e6-9bd5-b18e6c43ea73"), destination.ID)
+		assert.Empty(t, destination.Alias)
+		assert.Equal(t, "Link destination", destination.Title)
+		assert.Equal(t, "LNK-DST-001", destination.Code)
+		assert.Equal(t, "destination", destination.OperationType)
+
 		require.Len(t, route.OptionalOperationRoutes, 1)
 		optional := route.OptionalOperationRoutes[0]
-		assert.Equal(t, capturedOptionalRouteID, optional.ID)
+		assert.Equal(t, uuid.MustParse("01a24263-749b-7992-a5e1-cd76ca7c6bb2"), optional.ID)
 		assert.Equal(t, "fees", optional.Alias)
-		assert.Equal(t, "TR optional fee", optional.Title)
-		assert.Equal(t, "TR-OPT-001", optional.Code)
+		assert.Equal(t, "Link optional fee", optional.Title)
+		assert.Equal(t, "LNK-FEE-001", optional.Code)
 	})
 }
