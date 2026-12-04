@@ -223,8 +223,9 @@ func earlyTermination(ctx context.Context, c *midaz.Client, orgID, ledgerID stri
 // Leave StartDate and EndDate unset and the server fills in the current UTC
 // day, so a zero-options Count answers "how many transactions today" — a
 // plausible-looking number a caller reading it as the ledger total will
-// misread. The dates take the same YYYY-MM-DD spelling List takes, and both
-// bounds name a whole, inclusive day.
+// misread. The dates take the same spellings List takes: a YYYY-MM-DD day, as
+// here, where both bounds name a whole, inclusive day, or a date-time such as
+// RFC3339, which names that exact instant.
 //
 // The window is RELATIVE to now (the last 30 UTC days) rather than a fixed
 // calendar month. The seed flows create transactions when they run, so a hard

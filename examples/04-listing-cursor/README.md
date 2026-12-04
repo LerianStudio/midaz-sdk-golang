@@ -34,8 +34,9 @@ than a silent full scan.
 
 `Status` and `Route` *are* honored by `Count`. Note that Count's default
 window is **today**, not the ledger: leave the dates unset and the server
-fills in the current UTC day. Both dates take the same `YYYY-MM-DD`
-spelling `List` takes, and each names a whole, inclusive day.
+fills in the current UTC day. Both dates take the same spellings `List`
+takes: a `YYYY-MM-DD` day, as in this example, names a whole, inclusive day,
+and a date-time such as RFC 3339 names that exact instant.
 
 ## When to use this pattern
 
