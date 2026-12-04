@@ -245,7 +245,7 @@ Query serialization rules:
 - Cursor-based opts serialize `Cursor` as `cursor` and never emit `page`.
 - Entity-specific filter structs serialize only fields valid for that endpoint.
 - `SortDirection` serializes as `sort_order`.
-- Date ranges serialize as `start_date` and `end_date` where supported.
+- Date ranges serialize as `start_date` and `end_date` where supported. On the ledger plane lists send each value as written; `models.ParseDateRangeBound` (an internal contract, exported for `entities`) is the one place that recognizes the accepted formats: a pure date (`YYYY-MM-DD`) or a date-time in RFC 3339 (with `Z` or an offset), `YYYY-MM-DDTHH:MM:SS` or `YYYY-MM-DD HH:MM:SS`, with a zoneless value read as UTC. The shared validators use it for the format and order checks (a pure-date end counts as the end of that day), and the transactions `Count` uses it to widen a pure date to `T00:00:00Z` / `T23:59:59.999999999Z` and to send a date-time as the same instant in RFC 3339 UTC, which a Midaz ledger before v4.5.0 requires there. The server reads a pure-date end as the whole day and also treats a date-time end at `00:00:00` or `23:59:59` as the whole day.
 
 `models.ListResponse[T]` contains `Items []T` and `Pagination models.Pagination`. JSON unmarshalling supports both current top-level pagination fields and legacy nested `pagination` payloads. After unmarshalling, `Pagination.ItemCount` is set from the decoded item count so traversal heuristics can detect full pages even when the server omits `total`.
 
