@@ -244,9 +244,10 @@ type UpdateTransactionRouteInput struct {
 	// omitted from the body; a pointer to an empty list is sent as []. When
 	// set, it is the whole list and OperationRoutes is not sent, even if
 	// Validate was not called. Set it or OperationRoutes, not both; Validate
-	// refuses both and checks each alias. Observed on the server: a link sent
-	// without alias keeps the alias it already has, and an optional link is
-	// not removed from the route only because it is missing from this list.
+	// refuses both and checks each alias. Observed on a local development
+	// build of the ledger, not on the v4.5.0 release: a link sent without
+	// alias keeps the alias it already has, and an optional link is not
+	// removed from the route only because it is missing from this list.
 	// Valid on /v2 only, from Midaz v4.5.0; the /v1 facade refuses any
 	// non-nil value before sending, the empty list included, because the /v1
 	// server rejects objects in operationRoutes (code 0094).
