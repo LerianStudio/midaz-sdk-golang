@@ -49,12 +49,20 @@ type CursorListOpts struct {
 	// than "", asc, or desc.
 	SortDirection SortDirection
 
-	// StartDate filters results created on or after this date in
-	// YYYY-MM-DD format. Empty string means "no lower bound".
+	// StartDate filters results created on or after this bound. On the
+	// ledger plane it accepts a pure date (YYYY-MM-DD) or a date-time in
+	// RFC3339 (with "Z" or an offset), YYYY-MM-DDTHH:MM:SS or
+	// YYYY-MM-DD HH:MM:SS; a value without a zone is read as UTC. The
+	// value is sent as written. Endpoints validated by
+	// ValidateCursorListOptsRFC3339Dates accept RFC3339 only. Empty
+	// string means "no lower bound".
 	StartDate string
 
-	// EndDate filters results created on or before this date in
-	// YYYY-MM-DD format. Empty string means "no upper bound".
+	// EndDate filters results created on or before this bound. It
+	// accepts the same formats as StartDate, and the two may differ. A
+	// pure date is inclusive and covers that whole day. The ledger also
+	// treats a date-time end at 00:00:00 or 23:59:59 as the whole day.
+	// Empty string means "no upper bound".
 	EndDate string
 }
 
@@ -62,6 +70,11 @@ type CursorListOpts struct {
 // every cursor-based list endpoint. Per-entity Validate methods call
 // this first, then layer in their own filter-specific checks. Returns
 // a typed *errors.Error of category validation on failure.
+//
+// StartDate and EndDate must each be a pure date or a date-time in a
+// format ParseDateRangeBound recognizes, and StartDate must not be after
+// EndDate, compared as instants with a pure-date EndDate counting as the
+// end of that day.
 //
 // Exported because per-entity ListOpts in package entities call it.
 // Treat as an internal contract; not part of the user-facing API.
@@ -75,9 +88,9 @@ func ValidateCursorListOpts(operation string, o CursorListOpts) error {
 
 // validateCursorLimitSort enforces the limit-bounds and sort-direction checks
 // shared by every cursor-list validator, independent of the date format. The
-// date step differs per plane — validateDateRange for the ledger's YYYY-MM-DD,
-// validateDateRangeRFC3339 for the tracer's RFC3339 — and is applied by the
-// caller after this returns. Extracted so ValidateCursorListOpts and its
+// date step differs per plane — validateDateRange for the ledger's pure date
+// or date-time, validateDateRangeRFC3339 for the tracer's RFC3339 — and is
+// applied by the caller after this returns. Extracted so ValidateCursorListOpts and its
 // RFC3339 sibling share ONE copy of the non-date checks with identical order,
 // messages, and behavior.
 func validateCursorLimitSort(operation string, o CursorListOpts) error {
@@ -109,8 +122,9 @@ func validateCursorLimitSort(operation string, o CursorListOpts) error {
 // audit-events next) strict-parse start_date/end_date as RFC3339 server-side
 // (midaz components/tracer/internal/adapters/http/in/transaction_validation_handler.go:355,
 // time.Parse(time.RFC3339, input.StartDate) returning a 400 on failure),
-// diverging from the ledger plane's YYYY-MM-DD. So it runs the shared limit/sort
-// checks and then enforces RFC3339 on the date range, rejecting a YYYY-MM-DD
+// diverging from the ledger plane, which also takes a pure YYYY-MM-DD date and
+// zoneless date-times. So it runs the shared limit/sort checks and then
+// enforces RFC3339 on the date range, rejecting a YYYY-MM-DD
 // value the ledger siblings would accept — catching the wrong format on the SDK
 // side instead of shipping it to a server that rejects it.
 //
