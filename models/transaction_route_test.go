@@ -247,6 +247,26 @@ func TestTransactionRouteInputs_SerializedLinks(t *testing.T) {
 		assert.Equal(t, `{"create":{"title":"Pix out","metadata":null,"operationRoutes":[{"id":"`+dst+`"}]},`+
 			`"update":{"operationRoutes":[{"id":"`+dst+`"}]}}`, string(data))
 	})
+
+	t.Run("metadata key named operationRoutes is not swapped", func(t *testing.T) {
+		metadata := map[string]any{"operationRoutes": "kept"}
+		links := []TransactionRouteLink{{ID: capturedSourceRouteID, Alias: "src"}}
+
+		create := NewCreateTransactionRouteInput("Pix out", "", nil).WithMetadata(metadata).WithOperationRouteLinks(links)
+		update := NewUpdateTransactionRouteInput().WithMetadata(metadata).WithOperationRouteLinks(links)
+
+		for _, tt := range []struct {
+			input    any
+			expected string
+		}{
+			{create, `{"title":"Pix out","metadata":{"operationRoutes":"kept"},"operationRoutes":[{"id":"` + src + `","alias":"src"}]}`},
+			{update, `{"metadata":{"operationRoutes":"kept"},"operationRoutes":[{"id":"` + src + `","alias":"src"}]}`},
+		} {
+			data, err := json.Marshal(tt.input)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, string(data))
+		}
+	})
 }
 
 func TestTransactionRouteInputs_SerializedBody(t *testing.T) {
