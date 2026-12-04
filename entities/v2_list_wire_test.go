@@ -1046,3 +1046,42 @@ func TestV2TransactionRoutesListUnchangedWithoutAlias(t *testing.T) {
 		})
 	}
 }
+
+// capturedLinkRoutesListJSON is the page served to
+// GET /v2/organizations/{id}/ledgers/{id}/transaction-routes?limit=10 on the
+// ledger of the link captures (capture tr-ledger-list of the openspec change
+// accept-transaction-route-link-object, capturas/).
+const capturedLinkRoutesListJSON = `{"items":[` +
+	`{"id":"01a24263-74c8-7b87-b957-627bd681a186","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Pix out links","description":"Pix out route with links","createdAt":"2026-12-04T18:49:03.94475Z","updatedAt":"2026-12-04T18:49:03.94475Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link source","description":"Link source description","code":"LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.867443Z","updatedAt":"2026-12-04T18:49:03.867443Z","deletedAt":null,"alias":"src"},` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link destination","description":"Link destination description","code":"LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.888049Z","updatedAt":"2026-12-04T18:49:03.888049Z","deletedAt":null}],"optionalOperationRoutes":[` +
+	`{"id":"01a24263-749b-7992-a5e1-cd76ca7c6bb2","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link optional fee","description":"Link optional fee description","code":"LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.899625Z","updatedAt":"2026-12-04T18:49:03.899625Z","deletedAt":null,"alias":"fees"}]}],"limit":10}`
+
+// TestV2TransactionRoutesListDeliversLinkAliases pins
+// leitura-alias-nas-escritas-e-na-listagem on the /v2 list by ledger: each
+// listed route carries the alias of each link as served.
+func TestV2TransactionRoutesListDeliversLinkAliases(t *testing.T) {
+	var query url.Values
+
+	srv := queryCapturingServer(t, &query, capturedLinkRoutesListJSON)
+
+	opts := models.TransactionRoutesListOpts{}
+	opts.Limit = 10
+
+	page, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	if got := query.Get("limit"); got != "10" {
+		t.Fatalf("limit = %q, want 10", got)
+	}
+
+	if len(page.Items) != 1 || page.Items[0].ID.String() != linkCapturedRouteID {
+		t.Fatalf("items = %+v, want the one served route", page.Items)
+	}
+
+	assertLinkAliases(t, &page.Items[0], map[string]string{
+		linkCapturedSourceRoute: "src", linkCapturedDestRoute: "", "optional:" + linkCapturedFeeRoute: "fees",
+	})
+}

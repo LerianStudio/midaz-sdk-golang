@@ -136,7 +136,9 @@ func (f *transactionRoutesFacade) All(ctx context.Context, orgID, ledgerID strin
 //
 // A filled Alias or a non-empty OptionalOperationRoutes is refused with a
 // validation error before any request, because the /v1 server rejects both
-// fields (code 0053). Use V2.TransactionRoutes.Create for them.
+// fields (code 0053). A non-empty OperationRouteLinks is refused the same way,
+// because the /v1 server rejects objects in operationRoutes (code 0094). Use
+// V2.TransactionRoutes.Create for them.
 func (f *transactionRoutesFacade) Create(ctx context.Context, orgID, ledgerID string, input *models.CreateTransactionRouteInput) (*models.TransactionRoute, error) {
 	const operation = "TransactionRoutes.Create"
 
@@ -148,7 +150,7 @@ func (f *transactionRoutesFacade) Create(ctx context.Context, orgID, ledgerID st
 	// rather than the alias format rule. A nil input falls through to Validate.
 	if input != nil {
 		if err := refuseV1TransactionRouteBodyFields(operation, input.Alias, len(input.OptionalOperationRoutes) > 0,
-			"V2.TransactionRoutes.Create"); err != nil {
+			len(input.OperationRouteLinks) > 0, "V2.TransactionRoutes.Create"); err != nil {
 			return nil, err
 		}
 	}
@@ -181,8 +183,10 @@ func (f *transactionRoutesFacade) Get(ctx context.Context, orgID, ledgerID, id s
 //
 // A filled Alias or any non-nil OptionalOperationRoutes, the empty list
 // included, is refused with a validation error before any request, because the
-// /v1 server rejects both fields (code 0053). Use V2.TransactionRoutes.Update
-// for them.
+// /v1 server rejects both fields (code 0053). Any non-nil OperationRouteLinks,
+// the empty list included, is refused the same way, because the /v1 server
+// rejects objects in operationRoutes (code 0094). Use
+// V2.TransactionRoutes.Update for them.
 func (f *transactionRoutesFacade) Update(ctx context.Context, orgID, ledgerID, id string, input *models.UpdateTransactionRouteInput) (*models.TransactionRoute, error) {
 	const operation = "TransactionRoutes.Update"
 
@@ -194,7 +198,7 @@ func (f *transactionRoutesFacade) Update(ctx context.Context, orgID, ledgerID, i
 	// [] and the /v1 server rejects the field whatever its value.
 	if input != nil {
 		if err := refuseV1TransactionRouteBodyFields(operation, input.Alias, input.OptionalOperationRoutes != nil,
-			"V2.TransactionRoutes.Update"); err != nil {
+			input.OperationRouteLinks != nil, "V2.TransactionRoutes.Update"); err != nil {
 			return nil, err
 		}
 	}
@@ -224,10 +228,11 @@ func (f *transactionRoutesFacade) Delete(ctx context.Context, orgID, ledgerID, i
 }
 
 // refuseV1TransactionRouteBodyFields refuses, with a validation error naming
-// the field, the two transaction-route body fields only /v2 accepts: the /v1
-// server rejects alias and optionalOperationRoutes with code 0053. v2Method
+// the field, the transaction-route body fields only /v2 accepts: the /v1
+// server rejects alias and optionalOperationRoutes with code 0053, and the
+// OperationRouteLinks objects in operationRoutes with code 0094. v2Method
 // names the /v2 facade method the caller should use instead.
-func refuseV1TransactionRouteBodyFields(operation, alias string, optionalRoutesSet bool, v2Method string) error {
+func refuseV1TransactionRouteBodyFields(operation, alias string, optionalRoutesSet, routeLinksSet bool, v2Method string) error {
 	if alias != "" {
 		return errors.NewValidationError(operation,
 			"the /v1 transaction route body does not accept alias; use "+v2Method+", which sends it", nil)
@@ -236,6 +241,12 @@ func refuseV1TransactionRouteBodyFields(operation, alias string, optionalRoutesS
 	if optionalRoutesSet {
 		return errors.NewValidationError(operation,
 			"the /v1 transaction route body does not accept optionalOperationRoutes; use "+v2Method+", which sends it", nil)
+	}
+
+	if routeLinksSet {
+		return errors.NewValidationError(operation,
+			"the /v1 transaction route body does not accept OperationRouteLinks, the operationRoutes items as objects; use "+
+				v2Method+", which sends them", nil)
 	}
 
 	return nil

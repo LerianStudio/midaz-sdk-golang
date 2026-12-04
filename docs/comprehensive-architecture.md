@@ -256,7 +256,7 @@ operation path, not in the base URL.
 | `Balances` | yes | yes | Read and manage balance resources, including the point-in-time reads. |
 | `Operations` | yes | yes | Read account-scoped operations; update transaction-scoped ones. |
 | `OperationRoutes` | yes | yes | Manage operation routes. |
-| `TransactionRoutes` | yes | yes | Manage transaction routes. |
+| `TransactionRoutes` | yes | yes | Manage transaction routes. On V2 only, links to operation routes as objects with an alias (`OperationRouteLinks`, read back in `OperationRoute.Alias`); V1 refuses them before sending. |
 | `Transactions` | yes | yes | Create, list, update, commit, cancel, revert. **The two surfaces differ in shape** — see below. |
 | `MetadataIndexes` | yes | yes | Manage metadata indexes. |
 | `Portfolios` | yes | yes | Manage portfolios. |

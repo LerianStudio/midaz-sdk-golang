@@ -193,6 +193,7 @@ type SourceInput = models.SourceInput
 type Status = models.Status
 type Transaction = models.Transaction
 type TransactionRoute = models.TransactionRoute
+type TransactionRouteLink = models.TransactionRouteLink
 type UpdateAccountInput = models.UpdateAccountInput
 type UpdateAccountTypeInput = models.UpdateAccountTypeInput
 type UpdateAssetInput = models.UpdateAssetInput

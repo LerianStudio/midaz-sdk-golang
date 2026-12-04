@@ -884,3 +884,38 @@ func TestV2TransactionRouteGetDeliversAliasAndOptionalRoutes(t *testing.T) {
 		assert.Len(t, route.OperationRoutes, 2)
 	})
 }
+
+// capturedLinkRouteJSON is the body served to
+// GET /v2/organizations/{id}/ledgers/{id}/transaction-routes/{id} for the route
+// created with links (capture tr-ledger-get of the openspec change
+// accept-transaction-route-link-object, capturas/).
+const capturedLinkRouteJSON = `{"id":"01a24263-74c8-7b87-b957-627bd681a186","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Pix out links","description":"Pix out route with links","createdAt":"2026-12-04T18:49:03.94475Z","updatedAt":"2026-12-04T18:49:03.94475Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link source","description":"Link source description","code":"LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.867443Z","updatedAt":"2026-12-04T18:49:03.867443Z","deletedAt":null,"alias":"src"},` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link destination","description":"Link destination description","code":"LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.888049Z","updatedAt":"2026-12-04T18:49:03.888049Z","deletedAt":null}],"optionalOperationRoutes":[` +
+	`{"id":"01a24263-749b-7992-a5e1-cd76ca7c6bb2","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link optional fee","description":"Link optional fee description","code":"LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.899625Z","updatedAt":"2026-12-04T18:49:03.899625Z","deletedAt":null,"alias":"fees"}]}`
+
+// TestV2TransactionRouteGetDeliversLinkAliases pins
+// leitura-alias-nas-escritas-e-na-listagem on the /v2 read by ledger: each link
+// reaches the caller with the alias the server served, and empty when it
+// served none.
+func TestV2TransactionRouteGetDeliversLinkAliases(t *testing.T) {
+	var method, path string
+
+	srv := readCapturingServer(t, &method, &path, capturedLinkRouteJSON)
+
+	route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
+		Get(context.Background(), v2Org, v2Ledger, linkCapturedRouteID)
+	require.NoError(t, err)
+
+	assert.Equal(t, http.MethodGet, method)
+	assert.Equal(t, v2LedgerTransactionRoutesPath+"/"+linkCapturedRouteID, path)
+	assert.Equal(t, linkCapturedRouteID, route.ID.String())
+	assert.Equal(t, linkCapturedLedgerID, route.LedgerID.String())
+	assertLinkAliases(t, route, map[string]string{
+		linkCapturedSourceRoute: "src", linkCapturedDestRoute: "", "optional:" + linkCapturedFeeRoute: "fees",
+	})
+
+	require.Len(t, route.OperationRoutes, 2)
+	assert.Equal(t, "LNK-SRC-001", route.OperationRoutes[0].Code)
+	assert.Equal(t, "LNK-DST-001", route.OperationRoutes[1].Code)
+}

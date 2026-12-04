@@ -376,6 +376,7 @@ type TransactionFeeSource string
     const TransactionFeeSourcePackage TransactionFeeSource = "package" ...
 type TransactionFees struct{ ... }
 type TransactionRoute struct{ ... }
+type TransactionRouteLink struct{ ... }
 type TransactionRoutesFilters struct{ ... }
 type TransactionRoutesListOpts struct{ ... }
 type TransactionStatusCode string

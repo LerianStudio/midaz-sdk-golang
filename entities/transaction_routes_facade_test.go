@@ -451,6 +451,66 @@ func TestTransactionRoutesFacade_V1RefusesV2OnlyBodyFields(t *testing.T) {
 	}
 }
 
+// TestTransactionRoutesFacade_V1RefusesOperationRouteLinks pins that /v1 Create
+// and Update refuse OperationRouteLinks before any request: the /v1 server
+// rejects objects in operationRoutes with code 0094. Update refuses the empty
+// list too, because it would be sent as [].
+func TestTransactionRoutesFacade_V1RefusesOperationRouteLinks(t *testing.T) {
+	const id = "55555555-5555-5555-5555-555555555555"
+
+	links := []models.TransactionRouteLink{
+		{ID: uuid.MustParse("66666666-6666-6666-6666-666666666666"), Alias: "src"},
+		{ID: uuid.MustParse("77777777-7777-7777-7777-777777777777"), Alias: "fees", Optional: true},
+	}
+	malformed := []models.TransactionRouteLink{{ID: uuid.MustParse("66666666-6666-6666-6666-666666666666"), Alias: "a b"}}
+
+	calls := []struct {
+		name     string
+		v2Method string
+		call     func(f *transactionRoutesFacade) error
+	}{
+		{"v1-create-com-links-recusado", "V2.TransactionRoutes.Create", func(f *transactionRoutesFacade) error {
+			_, err := f.Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
+				models.NewCreateTransactionRouteInput("Settlement", "settlement route", nil).WithOperationRouteLinks(links))
+			return err
+		}},
+		{"v1-update-com-links-recusado", "V2.TransactionRoutes.Update", func(f *transactionRoutesFacade) error {
+			_, err := f.Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id,
+				models.NewUpdateTransactionRouteInput().WithOperationRouteLinks(links))
+			return err
+		}},
+		{"v1-update-com-links-recusado/the empty list", "V2.TransactionRoutes.Update", func(f *transactionRoutesFacade) error {
+			_, err := f.Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id,
+				models.NewUpdateTransactionRouteInput().WithTitle("Renamed").WithOperationRouteLinks([]models.TransactionRouteLink{}))
+			return err
+		}},
+		// A malformed link alias gets the /v2 answer, not the alias format rule.
+		{"v1-recusa-antes-da-regra-de-alias/Create", "V2.TransactionRoutes.Create", func(f *transactionRoutesFacade) error {
+			_, err := f.Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
+				models.NewCreateTransactionRouteInput("Settlement", "settlement route", nil).WithOperationRouteLinks(malformed))
+			return err
+		}},
+		{"v1-recusa-antes-da-regra-de-alias/Update", "V2.TransactionRoutes.Update", func(f *transactionRoutesFacade) error {
+			_, err := f.Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id,
+				models.NewUpdateTransactionRouteInput().WithOperationRouteLinks(malformed))
+			return err
+		}},
+	}
+
+	for _, tt := range calls {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+
+			err := tt.call(newTestTransactionRoutesFacade(t, countingServer(t, &requests, http.StatusInternalServerError, unreachedServerBody)))
+			assertRefusedOnV1(t, err, &requests, "OperationRouteLinks", tt.v2Method)
+
+			if strings.Contains(err.Error(), "operationRoutes[0].alias") || strings.Contains(err.Error(), "must not be a UUID") {
+				t.Fatalf("err = %v, want the /v2 refusal, not the alias format rule", err)
+			}
+		})
+	}
+}
+
 // TestTransactionRoutesFacade_V1CreateSendsAnEmptyOptionalList pins that /v1
 // Create refuses only a non-empty optional list: an empty one is omitted from
 // the body, so the request goes out as before.
@@ -464,6 +524,28 @@ func TestTransactionRoutesFacade_V1CreateSendsAnEmptyOptionalList(t *testing.T) 
 		models.NewCreateTransactionRouteInput("Settlement", "settlement route", []string{"66666666-6666-6666-6666-666666666666"}).
 			WithOptionalOperationRoutes([]uuid.UUID{}))
 	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	const want = `{"title":"Settlement","description":"settlement route","metadata":null,"operationRoutes":["66666666-6666-6666-6666-666666666666"]}`
+	if method != http.MethodPost || path != transactionRoutesBase() || body != want {
+		t.Fatalf("create req = %s %s %q, want POST %s %q", method, path, body, transactionRoutesBase(), want)
+	}
+}
+
+// TestTransactionRoutesFacade_V1CreateSendsAnEmptyLinkList pins that /v1
+// Create refuses only a non-empty OperationRouteLinks: an empty, non-nil list
+// beside OperationRoutes is not sent, so the request goes out as before.
+func TestTransactionRoutesFacade_V1CreateSendsAnEmptyLinkList(t *testing.T) {
+	var method, path, body string
+
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK,
+		`{"id":"55555555-5555-5555-5555-555555555555","title":"Settlement"}`)
+
+	input := models.NewCreateTransactionRouteInput("Settlement", "settlement route", []string{"66666666-6666-6666-6666-666666666666"})
+	input.OperationRouteLinks = []models.TransactionRouteLink{}
+
+	if _, err := newTestTransactionRoutesFacade(t, srv).Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, input); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
@@ -514,10 +596,14 @@ type unchangedWriteRequest struct {
 	idempotencyKeys              []string
 }
 
+// unchangedWriteRouteID is the route id every unchangedWriteServer answer
+// carries and every by-ID write of the body tests targets.
+const unchangedWriteRouteID = "55555555-5555-5555-5555-555555555555"
+
 // unchangedWriteServer records the method, path, raw query, body and
-// X-Idempotency values of every request and answers each one with 200 and
-// response.
-func unchangedWriteServer(t *testing.T, got *unchangedWriteRequest, response string) *httptest.Server {
+// X-Idempotency values of every request and answers each one with 200 and the
+// route unchangedWriteRouteID.
+func unchangedWriteServer(t *testing.T, got *unchangedWriteRequest) *httptest.Server {
 	t.Helper()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -533,12 +619,73 @@ func unchangedWriteServer(t *testing.T, got *unchangedWriteRequest, response str
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(response))
+		_, _ = w.Write([]byte(`{"id":"` + unchangedWriteRouteID + `"}`))
 	}))
 
 	t.Cleanup(srv.Close)
 
 	return srv
+}
+
+// assertUnchangedWrite checks the write unchangedWriteServer recorded: method,
+// path, an empty query, the exact body, and no X-Idempotency under the default
+// configuration.
+func assertUnchangedWrite(t *testing.T, got unchangedWriteRequest, method, path, body string) {
+	t.Helper()
+
+	if got.method != method || got.path != path {
+		t.Fatalf("req = %s %s, want %s %s", got.method, got.path, method, path)
+	}
+
+	if got.rawQuery != "" {
+		t.Fatalf("query = %q, want none", got.rawQuery)
+	}
+
+	if got.body != body {
+		t.Fatalf("body = %q, want exactly %q", got.body, body)
+	}
+
+	if len(got.idempotencyKeys) != 0 {
+		t.Fatalf("X-Idempotency = %q, want the header absent under the default configuration", got.idempotencyKeys)
+	}
+}
+
+// transactionRouteWriter is the create and update of the /v1 and the /v2
+// by-ledger transaction-route facades.
+type transactionRouteWriter interface {
+	Create(ctx context.Context, orgID, ledgerID string, input *models.CreateTransactionRouteInput) (*models.TransactionRoute, error)
+	Update(ctx context.Context, orgID, ledgerID, id string, input *models.UpdateTransactionRouteInput) (*models.TransactionRoute, error)
+}
+
+// unchangedWriteSurface is one by-ledger transaction-route facade and its
+// collection path.
+type unchangedWriteSurface struct {
+	name           string
+	collectionPath string
+	facade         func(srv *httptest.Server) transactionRouteWriter
+}
+
+// unchangedWriteSurfaces is the /v1 and the /v2 by-ledger facades, each built
+// with enableIdempotency false, the client default.
+func unchangedWriteSurfaces(t *testing.T) []unchangedWriteSurface {
+	t.Helper()
+
+	return []unchangedWriteSurface{
+		{
+			"V1",
+			"/v1/organizations/11111111-1111-1111-1111-111111111111/ledgers/22222222-2222-2222-2222-222222222222/transaction-routes",
+			func(srv *httptest.Server) transactionRouteWriter {
+				return newTransactionRoutesFacade(newTestLedgerClient(t, srv), false)
+			},
+		},
+		{
+			"V2",
+			"/v2/organizations/11111111-1111-1111-1111-111111111111/ledgers/22222222-2222-2222-2222-222222222222/transaction-routes",
+			func(srv *httptest.Server) transactionRouteWriter {
+				return newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), false)
+			},
+		},
+	}
 }
 
 // TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields pins that, without
@@ -548,7 +695,7 @@ func unchangedWriteServer(t *testing.T, got *unchangedWriteRequest, response str
 // origin/develop sends for the same inputs.
 func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 	const (
-		id         = "55555555-5555-5555-5555-555555555555"
+		id         = unchangedWriteRouteID
 		opRoute1   = "66666666-6666-6666-6666-666666666666"
 		opRoute2   = "77777777-7777-7777-7777-777777777777"
 		wantCreate = `{"title":"Settlement","description":"settlement route","metadata":{"channel":"pix"},` +
@@ -557,58 +704,13 @@ func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 			`"operationRoutes":["77777777-7777-7777-7777-777777777777"]}`
 	)
 
-	type writer interface {
-		Create(ctx context.Context, orgID, ledgerID string, input *models.CreateTransactionRouteInput) (*models.TransactionRoute, error)
-		Update(ctx context.Context, orgID, ledgerID, id string, input *models.UpdateTransactionRouteInput) (*models.TransactionRoute, error)
-	}
-
-	// Each facade is built with enableIdempotency false, the client default.
-	surfaces := []struct {
-		name           string
-		collectionPath string
-		facade         func(srv *httptest.Server) writer
-	}{
-		{
-			"V1",
-			"/v1/organizations/11111111-1111-1111-1111-111111111111/ledgers/22222222-2222-2222-2222-222222222222/transaction-routes",
-			func(srv *httptest.Server) writer {
-				return newTransactionRoutesFacade(newTestLedgerClient(t, srv), false)
-			},
-		},
-		{
-			"V2",
-			"/v2/organizations/11111111-1111-1111-1111-111111111111/ledgers/22222222-2222-2222-2222-222222222222/transaction-routes",
-			func(srv *httptest.Server) writer {
-				return newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), false)
-			},
-		},
-	}
-
-	assertRequest := func(t *testing.T, got unchangedWriteRequest, method, path, body string) {
-		t.Helper()
-
-		if got.method != method || got.path != path {
-			t.Fatalf("req = %s %s, want %s %s", got.method, got.path, method, path)
-		}
-
-		if got.rawQuery != "" {
-			t.Fatalf("query = %q, want none", got.rawQuery)
-		}
-
-		if got.body != body {
-			t.Fatalf("body = %q, want exactly %q", got.body, body)
-		}
-
-		if len(got.idempotencyKeys) != 0 {
-			t.Fatalf("X-Idempotency = %q, want the header absent under the default configuration", got.idempotencyKeys)
-		}
-	}
+	surfaces := unchangedWriteSurfaces(t)
 
 	for _, surface := range surfaces {
 		t.Run("corpo-de-criacao-inalterado/"+surface.name, func(t *testing.T) {
 			var got unchangedWriteRequest
 
-			srv := unchangedWriteServer(t, &got, `{"id":"`+id+`"}`)
+			srv := unchangedWriteServer(t, &got)
 
 			_, err := surface.facade(srv).Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
 				models.NewCreateTransactionRouteInput("Settlement", "settlement route", []string{opRoute1, opRoute2}).
@@ -617,13 +719,13 @@ func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 				t.Fatalf("Create: %v", err)
 			}
 
-			assertRequest(t, got, http.MethodPost, surface.collectionPath, wantCreate)
+			assertUnchangedWrite(t, got, http.MethodPost, surface.collectionPath, wantCreate)
 		})
 
 		t.Run("corpo-de-edicao-inalterado/"+surface.name, func(t *testing.T) {
 			var got unchangedWriteRequest
 
-			srv := unchangedWriteServer(t, &got, `{"id":"`+id+`"}`)
+			srv := unchangedWriteServer(t, &got)
 
 			routes := []uuid.UUID{uuid.MustParse(opRoute2)}
 
@@ -638,8 +740,195 @@ func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 				t.Fatalf("Update: %v", err)
 			}
 
-			assertRequest(t, got, http.MethodPatch, surface.collectionPath+"/"+id, wantUpdate)
+			assertUnchangedWrite(t, got, http.MethodPatch, surface.collectionPath+"/"+id, wantUpdate)
 		})
+	}
+
+	// corpo-create-uuid-inalterado and corpo-update-uuid-inalterado: the rows of
+	// uuidOnlyCreateBodies and uuidOnlyUpdateBodies, sent through the facades.
+	// /v1 refuses the route alias and the optional routes, so those rows run on
+	// /v2 only.
+	for _, surface := range surfaces {
+		runUUIDOnlyCreateBodies(t, surface)
+		runUUIDOnlyUpdateBodies(t, surface)
+	}
+}
+
+// runUUIDOnlyCreateBodies sends each row of uuidOnlyCreateBodies the surface
+// accepts and checks the request against the row's literal.
+func runUUIDOnlyCreateBodies(t *testing.T, surface unchangedWriteSurface) {
+	t.Helper()
+
+	for _, row := range uuidOnlyCreateBodies() {
+		if row.v2Only && surface.name == "V1" {
+			continue
+		}
+
+		t.Run("corpo-create-uuid-inalterado/"+row.name+"/"+surface.name, func(t *testing.T) {
+			var got unchangedWriteRequest
+
+			srv := unchangedWriteServer(t, &got)
+
+			if _, err := surface.facade(srv).Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, row.input()); err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+
+			assertUnchangedWrite(t, got, http.MethodPost, surface.collectionPath, row.want)
+		})
+	}
+}
+
+// runUUIDOnlyUpdateBodies is the update counterpart of runUUIDOnlyCreateBodies.
+func runUUIDOnlyUpdateBodies(t *testing.T, surface unchangedWriteSurface) {
+	t.Helper()
+
+	for _, row := range uuidOnlyUpdateBodies() {
+		if row.v2Only && surface.name == "V1" {
+			continue
+		}
+
+		t.Run("corpo-update-uuid-inalterado/"+row.name+"/"+surface.name, func(t *testing.T) {
+			var got unchangedWriteRequest
+
+			srv := unchangedWriteServer(t, &got)
+
+			if _, err := surface.facade(srv).Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
+				unchangedWriteRouteID, row.input()); err != nil {
+				t.Fatalf("Update: %v", err)
+			}
+
+			assertUnchangedWrite(t, got, http.MethodPatch, surface.collectionPath+"/"+unchangedWriteRouteID, row.want)
+		})
+	}
+}
+
+// The fixed operation route ids of capturas/antes-corpos.txt (openspec change
+// accept-transaction-route-link-object).
+const (
+	uuidOnlySourceRoute   = "01a23816-880d-7b1c-9b81-97ab3ad63228"
+	uuidOnlyDestRoute     = "01a23816-881e-7b9d-80c8-c9998d7fcf42"
+	uuidOnlyOptionalRoute = "01a23816-8833-7057-9388-76cc64f4bb0d"
+)
+
+// uuidOnlyCreateBody is one create input that does not use
+// OperationRouteLinks, and the body origin/develop serialized for it.
+type uuidOnlyCreateBody struct {
+	name   string
+	v2Only bool
+	input  func() *models.CreateTransactionRouteInput
+	want   string
+}
+
+// uuidOnlyUpdateBody is the update counterpart of uuidOnlyCreateBody.
+type uuidOnlyUpdateBody struct {
+	name   string
+	v2Only bool
+	input  func() *models.UpdateTransactionRouteInput
+	want   string
+}
+
+// uuidOnlyCreateBodies is the create inputs of capturas/antes-corpos.txt with
+// the body origin/develop serialized for each. v2Only marks the rows /v1
+// refuses.
+func uuidOnlyCreateBodies() []uuidOnlyCreateBody {
+	const (
+		src = uuidOnlySourceRoute
+		dst = uuidOnlyDestRoute
+		opt = uuidOnlyOptionalRoute
+	)
+
+	return []uuidOnlyCreateBody{
+		{"minimal", false, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "", []string{src, dst})
+		}, `{"title":"Pix out","metadata":null,"operationRoutes":["` + src + `","` + dst + `"]}`},
+		{"nil metadata", false, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).WithMetadata(nil)
+		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"]}`},
+		{"route alias", true, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).WithAlias("pix_out")
+		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"],"alias":"pix_out"}`},
+		{"optional operation routes", true, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).
+				WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(opt)})
+		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"],` +
+			`"optionalOperationRoutes":["` + opt + `"]}`},
+	}
+}
+
+// uuidOnlyUpdateBodies is the update inputs of capturas/antes-corpos.txt with
+// the body origin/develop serialized for each. v2Only marks the rows /v1
+// refuses.
+func uuidOnlyUpdateBodies() []uuidOnlyUpdateBody {
+	const (
+		src = uuidOnlySourceRoute
+		dst = uuidOnlyDestRoute
+		opt = uuidOnlyOptionalRoute
+	)
+
+	return []uuidOnlyUpdateBody{
+		{"title only", false, func() *models.UpdateTransactionRouteInput {
+			return models.NewUpdateTransactionRouteInput().WithTitle("Pix out edited")
+		}, `{"title":"Pix out edited"}`},
+		{"operation routes", false, func() *models.UpdateTransactionRouteInput {
+			routes := []uuid.UUID{uuid.MustParse(src), uuid.MustParse(dst)}
+			return &models.UpdateTransactionRouteInput{OperationRoutes: &routes}
+		}, `{"operationRoutes":["` + src + `","` + dst + `"]}`},
+		{"empty operation routes", false, func() *models.UpdateTransactionRouteInput {
+			return &models.UpdateTransactionRouteInput{OperationRoutes: &[]uuid.UUID{}}
+		}, `{"operationRoutes":[]}`},
+		{"optional operation routes", true, func() *models.UpdateTransactionRouteInput {
+			return models.NewUpdateTransactionRouteInput().WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(opt)})
+		}, `{"optionalOperationRoutes":["` + opt + `"]}`},
+	}
+}
+
+// capturedV1LinkedTransactionRouteJSON is the response body of
+// GET /v1/organizations/{id}/ledgers/{id}/transaction-routes/{id} for a route
+// created on /v2 with links "src", without alias and optional "fees" (capture
+// tr-v1-get-sem-alias of the openspec change
+// accept-transaction-route-link-object, capturas/). /v1 serves no link alias
+// and lists the optional link among operationRoutes.
+const capturedV1LinkedTransactionRouteJSON = `{"id":"01a24263-74c8-7b87-b957-627bd681a186","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Pix out links","description":"Pix out route with links","operationRoutes":[` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link source","description":"Link source description","code":"LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.867443Z","updatedAt":"2026-12-04T18:49:03.867443Z","deletedAt":null},` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link destination","description":"Link destination description","code":"LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.888049Z","updatedAt":"2026-12-04T18:49:03.888049Z","deletedAt":null},` +
+	`{"id":"01a24263-749b-7992-a5e1-cd76ca7c6bb2","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link optional fee","description":"Link optional fee description","code":"LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.899625Z","updatedAt":"2026-12-04T18:49:03.899625Z","deletedAt":null}],"createdAt":"2026-12-04T18:49:03.94475Z","updatedAt":"2026-12-04T18:49:03.94475Z","deletedAt":null}`
+
+// TestTransactionRoutesFacade_V1GetLeavesLinkAliasEmpty pins
+// leitura-v1-sem-alias: a /v1 read of a route whose links have aliases on
+// /v2 decodes with every link alias empty and no error.
+func TestTransactionRoutesFacade_V1GetLeavesLinkAliasEmpty(t *testing.T) {
+	const id = "01a24263-74c8-7b87-b957-627bd681a186"
+
+	var m, p string
+
+	srv := readCapturingServer(t, &m, &p, capturedV1LinkedTransactionRouteJSON)
+
+	route, err := newTestTransactionRoutesFacade(t, srv).Get(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+
+	if m != http.MethodGet || p != transactionRoutesBase()+"/"+id {
+		t.Fatalf("get req = %s %s", m, p)
+	}
+
+	wantCodes := []string{"LNK-SRC-001", "LNK-DST-001", "LNK-FEE-001"}
+	if route == nil || len(route.OperationRoutes) != len(wantCodes) {
+		t.Fatalf("Get returned %+v, want the three links the server sent", route)
+	}
+
+	for i, link := range route.OperationRoutes {
+		if link.Code != wantCodes[i] {
+			t.Fatalf("operationRoutes[%d].Code = %q, want %q", i, link.Code, wantCodes[i])
+		}
+
+		if link.Alias != "" {
+			t.Fatalf("operationRoutes[%d].Alias = %q, want empty on /v1", i, link.Alias)
+		}
+	}
+
+	if route.Alias != "" || len(route.OptionalOperationRoutes) != 0 {
+		t.Fatalf("route alias = %q, optional = %d, want both empty on /v1", route.Alias, len(route.OptionalOperationRoutes))
 	}
 }
 

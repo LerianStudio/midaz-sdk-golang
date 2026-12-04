@@ -361,6 +361,27 @@ Two transaction-route fields that only the `/v2` transaction-route facades, `V2.
 - `V1.TransactionRoutes.Create` refuses a filled `Alias` or a non-empty `OptionalOperationRoutes`, and `V1.TransactionRoutes.Update` refuses a filled `Alias` or any non-nil `OptionalOperationRoutes` (the empty list included), with a validation error that names the field and points at the `/v2` method. No request is sent: the `/v1` server was observed rejecting both fields with `400`, code `0053`, on create (alias, a non-empty list and the empty list) and on update (alias, a non-empty list and the empty list). The check runs after the path ids and before `Validate`, so a nil input still gets the usual input error.
 - Against a `/v2` server older than the versions above, the server's refusal is passed through unchanged and the request is not resent without the fields. This was not observed against an old server; the refusal is expected to look like the `/v1` one for the same fields (`400`, code `0053`).
 
+#### Operation route links
+
+On `/v2`, from Midaz v4.5.0, each item of `operationRoutes` can be a link object, `{"id", "alias", "optional"}`, instead of a plain UUID, and the response serves the alias of each link. The SDK sends links through a field of their own, so a body that uses only `OperationRoutes` is unchanged, byte for byte. The behaviours marked as observed below were observed against a local ledger development build (image of 2026-11-30); the tagged v4.5.0 release was not exercised.
+
+| Field | Where | Minimum Midaz | Wire |
+|---|---|---|---|
+| `OperationRouteLinks` | `CreateTransactionRouteInput` (`[]TransactionRouteLink`), `UpdateTransactionRouteInput` (`*[]TransactionRouteLink`); builder `WithOperationRouteLinks` on both inputs | v4.5.0 | `operationRoutes`, as an array of objects |
+| `TransactionRouteLink{ID, Alias, Optional}` | item of `OperationRouteLinks`; re-exported as `midaz.TransactionRouteLink` | v4.5.0 | `{"id":"<uuid>"}`, with `alias` only when filled and `optional` only when `true` |
+| `Alias` (`string`) | `OperationRoute`, read on each item of `TransactionRoute.OperationRoutes` and `TransactionRoute.OptionalOperationRoutes` | v4.5.0 | `alias`, read only |
+
+- `OperationRoutes` and `OperationRouteLinks` are exclusive: fill one of them. `Validate` refuses both on create (both non-empty) and on update (both pointers set, empty lists included), with field `operationRouteLinks`. On create either one is the required list; with neither, the error is still `operationRoutes is required`. When links are set they are the whole list and `OperationRoutes` is not sent, even if `Validate` was not called.
+- Each link is always sent as an object, in the order given; there is no conversion to a plain UUID, so a caller that wants plain UUIDs uses `OperationRoutes`. A link with only `ID` was observed to behave like a plain UUID, and `Optional: true` links the operation route as optional.
+- On create, an empty list is not sent. On update, a nil pointer leaves the links unchanged and is omitted; a pointer to an empty list is sent as `"operationRoutes":[]`. `WithOperationRouteLinks` copies the list, and on the update input always sets the pointer, so a nil or empty argument sends `[]`.
+- Validated locally, for each link with an alias, with field `operationRoutes[i].alias`, the name the server uses in its message: the route-alias rule (1 to 100 letters, digits, `_` or `-`), not a UUID with or without hyphens, and not repeated by another link of the same list. An empty alias means a link without alias. The values are sent as typed.
+- Left to the server, and passed through unchanged with its status and code: the same operation route listed twice with a different alias or optionality (`400`, code `0047`), a link that is also in `optionalOperationRoutes` (`400`, code `0541`), an alias another link of the route already has (`409`, code `0583`), a change or removal of a link alias already set (`422`, code `0584`), and an action left without a source operation route (code `0153`, not captured). A zero `ID` in a link is not checked locally either.
+- Observed on update: a link sent without alias keeps the alias it already has, and an optional link stays linked when it is missing from `operationRoutes`.
+- On a response, `OperationRoute.Alias` is filled only for the links of a transaction route served by `/v2` (create, get, list and update, by ledger and by organization). It was observed empty when the link has no alias, on every `/v1` response and on the operation-route endpoints; it is expected to be empty from a server older than v4.5.0, which was not observed.
+- `V1.TransactionRoutes.Create` refuses a non-empty `OperationRouteLinks`, and `V1.TransactionRoutes.Update` any non-nil one (the empty list included), with a validation error that names `OperationRouteLinks` and points at `V2.TransactionRoutes.Create` or `V2.TransactionRoutes.Update`. No request is sent: the `/v1` server was observed rejecting an object in `operationRoutes` with `400`, code `0094`. The check runs after the path ids and before `Validate`, so a malformed link alias gets the `/v2` answer, not the alias rule.
+- `X-Idempotency` and resending follow the same rule as the same write with `OperationRoutes`.
+- Against a `/v2` server older than v4.5.0, the server's refusal is passed through unchanged and the request is not resent without the links; the same caller can still create the route with `OperationRoutes`. This was not observed against an old server.
+
 ### OrganizationOperationRoutes
 
 `Client.V2.OrganizationOperationRoutes`, **V2 only**, Midaz v4.1.0+: the operation-route surface scoped to an organization, `/v2/organizations/{organizationID}/operation-routes`, with no ledger in the path.
@@ -394,15 +415,15 @@ It takes the inputs, opts and model of `V2.OperationRoutes`: the same create inp
 - `Update(ctx, organizationID, transactionRouteID, input)`
 - `Delete(ctx, organizationID, transactionRouteID)`
 
-It takes the inputs, opts and model of `V2.TransactionRoutes`, including `Alias`, `OptionalOperationRoutes` and the `Alias` list filter (see "Alias and optional operation routes" above): the same create input sends the same body, and the same opts send the same query, on both.
+It takes the inputs, opts and model of `V2.TransactionRoutes`, including `Alias`, `OptionalOperationRoutes`, `OperationRouteLinks` and the `Alias` list filter (see "Alias and optional operation routes" and "Operation route links" above): the same create input sends the same body, and the same opts send the same query, on both.
 
-- Validated locally, with no request sent: an empty or path-unsafe `organizationID` or `transactionRouteID`, the list opts (`Validate`), a nil input, an update with no field set, and an `Alias` on the create or update input outside the route-alias rule. The list filter `Filters.Alias` is not checked locally; the server decides (an alias that names no route answers an empty page).
+- Validated locally, with no request sent: an empty or path-unsafe `organizationID` or `transactionRouteID`, the list opts (`Validate`), a nil input, an update with no field set, an `Alias` on the create or update input outside the route-alias rule, `OperationRoutes` and `OperationRouteLinks` filled together, and a link alias outside the rules of "Operation route links" above. The list filter `Filters.Alias` is not checked locally; the server decides (an alias that names no route answers an empty page).
 - `Filters.Alias` is sent as `alias`, once, on every page, and only when filled; an alias that names no route answers an empty page.
 - A route created here belongs to the organization. The server returns it without `ledgerId`, so its `LedgerID` is the zero UUID. The `/v2` list by ledger also returns that route, still without `ledgerId`.
 - The organization scope reaches the routes of every ledger under it: `List` returns them beside the organization's own, each with its `ledgerId`, and `Get`, `Update` and `Delete` act on a ledger route by ID.
-- `Get` of a missing route answers `404`, code `0105`. Changing or removing an alias already set answers `422`, code `0584`.
+- `Get` of a missing route answers `404`, code `0105`. Changing or removing an alias already set answers `422`, code `0584`, for the route alias and for a link alias.
 - Writes follow the `X-Idempotency` rule of `V2.TransactionRoutes`, the same as `V2.OrganizationOperationRoutes` above.
-- A server older than v4.1.0 is expected to answer the path with `404`, as the `/v1` surface does for it (code `0484`); one older than v4.3.0 or v4.5.0 is expected to refuse `optionalOperationRoutes` or `alias`. Neither was observed against an old server. The SDK passes the refusal through unchanged.
+- A server older than v4.1.0 is expected to answer the path with `404`, as the `/v1` surface does for it (code `0484`); one older than v4.3.0 or v4.5.0 is expected to refuse `optionalOperationRoutes`, or `alias` and the link objects. Neither was observed against an old server. The SDK passes the refusal through unchanged.
 
 ### Transactions
 
