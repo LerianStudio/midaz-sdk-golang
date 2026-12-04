@@ -721,6 +721,75 @@ func TestCreateLedgerInput_SettingsWithoutCrossLedger(t *testing.T) {
 	}`, string(data))
 }
 
+// TestCreateLedgerInput_SettingsBalances pins the balances block in the
+// creation body: a caller that does not fill the block sends no balances key,
+// so the body matches the one sent before the block existed, and a caller that
+// fills it sends the retention inside settings. A present block always
+// serializes its value, including 0.
+func TestCreateLedgerInput_SettingsBalances(t *testing.T) {
+	tests := []struct {
+		name     string
+		balances *BalanceRetentionSettings
+		wantJSON string
+	}{
+		{
+			name:     "without balances",
+			balances: nil,
+			wantJSON: `{
+				"name":"Treasury",
+				"settings":{
+					"accounting":{"requireHolder":true,"validateAccountType":true,"validateRoutes":false},
+					"overrides":{"allowFeeSkip":true,"allowHolderSkip":false,"allowTracerSkip":true},
+					"tracer":{"failPosture":"strict","mode":"sync","timeoutMs":1500}
+				}
+			}`,
+		},
+		{
+			name:     "with balances retention",
+			balances: &BalanceRetentionSettings{DeletedRetentionDays: 7},
+			wantJSON: `{
+				"name":"Treasury",
+				"settings":{
+					"accounting":{"requireHolder":true,"validateAccountType":true,"validateRoutes":false},
+					"overrides":{"allowFeeSkip":true,"allowHolderSkip":false,"allowTracerSkip":true},
+					"tracer":{"failPosture":"strict","mode":"sync","timeoutMs":1500},
+					"balances":{"deletedRetentionDays":7}
+				}
+			}`,
+		},
+		{
+			name:     "with zero retention",
+			balances: &BalanceRetentionSettings{DeletedRetentionDays: 0},
+			wantJSON: `{
+				"name":"Treasury",
+				"settings":{
+					"accounting":{"requireHolder":true,"validateAccountType":true,"validateRoutes":false},
+					"overrides":{"allowFeeSkip":true,"allowHolderSkip":false,"allowTracerSkip":true},
+					"tracer":{"failPosture":"strict","mode":"sync","timeoutMs":1500},
+					"balances":{"deletedRetentionDays":0}
+				}
+			}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := NewCreateLedgerInput("Treasury")
+			input.Settings = &LedgerSettings{
+				Accounting: AccountingValidation{RequireHolder: true, ValidateAccountType: true, ValidateRoutes: false},
+				Overrides:  OverridePolicy{AllowFeeSkip: true, AllowHolderSkip: false, AllowTracerSkip: true},
+				Tracer:     TracerSettings{FailPosture: "strict", Mode: "sync", TimeoutMs: 1500},
+				Balances:   tt.balances,
+			}
+
+			data, err := json.Marshal(input)
+			require.NoError(t, err)
+
+			assert.JSONEq(t, tt.wantJSON, string(data))
+		})
+	}
+}
+
 func TestUpdateLedgerInputDefaults(t *testing.T) {
 	t.Run("new input has expected zero values", func(t *testing.T) {
 		input := NewUpdateLedgerInput()
