@@ -198,8 +198,8 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `Get(ctx, organizationID, id)`
 - `Create(ctx, organizationID, input)`
 - `Update(ctx, organizationID, id, input)`
-- `GetSettings(ctx, organizationID, id)` - `GET /organizations/{organizationID}/ledgers/{ledgerID}/settings`. `LedgerSettings.CrossLedger` (`*models.CrossLedgerSettings{Enabled}`) is nil when the server does not report the block (Midaz before v4.1.0).
-- `UpdateSettings(ctx, organizationID, id, input)` - `PATCH /organizations/{organizationID}/ledgers/{ledgerID}/settings`; the patch carries only the blocks a setter touched (`accounting`, `overrides`, `tracer`, `crossLedger`); `crossLedger` requires Midaz v4.1.0+.
+- `GetSettings(ctx, organizationID, id)` - `GET /organizations/{organizationID}/ledgers/{ledgerID}/settings`. `LedgerSettings.CrossLedger` (`*models.CrossLedgerSettings{Enabled}`) is nil when the server does not report the block (Midaz before v4.1.0). `LedgerSettings.Balances` (`*models.BalanceRetentionSettings{DeletedRetentionDays}`) is nil when the server does not report the block (Midaz before v4.5.0), which is distinct from a block with `DeletedRetentionDays` 0.
+- `UpdateSettings(ctx, organizationID, id, input)` - `PATCH /organizations/{organizationID}/ledgers/{ledgerID}/settings`; the patch carries only the blocks a setter touched (`accounting`, `overrides`, `tracer`, `crossLedger`, `balances`); `crossLedger` requires Midaz v4.1.0+ and `balances` requires Midaz v4.5.0+.
 - `Delete(ctx, organizationID, id)`
 - `Count(ctx, organizationID)`
 
@@ -988,7 +988,7 @@ Each per-entity opts struct exposes:
 - `models.NewUpdateOrganizationInput()`
 - `models.NewCreateLedgerInput(name)`
 - `models.NewUpdateLedgerInput()`
-- `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, and `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field).
+- `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field), and `WithBalancesDeletedRetentionDays(days int64)` (Midaz v4.5.0+; an older server refuses the field). The server accepts 0 to 3650 whole days for the retention, and 0 keeps deleted balances forever and is sent explicitly; the SDK does not check the range, and the server refuses a value outside it with `400` and code `0176`.
 - `models.NewCreateAccountInput(name, assetCode, accountType)`
 - `models.NewUpdateAccountInput()`
 - `models.NewCreateAccountTypeInput(name, keyValue)` with `WithDescription`, `WithDefaultDirection` ("credit" or "debit", Midaz v4.0.0+), and `WithMetadata`.
