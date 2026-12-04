@@ -2,7 +2,10 @@ package models
 
 import (
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/stretchr/testify/assert"
@@ -147,8 +150,21 @@ func TestValidatePageListOpts_DateRange(t *testing.T) {
 		{name: "equal range is valid", opts: PageListOpts{StartDate: "2026-06-15", EndDate: "2026-06-15"}},
 		{name: "malformed start date", opts: PageListOpts{StartDate: "2026-13-50"}, wantErr: "start date must be YYYY-MM-DD"},
 		{name: "malformed end date", opts: PageListOpts{EndDate: "not-a-date"}, wantErr: "end date must be YYYY-MM-DD"},
-		{name: "RFC3339 is rejected (must be YYYY-MM-DD)", opts: PageListOpts{StartDate: "2026-01-01T00:00:00Z"}, wantErr: "start date must be YYYY-MM-DD"},
+		{name: "RFC3339 is accepted", opts: PageListOpts{StartDate: "2026-01-01T00:00:00Z"}},
 		{name: "inverted range", opts: PageListOpts{StartDate: "2026-12-31", EndDate: "2026-01-01"}, wantErr: "start date must be on or before end date"},
+		{name: "RFC3339 UTC range is valid", opts: PageListOpts{StartDate: "2026-12-04T20:36:00Z", EndDate: "2026-12-04T20:36:40Z"}},
+		{name: "RFC3339 offset range is valid", opts: PageListOpts{StartDate: "2026-12-04T17:36:00-03:00", EndDate: "2026-12-04T17:36:40-03:00"}},
+		{name: "zoneless date-time range is valid", opts: PageListOpts{StartDate: "2026-12-04T20:36:00", EndDate: "2026-12-04T20:36:40"}},
+		{name: "space-separated date-time range is valid", opts: PageListOpts{StartDate: "2026-12-04 20:36:00", EndDate: "2026-12-04 20:36:40"}},
+		{name: "mixed formats are valid", opts: PageListOpts{StartDate: "2026-12-04", EndDate: "2026-12-04T20:36:40Z"}},
+		{name: "date-time without seconds is rejected", opts: PageListOpts{StartDate: "2026-12-04T20:36"}, wantErr: "start date must be YYYY-MM-DD"},
+		{name: "format error mentions date-time", opts: PageListOpts{StartDate: "2026-12-04T20:36"}, wantErr: "start date must be YYYY-MM-DD or a date-time"},
+		{name: "end format error mentions date-time", opts: PageListOpts{EndDate: "not-a-date"}, wantErr: "end date must be YYYY-MM-DD or a date-time"},
+		{name: "date-time start after date-time end is rejected", opts: PageListOpts{StartDate: "2026-12-04T20:37:00Z", EndDate: "2026-12-04T20:36:00Z"}, wantErr: "start date must be on or before end date"},
+		{name: "date-time start with pure-date end on the same day is valid", opts: PageListOpts{StartDate: "2026-12-04T10:00:00Z", EndDate: "2026-12-04"}},
+		{name: "offset moves start past pure-date end", opts: PageListOpts{StartDate: "2026-12-04T23:00:00-03:00", EndDate: "2026-12-04"}, wantErr: "start date must be on or before end date"},
+		{name: "inverted pure dates are still rejected", opts: PageListOpts{StartDate: "2026-02-01", EndDate: "2026-01-01"}, wantErr: "start date must be on or before end date"},
+		{name: "single bound still passes", opts: PageListOpts{StartDate: "2026-01-01"}},
 	}
 
 	for _, tt := range tests {
@@ -161,6 +177,12 @@ func TestValidatePageListOpts_DateRange(t *testing.T) {
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+
+			var sdkErr *sdkerrors.Error
+			require.True(t, errors.As(err, &sdkErr), "want *errors.Error, got %T", err)
+			assert.True(t, strings.HasPrefix(sdkErr.Message, tt.wantErr),
+				"want message to start with %q, got %q", tt.wantErr, sdkErr.Message)
 		})
 	}
 }
@@ -176,9 +198,23 @@ func TestValidateCursorListOpts_DateRange(t *testing.T) {
 	}{
 		{name: "no dates is valid", opts: CursorListOpts{}},
 		{name: "valid range", opts: CursorListOpts{StartDate: "2026-01-01", EndDate: "2026-12-31"}},
+		{name: "equal range is valid", opts: CursorListOpts{StartDate: "2026-06-15", EndDate: "2026-06-15"}},
 		{name: "malformed start date", opts: CursorListOpts{StartDate: "2026-13-50"}, wantErr: "start date must be YYYY-MM-DD"},
 		{name: "malformed end date", opts: CursorListOpts{EndDate: "tomorrow"}, wantErr: "end date must be YYYY-MM-DD"},
 		{name: "inverted range", opts: CursorListOpts{StartDate: "2026-12-31", EndDate: "2026-01-01"}, wantErr: "start date must be on or before end date"},
+		{name: "RFC3339 UTC range is valid", opts: CursorListOpts{StartDate: "2026-12-04T20:36:00Z", EndDate: "2026-12-04T20:36:40Z"}},
+		{name: "RFC3339 offset range is valid", opts: CursorListOpts{StartDate: "2026-12-04T17:36:00-03:00", EndDate: "2026-12-04T17:36:40-03:00"}},
+		{name: "zoneless date-time range is valid", opts: CursorListOpts{StartDate: "2026-12-04T20:36:00", EndDate: "2026-12-04T20:36:40"}},
+		{name: "space-separated date-time range is valid", opts: CursorListOpts{StartDate: "2026-12-04 20:36:00", EndDate: "2026-12-04 20:36:40"}},
+		{name: "mixed formats are valid", opts: CursorListOpts{StartDate: "2026-12-04", EndDate: "2026-12-04T20:36:40Z"}},
+		{name: "date-time without seconds is rejected", opts: CursorListOpts{StartDate: "2026-12-04T20:36"}, wantErr: "start date must be YYYY-MM-DD"},
+		{name: "format error mentions date-time", opts: CursorListOpts{StartDate: "2026-12-04T20:36"}, wantErr: "start date must be YYYY-MM-DD or a date-time"},
+		{name: "end format error mentions date-time", opts: CursorListOpts{EndDate: "tomorrow"}, wantErr: "end date must be YYYY-MM-DD or a date-time"},
+		{name: "date-time start after date-time end is rejected", opts: CursorListOpts{StartDate: "2026-12-04T20:37:00Z", EndDate: "2026-12-04T20:36:00Z"}, wantErr: "start date must be on or before end date"},
+		{name: "date-time start with pure-date end on the same day is valid", opts: CursorListOpts{StartDate: "2026-12-04T10:00:00Z", EndDate: "2026-12-04"}},
+		{name: "offset moves start past pure-date end", opts: CursorListOpts{StartDate: "2026-12-04T23:00:00-03:00", EndDate: "2026-12-04"}, wantErr: "start date must be on or before end date"},
+		{name: "inverted pure dates are still rejected", opts: CursorListOpts{StartDate: "2026-02-01", EndDate: "2026-01-01"}, wantErr: "start date must be on or before end date"},
+		{name: "single bound still passes", opts: CursorListOpts{StartDate: "2026-01-01"}},
 	}
 
 	for _, tt := range tests {
@@ -191,6 +227,61 @@ func TestValidateCursorListOpts_DateRange(t *testing.T) {
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+
+			var sdkErr *sdkerrors.Error
+			require.True(t, errors.As(err, &sdkErr), "want *errors.Error, got %T", err)
+			assert.True(t, strings.HasPrefix(sdkErr.Message, tt.wantErr),
+				"want message to start with %q, got %q", tt.wantErr, sdkErr.Message)
+		})
+	}
+}
+
+// TestParseDateRangeBound pins the formats a ledger StartDate/EndDate bound
+// accepts, the instant each resolves to, and whether it carried a time of day.
+func TestParseDateRangeBound(t *testing.T) {
+	tests := []struct {
+		name        string
+		value       string
+		isEnd       bool
+		wantInstant time.Time
+		wantHasTime bool
+		wantErr     bool
+	}{
+		{name: "pure date start is start of day", value: "2026-12-04", wantInstant: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)},
+		{name: "pure date end is end of day", value: "2026-12-04", isEnd: true, wantInstant: time.Date(2026, 12, 4, 23, 59, 59, 0, time.UTC)},
+		{name: "RFC3339 UTC", value: "2026-12-04T20:36:40Z", wantInstant: time.Date(2026, 12, 4, 20, 36, 40, 0, time.UTC), wantHasTime: true},
+		{name: "RFC3339 offset is converted to UTC", value: "2026-12-04T17:36:40-03:00", wantInstant: time.Date(2026, 12, 4, 20, 36, 40, 0, time.UTC), wantHasTime: true},
+		{name: "zoneless T separator is read as UTC", value: "2026-12-04T20:36:40", wantInstant: time.Date(2026, 12, 4, 20, 36, 40, 0, time.UTC), wantHasTime: true},
+		{name: "zoneless space separator is read as UTC", value: "2026-12-04 20:36:40", wantInstant: time.Date(2026, 12, 4, 20, 36, 40, 0, time.UTC), wantHasTime: true},
+		{name: "date-time end is not moved", value: "2026-12-04T20:36:40Z", isEnd: true, wantInstant: time.Date(2026, 12, 4, 20, 36, 40, 0, time.UTC), wantHasTime: true},
+		{name: "RFC3339 fractional seconds", value: "2026-12-04T20:36:40.123456789Z", wantInstant: time.Date(2026, 12, 4, 20, 36, 40, 123456789, time.UTC), wantHasTime: true},
+		{name: "zoneless fractional seconds", value: "2026-12-04T20:36:40.5", wantInstant: time.Date(2026, 12, 4, 20, 36, 40, 500000000, time.UTC), wantHasTime: true},
+		{name: "space fractional seconds", value: "2026-12-04 20:36:40.25", wantInstant: time.Date(2026, 12, 4, 20, 36, 40, 250000000, time.UTC), wantHasTime: true},
+		{name: "empty is rejected", value: "", wantErr: true},
+		{name: "free text is rejected", value: "not-a-date", wantErr: true},
+		{name: "impossible date is rejected", value: "2026-13-50", wantErr: true},
+		{name: "time without seconds is rejected", value: "2026-12-04T20:36", wantErr: true},
+		{name: "hour out of range is rejected", value: "2026-12-04T25:00:00Z", wantErr: true},
+		{name: "compact offset is rejected", value: "2026-12-04T20:36:40+0300", wantErr: true},
+		{name: "trailing text is rejected", value: "2026-12-04 extra", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			instant, hasTime, err := ParseDateRangeBound(tt.value, tt.isEnd)
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.True(t, instant.IsZero(), "want zero instant on error, got %v", instant)
+				assert.False(t, hasTime)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.True(t, tt.wantInstant.Equal(instant), "want %v, got %v", tt.wantInstant, instant)
+			assert.Equal(t, time.UTC, instant.Location())
+			assert.Equal(t, tt.wantHasTime, hasTime)
 		})
 	}
 }
