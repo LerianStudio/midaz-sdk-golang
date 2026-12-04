@@ -38,7 +38,8 @@ with a nil error:
   same opts struct; the SDK widens each day to its inclusive instant bounds.
   Note the **default window is TODAY**, not the ledger. Later releases also
   accept a date-time on both `List` and `Count`: `List` sends it as written,
-  and `Count` sends it as the same instant in RFC 3339 UTC.
+  and `Count` sends an RFC 3339 value as written and a zoneless one as RFC 3339
+  with `Z`, so `Count` keeps agreeing with `List`.
 - **An empty 2xx list or object body is refused** rather than decoded into a
   zero value with a nil error. A dropped body used to read as an empty page with
   no next cursor, so a caller walking a ledger concluded it was empty.
