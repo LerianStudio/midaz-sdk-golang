@@ -29,8 +29,9 @@ type Ledger struct {
 // LedgerSettings is the SDK-native ledger settings response type. It mirrors the
 // generated wire shape: accounting validation, transaction-level override
 // policy, and tracer behavior are required blocks (non-pointer); the
-// cross-ledger block is optional (pointer) and omitted from the wire body when
-// nil, so a creation payload that does not set it is unchanged.
+// cross-ledger and balances blocks are optional (pointer) and omitted from the
+// wire body when nil, so a creation payload that does not set them is
+// unchanged.
 type LedgerSettings struct {
 	Accounting AccountingValidation `json:"accounting"`
 	Overrides  OverridePolicy       `json:"overrides"`
@@ -40,6 +41,13 @@ type LedgerSettings struct {
 	// is distinct from a block with Enabled false. Requires Midaz v4.1.0 or
 	// later.
 	CrossLedger *CrossLedgerSettings `json:"crossLedger,omitempty"`
+	// Balances reports how long deleted balances are kept before they are
+	// archived. It is nil when the server does not report the block, which is
+	// distinct from a block with DeletedRetentionDays 0. Because LedgerSettings
+	// is also CreateLedgerInput.Settings, settings read from a ledger and reused
+	// in a creation payload carry the retention along. Requires Midaz v4.5.0 or
+	// later.
+	Balances *BalanceRetentionSettings `json:"balances,omitempty"`
 }
 
 // CrossLedgerSettings is the cross-ledger settings block of a ledger. Requires
@@ -48,6 +56,15 @@ type CrossLedgerSettings struct {
 	// Enabled reports whether the ledger may take part in cross-ledger
 	// transactions.
 	Enabled bool `json:"enabled"`
+}
+
+// BalanceRetentionSettings is the balances settings block of a ledger. Requires
+// Midaz v4.5.0 or later.
+type BalanceRetentionSettings struct {
+	// DeletedRetentionDays is how many days a deleted balance is kept before it
+	// is archived. The server accepts 0 to 3650 whole days; 0 keeps deleted
+	// balances forever.
+	DeletedRetentionDays int64 `json:"deletedRetentionDays"`
 }
 
 // AccountingValidation is the accounting-related validation settings struct.
