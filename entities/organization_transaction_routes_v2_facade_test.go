@@ -828,111 +828,138 @@ const capturedOrgLinkRoutesListJSON = `{"items":[` +
 	`{"id":"01a24263-74b3-7065-9fab-0fdcabb2f99b","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link destination","description":"Org link destination description","code":"ORG-LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.923021Z","updatedAt":"2026-12-04T18:49:03.923021Z","deletedAt":null}],"optionalOperationRoutes":[` +
 	`{"id":"01a24263-74be-77ea-8e97-3f61a1e4abdd","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link optional fee","description":"Org link optional fee description","code":"ORG-LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.934515Z","updatedAt":"2026-12-04T18:49:03.934515Z","deletedAt":null,"alias":"fees"}]}],"limit":10}`
 
-func TestOrganizationTransactionRoutesV2_OperationRouteLinks(t *testing.T) {
-	orgPath := "/v2/organizations/" + linkCapturedOrgID + "/transaction-routes"
-	orgCreatedAliases := map[string]string{
+// orgLinkTransactionRoutesPath is the organization transaction-route path of
+// the link captures.
+const orgLinkTransactionRoutesPath = "/v2/organizations/" + linkCapturedOrgID + "/transaction-routes"
+
+// orgLinkCreatedAliases is the link aliases of the captured organization route
+// as created: the destination without alias, src and the optional fees.
+func orgLinkCreatedAliases() map[string]string {
+	return map[string]string{
 		linkCapturedOrgDestRoute: "", linkCapturedOrgSourceRoute: "src", "optional:" + linkCapturedOrgFeeRoute: "fees",
 	}
+}
 
-	t.Run("create-links-organizacao", func(t *testing.T) {
-		var method, path, body string
+func TestOrganizationTransactionRoutesV2_OperationRouteLinks(t *testing.T) {
+	t.Run("create-links-organizacao", testOrgTrLinksCreate)
 
-		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusCreated, capturedOrgLinkCreatedRouteJSON)
+	t.Run("update-links-enviados", testOrgTrLinksUpdate)
 
-		route, err := newOrgTransactionRoutesFacade(t, srv, true).Create(context.Background(), linkCapturedOrgID,
-			newCapturedLinksCreateInput("Org pix out links sdk", "Org pix out route with links",
-				linkCapturedOrgSourceRoute, linkCapturedOrgDestRoute, linkCapturedOrgFeeRoute))
-		if err != nil {
-			t.Fatalf("Create: %v", err)
-		}
+	t.Run("leitura-alias-nas-escritas-e-na-listagem/Get", testOrgTrLinksGet)
 
-		if method != http.MethodPost || path != orgPath {
-			t.Fatalf("create req = %s %s, want POST %s", method, path, orgPath)
-		}
+	t.Run("leitura-alias-nas-escritas-e-na-listagem/List", testOrgTrLinksList)
 
-		// The SDK sends the same bytes the live ledger accepted.
-		if body != capturedOrgLinkCreateRequestJSON {
-			t.Fatalf("body = %q, want exactly %q", body, capturedOrgLinkCreateRequestJSON)
-		}
+	testOrgTrLinksLocalRefusals(t)
+}
 
-		assertLinkAliases(t, route, orgCreatedAliases)
+// testOrgTrLinksCreate is the "create-links-organizacao" case of TestOrganizationTransactionRoutesV2_OperationRouteLinks.
+func testOrgTrLinksCreate(t *testing.T) {
+	var method, path, body string
 
-		// The same input through the by-ledger facade sends the same body.
-		var ledgerMethod, ledgerPath, ledgerBody string
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusCreated, capturedOrgLinkCreatedRouteJSON)
 
-		ledgerSrv := routeWriteServer(t, &ledgerMethod, &ledgerPath, &ledgerBody, "application/json", http.StatusCreated, capturedLinkCreatedRouteJSON)
+	route, err := newOrgTransactionRoutesFacade(t, srv, true).Create(context.Background(), linkCapturedOrgID,
+		newCapturedLinksCreateInput("Org pix out links sdk", "Org pix out route with links",
+			linkCapturedOrgSourceRoute, linkCapturedOrgDestRoute, linkCapturedOrgFeeRoute))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
 
-		if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, ledgerSrv), true).Create(context.Background(), linkCapturedOrgID, linkCapturedLedgerID,
-			newCapturedLinksCreateInput("Org pix out links sdk", "Org pix out route with links",
-				linkCapturedOrgSourceRoute, linkCapturedOrgDestRoute, linkCapturedOrgFeeRoute)); err != nil {
-			t.Fatalf("by-ledger Create: %v", err)
-		}
+	if method != http.MethodPost || path != orgLinkTransactionRoutesPath {
+		t.Fatalf("create req = %s %s, want POST %s", method, path, orgLinkTransactionRoutesPath)
+	}
 
-		if body != ledgerBody {
-			t.Fatalf("organization body = %q, by-ledger body = %q, want the same body", body, ledgerBody)
-		}
+	// The SDK sends the same bytes the live ledger accepted.
+	if body != capturedOrgLinkCreateRequestJSON {
+		t.Fatalf("body = %q, want exactly %q", body, capturedOrgLinkCreateRequestJSON)
+	}
+
+	assertLinkAliases(t, route, orgLinkCreatedAliases())
+
+	// The same input through the by-ledger facade sends the same body.
+	var ledgerMethod, ledgerPath, ledgerBody string
+
+	ledgerSrv := routeWriteServer(t, &ledgerMethod, &ledgerPath, &ledgerBody, "application/json", http.StatusCreated, capturedLinkCreatedRouteJSON)
+
+	if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, ledgerSrv), true).Create(context.Background(), linkCapturedOrgID, linkCapturedLedgerID,
+		newCapturedLinksCreateInput("Org pix out links sdk", "Org pix out route with links",
+			linkCapturedOrgSourceRoute, linkCapturedOrgDestRoute, linkCapturedOrgFeeRoute)); err != nil {
+		t.Fatalf("by-ledger Create: %v", err)
+	}
+
+	if body != ledgerBody {
+		t.Fatalf("organization body = %q, by-ledger body = %q, want the same body", body, ledgerBody)
+	}
+}
+
+// testOrgTrLinksUpdate is the "update-links-enviados" case of TestOrganizationTransactionRoutesV2_OperationRouteLinks.
+func testOrgTrLinksUpdate(t *testing.T) {
+	var method, path, body string
+
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedOrgLinkUpdatedRouteJSON)
+
+	route, err := newOrgTransactionRoutesFacade(t, srv, true).Update(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID,
+		newCapturedLinksUpdateInput(linkCapturedOrgSourceRoute, linkCapturedOrgDestRoute))
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	if method != http.MethodPatch || path != orgLinkTransactionRoutesPath+"/"+linkCapturedOrgRouteID {
+		t.Fatalf("update req = %s %s, want PATCH %s/%s", method, path, orgLinkTransactionRoutesPath, linkCapturedOrgRouteID)
+	}
+
+	if body != capturedOrgLinkUpdateRequestJSON {
+		t.Fatalf("body = %q, want exactly %q", body, capturedOrgLinkUpdateRequestJSON)
+	}
+
+	assertLinkAliases(t, route, map[string]string{
+		linkCapturedOrgDestRoute: "dst", linkCapturedOrgSourceRoute: "src", "optional:" + linkCapturedOrgFeeRoute: "fees",
 	})
+}
 
-	t.Run("update-links-enviados", func(t *testing.T) {
-		var method, path, body string
+// testOrgTrLinksGet is the "leitura-alias-nas-escritas-e-na-listagem/Get" case of TestOrganizationTransactionRoutesV2_OperationRouteLinks.
+func testOrgTrLinksGet(t *testing.T) {
+	var method, path string
 
-		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedOrgLinkUpdatedRouteJSON)
+	srv := readCapturingServer(t, &method, &path, capturedOrgLinkRouteJSON)
 
-		route, err := newOrgTransactionRoutesFacade(t, srv, true).Update(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID,
-			newCapturedLinksUpdateInput(linkCapturedOrgSourceRoute, linkCapturedOrgDestRoute))
-		if err != nil {
-			t.Fatalf("Update: %v", err)
-		}
+	route, err := newOrgTransactionRoutesFacade(t, srv, true).Get(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
 
-		if method != http.MethodPatch || path != orgPath+"/"+linkCapturedOrgRouteID {
-			t.Fatalf("update req = %s %s, want PATCH %s/%s", method, path, orgPath, linkCapturedOrgRouteID)
-		}
+	if method != http.MethodGet || path != orgLinkTransactionRoutesPath+"/"+linkCapturedOrgRouteID {
+		t.Fatalf("get req = %s %s", method, path)
+	}
 
-		if body != capturedOrgLinkUpdateRequestJSON {
-			t.Fatalf("body = %q, want exactly %q", body, capturedOrgLinkUpdateRequestJSON)
-		}
+	assertLinkAliases(t, route, orgLinkCreatedAliases())
+}
 
-		assertLinkAliases(t, route, map[string]string{
-			linkCapturedOrgDestRoute: "dst", linkCapturedOrgSourceRoute: "src", "optional:" + linkCapturedOrgFeeRoute: "fees",
-		})
+// testOrgTrLinksList is the "leitura-alias-nas-escritas-e-na-listagem/List" case of TestOrganizationTransactionRoutesV2_OperationRouteLinks.
+func testOrgTrLinksList(t *testing.T) {
+	recorder := newOrgListRecorder(t, func(url.Values) (int, string) { return http.StatusOK, capturedOrgLinkRoutesListJSON })
+
+	page, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), linkCapturedOrgID, models.TransactionRoutesListOpts{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	recorder.assertListRequestsAt(t, orgLinkTransactionRoutesPath, 1)
+
+	if len(page.Items) != 2 || page.Items[0].ID.String() != linkCapturedRouteID || page.Items[1].ID.String() != linkCapturedOrgRouteID {
+		t.Fatalf("items = %+v, want the two served routes in order", page.Items)
+	}
+
+	assertLinkAliases(t, &page.Items[0], map[string]string{
+		linkCapturedSourceRoute: "src", linkCapturedDestRoute: "dst", "optional:" + linkCapturedFeeRoute: "fees",
 	})
+	assertLinkAliases(t, &page.Items[1], orgLinkCreatedAliases())
+}
 
-	t.Run("leitura-alias-nas-escritas-e-na-listagem/Get", func(t *testing.T) {
-		var method, path string
-
-		srv := readCapturingServer(t, &method, &path, capturedOrgLinkRouteJSON)
-
-		route, err := newOrgTransactionRoutesFacade(t, srv, true).Get(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID)
-		if err != nil {
-			t.Fatalf("Get: %v", err)
-		}
-
-		if method != http.MethodGet || path != orgPath+"/"+linkCapturedOrgRouteID {
-			t.Fatalf("get req = %s %s", method, path)
-		}
-
-		assertLinkAliases(t, route, orgCreatedAliases)
-	})
-
-	t.Run("leitura-alias-nas-escritas-e-na-listagem/List", func(t *testing.T) {
-		recorder := newOrgListRecorder(t, func(url.Values) (int, string) { return http.StatusOK, capturedOrgLinkRoutesListJSON })
-
-		page, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), linkCapturedOrgID, models.TransactionRoutesListOpts{})
-		if err != nil {
-			t.Fatalf("List: %v", err)
-		}
-
-		recorder.assertListRequestsAt(t, orgPath, 1)
-
-		if len(page.Items) != 2 || page.Items[0].ID.String() != linkCapturedRouteID || page.Items[1].ID.String() != linkCapturedOrgRouteID {
-			t.Fatalf("items = %+v, want the two served routes in order", page.Items)
-		}
-
-		assertLinkAliases(t, &page.Items[0], map[string]string{
-			linkCapturedSourceRoute: "src", linkCapturedDestRoute: "dst", "optional:" + linkCapturedFeeRoute: "fees",
-		})
-		assertLinkAliases(t, &page.Items[1], orgCreatedAliases)
-	})
+// testOrgTrLinksLocalRefusals runs the local refusals of TestOrganizationTransactionRoutesV2_OperationRouteLinks,
+// each as its own subtest.
+func testOrgTrLinksLocalRefusals(t *testing.T) {
+	t.Helper()
 
 	links := []models.TransactionRouteLink{{ID: uuid.MustParse(linkCapturedOrgSourceRoute), Alias: "src"}}
 	refused := []struct {
@@ -1027,39 +1054,12 @@ func TestV2TransactionRouteLinks_ServerRefusals(t *testing.T) {
 	}
 
 	for _, tt := range refusals {
-		surfaces := []struct {
-			name string
-			call func(srv *httptest.Server) error
-		}{
-			{"by ledger", func(srv *httptest.Server) error {
-				facade := newTransactionRoutesV2Facade(newRetryingTestLedgerClient(t, srv), true)
-				if tt.create != nil {
-					_, err := facade.Create(context.Background(), linkCapturedOrgID, linkCapturedLedgerID, tt.create)
-					return err
-				}
-
-				_, err := facade.Update(context.Background(), linkCapturedOrgID, linkCapturedLedgerID, linkCapturedRouteID, tt.update)
-
-				return err
-			}},
-			{"by organization", func(srv *httptest.Server) error {
-				facade := newOrganizationTransactionRoutesV2Facade(newRetryingTestLedgerClient(t, srv), true)
-				if tt.create != nil {
-					_, err := facade.Create(context.Background(), linkCapturedOrgID, tt.create)
-					return err
-				}
-
-				_, err := facade.Update(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID, tt.update)
-
-				return err
-			}},
-		}
-
-		for _, surface := range surfaces {
-			t.Run("recusas-do-servidor-repassadas/"+tt.name+"/"+surface.name, func(t *testing.T) {
+		for _, surface := range []string{"by ledger", "by organization"} {
+			t.Run("recusas-do-servidor-repassadas/"+tt.name+"/"+surface, func(t *testing.T) {
 				var requests atomic.Int32
 
-				err := surface.call(countingServer(t, &requests, tt.status, tt.body))
+				srv := countingServer(t, &requests, tt.status, tt.body)
+				err := sendLinkRouteWrite(t, srv, surface == "by organization", tt.create, tt.update)
 				assertServerRefusal(t, err, tt.status, tt.code)
 
 				if !strings.Contains(err.Error(), tt.detail) {
@@ -1074,6 +1074,31 @@ func TestV2TransactionRouteLinks_ServerRefusals(t *testing.T) {
 	}
 }
 
+// sendLinkRouteWrite sends create, or update when create is nil, through a
+// retrying client to the by-ledger or the by-organization /v2 facade.
+func sendLinkRouteWrite(t *testing.T, srv *httptest.Server, byOrganization bool,
+	create *models.CreateTransactionRouteInput, update *models.UpdateTransactionRouteInput,
+) error {
+	t.Helper()
+
+	client := newRetryingTestLedgerClient(t, srv)
+
+	var err error
+
+	switch {
+	case byOrganization && create != nil:
+		_, err = newOrganizationTransactionRoutesV2Facade(client, true).Create(context.Background(), linkCapturedOrgID, create)
+	case byOrganization:
+		_, err = newOrganizationTransactionRoutesV2Facade(client, true).Update(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID, update)
+	case create != nil:
+		_, err = newTransactionRoutesV2Facade(client, true).Create(context.Background(), linkCapturedOrgID, linkCapturedLedgerID, create)
+	default:
+		_, err = newTransactionRoutesV2Facade(client, true).Update(context.Background(), linkCapturedOrgID, linkCapturedLedgerID, linkCapturedRouteID, update)
+	}
+
+	return err
+}
+
 // TestOrganizationTransactionRoutesV2_BodyUnchangedWithoutLinks pins
 // corpo-create-uuid-inalterado and corpo-update-uuid-inalterado on the
 // organization facade: the inputs that do not use OperationRouteLinks send,
@@ -1081,37 +1106,21 @@ func TestV2TransactionRouteLinks_ServerRefusals(t *testing.T) {
 // organization path, with an empty query and no X-Idempotency under the
 // default configuration.
 func TestOrganizationTransactionRoutesV2_BodyUnchangedWithoutLinks(t *testing.T) {
-	const routeID = "55555555-5555-5555-5555-555555555555"
+	const routeID = unchangedWriteRouteID
 
 	collectionPath := "/v2/organizations/" + transactionRoutesOrgID + "/transaction-routes"
-
-	assertRequest := func(t *testing.T, got unchangedWriteRequest, method, path, body string) {
-		t.Helper()
-
-		if got.method != method || got.path != path || got.rawQuery != "" {
-			t.Fatalf("req = %s %s?%s, want %s %s with no query", got.method, got.path, got.rawQuery, method, path)
-		}
-
-		if got.body != body {
-			t.Fatalf("body = %q, want exactly %q", got.body, body)
-		}
-
-		if len(got.idempotencyKeys) != 0 {
-			t.Fatalf("X-Idempotency = %q, want the header absent under the default configuration", got.idempotencyKeys)
-		}
-	}
 
 	for _, row := range uuidOnlyCreateBodies() {
 		t.Run("corpo-create-uuid-inalterado/"+row.name, func(t *testing.T) {
 			var got unchangedWriteRequest
 
-			srv := unchangedWriteServer(t, &got, `{"id":"`+routeID+`"}`)
+			srv := unchangedWriteServer(t, &got)
 
 			if _, err := newOrgTransactionRoutesFacade(t, srv, false).Create(context.Background(), transactionRoutesOrgID, row.input()); err != nil {
 				t.Fatalf("Create: %v", err)
 			}
 
-			assertRequest(t, got, http.MethodPost, collectionPath, row.want)
+			assertUnchangedWrite(t, got, http.MethodPost, collectionPath, row.want)
 		})
 	}
 
@@ -1119,13 +1128,13 @@ func TestOrganizationTransactionRoutesV2_BodyUnchangedWithoutLinks(t *testing.T)
 		t.Run("corpo-update-uuid-inalterado/"+row.name, func(t *testing.T) {
 			var got unchangedWriteRequest
 
-			srv := unchangedWriteServer(t, &got, `{"id":"`+routeID+`"}`)
+			srv := unchangedWriteServer(t, &got)
 
 			if _, err := newOrgTransactionRoutesFacade(t, srv, false).Update(context.Background(), transactionRoutesOrgID, routeID, row.input()); err != nil {
 				t.Fatalf("Update: %v", err)
 			}
 
-			assertRequest(t, got, http.MethodPatch, collectionPath+"/"+routeID, row.want)
+			assertUnchangedWrite(t, got, http.MethodPatch, collectionPath+"/"+routeID, row.want)
 		})
 	}
 }

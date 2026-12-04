@@ -244,8 +244,10 @@ func TestTransactionRouteInputs_SerializedLinks(t *testing.T) {
 			Update: NewUpdateTransactionRouteInput().WithOperationRouteLinks(createLinks[1:2]),
 		})
 		require.NoError(t, err)
-		assert.Equal(t, `{"create":{"title":"Pix out","metadata":null,"operationRoutes":[{"id":"`+dst+`"}]},`+
-			`"update":{"operationRoutes":[{"id":"`+dst+`"}]}}`, string(data))
+
+		expected := `{"create":{"title":"Pix out","metadata":null,"operationRoutes":[{"id":"` + dst + `"}]},` +
+			`"update":{"operationRoutes":[{"id":"` + dst + `"}]}}`
+		assert.Equal(t, expected, string(data))
 	})
 
 	t.Run("metadata key named operationRoutes is not swapped", func(t *testing.T) {

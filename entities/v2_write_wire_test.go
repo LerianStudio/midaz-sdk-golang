@@ -1312,80 +1312,108 @@ func transactionRouteLinkWrites() []linkWrite {
 	}
 }
 
+// linkIdempotencyPolicy is one X-Idempotency configuration of a write and
+// the header it must produce.
+type linkIdempotencyPolicy struct {
+	name   string
+	ctx    context.Context
+	enable bool
+	keysOK func([]string) bool
+	want   string
+}
+
+// linkIdempotencyPolicies is the default, the context key and the gate on.
+func linkIdempotencyPolicies() []linkIdempotencyPolicy {
+	return []linkIdempotencyPolicy{
+		{"without a key by default", context.Background(), false, noIdempotencyKey, "the header absent"},
+		{"with the context key", sdkctx.WithIdempotencyKey(context.Background(), "caller-key"), false, callerIdempotencyKey, "exactly caller-key"},
+		{"with idempotency on", context.Background(), true, generatedIdempotencyKey, "one generated key"},
+	}
+}
+
 // TestV2TransactionRouteLinks_Idempotency pins idempotencia-e-reenvio-inalterados:
 // a /v2 transaction-route write with OperationRouteLinks sends or omits
 // X-Idempotency, and is resent or not, exactly as the same write with plain
 // UUIDs.
 func TestV2TransactionRouteLinks_Idempotency(t *testing.T) {
-	policies := []struct {
-		name   string
-		ctx    context.Context
-		enable bool
-		keysOK func([]string) bool
-		want   string
-	}{
-		{"without a key by default", context.Background(), false, noIdempotencyKey, "the header absent"},
-		{"with the context key", sdkctx.WithIdempotencyKey(context.Background(), "caller-key"), false, callerIdempotencyKey, "exactly caller-key"},
-		{"with idempotency on", context.Background(), true, generatedIdempotencyKey, "one generated key"},
-	}
-
-	for _, policy := range policies {
+	for _, policy := range linkIdempotencyPolicies() {
 		for _, write := range transactionRouteLinkWrites() {
-			for _, withLinks := range []bool{false, true} {
-				name := "idempotencia-e-reenvio-inalterados/" + policy.name + "/" + write.name + "/plain UUIDs"
-				if withLinks {
-					name = "idempotencia-e-reenvio-inalterados/" + policy.name + "/" + write.name + "/links"
-				}
-
-				t.Run(name, func(t *testing.T) {
-					checkOrgWriteKeys(t, capturedLinkCreatedRouteJSON, write.method, write.path, func(srv *httptest.Server) error {
-						return write.call(policy.ctx, newTestLedgerClient(t, srv), policy.enable, withLinks)
-					}, policy.keysOK, policy.want)
-				})
-			}
+			checkLinkWriteHeaders(t, policy, write)
 		}
 	}
 
 	// A 503 answered once: the retry layer resends a keyed write with the
 	// same key and the same body, and does not resend a keyless one. The links
 	// do not change either outcome.
-	for _, policy := range policies {
+	for _, policy := range linkIdempotencyPolicies() {
 		for _, write := range transactionRouteLinkWrites() {
 			t.Run("idempotencia-e-reenvio-inalterados/resend/"+policy.name+"/"+write.name, func(t *testing.T) {
-				send := func(withLinks bool) []apRequest {
-					var calls atomic.Int32
-
-					rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
-						if calls.Add(1) == 1 {
-							return http.StatusServiceUnavailable, ""
-						}
-
-						return http.StatusOK, capturedLinkCreatedRouteJSON
-					})
-
-					_ = write.call(policy.ctx, newRetryingTestLedgerClient(t, srv), policy.enable, withLinks)
-
-					return rec.all()
-				}
-
-				plain, linked := send(false), send(true)
-
-				if len(plain) != len(linked) {
-					t.Fatalf("attempts = %d with links, %d with plain UUIDs, want the same", len(linked), len(plain))
-				}
-
-				keys := linked[0].header.Values(idempotencyHeader)
-				if wantAttempts := map[bool]int{false: 1, true: 2}[!noIdempotencyKey(keys)]; len(linked) != wantAttempts {
-					t.Fatalf("attempts = %d, want %d for keys %q", len(linked), wantAttempts, keys)
-				}
-
-				for i, req := range linked {
-					if got := req.header.Values(idempotencyHeader); !reflect.DeepEqual(got, keys) || req.body != linked[0].body {
-						t.Fatalf("attempt %d sent keys %q and body %q, want the first attempt's %q and %q",
-							i, got, req.body, keys, linked[0].body)
-					}
-				}
+				checkLinkWriteResend(t, policy, write)
 			})
+		}
+	}
+}
+
+// checkLinkWriteHeaders runs write with plain UUIDs and with links under
+// policy, each as its own subtest, and checks the X-Idempotency it sent.
+func checkLinkWriteHeaders(t *testing.T, policy linkIdempotencyPolicy, write linkWrite) {
+	t.Helper()
+
+	for _, withLinks := range []bool{false, true} {
+		name := "idempotencia-e-reenvio-inalterados/" + policy.name + "/" + write.name + "/plain UUIDs"
+		if withLinks {
+			name = "idempotencia-e-reenvio-inalterados/" + policy.name + "/" + write.name + "/links"
+		}
+
+		t.Run(name, func(t *testing.T) {
+			checkOrgWriteKeys(t, capturedLinkCreatedRouteJSON, write.method, write.path, func(srv *httptest.Server) error {
+				return write.call(policy.ctx, newTestLedgerClient(t, srv), policy.enable, withLinks)
+			}, policy.keysOK, policy.want)
+		})
+	}
+}
+
+// sendLinkWriteAfter503 sends write through a retrying client against a server
+// that answers the first request with 503, and returns every request it got.
+func sendLinkWriteAfter503(t *testing.T, policy linkIdempotencyPolicy, write linkWrite, withLinks bool) []apRequest {
+	t.Helper()
+
+	var calls atomic.Int32
+
+	rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+		if calls.Add(1) == 1 {
+			return http.StatusServiceUnavailable, ""
+		}
+
+		return http.StatusOK, capturedLinkCreatedRouteJSON
+	})
+
+	_ = write.call(policy.ctx, newRetryingTestLedgerClient(t, srv), policy.enable, withLinks)
+
+	return rec.all()
+}
+
+// checkLinkWriteResend checks that write with links is resent after a 503
+// exactly as with plain UUIDs: the same number of attempts, two with a key and
+// one without, each with the first attempt's key and body.
+func checkLinkWriteResend(t *testing.T, policy linkIdempotencyPolicy, write linkWrite) {
+	t.Helper()
+
+	plain, linked := sendLinkWriteAfter503(t, policy, write, false), sendLinkWriteAfter503(t, policy, write, true)
+
+	if len(plain) != len(linked) {
+		t.Fatalf("attempts = %d with links, %d with plain UUIDs, want the same", len(linked), len(plain))
+	}
+
+	keys := linked[0].header.Values(idempotencyHeader)
+	if wantAttempts := map[bool]int{false: 1, true: 2}[!noIdempotencyKey(keys)]; len(linked) != wantAttempts {
+		t.Fatalf("attempts = %d, want %d for keys %q", len(linked), wantAttempts, keys)
+	}
+
+	for i, req := range linked {
+		if got := req.header.Values(idempotencyHeader); !reflect.DeepEqual(got, keys) || req.body != linked[0].body {
+			t.Fatalf("attempt %d sent keys %q and body %q, want the first attempt's %q and %q",
+				i, got, req.body, keys, linked[0].body)
 		}
 	}
 }

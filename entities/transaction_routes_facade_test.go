@@ -596,10 +596,14 @@ type unchangedWriteRequest struct {
 	idempotencyKeys              []string
 }
 
+// unchangedWriteRouteID is the route id every unchangedWriteServer answer
+// carries and every by-ID write of the body tests targets.
+const unchangedWriteRouteID = "55555555-5555-5555-5555-555555555555"
+
 // unchangedWriteServer records the method, path, raw query, body and
-// X-Idempotency values of every request and answers each one with 200 and
-// response.
-func unchangedWriteServer(t *testing.T, got *unchangedWriteRequest, response string) *httptest.Server {
+// X-Idempotency values of every request and answers each one with 200 and the
+// route unchangedWriteRouteID.
+func unchangedWriteServer(t *testing.T, got *unchangedWriteRequest) *httptest.Server {
 	t.Helper()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -615,12 +619,73 @@ func unchangedWriteServer(t *testing.T, got *unchangedWriteRequest, response str
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(response))
+		_, _ = w.Write([]byte(`{"id":"` + unchangedWriteRouteID + `"}`))
 	}))
 
 	t.Cleanup(srv.Close)
 
 	return srv
+}
+
+// assertUnchangedWrite checks the write unchangedWriteServer recorded: method,
+// path, an empty query, the exact body, and no X-Idempotency under the default
+// configuration.
+func assertUnchangedWrite(t *testing.T, got unchangedWriteRequest, method, path, body string) {
+	t.Helper()
+
+	if got.method != method || got.path != path {
+		t.Fatalf("req = %s %s, want %s %s", got.method, got.path, method, path)
+	}
+
+	if got.rawQuery != "" {
+		t.Fatalf("query = %q, want none", got.rawQuery)
+	}
+
+	if got.body != body {
+		t.Fatalf("body = %q, want exactly %q", got.body, body)
+	}
+
+	if len(got.idempotencyKeys) != 0 {
+		t.Fatalf("X-Idempotency = %q, want the header absent under the default configuration", got.idempotencyKeys)
+	}
+}
+
+// transactionRouteWriter is the create and update of the /v1 and the /v2
+// by-ledger transaction-route facades.
+type transactionRouteWriter interface {
+	Create(ctx context.Context, orgID, ledgerID string, input *models.CreateTransactionRouteInput) (*models.TransactionRoute, error)
+	Update(ctx context.Context, orgID, ledgerID, id string, input *models.UpdateTransactionRouteInput) (*models.TransactionRoute, error)
+}
+
+// unchangedWriteSurface is one by-ledger transaction-route facade and its
+// collection path.
+type unchangedWriteSurface struct {
+	name           string
+	collectionPath string
+	facade         func(srv *httptest.Server) transactionRouteWriter
+}
+
+// unchangedWriteSurfaces is the /v1 and the /v2 by-ledger facades, each built
+// with enableIdempotency false, the client default.
+func unchangedWriteSurfaces(t *testing.T) []unchangedWriteSurface {
+	t.Helper()
+
+	return []unchangedWriteSurface{
+		{
+			"V1",
+			"/v1/organizations/11111111-1111-1111-1111-111111111111/ledgers/22222222-2222-2222-2222-222222222222/transaction-routes",
+			func(srv *httptest.Server) transactionRouteWriter {
+				return newTransactionRoutesFacade(newTestLedgerClient(t, srv), false)
+			},
+		},
+		{
+			"V2",
+			"/v2/organizations/11111111-1111-1111-1111-111111111111/ledgers/22222222-2222-2222-2222-222222222222/transaction-routes",
+			func(srv *httptest.Server) transactionRouteWriter {
+				return newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), false)
+			},
+		},
+	}
 }
 
 // TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields pins that, without
@@ -630,7 +695,7 @@ func unchangedWriteServer(t *testing.T, got *unchangedWriteRequest, response str
 // origin/develop sends for the same inputs.
 func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 	const (
-		id         = "55555555-5555-5555-5555-555555555555"
+		id         = unchangedWriteRouteID
 		opRoute1   = "66666666-6666-6666-6666-666666666666"
 		opRoute2   = "77777777-7777-7777-7777-777777777777"
 		wantCreate = `{"title":"Settlement","description":"settlement route","metadata":{"channel":"pix"},` +
@@ -639,58 +704,13 @@ func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 			`"operationRoutes":["77777777-7777-7777-7777-777777777777"]}`
 	)
 
-	type writer interface {
-		Create(ctx context.Context, orgID, ledgerID string, input *models.CreateTransactionRouteInput) (*models.TransactionRoute, error)
-		Update(ctx context.Context, orgID, ledgerID, id string, input *models.UpdateTransactionRouteInput) (*models.TransactionRoute, error)
-	}
-
-	// Each facade is built with enableIdempotency false, the client default.
-	surfaces := []struct {
-		name           string
-		collectionPath string
-		facade         func(srv *httptest.Server) writer
-	}{
-		{
-			"V1",
-			"/v1/organizations/11111111-1111-1111-1111-111111111111/ledgers/22222222-2222-2222-2222-222222222222/transaction-routes",
-			func(srv *httptest.Server) writer {
-				return newTransactionRoutesFacade(newTestLedgerClient(t, srv), false)
-			},
-		},
-		{
-			"V2",
-			"/v2/organizations/11111111-1111-1111-1111-111111111111/ledgers/22222222-2222-2222-2222-222222222222/transaction-routes",
-			func(srv *httptest.Server) writer {
-				return newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), false)
-			},
-		},
-	}
-
-	assertRequest := func(t *testing.T, got unchangedWriteRequest, method, path, body string) {
-		t.Helper()
-
-		if got.method != method || got.path != path {
-			t.Fatalf("req = %s %s, want %s %s", got.method, got.path, method, path)
-		}
-
-		if got.rawQuery != "" {
-			t.Fatalf("query = %q, want none", got.rawQuery)
-		}
-
-		if got.body != body {
-			t.Fatalf("body = %q, want exactly %q", got.body, body)
-		}
-
-		if len(got.idempotencyKeys) != 0 {
-			t.Fatalf("X-Idempotency = %q, want the header absent under the default configuration", got.idempotencyKeys)
-		}
-	}
+	surfaces := unchangedWriteSurfaces(t)
 
 	for _, surface := range surfaces {
 		t.Run("corpo-de-criacao-inalterado/"+surface.name, func(t *testing.T) {
 			var got unchangedWriteRequest
 
-			srv := unchangedWriteServer(t, &got, `{"id":"`+id+`"}`)
+			srv := unchangedWriteServer(t, &got)
 
 			_, err := surface.facade(srv).Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
 				models.NewCreateTransactionRouteInput("Settlement", "settlement route", []string{opRoute1, opRoute2}).
@@ -699,13 +719,13 @@ func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 				t.Fatalf("Create: %v", err)
 			}
 
-			assertRequest(t, got, http.MethodPost, surface.collectionPath, wantCreate)
+			assertUnchangedWrite(t, got, http.MethodPost, surface.collectionPath, wantCreate)
 		})
 
 		t.Run("corpo-de-edicao-inalterado/"+surface.name, func(t *testing.T) {
 			var got unchangedWriteRequest
 
-			srv := unchangedWriteServer(t, &got, `{"id":"`+id+`"}`)
+			srv := unchangedWriteServer(t, &got)
 
 			routes := []uuid.UUID{uuid.MustParse(opRoute2)}
 
@@ -720,7 +740,7 @@ func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 				t.Fatalf("Update: %v", err)
 			}
 
-			assertRequest(t, got, http.MethodPatch, surface.collectionPath+"/"+id, wantUpdate)
+			assertUnchangedWrite(t, got, http.MethodPatch, surface.collectionPath+"/"+id, wantUpdate)
 		})
 	}
 
@@ -728,44 +748,57 @@ func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 	// uuidOnlyCreateBodies and uuidOnlyUpdateBodies, sent through the facades.
 	// /v1 refuses the route alias and the optional routes, so those rows run on
 	// /v2 only.
-	createRows, updateRows := uuidOnlyCreateBodies(), uuidOnlyUpdateBodies()
-
 	for _, surface := range surfaces {
-		for _, row := range createRows {
-			if row.v2Only && surface.name == "V1" {
-				continue
-			}
+		runUUIDOnlyCreateBodies(t, surface)
+		runUUIDOnlyUpdateBodies(t, surface)
+	}
+}
 
-			t.Run("corpo-create-uuid-inalterado/"+row.name+"/"+surface.name, func(t *testing.T) {
-				var got unchangedWriteRequest
+// runUUIDOnlyCreateBodies sends each row of uuidOnlyCreateBodies the surface
+// accepts and checks the request against the row's literal.
+func runUUIDOnlyCreateBodies(t *testing.T, surface unchangedWriteSurface) {
+	t.Helper()
 
-				srv := unchangedWriteServer(t, &got, `{"id":"`+id+`"}`)
-
-				if _, err := surface.facade(srv).Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, row.input()); err != nil {
-					t.Fatalf("Create: %v", err)
-				}
-
-				assertRequest(t, got, http.MethodPost, surface.collectionPath, row.want)
-			})
+	for _, row := range uuidOnlyCreateBodies() {
+		if row.v2Only && surface.name == "V1" {
+			continue
 		}
 
-		for _, row := range updateRows {
-			if row.v2Only && surface.name == "V1" {
-				continue
+		t.Run("corpo-create-uuid-inalterado/"+row.name+"/"+surface.name, func(t *testing.T) {
+			var got unchangedWriteRequest
+
+			srv := unchangedWriteServer(t, &got)
+
+			if _, err := surface.facade(srv).Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, row.input()); err != nil {
+				t.Fatalf("Create: %v", err)
 			}
 
-			t.Run("corpo-update-uuid-inalterado/"+row.name+"/"+surface.name, func(t *testing.T) {
-				var got unchangedWriteRequest
+			assertUnchangedWrite(t, got, http.MethodPost, surface.collectionPath, row.want)
+		})
+	}
+}
 
-				srv := unchangedWriteServer(t, &got, `{"id":"`+id+`"}`)
+// runUUIDOnlyUpdateBodies is the update counterpart of runUUIDOnlyCreateBodies.
+func runUUIDOnlyUpdateBodies(t *testing.T, surface unchangedWriteSurface) {
+	t.Helper()
 
-				if _, err := surface.facade(srv).Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, id, row.input()); err != nil {
-					t.Fatalf("Update: %v", err)
-				}
-
-				assertRequest(t, got, http.MethodPatch, surface.collectionPath+"/"+id, row.want)
-			})
+	for _, row := range uuidOnlyUpdateBodies() {
+		if row.v2Only && surface.name == "V1" {
+			continue
 		}
+
+		t.Run("corpo-update-uuid-inalterado/"+row.name+"/"+surface.name, func(t *testing.T) {
+			var got unchangedWriteRequest
+
+			srv := unchangedWriteServer(t, &got)
+
+			if _, err := surface.facade(srv).Update(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID,
+				unchangedWriteRouteID, row.input()); err != nil {
+				t.Fatalf("Update: %v", err)
+			}
+
+			assertUnchangedWrite(t, got, http.MethodPatch, surface.collectionPath+"/"+unchangedWriteRouteID, row.want)
+		})
 	}
 }
 
