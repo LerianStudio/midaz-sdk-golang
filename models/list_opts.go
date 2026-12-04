@@ -183,7 +183,11 @@ type PageListOpts struct {
 	// accepts a pure date (YYYY-MM-DD) or a date-time in RFC3339 (with
 	// "Z" or an offset), YYYY-MM-DDTHH:MM:SS or YYYY-MM-DD HH:MM:SS; a
 	// value without a zone is read as UTC. The value is sent as written.
-	// Empty string means "no lower bound".
+	// Midaz v4.5.0 and later honour an offset and fractional seconds as
+	// an exact instant; a ledger before v4.5.0 ignores the offset (reads
+	// the clock as written) and drops the fraction, so there send UTC
+	// ("Z") or zoneless whole-second values. Empty string means "no lower
+	// bound".
 	StartDate string
 
 	// EndDate filters results created on or before this bound. It
