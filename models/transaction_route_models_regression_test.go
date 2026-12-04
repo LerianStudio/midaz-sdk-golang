@@ -338,6 +338,96 @@ func TestTransactionRouteModelsOperationRoute_DecodesServerActions(t *testing.T)
 	}
 }
 
+// TestTransactionRouteModelsTransactionRouteInputs_BodyWithoutLinksUnchanged
+// pins the bodies of inputs that do not use OperationRouteLinks. Each
+// expected literal is the body origin/develop@e3d993c serialized for the same
+// input, before the inputs gained MarshalJSON.
+func TestTransactionRouteModelsTransactionRouteInputs_BodyWithoutLinksUnchanged(t *testing.T) {
+	src := uuid.MustParse("01a23816-880d-7b1c-9b81-97ab3ad63228")
+	dst := uuid.MustParse("01a23816-881e-7b9d-80c8-c9998d7fcf42")
+	opt := uuid.MustParse("01a23816-8833-7057-9388-76cc64f4bb0d")
+	required := []string{src.String(), dst.String()}
+
+	createTests := []struct {
+		name     string
+		input    *CreateTransactionRouteInput
+		expected string
+	}{
+		{
+			name:     "corpo-create-uuid-inalterado: minimal",
+			input:    NewCreateTransactionRouteInput("Pix out", "", required),
+			expected: `{"title":"Pix out","metadata":null,"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"]}`,
+		},
+		{
+			name:     "corpo-create-uuid-inalterado: nil metadata",
+			input:    NewCreateTransactionRouteInput("Pix out", "Pix out route", required).WithMetadata(nil),
+			expected: `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"]}`,
+		},
+		{
+			name:  "corpo-create-uuid-inalterado: route alias",
+			input: NewCreateTransactionRouteInput("Pix out", "Pix out route", required).WithAlias("pix_out"),
+			expected: `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"],` +
+				`"alias":"pix_out"}`,
+		},
+		{
+			name:  "corpo-create-uuid-inalterado: optional operation routes",
+			input: NewCreateTransactionRouteInput("Pix out", "Pix out route", required).WithOptionalOperationRoutes([]uuid.UUID{opt}),
+			expected: `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"],` +
+				`"optionalOperationRoutes":["01a23816-8833-7057-9388-76cc64f4bb0d"]}`,
+		},
+	}
+
+	for _, tt := range createTests {
+		t.Run(tt.name, func(t *testing.T) {
+			for kind, input := range map[string]any{"by pointer": tt.input, "by value": *tt.input} {
+				data, err := json.Marshal(input)
+				require.NoError(t, err, kind)
+				assert.Equal(t, tt.expected, string(data), kind)
+			}
+		})
+	}
+
+	requiredIDs := []uuid.UUID{src, dst}
+	emptyIDs := []uuid.UUID{}
+
+	updateTests := []struct {
+		name     string
+		input    *UpdateTransactionRouteInput
+		expected string
+	}{
+		{
+			name:     "corpo-update-uuid-inalterado: title only",
+			input:    NewUpdateTransactionRouteInput().WithTitle("Pix out edited"),
+			expected: `{"title":"Pix out edited"}`,
+		},
+		{
+			name:     "corpo-update-uuid-inalterado: operation routes",
+			input:    &UpdateTransactionRouteInput{OperationRoutes: &requiredIDs},
+			expected: `{"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"]}`,
+		},
+		{
+			name:     "corpo-update-uuid-inalterado: empty operation routes",
+			input:    &UpdateTransactionRouteInput{OperationRoutes: &emptyIDs},
+			expected: `{"operationRoutes":[]}`,
+		},
+		{
+			name:     "corpo-update-uuid-inalterado: optional operation routes",
+			input:    NewUpdateTransactionRouteInput().WithOptionalOperationRoutes([]uuid.UUID{opt}),
+			expected: `{"optionalOperationRoutes":["01a23816-8833-7057-9388-76cc64f4bb0d"]}`,
+		},
+	}
+
+	for _, tt := range updateTests {
+		t.Run(tt.name, func(t *testing.T) {
+			for kind, input := range map[string]any{"by pointer": tt.input, "by value": *tt.input} {
+				data, err := json.Marshal(input)
+				require.NoError(t, err, kind)
+				assert.Equal(t, tt.expected, string(data), kind)
+			}
+		})
+	}
+}
+
 func TestTransactionRouteModelsAssetRateValidation(t *testing.T) {
 	input := NewCreateAssetRateInput("USD", "BRL", 525).WithExternalID("not-a-uuid")
 	require.ErrorContains(t, input.Validate(), "externalID")
