@@ -311,6 +311,9 @@ func TestTransactionRouteModelsOperationRoute_DecodesServerActions(t *testing.T)
 			assert.Equal(t, tt.title, route.Title)
 			assert.Equal(t, tt.code, route.Code)
 			assert.Equal(t, "bidirectional", route.OperationType)
+			// leitura-operation-route-sem-alias: the operation route
+			// endpoints serve no link alias.
+			assert.Empty(t, route.Alias)
 			require.NotNil(t, route.AccountingEntries)
 
 			actual := accountingEntriesByAction(route.AccountingEntries)
