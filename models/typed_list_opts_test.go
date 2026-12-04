@@ -2,7 +2,6 @@ package models
 
 import (
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -180,7 +179,7 @@ func TestValidatePageListOpts_DateRange(t *testing.T) {
 			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
 
 			var sdkErr *sdkerrors.Error
-			require.True(t, errors.As(err, &sdkErr), "want *errors.Error, got %T", err)
+			require.ErrorAs(t, err, &sdkErr)
 			assert.True(t, strings.HasPrefix(sdkErr.Message, tt.wantErr),
 				"want message to start with %q, got %q", tt.wantErr, sdkErr.Message)
 		})
@@ -230,7 +229,7 @@ func TestValidateCursorListOpts_DateRange(t *testing.T) {
 			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
 
 			var sdkErr *sdkerrors.Error
-			require.True(t, errors.As(err, &sdkErr), "want *errors.Error, got %T", err)
+			require.ErrorAs(t, err, &sdkErr)
 			assert.True(t, strings.HasPrefix(sdkErr.Message, tt.wantErr),
 				"want message to start with %q, got %q", tt.wantErr, sdkErr.Message)
 		})
