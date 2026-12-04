@@ -165,7 +165,7 @@ check-config-parity:
 	@./scripts/check-config-parity.sh
 
 # Verify our implementation
-verify-sdk: check-references check-mmodel-references check-api-compatibility check-config-parity check-codegen-drift examples-test
+verify-sdk: check-references check-mmodel-references check-api-compatibility check-config-parity check-codegen-drift check-godoc-drift examples-test
 	@echo "$(GREEN)✅ All SDK quality checks passed!$(NC)"
 
 # Install git hooks
@@ -334,7 +334,7 @@ examples-test:
 # Documentation Commands
 #-------------------------------------------------------
 
-.PHONY: godoc godoc-static docs
+.PHONY: godoc godoc-static docs check-godoc-drift
 
 godoc:
 	$(call print_header,"Starting godoc server")
@@ -389,3 +389,10 @@ godoc-static:
 docs: godoc-static
 	$(call print_header,"Documentation generation complete")
 	@echo "$(GREEN)[ok]$(NC) Documentation generated successfully$(GREEN) ✔️$(NC)"
+
+# Determinism gate: regenerate the package index and fail if the committed
+# docs/godoc drifts from the code (changed, missing or leftover index files).
+# The docs analogue of check-codegen-drift. See scripts/check-godoc-drift.sh.
+check-godoc-drift:
+	$(call print_header,"Checking godoc index drift")
+	@./scripts/check-godoc-drift.sh
