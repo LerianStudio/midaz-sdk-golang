@@ -4,17 +4,23 @@
 package entities
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 )
 
 const ruleID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
@@ -313,6 +319,31 @@ func newTestRulesFacade(t *testing.T, srv *httptest.Server) *rulesFacade {
 func newTestTracerClient(t *testing.T, srv *httptest.Server) *gentracer.ClientWithResponses {
 	t.Helper()
 
+	return newTracerClientWithRetry(t, srv, planeTestRetryOptions())
+}
+
+// tracerTestRetries is the retry budget of newRetryingTestTracerClient: a
+// retried request reaches the server 1+tracerTestRetries times.
+const tracerTestRetries = 2
+
+// newRetryingTestTracerClient is newTestTracerClient with the retry layer ON:
+// the production retryable set (retry.DefaultOptions) with tracerTestRetries
+// retries and 1 ms delays, so a test can prove which statuses are re-sent.
+func newRetryingTestTracerClient(t *testing.T, srv *httptest.Server) *gentracer.ClientWithResponses {
+	t.Helper()
+
+	opts := *retry.DefaultOptions()
+	opts.MaxRetries = tracerTestRetries
+	opts.InitialDelay = time.Millisecond
+	opts.MaxDelay = time.Millisecond
+	opts.JitterFactor = 0
+
+	return newTracerClientWithRetry(t, srv, opts)
+}
+
+func newTracerClientWithRetry(t *testing.T, srv *httptest.Server, opts retry.Options) *gentracer.ClientWithResponses {
+	t.Helper()
+
 	planes, err := newPlaneClients(planeClientsConfig{
 		ledgerURL: srv.URL,
 		tracerURL: srv.URL + "/v1",
@@ -320,11 +351,298 @@ func newTestTracerClient(t *testing.T, srv *httptest.Server) *gentracer.ClientWi
 			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
 		},
 		httpClient:   srv.Client(),
-		retryOptions: planeTestRetryOptions(),
+		retryOptions: opts,
 	})
 	if err != nil {
 		t.Fatalf("newPlaneClients: %v", err)
 	}
 
 	return planes.Tracer
+}
+
+// countTracerRequests runs call through a retrying tracer client against a
+// server that answers every request with status, contentType and body, and
+// returns how many requests reached the server with the error call returned.
+func countTracerRequests(t *testing.T, status int, contentType, body string, call func(*gentracer.ClientWithResponses) error) (int, error) {
+	t.Helper()
+
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", contentType)
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	err := call(newRetryingTestTracerClient(t, srv))
+
+	return int(hits.Load()), err
+}
+
+// assertRetryLayerActive is the control for the "a 4xx read is not retried"
+// assertions: the same call through the same retrying client is re-sent on a
+// 503, so a single request on a 4xx is the retry layer's decision, not a
+// client with retries off.
+func assertRetryLayerActive(t *testing.T, call func(*gentracer.ClientWithResponses) error) {
+	t.Helper()
+
+	hits, err := countTracerRequests(t, http.StatusServiceUnavailable, "application/problem+json",
+		`{"code":"TRACER-0503","title":"Service Unavailable","status":503}`, call)
+	if err == nil || hits != 1+tracerTestRetries {
+		t.Fatalf("503 control: %d requests (err %v), want %d: the retry layer must be active", hits, err, 1+tracerTestRetries)
+	}
+}
+
+// wireScopeBefore is the scope develop put on the wire for wireFullScope before
+// Scope.Scheme existed, recorded from the rules and limits create/update bodies.
+const wireScopeBefore = `{"accountId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","merchantId":"ffffffff-ffff-ffff-ffff-ffffffffffff",` +
+	`"portfolioId":"66666666-7777-8888-9999-000000000000","segmentId":"11111111-2222-3333-4444-555555555555",` +
+	`"subType":"INSTANT","transactionType":"PIX"}`
+
+// wireFullScope sets every Scope field except Scheme, which the caller adds.
+func wireFullScope(scheme *string) models.Scope {
+	return models.Scope{
+		AccountID: strPtr(valAccountID), MerchantID: strPtr(valMatchedID), PortfolioID: strPtr(valPortfolioX),
+		SegmentID: strPtr(valSegmentID), SubType: strPtr("INSTANT"), TransactionType: strPtr("PIX"), Scheme: scheme,
+	}
+}
+
+// wireScopeWithSchemeTED is wireScopeBefore with scheme TED in the generated
+// key order.
+func wireScopeWithSchemeTED() string {
+	return strings.Replace(wireScopeBefore, `"portfolioId":"66666666-7777-8888-9999-000000000000",`,
+		`"portfolioId":"66666666-7777-8888-9999-000000000000","scheme":"TED",`, 1)
+}
+
+// bodyRecorder is an httptest server that records the last request body and
+// answers every request with the given JSON.
+func bodyRecorder(t *testing.T, response string) (*httptest.Server, *[]byte) {
+	t.Helper()
+
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(response))
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv, &body
+}
+
+// TestRulesFacade_ScopeSchemeWire pins the rule bodies on the wire: without
+// Scheme they are byte for byte the develop bodies, with Scheme the scope
+// carries it. It also proves Get and List read scheme back from the server.
+func TestRulesFacade_ScopeSchemeWire(t *testing.T) {
+	const (
+		createBefore = `{"name":"block-high-value","description":"blocks","expression":"transaction.amount \u003e 1000","action":"DENY","scopes":[` + wireScopeBefore + `]}`
+		updateBefore = `{"name":"renamed","scopes":[` + wireScopeBefore + `]}`
+	)
+
+	srv, body := bodyRecorder(t, ruleJSON(ruleID, "DRAFT"))
+	f := newTestRulesFacade(t, srv)
+	ted := "TED"
+
+	tests := []struct {
+		name string
+		call func() error
+		want string
+	}{
+		{"create without scheme", func() error {
+			_, err := f.Create(context.Background(), models.NewCreateRuleInput("block-high-value", "transaction.amount > 1000", models.RuleActionDeny).
+				WithDescription("blocks").WithScope(wireFullScope(nil)))
+			return err
+		}, createBefore},
+		{"update without scheme", func() error {
+			_, err := f.Update(context.Background(), ruleID, models.NewUpdateRuleInput().WithName("renamed").WithScopes([]models.Scope{wireFullScope(nil)}))
+			return err
+		}, updateBefore},
+		{"create with scheme", func() error {
+			_, err := f.Create(context.Background(), models.NewCreateRuleInput("block-high-value", "transaction.amount > 1000", models.RuleActionDeny).
+				WithDescription("blocks").WithScope(wireFullScope(&ted)))
+			return err
+		}, strings.Replace(createBefore, wireScopeBefore, wireScopeWithSchemeTED(), 1)},
+		{"update with scheme", func() error {
+			_, err := f.Update(context.Background(), ruleID, models.NewUpdateRuleInput().WithName("renamed").WithScopes([]models.Scope{wireFullScope(&ted)}))
+			return err
+		}, strings.Replace(updateBefore, wireScopeBefore, wireScopeWithSchemeTED(), 1)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.call(); err != nil {
+				t.Fatalf("call: %v", err)
+			}
+			if !bytes.Equal(*body, []byte(tt.want)) {
+				t.Fatalf("request body:\n got %s\nwant %s", *body, tt.want)
+			}
+		})
+	}
+
+	withScheme := strings.Replace(ruleJSON(ruleID, "ACTIVE"), `"scopes":[{"transactionType":"PIX"}]`, `"scopes":[{"scheme":"TED","transactionType":"PIX"}]`, 1)
+	readSrv, _ := bodyRecorder(t, withScheme)
+	listSrv, _ := bodyRecorder(t, `{"rules":[`+withScheme+`],"nextCursor":""}`)
+
+	rule, err := newTestRulesFacade(t, readSrv).Get(context.Background(), ruleID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	page, err := newTestRulesFacade(t, listSrv).List(context.Background(), models.RulesListOpts{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(page.Items) != 1 {
+		t.Fatalf("List Items = %d, want 1", len(page.Items))
+	}
+
+	for name, r := range map[string]models.Rule{"Get": *rule, "List": page.Items[0]} {
+		if len(r.Scopes) != 1 || r.Scopes[0].Scheme == nil || *r.Scopes[0].Scheme != "TED" ||
+			r.Scopes[0].TransactionType == nil || *r.Scopes[0].TransactionType != "PIX" {
+			t.Fatalf("%s scopes = %+v, want scheme TED and transactionType PIX", name, r.Scopes)
+		}
+	}
+}
+
+// listQueryCase is one list call checked against the raw query it put on the
+// wire. want is compared byte for byte; wantValues, when set, is compared as
+// parsed values instead, for combinations whose key order is the generator's.
+type listQueryCase struct {
+	name       string
+	call       func(*httptest.Server) error
+	want       string
+	wantValues url.Values
+}
+
+// runListQueryCases runs each case against a server that records the raw query
+// and answers with the given empty list body.
+func runListQueryCases(t *testing.T, emptyList string, cases []listQueryCase) {
+	t.Helper()
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var raw string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				raw = r.URL.RawQuery
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(emptyList))
+			}))
+			defer srv.Close()
+
+			if err := tc.call(srv); err != nil {
+				t.Fatalf("List: %v", err)
+			}
+
+			if tc.wantValues == nil {
+				if raw != tc.want {
+					t.Fatalf("query:\n got %q\nwant %q", raw, tc.want)
+				}
+
+				return
+			}
+
+			got, err := url.ParseQuery(raw)
+			if err != nil {
+				t.Fatalf("parse query %q: %v", raw, err)
+			}
+			if !reflect.DeepEqual(got, tc.wantValues) {
+				t.Fatalf("query values:\n got %v\nwant %v", got, tc.wantValues)
+			}
+		})
+	}
+}
+
+// withQueryParam parses a recorded raw query and adds key=value to it.
+func withQueryParam(t *testing.T, raw string, pairs ...string) url.Values {
+	t.Helper()
+
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		t.Fatalf("parse recorded query %q: %v", raw, err)
+	}
+
+	for i := 0; i+1 < len(pairs); i += 2 {
+		values.Set(pairs[i], pairs[i+1])
+	}
+
+	return values
+}
+
+// assertSchemeRefusedByServer proves a 400 the server returns for a scheme out
+// of its format comes back as *errors.Error classified as a validation error,
+// carrying the upstream status and code, and is sent once by a client whose
+// retry layer is on (assertRetryLayerActive is the control).
+func assertSchemeRefusedByServer(t *testing.T, call func(*gentracer.ClientWithResponses) error) {
+	t.Helper()
+
+	hits, err := countTracerRequests(t, http.StatusBadRequest, "application/problem+json",
+		`{"code":"TRACER-0400","title":"Bad Request","status":400,"detail":"invalid scheme"}`, call)
+
+	var sdkErr *sdkerrors.Error
+	if !errors.As(err, &sdkErr) {
+		t.Fatalf("error type = %T (%v), want *errors.Error", err, err)
+	}
+	if !sdkerrors.IsValidationError(err) || sdkErr.APICode != "TRACER-0400" {
+		t.Fatalf("decoded error = %+v, want a validation error with code TRACER-0400", sdkErr)
+	}
+	if got, ok := sdkerrors.ActualHTTPStatus(err); !ok || got != http.StatusBadRequest {
+		t.Fatalf("upstream status = %d (%v), want 400", got, ok)
+	}
+	if hits != 1 {
+		t.Fatalf("server hits = %d, want 1 (a 4xx read is not retried)", hits)
+	}
+
+	assertRetryLayerActive(t, call)
+}
+
+// rulesQueryAllBefore is the query develop sent for rulesOptsAll, recorded from
+// the wire before the scheme filter existed.
+const rulesQueryAllBefore = `name=block&status=ACTIVE&action=DENY&account_id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa` +
+	`&segment_id=11111111-2222-3333-4444-555555555555&portfolio_id=66666666-7777-8888-9999-000000000000` +
+	`&merchant_id=ffffffff-ffff-ffff-ffff-ffffffffffff&transaction_type=PIX&sub_type=INSTANT` +
+	`&limit=25&cursor=cur-1&sort_by=name&sort_order=desc`
+
+// rulesOptsAll sets every rules list option that existed before scheme.
+func rulesOptsAll() models.RulesListOpts {
+	return models.RulesListOpts{
+		CursorListOpts: models.CursorListOpts{Limit: 25, Cursor: "cur-1", SortDirection: models.SortDescending},
+		SortBy:         "name",
+		Filters: models.RulesFilters{
+			Name: "block", Status: "ACTIVE", Action: "DENY", AccountID: valAccountID, SegmentID: valSegmentID,
+			PortfolioID: valPortfolioX, MerchantID: valMatchedID, TransactionType: "PIX", SubType: "INSTANT",
+		},
+	}
+}
+
+// TestRulesFacade_ListParamMapping proves the scheme filter reaches the wire
+// verbatim only when set, that the query without it is the one develop sent,
+// and that the server's 400 for a bad scheme is classified.
+func TestRulesFacade_ListParamMapping(t *testing.T) {
+	list := func(opts models.RulesListOpts) func(*httptest.Server) error {
+		return func(srv *httptest.Server) error {
+			_, err := newTestRulesFacade(t, srv).List(context.Background(), opts)
+			return err
+		}
+	}
+
+	withScheme := func(scheme string) models.RulesListOpts {
+		opts := rulesOptsAll()
+		opts.Filters.Scheme = scheme
+
+		return opts
+	}
+
+	runListQueryCases(t, `{"rules":[],"nextCursor":""}`, []listQueryCase{
+		{name: "no filter is unchanged", call: list(models.RulesListOpts{}), want: ""},
+		{name: "existing filters are unchanged", call: list(rulesOptsAll()), want: rulesQueryAllBefore},
+		{name: "scheme alone, verbatim", call: list(models.RulesListOpts{Filters: models.RulesFilters{Scheme: "pix"}}), want: "scheme=pix"},
+		{name: "scheme with the existing filters", call: list(withScheme("PIX")), wantValues: withQueryParam(t, rulesQueryAllBefore, "scheme", "PIX")},
+	})
+
+	t.Run("server refuses the scheme", func(t *testing.T) {
+		assertSchemeRefusedByServer(t, func(c *gentracer.ClientWithResponses) error {
+			_, err := newRulesFacade(c, true).List(context.Background(), models.RulesListOpts{Filters: models.RulesFilters{Scheme: "P I X"}})
+			return err
+		})
+	})
 }

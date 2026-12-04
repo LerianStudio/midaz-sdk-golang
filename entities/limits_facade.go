@@ -289,5 +289,9 @@ func listLimitsParams(opts models.LimitsListOpts) *gentracer.ListLimitsParams {
 		params.SubType = strPtr(opts.Filters.SubType)
 	}
 
+	if opts.Filters.Scheme != "" {
+		params.Scheme = strPtr(opts.Filters.Scheme)
+	}
+
 	return params
 }

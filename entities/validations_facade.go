@@ -83,6 +83,41 @@ func (f *validationsFacade) Get(ctx context.Context, id string) (*models.Transac
 	return readOne[models.TransactionValidation](operation, resp, err)
 }
 
+// ListReservations reads the holds the ledger's reserve placed on spending
+// limits for the transaction this validation decided on
+// (GET /v1/validations/{validation_id}/reservations, Tracer 4.6.0). It is the
+// read that replaces the legacy Reservations facade, whose HTTP routes left the
+// Tracer in 4.2.0.
+//
+// The tracer wraps the list as {reservations:[...]}; the facade returns the
+// slice. A validation with no transaction, or whose transaction held nothing,
+// answers an empty list, returned as an empty non-nil slice. An unknown
+// validation answers 404 (code 0432), and a Tracer that does not serve the
+// route answers 404 too; both come back as *errors.Error.
+func (f *validationsFacade) ListReservations(ctx context.Context, validationID string) ([]models.ValidationReservation, error) {
+	const operation = "Validations.ListReservations"
+
+	if err := requirePathIDs(operation, "validationID", validationID); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.ListValidationReservations(ctx, validationID)
+
+	env, err := readOne[struct {
+		Reservations []models.ValidationReservation `json:"reservations"`
+	}](operation, resp, err)
+	if err != nil {
+		return nil, err
+	}
+
+	if env.Reservations == nil {
+		return []models.ValidationReservation{}, nil
+	}
+
+	return env.Reservations, nil
+}
+
 // List retrieves one cursor page of stored validations.
 //
 // The tracer serializes the list as the FLAT domain-keyed envelope
@@ -162,6 +197,8 @@ func (f *validationsFacade) ListAll(ctx context.Context, opts models.Validations
 // listValidationsParams renders the typed opts into the generated
 // ListValidationsParams. Every filter has a native *string slot; there is no
 // request editor.
+//
+//nolint:gocyclo,cyclop // A flat sequence of independent, optional filter guards (one per query param); complexity is one guard per filter the facade exposes, not branching logic. Any "simplification" (loop/table) would obscure the exact query-param wiring this validations list depends on.
 func listValidationsParams(opts models.ValidationsListOpts) *gentracer.ListValidationsParams {
 	params := &gentracer.ListValidationsParams{}
 
@@ -215,6 +252,14 @@ func listValidationsParams(opts models.ValidationsListOpts) *gentracer.ListValid
 
 	if opts.Filters.TransactionType != "" {
 		params.TransactionType = strPtr(opts.Filters.TransactionType)
+	}
+
+	if opts.Filters.Scheme != "" {
+		params.Scheme = strPtr(opts.Filters.Scheme)
+	}
+
+	if opts.Filters.TransactionID != "" {
+		params.TransactionId = strPtr(opts.Filters.TransactionID)
 	}
 
 	return params

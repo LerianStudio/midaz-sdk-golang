@@ -291,15 +291,19 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 			return err
 		}},
 		{"reservation transition by transaction", "transactionID", func(ctx context.Context, c *Client) error {
-			_, err := c.Reservations.ConfirmByTransaction(ctx, "")
+			_, err := c.Reservations.ConfirmByTransaction(ctx, "") //nolint:staticcheck // SA1019: this row proves the deprecated Reservations accessor still refuses an empty path id locally; it must keep calling it until the 7.0 removal.
 			return err
 		}},
 		{"validations", "id", func(ctx context.Context, c *Client) error {
 			_, err := c.Validations.Get(ctx, "")
 			return err
 		}},
+		{"validation reservations", "validationID", func(ctx context.Context, c *Client) error {
+			_, err := c.Validations.ListReservations(ctx, "")
+			return err
+		}},
 		{"reservations", "id", func(ctx context.Context, c *Client) error {
-			_, err := c.Reservations.Confirm(ctx, "")
+			_, err := c.Reservations.Confirm(ctx, "") //nolint:staticcheck // SA1019: this row proves the deprecated Reservations accessor still refuses an empty path id locally; it must keep calling it until the 7.0 removal.
 			return err
 		}},
 		{"audit events", "id", func(ctx context.Context, c *Client) error {

@@ -162,6 +162,7 @@ type ChargeServiceFeesInput struct{ ... }
 type CollectFeeDebtsInput struct{ ... }
     func NewCollectFeeDebtsInput(accountAlias string) *CollectFeeDebtsInput
 type Contact struct{ ... }
+type ControlEvaluation struct{ ... }
 type CreateAccountBlockExceptionsInput struct{ ... }
     func NewCreateAccountBlockExceptionsInput() *CreateAccountBlockExceptionsInput
 type CreateAccountInput struct{ ... }
@@ -315,6 +316,7 @@ type PackagesFilters struct{ ... }
 type PackagesListOpts struct{ ... }
 type PageListOpts struct{ ... }
 type Pagination struct{ ... }
+type PolicyEvaluation struct{ ... }
 type Portfolio struct{ ... }
 type PortfolioContext struct{ ... }
 type PortfoliosFilters struct{ ... }
@@ -433,7 +435,9 @@ type UpdateTransactionV2Input struct{ ... }
 type UsageSnapshot struct{ ... }
 type ValidateTransactionInput struct{ ... }
     func NewValidateTransactionInput(requestID string, amount decimal.Decimal, asset, transactionTimestamp string, ...) *ValidateTransactionInput
+type ValidationReservation struct{ ... }
 type ValidationResponse struct{ ... }
+type ValidationSource struct{ ... }
 type ValidationSummary struct{ ... }
 type ValidationsFilters struct{ ... }
 type ValidationsListOpts struct{ ... }

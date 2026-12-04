@@ -227,5 +227,9 @@ func listAuditEventRecordsParams(opts models.AuditEventRecordsListOpts) *gentrac
 		params.MatchedRuleId = strPtr(opts.Filters.MatchedRuleID)
 	}
 
+	if opts.Filters.Scheme != "" {
+		params.Scheme = strPtr(opts.Filters.Scheme)
+	}
+
 	return params
 }

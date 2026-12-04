@@ -145,8 +145,14 @@ type AuditEventRecordFilters struct {
 	AccountID       string
 	SegmentID       string
 	PortfolioID     string
-	TransactionType string
+	TransactionType string // sent as transaction_type; the server reads it as the former name of Scheme, and when both are sent they must carry the same value
 	MatchedRuleID   string
+
+	// Scheme narrows to a payment scheme (e.g. PIX), sent as the scheme query
+	// parameter verbatim; the server trims, upper-cases and validates it, and
+	// refuses a value out of its format. When TransactionType is also sent,
+	// both must carry the same value. Empty means no filter.
+	Scheme string
 }
 
 // Validate enforces the shared cursor-list preconditions (limit bounds, sort

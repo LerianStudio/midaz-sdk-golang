@@ -226,6 +226,14 @@ surface and carries its version in the base URL — so they stay flat on the
 client: `c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`,
 `c.AuditEvents`, `c.TracerDashboards`.
 
+`c.Reservations` is **deprecated**: the Tracer stopped serving its routes in
+4.2.0, so against a Tracer from 4.2.0 on every call returns the server's 404.
+It is kept unchanged for older Tracers and is planned for removal in the 7.0
+major. To read the holds a validation placed, use
+`c.Validations.ListReservations(ctx, validationID)` (Tracer 4.6.0+). See the
+[mapping](docs/mapping/external_apis.md) for the Tracer 4.6.0 read fields and
+the `scheme` and `transaction_id` list filters.
+
 ### Settlement waits
 
 An accepted transaction (HTTP 201) is not settled. Wait on the balance effect

@@ -145,6 +145,13 @@ surface and versions itself in its base URL — so they stay flat on the client:
 `c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
 `c.TracerDashboards`.
 
+`c.Reservations` is deprecated (the Tracer stopped serving its routes in
+4.2.0; removal planned for the 7.0 major); read the holds of a validation with
+`c.Validations.ListReservations` (Tracer 4.6.0+). The Tracer 4.6.0 read fields
+(`TransactionValidation` and `ValidationSummary` decision fields,
+`Scope.Scheme`, `Limit.ResetTime`) and the `scheme` and `transaction_id` list
+filters are listed in the [mapping](./mapping/external_apis.md).
+
 ## Configuration baseline
 
 Environment variables are not loaded implicitly. Use:

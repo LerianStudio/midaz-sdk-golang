@@ -26,6 +26,12 @@ type Scope struct {
 	// PortfolioID scopes to a single portfolio (UUID).
 	PortfolioID *string `json:"portfolioId,omitempty"`
 
+	// Scheme scopes to a payment scheme (e.g. PIX), as Tracer 4.6.0 declares it.
+	// Passed through verbatim; the server trims, upper-cases and validates it.
+	// Nil leaves the key off the wire, so a scope that does not set it encodes
+	// exactly as before.
+	Scheme *string `json:"scheme,omitempty"`
+
 	// SegmentID scopes to a single segment (UUID).
 	SegmentID *string `json:"segmentId,omitempty"`
 
