@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -777,5 +778,298 @@ func TestOrganizationTransactionRoutesV2_ServerRefusals(t *testing.T) {
 				t.Fatalf("requests = %d, want 1: the 404 must be passed through, not retried", got)
 			}
 		})
+	}
+}
+
+// The link captures on the organization (openspec change
+// accept-transaction-route-link-object, capturas/), compacted as served.
+// capturedOrgLinkCreateRequestJSON was sent byte for byte as the SDK serializes
+// it (capture tr-org-create-links-corpo-sdk) and answered 201 with
+// capturedOrgLinkCreatedRouteJSON; capturedOrgLinkUpdatedRouteJSON is the 200
+// body of tr-org-update-links-corpo-sdk, sent with the same bytes as
+// capturedLinkUpdateRequestJSON on the organization ids.
+const capturedOrgLinkCreateRequestJSON = `{"title":"Org pix out links sdk","description":"Org pix out route with links","metadata":null,"operationRoutes":[` +
+	`{"id":"01a24263-74a5-79f8-aa71-60a2371c62bc","alias":"src"},` +
+	`{"id":"01a24263-74b3-7065-9fab-0fdcabb2f99b"},` +
+	`{"id":"01a24263-74be-77ea-8e97-3f61a1e4abdd","alias":"fees","optional":true}]}`
+
+const capturedOrgLinkCreatedRouteJSON = `{"id":"01a24268-cf52-73b4-a7f5-e32e7cc1dcfa","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org pix out links sdk","description":"Org pix out route with links","createdAt":"2026-12-04T18:54:54.802241Z","updatedAt":"2026-12-04T18:54:54.802241Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-74b3-7065-9fab-0fdcabb2f99b","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link destination","description":"Org link destination description","code":"ORG-LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.923021Z","updatedAt":"2026-12-04T18:49:03.923021Z","deletedAt":null},` +
+	`{"id":"01a24263-74a5-79f8-aa71-60a2371c62bc","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link source","description":"Org link source description","code":"ORG-LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.90965Z","updatedAt":"2026-12-04T18:49:03.90965Z","deletedAt":null,"alias":"src"}],"optionalOperationRoutes":[` +
+	`{"id":"01a24263-74be-77ea-8e97-3f61a1e4abdd","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link optional fee","description":"Org link optional fee description","code":"ORG-LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.934515Z","updatedAt":"2026-12-04T18:49:03.934515Z","deletedAt":null,"alias":"fees"}]}`
+
+const capturedOrgLinkUpdateRequestJSON = `{"operationRoutes":[` +
+	`{"id":"01a24263-74a5-79f8-aa71-60a2371c62bc"},` +
+	`{"id":"01a24263-74b3-7065-9fab-0fdcabb2f99b","alias":"dst"}]}`
+
+const capturedOrgLinkUpdatedRouteJSON = `{"id":"01a24263-7512-7704-80b5-3c8df7488cbf","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org pix out links","description":"Org pix out route with links","createdAt":"2026-12-04T18:49:04.018456Z","updatedAt":"2026-12-04T18:54:54.848401Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-74b3-7065-9fab-0fdcabb2f99b","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link destination","description":"Org link destination description","code":"ORG-LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.923021Z","updatedAt":"2026-12-04T18:49:03.923021Z","deletedAt":null,"alias":"dst"},` +
+	`{"id":"01a24263-74a5-79f8-aa71-60a2371c62bc","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link source","description":"Org link source description","code":"ORG-LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.90965Z","updatedAt":"2026-12-04T18:49:03.90965Z","deletedAt":null,"alias":"src"}],"optionalOperationRoutes":[` +
+	`{"id":"01a24263-74be-77ea-8e97-3f61a1e4abdd","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link optional fee","description":"Org link optional fee description","code":"ORG-LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.934515Z","updatedAt":"2026-12-04T18:49:03.934515Z","deletedAt":null,"alias":"fees"}]}`
+
+// capturedOrgLinkRouteJSON is the body served to
+// GET /v2/organizations/{id}/transaction-routes/{id} (capture tr-org-get).
+const capturedOrgLinkRouteJSON = `{"id":"01a24263-7512-7704-80b5-3c8df7488cbf","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org pix out links","description":"Org pix out route with links","createdAt":"2026-12-04T18:49:04.018456Z","updatedAt":"2026-12-04T18:49:04.018456Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-74a5-79f8-aa71-60a2371c62bc","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link source","description":"Org link source description","code":"ORG-LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.90965Z","updatedAt":"2026-12-04T18:49:03.90965Z","deletedAt":null,"alias":"src"},` +
+	`{"id":"01a24263-74b3-7065-9fab-0fdcabb2f99b","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link destination","description":"Org link destination description","code":"ORG-LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.923021Z","updatedAt":"2026-12-04T18:49:03.923021Z","deletedAt":null}],"optionalOperationRoutes":[` +
+	`{"id":"01a24263-74be-77ea-8e97-3f61a1e4abdd","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link optional fee","description":"Org link optional fee description","code":"ORG-LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.934515Z","updatedAt":"2026-12-04T18:49:03.934515Z","deletedAt":null,"alias":"fees"}]}`
+
+// capturedOrgLinkRoutesListJSON is the page served to
+// GET /v2/organizations/{id}/transaction-routes?limit=10 (capture tr-org-list):
+// the route created on the ledger, after its update, and the organization's
+// route.
+const capturedOrgLinkRoutesListJSON = `{"items":[` +
+	`{"id":"01a24263-74c8-7b87-b957-627bd681a186","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Pix out links","description":"Pix out route with links","createdAt":"2026-12-04T18:49:03.94475Z","updatedAt":"2026-12-04T18:49:03.998817Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link source","description":"Link source description","code":"LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.867443Z","updatedAt":"2026-12-04T18:49:03.867443Z","deletedAt":null,"alias":"src"},` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link destination","description":"Link destination description","code":"LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.888049Z","updatedAt":"2026-12-04T18:49:03.888049Z","deletedAt":null,"alias":"dst"}],"optionalOperationRoutes":[` +
+	`{"id":"01a24263-749b-7992-a5e1-cd76ca7c6bb2","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link optional fee","description":"Link optional fee description","code":"LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.899625Z","updatedAt":"2026-12-04T18:49:03.899625Z","deletedAt":null,"alias":"fees"}]},` +
+	`{"id":"01a24263-7512-7704-80b5-3c8df7488cbf","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org pix out links","description":"Org pix out route with links","createdAt":"2026-12-04T18:49:04.018456Z","updatedAt":"2026-12-04T18:49:04.018456Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-74a5-79f8-aa71-60a2371c62bc","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link source","description":"Org link source description","code":"ORG-LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.90965Z","updatedAt":"2026-12-04T18:49:03.90965Z","deletedAt":null,"alias":"src"},` +
+	`{"id":"01a24263-74b3-7065-9fab-0fdcabb2f99b","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link destination","description":"Org link destination description","code":"ORG-LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.923021Z","updatedAt":"2026-12-04T18:49:03.923021Z","deletedAt":null}],"optionalOperationRoutes":[` +
+	`{"id":"01a24263-74be-77ea-8e97-3f61a1e4abdd","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","title":"Org link optional fee","description":"Org link optional fee description","code":"ORG-LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.934515Z","updatedAt":"2026-12-04T18:49:03.934515Z","deletedAt":null,"alias":"fees"}]}],"limit":10}`
+
+func TestOrganizationTransactionRoutesV2_OperationRouteLinks(t *testing.T) {
+	orgPath := "/v2/organizations/" + linkCapturedOrgID + "/transaction-routes"
+	orgCreatedAliases := map[string]string{
+		linkCapturedOrgDestRoute: "", linkCapturedOrgSourceRoute: "src", "optional:" + linkCapturedOrgFeeRoute: "fees",
+	}
+
+	t.Run("create-links-organizacao", func(t *testing.T) {
+		var method, path, body string
+
+		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusCreated, capturedOrgLinkCreatedRouteJSON)
+
+		route, err := newOrgTransactionRoutesFacade(t, srv, true).Create(context.Background(), linkCapturedOrgID,
+			newCapturedLinksCreateInput("Org pix out links sdk", "Org pix out route with links",
+				linkCapturedOrgSourceRoute, linkCapturedOrgDestRoute, linkCapturedOrgFeeRoute))
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+
+		if method != http.MethodPost || path != orgPath {
+			t.Fatalf("create req = %s %s, want POST %s", method, path, orgPath)
+		}
+
+		// The SDK sends the same bytes the live ledger accepted.
+		if body != capturedOrgLinkCreateRequestJSON {
+			t.Fatalf("body = %q, want exactly %q", body, capturedOrgLinkCreateRequestJSON)
+		}
+
+		assertLinkAliases(t, route, orgCreatedAliases)
+
+		// The same input through the by-ledger facade sends the same body.
+		var ledgerMethod, ledgerPath, ledgerBody string
+
+		ledgerSrv := routeWriteServer(t, &ledgerMethod, &ledgerPath, &ledgerBody, "application/json", http.StatusCreated, capturedLinkCreatedRouteJSON)
+
+		if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, ledgerSrv), true).Create(context.Background(), linkCapturedOrgID, linkCapturedLedgerID,
+			newCapturedLinksCreateInput("Org pix out links sdk", "Org pix out route with links",
+				linkCapturedOrgSourceRoute, linkCapturedOrgDestRoute, linkCapturedOrgFeeRoute)); err != nil {
+			t.Fatalf("by-ledger Create: %v", err)
+		}
+
+		if body != ledgerBody {
+			t.Fatalf("organization body = %q, by-ledger body = %q, want the same body", body, ledgerBody)
+		}
+	})
+
+	t.Run("update-links-enviados", func(t *testing.T) {
+		var method, path, body string
+
+		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedOrgLinkUpdatedRouteJSON)
+
+		route, err := newOrgTransactionRoutesFacade(t, srv, true).Update(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID,
+			newCapturedLinksUpdateInput(linkCapturedOrgSourceRoute, linkCapturedOrgDestRoute))
+		if err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+
+		if method != http.MethodPatch || path != orgPath+"/"+linkCapturedOrgRouteID {
+			t.Fatalf("update req = %s %s, want PATCH %s/%s", method, path, orgPath, linkCapturedOrgRouteID)
+		}
+
+		if body != capturedOrgLinkUpdateRequestJSON {
+			t.Fatalf("body = %q, want exactly %q", body, capturedOrgLinkUpdateRequestJSON)
+		}
+
+		assertLinkAliases(t, route, map[string]string{
+			linkCapturedOrgDestRoute: "dst", linkCapturedOrgSourceRoute: "src", "optional:" + linkCapturedOrgFeeRoute: "fees",
+		})
+	})
+
+	t.Run("leitura-alias-nas-escritas-e-na-listagem/Get", func(t *testing.T) {
+		var method, path string
+
+		srv := readCapturingServer(t, &method, &path, capturedOrgLinkRouteJSON)
+
+		route, err := newOrgTransactionRoutesFacade(t, srv, true).Get(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+
+		if method != http.MethodGet || path != orgPath+"/"+linkCapturedOrgRouteID {
+			t.Fatalf("get req = %s %s", method, path)
+		}
+
+		assertLinkAliases(t, route, orgCreatedAliases)
+	})
+
+	t.Run("leitura-alias-nas-escritas-e-na-listagem/List", func(t *testing.T) {
+		recorder := newOrgListRecorder(t, func(url.Values) (int, string) { return http.StatusOK, capturedOrgLinkRoutesListJSON })
+
+		page, err := newOrgTransactionRoutesFacade(t, recorder.srv, true).List(context.Background(), linkCapturedOrgID, models.TransactionRoutesListOpts{})
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		recorder.assertListRequestsAt(t, orgPath, 1)
+
+		if len(page.Items) != 2 || page.Items[0].ID.String() != linkCapturedRouteID || page.Items[1].ID.String() != linkCapturedOrgRouteID {
+			t.Fatalf("items = %+v, want the two served routes in order", page.Items)
+		}
+
+		assertLinkAliases(t, &page.Items[0], map[string]string{
+			linkCapturedSourceRoute: "src", linkCapturedDestRoute: "dst", "optional:" + linkCapturedFeeRoute: "fees",
+		})
+		assertLinkAliases(t, &page.Items[1], orgCreatedAliases)
+	})
+
+	links := []models.TransactionRouteLink{{ID: uuid.MustParse(linkCapturedOrgSourceRoute), Alias: "src"}}
+	refused := []struct {
+		name, want string
+		call       func(f *organizationTransactionRoutesV2Facade) error
+	}{
+		{"create-duas-listas-recusado", "OperationRouteLinks", func(f *organizationTransactionRoutesV2Facade) error {
+			_, err := f.Create(context.Background(), linkCapturedOrgID,
+				models.NewCreateTransactionRouteInput("Org pix out links sdk", "", []string{linkCapturedOrgDestRoute}).WithOperationRouteLinks(links))
+			return err
+		}},
+		{"update-duas-listas-recusado", "OperationRouteLinks", func(f *organizationTransactionRoutesV2Facade) error {
+			routes := []uuid.UUID{uuid.MustParse(linkCapturedOrgDestRoute)}
+			input := models.NewUpdateTransactionRouteInput().WithOperationRouteLinks(links)
+			input.OperationRoutes = &routes
+
+			_, err := f.Update(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID, input)
+
+			return err
+		}},
+		{"alias-formato-invalido", "operationRoutes[1].alias", func(f *organizationTransactionRoutesV2Facade) error {
+			_, err := f.Create(context.Background(), linkCapturedOrgID, models.NewCreateTransactionRouteInput("Org pix out links sdk", "", nil).
+				WithOperationRouteLinks(append(slices.Clone(links), models.TransactionRouteLink{ID: uuid.MustParse(linkCapturedOrgDestRoute), Alias: "a b"})))
+			return err
+		}},
+		{"alias-repetido-na-lista", `repeats alias "src"`, func(f *organizationTransactionRoutesV2Facade) error {
+			_, err := f.Update(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID, models.NewUpdateTransactionRouteInput().
+				WithOperationRouteLinks(append(slices.Clone(links), models.TransactionRouteLink{ID: uuid.MustParse(linkCapturedOrgDestRoute), Alias: "src"})))
+			return err
+		}},
+	}
+
+	for _, tt := range refused {
+		t.Run(tt.name, func(t *testing.T) {
+			checkOrgTrRefused(t, tt.call, tt.want)
+		})
+	}
+}
+
+// The link refusals a local Midaz ledger served on 2026-12-04 (openspec change
+// accept-transaction-route-link-object, capturas/), compacted as served:
+// 0047 to the same operation route sent twice with different aliases
+// (tr-recusa-0047-id-repetido-objetos), 0541 to a link that is also optional
+// (tr-recusa-0541-obrigatorio-e-opcional), 0583 to an alias another link of
+// the route has (tr-recusa-0583-alias-de-outro-link) and 0584 to a change of a
+// link alias already set (tr-recusa-0584-alias-imutavel).
+const (
+	capturedLinkDuplicateIDJSON         = `{"type":"https://errors.lerian.studio/v1/0047","title":"Bad Request","status":400,"detail":"The server could not understand the request due to malformed syntax. Please check the listed fields and try again.","errors":[{"message":"operation route 01a24263-747b-76c9-8708-cd130f0b0f19 is listed more than once with a different alias or optionality","location":"operationRoutes[1]"}],"code":"0047","entityType":"TransactionRoute"}`
+	capturedLinkRequiredAndOptionalJSON = `{"type":"https://errors.lerian.studio/v1/0541","title":"Operation Route Both Required and Optional","status":400,"detail":"The operation route 01a24263-747b-76c9-8708-cd130f0b0f19 is listed in both operationRoutes and optionalOperationRoutes. Each linked operation route must be either required or optional.","code":"0541","entityType":"TransactionRoute"}`
+	capturedLinkAliasUnavailableJSON    = `{"type":"https://errors.lerian.studio/v1/0583","title":"Operation Route Alias Unavailable","status":409,"detail":"The alias is already used by another operation route linked to this transaction route. Choose a different alias and try again.","code":"0583","entityType":"operation_transaction_route"}`
+	capturedLinkAliasImmutableJSON      = `{"type":"https://errors.lerian.studio/v1/0584","title":"Route Alias Immutable","status":422,"detail":"The alias of the operation route 01a24263-747b-76c9-8708-cd130f0b0f19 in this transaction route is already set and cannot be changed or removed. To rename the alias of a linked operation route, unlink it in one update and link it again with the new alias in another.","code":"0584","entityType":"TransactionRoute"}`
+)
+
+// TestV2TransactionRouteLinks_ServerRefusals pins recusas-do-servidor-repassadas:
+// the link refusals the SDK does not check locally reach the caller from both
+// /v2 facades as classified errors with the status, code and message the
+// server sent, after one request.
+func TestV2TransactionRouteLinks_ServerRefusals(t *testing.T) {
+	src, dst := uuid.MustParse(linkCapturedSourceRoute), uuid.MustParse(linkCapturedDestRoute)
+
+	refusals := []struct {
+		name, code, detail string
+		status             int
+		body               string
+		create             *models.CreateTransactionRouteInput
+		update             *models.UpdateTransactionRouteInput
+	}{
+		{
+			name: "0047 operation route sent twice", code: "0047", status: http.StatusBadRequest, body: capturedLinkDuplicateIDJSON,
+			detail: "The server could not understand the request due to malformed syntax.",
+			create: models.NewCreateTransactionRouteInput("Refused", "", nil).WithOperationRouteLinks([]models.TransactionRouteLink{
+				{ID: src}, {ID: src, Alias: "src"}, {ID: dst},
+			}),
+		},
+		{
+			name: "0541 required and optional", code: "0541", status: http.StatusBadRequest, body: capturedLinkRequiredAndOptionalJSON,
+			detail: "is listed in both operationRoutes and optionalOperationRoutes.",
+			create: models.NewCreateTransactionRouteInput("Refused", "", nil).
+				WithOperationRouteLinks([]models.TransactionRouteLink{{ID: src, Alias: "src"}, {ID: dst}}).
+				WithOptionalOperationRoutes([]uuid.UUID{src}),
+		},
+		{
+			name: "0583 alias of another link", code: "0583", status: http.StatusConflict, body: capturedLinkAliasUnavailableJSON,
+			detail: "The alias is already used by another operation route linked to this transaction route.",
+			update: models.NewUpdateTransactionRouteInput().WithOperationRouteLinks([]models.TransactionRouteLink{{ID: src}, {ID: dst, Alias: "a1"}}),
+		},
+		{
+			name: "0584 link alias already set", code: "0584", status: http.StatusUnprocessableEntity, body: capturedLinkAliasImmutableJSON,
+			detail: "in this transaction route is already set and cannot be changed or removed.",
+			update: models.NewUpdateTransactionRouteInput().WithOperationRouteLinks([]models.TransactionRouteLink{{ID: src, Alias: "other"}, {ID: dst}}),
+		},
+	}
+
+	for _, tt := range refusals {
+		surfaces := []struct {
+			name string
+			call func(srv *httptest.Server) error
+		}{
+			{"by ledger", func(srv *httptest.Server) error {
+				facade := newTransactionRoutesV2Facade(newRetryingTestLedgerClient(t, srv), true)
+				if tt.create != nil {
+					_, err := facade.Create(context.Background(), linkCapturedOrgID, linkCapturedLedgerID, tt.create)
+					return err
+				}
+
+				_, err := facade.Update(context.Background(), linkCapturedOrgID, linkCapturedLedgerID, linkCapturedRouteID, tt.update)
+
+				return err
+			}},
+			{"by organization", func(srv *httptest.Server) error {
+				facade := newOrganizationTransactionRoutesV2Facade(newRetryingTestLedgerClient(t, srv), true)
+				if tt.create != nil {
+					_, err := facade.Create(context.Background(), linkCapturedOrgID, tt.create)
+					return err
+				}
+
+				_, err := facade.Update(context.Background(), linkCapturedOrgID, linkCapturedOrgRouteID, tt.update)
+
+				return err
+			}},
+		}
+
+		for _, surface := range surfaces {
+			t.Run("recusas-do-servidor-repassadas/"+tt.name+"/"+surface.name, func(t *testing.T) {
+				var requests atomic.Int32
+
+				err := surface.call(countingServer(t, &requests, tt.status, tt.body))
+				assertServerRefusal(t, err, tt.status, tt.code)
+
+				if !strings.Contains(err.Error(), tt.detail) {
+					t.Fatalf("err = %v, want the server message %q passed through", err, tt.detail)
+				}
+
+				if got := requests.Load(); got != 1 {
+					t.Fatalf("requests = %d, want 1: the refusal must be passed through, not resent", got)
+				}
+			})
+		}
 	}
 }
