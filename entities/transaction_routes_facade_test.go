@@ -533,6 +533,28 @@ func TestTransactionRoutesFacade_V1CreateSendsAnEmptyOptionalList(t *testing.T) 
 	}
 }
 
+// TestTransactionRoutesFacade_V1CreateSendsAnEmptyLinkList pins that /v1
+// Create refuses only a non-empty OperationRouteLinks: an empty, non-nil list
+// beside OperationRoutes is not sent, so the request goes out as before.
+func TestTransactionRoutesFacade_V1CreateSendsAnEmptyLinkList(t *testing.T) {
+	var method, path, body string
+
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK,
+		`{"id":"55555555-5555-5555-5555-555555555555","title":"Settlement"}`)
+
+	input := models.NewCreateTransactionRouteInput("Settlement", "settlement route", []string{"66666666-6666-6666-6666-666666666666"})
+	input.OperationRouteLinks = []models.TransactionRouteLink{}
+
+	if _, err := newTestTransactionRoutesFacade(t, srv).Create(context.Background(), transactionRoutesOrgID, transactionRoutesLedgerID, input); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	const want = `{"title":"Settlement","description":"settlement route","metadata":null,"operationRoutes":["66666666-6666-6666-6666-666666666666"]}`
+	if method != http.MethodPost || path != transactionRoutesBase() || body != want {
+		t.Fatalf("create req = %s %s %q, want POST %s %q", method, path, body, transactionRoutesBase(), want)
+	}
+}
+
 // TestTransactionRoutesFacade_V1NilInputKeepsTheCurrentError pins that the new
 // refusals do not intercept a nil input: Create and Update still return the
 // input validation error, with no request.
@@ -702,62 +724,11 @@ func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 		})
 	}
 
-	// corpo-create-uuid-inalterado and corpo-update-uuid-inalterado: the
-	// inputs of capturas/antes-corpos.txt (openspec change
-	// accept-transaction-route-link-object), sent through the facades. The
-	// literals are what origin/develop serialized for the same inputs. /v1
-	// refuses the route alias and the optional routes, so those rows run on
+	// corpo-create-uuid-inalterado and corpo-update-uuid-inalterado: the rows of
+	// uuidOnlyCreateBodies and uuidOnlyUpdateBodies, sent through the facades.
+	// /v1 refuses the route alias and the optional routes, so those rows run on
 	// /v2 only.
-	const (
-		src = "01a23816-880d-7b1c-9b81-97ab3ad63228"
-		dst = "01a23816-881e-7b9d-80c8-c9998d7fcf42"
-		opt = "01a23816-8833-7057-9388-76cc64f4bb0d"
-	)
-
-	requiredIDs := []uuid.UUID{uuid.MustParse(src), uuid.MustParse(dst)}
-	emptyIDs := []uuid.UUID{}
-
-	createRows := []struct {
-		name   string
-		v2Only bool
-		input  func() *models.CreateTransactionRouteInput
-		want   string
-	}{
-		{"minimal", false, func() *models.CreateTransactionRouteInput {
-			return models.NewCreateTransactionRouteInput("Pix out", "", []string{src, dst})
-		}, `{"title":"Pix out","metadata":null,"operationRoutes":["` + src + `","` + dst + `"]}`},
-		{"nil metadata", false, func() *models.CreateTransactionRouteInput {
-			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).WithMetadata(nil)
-		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"]}`},
-		{"route alias", true, func() *models.CreateTransactionRouteInput {
-			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).WithAlias("pix_out")
-		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"],"alias":"pix_out"}`},
-		{"optional operation routes", true, func() *models.CreateTransactionRouteInput {
-			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).
-				WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(opt)})
-		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"],` +
-			`"optionalOperationRoutes":["` + opt + `"]}`},
-	}
-
-	updateRows := []struct {
-		name   string
-		v2Only bool
-		input  func() *models.UpdateTransactionRouteInput
-		want   string
-	}{
-		{"title only", false, func() *models.UpdateTransactionRouteInput {
-			return models.NewUpdateTransactionRouteInput().WithTitle("Pix out edited")
-		}, `{"title":"Pix out edited"}`},
-		{"operation routes", false, func() *models.UpdateTransactionRouteInput {
-			return &models.UpdateTransactionRouteInput{OperationRoutes: &requiredIDs}
-		}, `{"operationRoutes":["` + src + `","` + dst + `"]}`},
-		{"empty operation routes", false, func() *models.UpdateTransactionRouteInput {
-			return &models.UpdateTransactionRouteInput{OperationRoutes: &emptyIDs}
-		}, `{"operationRoutes":[]}`},
-		{"optional operation routes", true, func() *models.UpdateTransactionRouteInput {
-			return models.NewUpdateTransactionRouteInput().WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(opt)})
-		}, `{"optionalOperationRoutes":["` + opt + `"]}`},
-	}
+	createRows, updateRows := uuidOnlyCreateBodies(), uuidOnlyUpdateBodies()
 
 	for _, surface := range surfaces {
 		for _, row := range createRows {
@@ -795,6 +766,86 @@ func TestTransactionRoutesFacade_BodyUnchangedWithoutNewFields(t *testing.T) {
 				assertRequest(t, got, http.MethodPatch, surface.collectionPath+"/"+id, row.want)
 			})
 		}
+	}
+}
+
+// The fixed operation route ids of capturas/antes-corpos.txt (openspec change
+// accept-transaction-route-link-object).
+const (
+	uuidOnlySourceRoute   = "01a23816-880d-7b1c-9b81-97ab3ad63228"
+	uuidOnlyDestRoute     = "01a23816-881e-7b9d-80c8-c9998d7fcf42"
+	uuidOnlyOptionalRoute = "01a23816-8833-7057-9388-76cc64f4bb0d"
+)
+
+// uuidOnlyCreateBody is one create input that does not use
+// OperationRouteLinks, and the body origin/develop serialized for it.
+type uuidOnlyCreateBody struct {
+	name   string
+	v2Only bool
+	input  func() *models.CreateTransactionRouteInput
+	want   string
+}
+
+// uuidOnlyUpdateBody is the update counterpart of uuidOnlyCreateBody.
+type uuidOnlyUpdateBody struct {
+	name   string
+	v2Only bool
+	input  func() *models.UpdateTransactionRouteInput
+	want   string
+}
+
+// uuidOnlyCreateBodies is the create inputs of capturas/antes-corpos.txt with
+// the body origin/develop serialized for each. v2Only marks the rows /v1
+// refuses.
+func uuidOnlyCreateBodies() []uuidOnlyCreateBody {
+	const (
+		src = uuidOnlySourceRoute
+		dst = uuidOnlyDestRoute
+		opt = uuidOnlyOptionalRoute
+	)
+
+	return []uuidOnlyCreateBody{
+		{"minimal", false, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "", []string{src, dst})
+		}, `{"title":"Pix out","metadata":null,"operationRoutes":["` + src + `","` + dst + `"]}`},
+		{"nil metadata", false, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).WithMetadata(nil)
+		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"]}`},
+		{"route alias", true, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).WithAlias("pix_out")
+		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"],"alias":"pix_out"}`},
+		{"optional operation routes", true, func() *models.CreateTransactionRouteInput {
+			return models.NewCreateTransactionRouteInput("Pix out", "Pix out route", []string{src, dst}).
+				WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(opt)})
+		}, `{"title":"Pix out","description":"Pix out route","metadata":null,"operationRoutes":["` + src + `","` + dst + `"],` +
+			`"optionalOperationRoutes":["` + opt + `"]}`},
+	}
+}
+
+// uuidOnlyUpdateBodies is the update inputs of capturas/antes-corpos.txt with
+// the body origin/develop serialized for each. v2Only marks the rows /v1
+// refuses.
+func uuidOnlyUpdateBodies() []uuidOnlyUpdateBody {
+	const (
+		src = uuidOnlySourceRoute
+		dst = uuidOnlyDestRoute
+		opt = uuidOnlyOptionalRoute
+	)
+
+	return []uuidOnlyUpdateBody{
+		{"title only", false, func() *models.UpdateTransactionRouteInput {
+			return models.NewUpdateTransactionRouteInput().WithTitle("Pix out edited")
+		}, `{"title":"Pix out edited"}`},
+		{"operation routes", false, func() *models.UpdateTransactionRouteInput {
+			routes := []uuid.UUID{uuid.MustParse(src), uuid.MustParse(dst)}
+			return &models.UpdateTransactionRouteInput{OperationRoutes: &routes}
+		}, `{"operationRoutes":["` + src + `","` + dst + `"]}`},
+		{"empty operation routes", false, func() *models.UpdateTransactionRouteInput {
+			return &models.UpdateTransactionRouteInput{OperationRoutes: &[]uuid.UUID{}}
+		}, `{"operationRoutes":[]}`},
+		{"optional operation routes", true, func() *models.UpdateTransactionRouteInput {
+			return models.NewUpdateTransactionRouteInput().WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(opt)})
+		}, `{"optionalOperationRoutes":["` + opt + `"]}`},
 	}
 }
 

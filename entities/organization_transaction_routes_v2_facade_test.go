@@ -1073,3 +1073,59 @@ func TestV2TransactionRouteLinks_ServerRefusals(t *testing.T) {
 		}
 	}
 }
+
+// TestOrganizationTransactionRoutesV2_BodyUnchangedWithoutLinks pins
+// corpo-create-uuid-inalterado and corpo-update-uuid-inalterado on the
+// organization facade: the inputs that do not use OperationRouteLinks send,
+// byte for byte, the body origin/develop serialized for them, to the
+// organization path, with an empty query and no X-Idempotency under the
+// default configuration.
+func TestOrganizationTransactionRoutesV2_BodyUnchangedWithoutLinks(t *testing.T) {
+	const routeID = "55555555-5555-5555-5555-555555555555"
+
+	collectionPath := "/v2/organizations/" + transactionRoutesOrgID + "/transaction-routes"
+
+	assertRequest := func(t *testing.T, got unchangedWriteRequest, method, path, body string) {
+		t.Helper()
+
+		if got.method != method || got.path != path || got.rawQuery != "" {
+			t.Fatalf("req = %s %s?%s, want %s %s with no query", got.method, got.path, got.rawQuery, method, path)
+		}
+
+		if got.body != body {
+			t.Fatalf("body = %q, want exactly %q", got.body, body)
+		}
+
+		if len(got.idempotencyKeys) != 0 {
+			t.Fatalf("X-Idempotency = %q, want the header absent under the default configuration", got.idempotencyKeys)
+		}
+	}
+
+	for _, row := range uuidOnlyCreateBodies() {
+		t.Run("corpo-create-uuid-inalterado/"+row.name, func(t *testing.T) {
+			var got unchangedWriteRequest
+
+			srv := unchangedWriteServer(t, &got, `{"id":"`+routeID+`"}`)
+
+			if _, err := newOrgTransactionRoutesFacade(t, srv, false).Create(context.Background(), transactionRoutesOrgID, row.input()); err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+
+			assertRequest(t, got, http.MethodPost, collectionPath, row.want)
+		})
+	}
+
+	for _, row := range uuidOnlyUpdateBodies() {
+		t.Run("corpo-update-uuid-inalterado/"+row.name, func(t *testing.T) {
+			var got unchangedWriteRequest
+
+			srv := unchangedWriteServer(t, &got, `{"id":"`+routeID+`"}`)
+
+			if _, err := newOrgTransactionRoutesFacade(t, srv, false).Update(context.Background(), transactionRoutesOrgID, routeID, row.input()); err != nil {
+				t.Fatalf("Update: %v", err)
+			}
+
+			assertRequest(t, got, http.MethodPatch, collectionPath+"/"+routeID, row.want)
+		})
+	}
+}
