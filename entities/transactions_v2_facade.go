@@ -917,12 +917,16 @@ func (f *transactionsV2Facade) Cancel(ctx context.Context, orgID, ledgerID, tran
 // TransactionsListOpts answers "how many transactions today", which a caller
 // reading it as the ledger total will misread — and the number looks plausible.
 //
-// To count any other span, set StartDate and EndDate as YYYY-MM-DD — the SAME
-// format List takes, from the same opts struct. Both bounds name a WHOLE day and
-// both are inclusive: 2026-01-01 to 2026-01-31 counts from the first instant of
-// January 1st through the last instant of January 31st. (The endpoint itself
-// parses RFC3339 rather than YYYY-MM-DD; countTransactionsParams widens the days
-// to the boundary instants, so the caller never carries two date formats.)
+// To count any other span, set StartDate and EndDate in the SAME formats List
+// takes, from the same opts struct: a pure date (YYYY-MM-DD) or a date-time in
+// RFC3339 (with "Z" or an offset), YYYY-MM-DDTHH:MM:SS or YYYY-MM-DD HH:MM:SS,
+// where a value without a zone is read as UTC. The two bounds may use different
+// formats. A pure date names a WHOLE day and both bounds are inclusive:
+// 2026-01-01 to 2026-01-31 counts from the first instant of January 1st through
+// the last instant of January 31st. A date-time bound names that exact instant.
+// (countTransactionsParams sends every bound as an RFC3339 instant, because a
+// Midaz ledger before v4.5.0 accepts only RFC3339 on this endpoint, so the caller
+// never carries two date formats.)
 func (f *transactionsV2Facade) Count(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) (int, error) {
 	if err := requirePathIDs("V2.Transactions.Count", "orgID", orgID, "ledgerID", ledgerID); err != nil {
 		return 0, err
