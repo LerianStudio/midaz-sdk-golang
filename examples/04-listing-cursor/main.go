@@ -225,8 +225,10 @@ func earlyTermination(ctx context.Context, c *midaz.Client, orgID, ledgerID stri
 // plausible-looking number a caller reading it as the ledger total will
 // misread. The dates take the same spellings List takes: a YYYY-MM-DD day, as
 // here, where both bounds name a whole, inclusive day, or a date-time such as
-// RFC3339, which names that exact instant, except an end at 00:00:00 or
-// 23:59:59 in its own offset, which the server reads as the whole day.
+// RFC3339, which names that exact instant. On Midaz v4.5.0 and later an end at
+// 00:00:00 or 23:59:59 in its own offset is read as the whole day, as List
+// does; a ledger before v4.5.0 reads such an end on Count as that exact
+// instant, so there use a pure-date end to count a whole day.
 //
 // The window is RELATIVE to now (the last 30 UTC days) rather than a fixed
 // calendar month. The seed flows create transactions when they run, so a hard

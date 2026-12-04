@@ -559,15 +559,16 @@ func (f *transactionsFacade) All(ctx context.Context, orgID, ledgerID string, op
 // where a value without a zone is read as UTC. The two bounds may use different
 // formats. A pure date names a WHOLE day and both bounds are inclusive:
 // 2026-01-01 to 2026-01-31 counts from the first instant of January 1st through
-// the last instant of January 31st. A date-time bound names that exact instant,
-// except an end at 00:00:00 or 23:59:59 in its own offset, which the server
-// reads as the whole day.
+// the last instant of January 31st. A date-time bound names that exact instant.
+// On Midaz v4.5.0 and later an end at 00:00:00 or 23:59:59 in its own offset is
+// read as the whole day, so Count agrees with List; a ledger before v4.5.0 reads
+// a date-time end on Count as that exact instant (its lists still widen it), so
+// on those ledgers use a pure-date end to count a whole day.
 // (countTransactionsParams sends every bound as RFC3339, because a Midaz ledger
 // before v4.5.0 accepts only RFC3339 on this endpoint: a pure date is widened to
 // the day boundaries, a zoneless date-time gets "Z" with the same clock, and an
-// RFC3339 value goes as written. An offset is not converted to UTC because the
-// server reads an end whose clock, in its own offset, shows 00:00:00 or 23:59:59
-// as the whole day, and Count must keep agreeing with List.)
+// RFC3339 value goes as written, never converted to UTC, so the server reads the
+// end's clock in its own offset.)
 //
 // It calls the LOWER-LEVEL raw CountTransactionsByFilters (returning the raw
 // *http.Response) rather than the generated WithResponse variant on purpose: a
@@ -717,10 +718,11 @@ func countTransactionsParams(opts models.TransactionsListOpts) *genledger.CountT
 }
 
 // countDateBound renders one count date bound for the wire. A value that is
-// already RFC3339 (with "Z" or an offset) goes through as written: the server
-// reads an end whose clock, in its own offset, shows 00:00:00 or 23:59:59 as the
-// whole day, so converting it would change that clock and Count would stop
-// agreeing with List. A zoneless date-time is re-emitted in RFC3339 with "Z" and
+// already RFC3339 (with "Z" or an offset) goes through as written: on Midaz
+// v4.5.0 and later the server reads an end whose clock, in its own offset, shows
+// 00:00:00 or 23:59:59 as the whole day, as List does, and converting the offset
+// would change that clock (a ledger before v4.5.0 reads a date-time end on Count
+// as that exact instant). A zoneless date-time is re-emitted in RFC3339 with "Z" and
 // the same clock, and a pure date gets daySuffix appended, unchanged from the
 // pure-date-only behavior. A value that does not parse (unreachable after
 // opts.Validate()) goes through as written.

@@ -923,15 +923,16 @@ func (f *transactionsV2Facade) Cancel(ctx context.Context, orgID, ledgerID, tran
 // where a value without a zone is read as UTC. The two bounds may use different
 // formats. A pure date names a WHOLE day and both bounds are inclusive:
 // 2026-01-01 to 2026-01-31 counts from the first instant of January 1st through
-// the last instant of January 31st. A date-time bound names that exact instant,
-// except an end at 00:00:00 or 23:59:59 in its own offset, which the server
-// reads as the whole day.
+// the last instant of January 31st. A date-time bound names that exact instant.
+// On Midaz v4.5.0 and later an end at 00:00:00 or 23:59:59 in its own offset is
+// read as the whole day, so Count agrees with List; a ledger before v4.5.0 reads
+// a date-time end on Count as that exact instant (its lists still widen it), so
+// on those ledgers use a pure-date end to count a whole day.
 // (countTransactionsParams sends every bound as RFC3339, because a Midaz ledger
 // before v4.5.0 accepts only RFC3339 on this endpoint: a pure date is widened to
 // the day boundaries, a zoneless date-time gets "Z" with the same clock, and an
-// RFC3339 value goes as written. An offset is not converted to UTC because the
-// server reads an end whose clock, in its own offset, shows 00:00:00 or 23:59:59
-// as the whole day, and Count must keep agreeing with List.)
+// RFC3339 value goes as written, never converted to UTC, so the server reads the
+// end's clock in its own offset.)
 func (f *transactionsV2Facade) Count(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) (int, error) {
 	if err := requirePathIDs("V2.Transactions.Count", "orgID", orgID, "ledgerID", ledgerID); err != nil {
 		return 0, err
