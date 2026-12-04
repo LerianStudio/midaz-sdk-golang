@@ -118,9 +118,18 @@ type UpdateLedgerSettingsCrossLedgerInput struct {
 	Enabled *bool `json:"enabled,omitempty"`
 }
 
+// UpdateLedgerSettingsBalancesInput is the partial balances settings payload.
+// Requires Midaz v4.5.0 or later.
+type UpdateLedgerSettingsBalancesInput struct {
+	// DeletedRetentionDays sets how many days a deleted balance is kept before
+	// it is archived. The server accepts 0 to 3650 whole days; 0 keeps deleted
+	// balances forever.
+	DeletedRetentionDays *int64 `json:"deletedRetentionDays,omitempty"`
+}
+
 // UpdateLedgerSettingsInput is the partial ledger settings patch payload. It
-// carries the accounting, overrides, tracer and crossLedger settings blocks;
-// each is omitted from the wire body until a setter touches it.
+// carries the accounting, overrides, tracer, crossLedger and balances settings
+// blocks; each is omitted from the wire body until a setter touches it.
 type UpdateLedgerSettingsInput struct {
 	Accounting *UpdateLedgerSettingsAccountingInput `json:"accounting,omitempty"`
 	Overrides  *UpdateLedgerSettingsOverridesInput  `json:"overrides,omitempty"`
@@ -128,6 +137,9 @@ type UpdateLedgerSettingsInput struct {
 	// CrossLedger is the cross-ledger block. Requires Midaz v4.1.0 or later;
 	// an older server rejects a patch that carries it.
 	CrossLedger *UpdateLedgerSettingsCrossLedgerInput `json:"crossLedger,omitempty"`
+	// Balances is the balances retention block. Requires Midaz v4.5.0 or
+	// later; an older server rejects a patch that carries it.
+	Balances *UpdateLedgerSettingsBalancesInput `json:"balances,omitempty"`
 }
 
 // NewUpdateLedgerSettingsInput creates a new empty ledger settings patch.
@@ -286,6 +298,26 @@ func (input *UpdateLedgerSettingsInput) WithCrossLedgerEnabled(enabled bool) *Up
 	return input
 }
 
+// WithBalancesDeletedRetentionDays sets the balances deletedRetentionDays, the
+// number of days a deleted balance is kept before it is archived. The server
+// accepts 0 to 3650 whole days; 0 keeps deleted balances forever and is sent
+// explicitly. The SDK does not validate the range: the server answers a value
+// outside it with a 400 and code 0176. Requires Midaz v4.5.0 or later; an older
+// server rejects the field with a validation error.
+func (input *UpdateLedgerSettingsInput) WithBalancesDeletedRetentionDays(days int64) *UpdateLedgerSettingsInput {
+	if input == nil {
+		return nil
+	}
+
+	if input.Balances == nil {
+		input.Balances = &UpdateLedgerSettingsBalancesInput{}
+	}
+
+	input.Balances.DeletedRetentionDays = &days
+
+	return input
+}
+
 // hasChanges reports whether any field on the patch has been set.
 func (input *UpdateLedgerSettingsInput) hasChanges() bool {
 	if input == nil {
@@ -307,6 +339,10 @@ func (input *UpdateLedgerSettingsInput) hasChanges() bool {
 	if input.Tracer != nil && (input.Tracer.FailPosture != nil ||
 		input.Tracer.Mode != nil ||
 		input.Tracer.TimeoutMs != nil) {
+		return true
+	}
+
+	if input.Balances != nil && input.Balances.DeletedRetentionDays != nil {
 		return true
 	}
 
