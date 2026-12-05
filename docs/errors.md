@@ -313,6 +313,32 @@ if sdkerrors.IsPendingTransactionLocked(err) || sdkerrors.IsStatusPreconditionEr
 
 `0511` is declared by the server for a commit or cancel that finds the opposite transition already applied. The current ledger does not emit it: it has had no production emitter since Midaz v4.1.0, although the server still declares the constant and maps it to 409. The constant and the predicate exist so that a caller does not compare the string by hand if a server version emits it again; against the current ledger, `IsTransactionAlreadyTransitioned` does not report `true`.
 
+### Tracer policy and validation codes (Midaz 4.7.0 and later)
+
+Midaz 4.7.0 adds the Tracer policy, binding and version codes `0589` to `0604` and the validation list code `0588`. Each has a constant (`APICode...`) and a predicate, and each predicate reads only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and does not check the HTTP status. The SDK classifies them by HTTP status alone, so none is retryable and the SDK does not resend them with its default retry policy. That includes `0601` (`IsPolicyWriteConflict`): the Tracer wrote nothing, so the same call can be sent again, but the SDK resends only a write that carries `X-Idempotency` and the caller decides when to try again.
+
+| Code | Predicate | HTTP status | Category | What the caller does |
+| --- | --- | --- | --- | --- |
+| `0588` | `IsValidationSortArchivedDays` | 422 | `unprocessable` | Sort the validation list by `created_at`, or narrow the window to days the history archive does not hold. The refusal applies to a list sorted by `processing_time_ms`. |
+| `0589` | `IsPolicyNameAlreadyExists` | 409 | `conflict` | Choose a policy name that no other policy holds. |
+| `0590` | `IsPolicyRevisionNotFound` | 404 | `not_found` | Read the policy to learn its revision numbers. |
+| `0591` | `IsBindingNotFound` | 404 | `not_found` | The binding id names no binding. |
+| `0592` | `IsBindingPositionTaken` | 409 | `conflict` | Another binding of the policy in the ledger holds the position. Reorder the bindings first. |
+| `0593` | `IsBindingsAmbiguous` | 422 | `unprocessable` | Two bindings of the policy in the ledger have no relative order and can match the same transaction. The message names both. |
+| `0594` | `IsPolicyLimitVersionConflict` | 422 | `unprocessable` | The publication or revert would leave two published policies on different versions of the same limit. The message names the policies and the versions. |
+| `0595` | `IsRuleReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the rule. Deactivate the rule instead of deleting it. |
+| `0596` | `IsLimitReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the limit. Deactivate the limit instead of deleting it. |
+| `0597` | `IsNoDraftVersion` | 422 | `unprocessable` | The rule or limit has no draft version to publish. |
+| `0598` | `IsInvalidPolicyOrder` | 400 | `validation` | The reorder does not list each item exactly once. |
+| `0599` | `IsInvalidPolicy` | 400 | `validation` | The policy, revision or binding breaks an invariant of the policy model. |
+| `0600` | `IsPolicyHasBindings` | 409 | `conflict` | Bindings still attach the policy to a ledger. Delete the bindings first. |
+| `0601` | `IsPolicyWriteConflict` | 409 | `conflict` | A concurrent write won and nothing was written, so the same call can be sent again. The SDK does not resend it; the caller decides when. |
+| `0602` | `IsDraftVersionPending` | 409 | `conflict` | A draft version is pending, so a content change cannot apply at once. Publish the draft or edit it as a draft. |
+| `0603` | `IsDraftVersionMismatch` | 409 | `conflict` | The pending draft is not the version the caller reviewed and nothing was published. Review the current draft and send again. |
+| `0604` | `IsPolicyNotFound` | 404 | `not_found` | The policy id names no policy, or the policy was deleted. |
+
+Two older Tracer answers changed in meaning in Midaz 4.7.0, not in code. `0422` (504) is answered by `POST /v1/validations` when the rule and limit work outlasts 2 seconds: no verdict was given, nothing was recorded, and a resend with the same `requestId` is evaluated again. `0564` (504) answers a request whose time budget ended first, and a write cut by it may or may not have been applied.
+
 ### Feature-availability sentinel
 
 Envelope encryption in legacy mode (no KMS vendor configured) surfaces as a 404 because its routes are never registered. Three symbols model that condition:
