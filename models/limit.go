@@ -250,9 +250,11 @@ type UpdateLimitInput struct {
 	CustomStartDate *string          `json:"-"`
 	CustomEndDate   *string          `json:"-"`
 
-	// Draft writes a change of MaxAmount, Scopes or the time window as the limit's
-	// draft version instead of applying it at once (Midaz 4.7.0 and later). It is
-	// sent as the draft query parameter, never in the body.
+	// Draft writes a change of MaxAmount, Scopes or the time window or custom
+	// period as the limit's draft version instead of applying it at once (Midaz
+	// 4.7.0 and later). It is sent as the draft query parameter, never in the
+	// body. An older Tracer ignores it and applies the change at once: a nil
+	// DraftVersion in the answer means nothing was drafted.
 	Draft bool `json:"-"`
 }
 

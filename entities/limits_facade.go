@@ -103,7 +103,7 @@ func (f *limitsFacade) Publish(ctx context.Context, id string, opts *models.Publ
 	return readOne[models.PublishedVersion](operation, resp, err)
 }
 
-// ListVersions returns every version of a limit (Midaz 4.7.0 and later).
+// ListVersions returns every version of a limit, oldest first (Midaz 4.7.0 and later).
 func (f *limitsFacade) ListVersions(ctx context.Context, id string) ([]models.LimitVersion, error) {
 	const operation = "Limits.ListVersions"
 

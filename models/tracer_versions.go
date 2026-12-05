@@ -106,6 +106,7 @@ type PublishedVersion struct {
 type PublishVersionOpts struct {
 	// DraftVersion is the draft version the caller reviewed. When set (> 0) and
 	// the pending draft is another one, or there is none, the server publishes
-	// nothing and answers 409 (0603).
+	// nothing and answers 409 (0603). Zero publishes the pending draft whatever
+	// its number.
 	DraftVersion int64
 }

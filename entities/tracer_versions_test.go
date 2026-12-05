@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -63,6 +64,20 @@ func TestRulesFacade_Publish(t *testing.T) {
 			}, got)
 		})
 	}
+}
+
+func TestPublish_SendsNoAutoIdempotencyKey(t *testing.T) {
+	var key string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key = r.Header.Get("X-Idempotency")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(publishedBody))
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := newTestRulesFacade(t, srv).Publish(context.Background(), ruleID, nil)
+	require.NoError(t, err)
+	assert.Empty(t, key)
 }
 
 func TestRulesFacade_PublishConflict(t *testing.T) {
@@ -159,10 +174,15 @@ func TestLimitsFacade_ListVersions(t *testing.T) {
 
 func TestLimitsFacade_UpdateDraft(t *testing.T) {
 	var seen seenRequest
-	f := newTestLimitsFacade(t, versionServer(t, &seen, http.StatusOK, limitJSON(limitID, "ACTIVE", "10")))
+	resp := strings.TrimSuffix(limitJSON(limitID, "ACTIVE", "10"), "}") + `,"currentVersion":2,"draftVersion":3}`
+	f := newTestLimitsFacade(t, versionServer(t, &seen, http.StatusOK, resp))
 
-	_, err := f.Update(context.Background(), limitID, models.NewUpdateLimitInput().WithName("n").AsDraft())
+	got, err := f.Update(context.Background(), limitID, models.NewUpdateLimitInput().WithName("n").AsDraft())
 	require.NoError(t, err)
+	require.NotNil(t, got.CurrentVersion)
+	require.NotNil(t, got.DraftVersion)
+	assert.Equal(t, int64(2), *got.CurrentVersion)
+	assert.Equal(t, int64(3), *got.DraftVersion)
 	assert.Equal(t, seenRequest{http.MethodPatch, "/v1/limits/" + limitID, "draft=true", `{"name":"n"}`}, seen)
 }
 

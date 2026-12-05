@@ -27,7 +27,7 @@ func draftQuery(draft bool) *string {
 
 // draftVersionQuery renders PublishVersionOpts.DraftVersion as ?draftVersion=N.
 func draftVersionQuery(opts *models.PublishVersionOpts) *string {
-	if opts == nil || opts.DraftVersion <= 0 {
+	if opts == nil || opts.DraftVersion == 0 {
 		return nil
 	}
 

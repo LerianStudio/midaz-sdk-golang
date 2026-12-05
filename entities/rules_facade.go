@@ -101,7 +101,7 @@ func (f *rulesFacade) Publish(ctx context.Context, id string, opts *models.Publi
 	return readOne[models.PublishedVersion](operation, resp, err)
 }
 
-// ListVersions returns every version of a rule (Midaz 4.7.0 and later).
+// ListVersions returns every version of a rule, oldest first (Midaz 4.7.0 and later).
 func (f *rulesFacade) ListVersions(ctx context.Context, id string) ([]models.RuleVersion, error) {
 	const operation = "Rules.ListVersions"
 
