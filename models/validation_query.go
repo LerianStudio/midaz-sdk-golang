@@ -36,10 +36,7 @@ type ValidateProjectionInput struct {
 	// could not (for example "operations[0].account.segment").
 	UnavailableFields []string `json:"unavailableFields,omitempty"`
 
-	// Checks picks what is evaluated: ValidationCheckRules, ValidationCheckLimits
-	// or both. Empty evaluates both. A resend with the same RequestID must keep
-	// the same Checks (empty and both are the same), or the server answers 409
-	// (code 0084).
+	// Checks picks what is evaluated, as in ValidateTransactionInput.Checks.
 	Checks []string `json:"checks,omitempty"`
 
 	// LedgerID is the ledger the transaction belongs to (UUID).

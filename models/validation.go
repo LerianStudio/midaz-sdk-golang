@@ -72,9 +72,8 @@ type ValidateTransactionInput struct {
 	Metadata map[string]any `json:"metadata,omitempty"`
 
 	// Checks picks what is evaluated: ValidationCheckRules, ValidationCheckLimits
-	// or both. Empty evaluates both. Midaz 4.7.0 and later. A resend with the same
-	// RequestID must keep the same Checks (empty and both are the same), or the
-	// server answers 409 (code 0084).
+	// or both (empty). A resend with the same RequestID must keep the same Checks,
+	// or the server answers 409 (code 0084). Midaz 4.7.0 and later.
 	Checks []string `json:"checks,omitempty"`
 
 	// LedgerID is the ledger the transaction belongs to (UUID); with published
@@ -161,8 +160,7 @@ func (input *ValidateTransactionInput) WithMetadata(metadata map[string]any) *Va
 	return input
 }
 
-// WithChecks sets what is evaluated (ValidationCheckRules, ValidationCheckLimits
-// or both). Midaz 4.7.0 and later.
+// WithChecks sets what is evaluated (ValidationCheckRules, ValidationCheckLimits or both).
 func (input *ValidateTransactionInput) WithChecks(checks ...string) *ValidateTransactionInput {
 	if input == nil {
 		return nil
@@ -173,7 +171,7 @@ func (input *ValidateTransactionInput) WithChecks(checks ...string) *ValidateTra
 	return input
 }
 
-// WithLedgerID sets the ledger the transaction belongs to. Midaz 4.7.0 and later.
+// WithLedgerID sets the ledger the transaction belongs to.
 func (input *ValidateTransactionInput) WithLedgerID(ledgerID string) *ValidateTransactionInput {
 	if input == nil {
 		return nil
@@ -255,17 +253,14 @@ type ValidationResponse struct {
 	// EvaluatedAt is when the evaluation ran.
 	EvaluatedAt time.Time `json:"evaluatedAt"`
 
-	// Conclusive is true when every rule evaluated reached a result and false
-	// when a rule was left out of the decision (see InconclusiveRuleIDs). Nil when
-	// no rule was evaluated, on a replay that predates it and on a repeat
-	// answered once the stored response is gone (after 24 hours): nil does not
-	// mean conclusive. Midaz 4.7.0 and later.
+	// Conclusive is false when a rule was left out (see InconclusiveRuleIDs); nil
+	// (no rule evaluated, an old replay, or a repeat after 24 hours) does not mean
+	// conclusive. Midaz 4.7.0 and later.
 	Conclusive *bool `json:"conclusive,omitempty"`
 
 	// InconclusiveRuleIDs are the rules left out of the decision because they
-	// depended on a field the request does not carry or named as unreadable (UUID
-	// strings). Midaz 4.7.0
-	// and later.
+	// depended on a field the request lacks or named as unreadable (UUIDs).
+	// Midaz 4.7.0 and later.
 	InconclusiveRuleIDs []string `json:"inconclusiveRuleIds"`
 
 	// MissingFields are the projection paths the inconclusive rules depended on
