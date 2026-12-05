@@ -89,7 +89,9 @@
 // key and is refused locally without one (the option supplies a generated key,
 // new per call); V2.FeeDebts.Collect sends one only when supplied or generated;
 // V2.BillingCharges.Charge and the two fee cancels never send one, not even a
-// context key, and are never retried by the retry layer. Override per-call via
+// context key, and are never retried by the retry layer. Tracer policy and
+// binding creates and deletes, policy publish and revert, and rule and limit
+// publish (Midaz 4.7.0+) never send one either and go out once. Override per-call via
 // [github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx.WithIdempotencyKey]
 // (caller-supplied key) or
 // [github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx.WithoutAutoIdempotency]
