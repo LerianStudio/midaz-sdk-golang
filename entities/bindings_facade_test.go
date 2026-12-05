@@ -59,14 +59,36 @@ func TestBindingsFacade_Wire(t *testing.T) {
 			want: "binding",
 		},
 		{
-			name: "create without position or scheme", status: http.StatusCreated, response: bindingBody,
+			name: "create for every transaction", status: http.StatusCreated, response: bindingBody,
+			call: func(f *bindingsFacade) (any, error) {
+				return f.Create(context.Background(), models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID,
+					models.BindingActionOff, models.BindingActionAudit).WithSelector(models.BindingSelector{}))
+			},
+			wantMethod: http.MethodPost, wantPath: "/v1/bindings",
+			wantBody: `{"ledgerId":"` + bindingLedgerID + `","policyId":"` + bindingPolicyID + `",` +
+				`"selector":{},"rulesAction":"OFF","limitsAction":"AUDIT"}`,
+			want: "binding",
+		},
+		{
+			name: "create sends a blank scheme as given", status: http.StatusCreated, response: bindingBody,
+			call: func(f *bindingsFacade) (any, error) {
+				return f.Create(context.Background(), models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID,
+					models.BindingActionOff, models.BindingActionAudit).WithScheme(""))
+			},
+			wantMethod: http.MethodPost, wantPath: "/v1/bindings",
+			wantBody: `{"ledgerId":"` + bindingLedgerID + `","policyId":"` + bindingPolicyID + `",` +
+				`"selector":{"scheme":""},"rulesAction":"OFF","limitsAction":"AUDIT"}`,
+			want: "binding",
+		},
+		{
+			name: "create without a selector sends null for the server to refuse", status: http.StatusCreated, response: bindingBody,
 			call: func(f *bindingsFacade) (any, error) {
 				return f.Create(context.Background(), models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID,
 					models.BindingActionOff, models.BindingActionAudit))
 			},
 			wantMethod: http.MethodPost, wantPath: "/v1/bindings",
 			wantBody: `{"ledgerId":"` + bindingLedgerID + `","policyId":"` + bindingPolicyID + `",` +
-				`"selector":{},"rulesAction":"OFF","limitsAction":"AUDIT"}`,
+				`"selector":null,"rulesAction":"OFF","limitsAction":"AUDIT"}`,
 			want: "binding",
 		},
 		{
@@ -164,7 +186,8 @@ func assertBindingDecoded(t *testing.T, want string, got any) {
 		require.True(t, ok)
 		assert.Equal(t, bindingID, b.ID)
 		assert.Equal(t, int64(2), b.Position)
-		assert.Equal(t, models.BindingSelector{Scheme: "PIX"}, b.Selector)
+		require.NotNil(t, b.Selector.Scheme)
+		assert.Equal(t, "PIX", *b.Selector.Scheme)
 		assert.Equal(t, models.BindingActionEnforce, b.RulesAction)
 		assert.Equal(t, models.BindingActionInherit, b.LimitsAction)
 		assert.Equal(t, 2026, b.CreatedAt.Year())

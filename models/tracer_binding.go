@@ -40,10 +40,10 @@ const (
 )
 
 // BindingSelector picks the transactions of a ledger a binding applies to. The
-// zero value matches every transaction; Scheme matches one transaction scheme,
-// compared without case.
+// zero value matches every transaction; a set Scheme matches one transaction
+// scheme, compared without case, and the server refuses a blank one.
 type BindingSelector struct {
-	Scheme string `json:"scheme,omitempty"`
+	Scheme *string `json:"scheme,omitempty"`
 }
 
 // Binding attaches a policy to a ledger (Midaz 4.7.0 and later), with one
@@ -62,15 +62,16 @@ type Binding struct {
 }
 
 // CreateBindingInput is the payload of Bindings.Create. LedgerID, PolicyID and
-// both actions are required; an empty Selector matches every transaction of the
-// ledger, and a Position of 0 appends after the policy's other bindings.
+// both actions are required, and so is the selector: WithScheme restricts the
+// binding, WithSelector(BindingSelector{}) matches every transaction of the
+// ledger. A Position of 0 appends after the policy's other bindings.
 type CreateBindingInput struct {
-	LedgerID     string          `json:"ledgerId"`
-	PolicyID     string          `json:"policyId"`
-	Position     int64           `json:"position,omitempty"`
-	Selector     BindingSelector `json:"selector"`
-	RulesAction  string          `json:"rulesAction"`
-	LimitsAction string          `json:"limitsAction"`
+	LedgerID     string           `json:"ledgerId"`
+	PolicyID     string           `json:"policyId"`
+	Position     int64            `json:"position,omitempty"`
+	Selector     *BindingSelector `json:"selector"`
+	RulesAction  string           `json:"rulesAction"`
+	LimitsAction string           `json:"limitsAction"`
 }
 
 // NewCreateBindingInput builds a binding with the required fields.
@@ -95,7 +96,18 @@ func (input *CreateBindingInput) WithScheme(scheme string) *CreateBindingInput {
 		return nil
 	}
 
-	input.Selector = BindingSelector{Scheme: scheme}
+	input.Selector = &BindingSelector{Scheme: &scheme}
+
+	return input
+}
+
+// WithSelector sets the selector; an empty one matches every transaction of the ledger.
+func (input *CreateBindingInput) WithSelector(selector BindingSelector) *CreateBindingInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Selector = &selector
 
 	return input
 }
