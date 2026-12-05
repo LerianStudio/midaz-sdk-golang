@@ -15,7 +15,7 @@ import (
 )
 
 // TestTracerWritesStampIdempotency proves 5.2.5 + FW2: every wired tracer write
-// op (rules/limits Create/Update/Delete) stamps an auto-generated X-Idempotency
+// op (rules/limits/bindings Create/Update/Delete) stamps an auto-generated X-Idempotency
 // header with the gate ON, and emits nothing (no ctx key) with the gate OFF.
 func TestTracerWritesStampIdempotency(t *testing.T) {
 	cases := []struct {
@@ -35,6 +35,20 @@ func TestTracerWritesStampIdempotency(t *testing.T) {
 		{"rules.Delete", func(t *testing.T, srv *httptest.Server, gate bool) {
 			t.Helper()
 			_ = newRulesFacade(newTestTracerClient(t, srv), gate).Delete(context.Background(), stampID)
+		}},
+		{"bindings.Create", func(t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newBindingsFacade(newTestTracerClient(t, srv), gate).Create(context.Background(),
+				models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, models.BindingActionEnforce, models.BindingActionEnforce))
+		}},
+		{"bindings.Update", func(t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newBindingsFacade(newTestTracerClient(t, srv), gate).Update(context.Background(), stampID,
+				models.NewUpdateBindingInput().WithPosition(1))
+		}},
+		{"bindings.Delete", func(t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_ = newBindingsFacade(newTestTracerClient(t, srv), gate).Delete(context.Background(), stampID)
 		}},
 		{"limits.Create", func(t *testing.T, srv *httptest.Server, gate bool) {
 			t.Helper()
