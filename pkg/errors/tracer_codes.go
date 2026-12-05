@@ -46,8 +46,8 @@ const (
 	// version to publish.
 	APICodeNoDraftVersion = "0597"
 
-	// APICodeInvalidPolicyOrder (0598, HTTP 400): a reorder does not list each
-	// item exactly once.
+	// APICodeInvalidPolicyOrder (0598, HTTP 400): a rule list, limit list or
+	// binding order does not name each item exactly once.
 	APICodeInvalidPolicyOrder = "0598"
 
 	// APICodeInvalidPolicy (0599, HTTP 400): the policy, revision or binding
