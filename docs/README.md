@@ -129,7 +129,7 @@ balance key and asset; Midaz 4.4.0+).
   before sending.
 - `Transactions.GetFees` and the fee list of a `/v2` transaction
   (`models.TransactionV2.Fees`; the SDK follows the Midaz 4.6.0 contract)
-- `Transactions.GetReversal` (the SDK follows the Midaz 4.7.0 contract)
+- `V2.Transactions.GetReversal` (the SDK follows the Midaz 4.7.0 contract)
 - `Accounts.Close` and `Accounts.CreateBlockExceptions`, methods of the
   dual-served `Accounts` that exist on `c.V2` only (closing an account and
   creating single-use block exceptions; the SDK follows the Midaz 4.6.0

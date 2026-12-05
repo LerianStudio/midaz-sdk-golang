@@ -99,7 +99,7 @@ func IsDependencyUnavailable(err error) bool {
 // code (HTTP 503, transaction outcome uncertain). The transaction may have been
 // applied: a resend with the same idempotency key and body returns the recorded
 // result while the ledger holds the key (X-TTL seconds, 300 by default, at most
-// 604800; the 24h hold of Midaz 4.7.0 does not extend a key after 0570); while
+// 604800); while
 // the original is still in flight it answers 0084 (IsIdempotencyError), which
 // is not a second post. Past that window, or without a key, check the
 // transaction state before the application sends it again; on a create the
