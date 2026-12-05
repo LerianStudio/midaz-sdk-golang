@@ -323,7 +323,7 @@ func TestLedgersFacade_Settings(t *testing.T) {
 
 	full := `{"accounting":{"requireHolder":true,"validateAccountType":true,"validateRoutes":false},` +
 		`"overrides":{"allowFeeSkip":true,"allowHolderSkip":false,"allowTracerSkip":true},` +
-		`"tracer":{"failPosture":"strict","mode":"sync","timeoutMs":1500},` +
+		`"tracer":{"failPosture":"strict","mode":"sync","timeoutMs":1500,"flow":"decide"},` +
 		`"crossLedger":{"enabled":true},` +
 		`"balances":{"deletedRetentionDays":30}}`
 
@@ -377,8 +377,8 @@ func TestLedgersFacade_Settings(t *testing.T) {
 			if !s.Overrides.AllowFeeSkip || s.Overrides.AllowHolderSkip || !s.Overrides.AllowTracerSkip {
 				t.Fatalf("overrides block = %+v, want fee+tracer skip, not holder skip", s.Overrides)
 			}
-			if s.Tracer.FailPosture != "strict" || s.Tracer.Mode != "sync" || s.Tracer.TimeoutMs != 1500 {
-				t.Fatalf("tracer block = %+v, want strict/sync/1500", s.Tracer)
+			if s.Tracer.FailPosture != "strict" || s.Tracer.Mode != "sync" || s.Tracer.TimeoutMs != 1500 || s.Tracer.Flow != "decide" {
+				t.Fatalf("tracer block = %+v, want strict/sync/1500/decide", s.Tracer)
 			}
 			if s.CrossLedger == nil || !s.CrossLedger.Enabled {
 				t.Fatalf("crossLedger block = %+v, want enabled", s.CrossLedger)
@@ -466,6 +466,7 @@ func TestLedgersFacade_Settings(t *testing.T) {
 			WithAllowTracerSkip(true).
 			WithTracerMode("sync").
 			WithTracerFailPosture("strict").
+			WithTracerFlow("decide").
 			WithTracerTimeoutMs(1500)
 
 		s, err := newTestLedgersFacade(t, srv).UpdateSettings(context.Background(), ledgersOrgID, id, input)
@@ -481,8 +482,8 @@ func TestLedgersFacade_Settings(t *testing.T) {
 		if !strings.Contains(body, `"overrides"`) {
 			t.Fatalf("body = %q, want overrides block", body)
 		}
-		if !strings.Contains(body, `"tracer"`) {
-			t.Fatalf("body = %q, want tracer block", body)
+		if !strings.Contains(body, `"tracer":{"failPosture":"strict","mode":"sync","timeoutMs":1500,"flow":"decide"}`) {
+			t.Fatalf("body = %q, want tracer block carrying flow", body)
 		}
 		if s.Tracer.Mode != "sync" || !s.Overrides.AllowFeeSkip {
 			t.Fatalf("UpdateSettings returned %+v", s)

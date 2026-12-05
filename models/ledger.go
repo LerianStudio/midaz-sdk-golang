@@ -81,12 +81,19 @@ type OverridePolicy struct {
 	AllowTracerSkip bool `json:"allowTracerSkip"`
 }
 
-// TracerSettings configures the ledger's tracer failure posture, mode, and
-// timeout.
+// TracerSettings configures the ledger's tracer failure posture, mode, timeout
+// and flow.
 type TracerSettings struct {
 	FailPosture string `json:"failPosture"`
 	Mode        string `json:"mode"`
 	TimeoutMs   int64  `json:"timeoutMs"`
+
+	// Flow is how the ledger calls Tracer when Mode is advisory or enforce:
+	// "reserve" (the default) holds limit capacity and Mode alone decides
+	// whether a refusal blocks; "decide" sends the request as a decision, which
+	// blocks on a refusal whatever Mode says. Midaz 4.7.0 and later. Empty is
+	// left out of a create body, so the server applies "reserve".
+	Flow string `json:"flow,omitempty"`
 }
 
 // UpdateLedgerSettingsAccountingInput is the partial accounting settings payload.
@@ -108,6 +115,7 @@ type UpdateLedgerSettingsTracerInput struct {
 	FailPosture *string `json:"failPosture,omitempty"`
 	Mode        *string `json:"mode,omitempty"`
 	TimeoutMs   *int64  `json:"timeoutMs,omitempty"`
+	Flow        *string `json:"flow,omitempty"`
 }
 
 // UpdateLedgerSettingsCrossLedgerInput is the partial cross-ledger settings
@@ -267,6 +275,22 @@ func (input *UpdateLedgerSettingsInput) WithTracerMode(mode string) *UpdateLedge
 	return input
 }
 
+// WithTracerFlow sets the tracer flow, "reserve" or "decide". Midaz 4.7.0 and
+// later; an older server refuses the field.
+func (input *UpdateLedgerSettingsInput) WithTracerFlow(flow string) *UpdateLedgerSettingsInput {
+	if input == nil {
+		return nil
+	}
+
+	if input.Tracer == nil {
+		input.Tracer = &UpdateLedgerSettingsTracerInput{}
+	}
+
+	input.Tracer.Flow = &flow
+
+	return input
+}
+
 // WithTracerTimeoutMs sets the tracer timeoutMs.
 func (input *UpdateLedgerSettingsInput) WithTracerTimeoutMs(ms int64) *UpdateLedgerSettingsInput {
 	if input == nil {
@@ -348,7 +372,8 @@ func (input *UpdateLedgerSettingsTracerInput) hasChanges() bool {
 
 	return input.FailPosture != nil ||
 		input.Mode != nil ||
-		input.TimeoutMs != nil
+		input.TimeoutMs != nil ||
+		input.Flow != nil
 }
 
 // hasChanges reports whether the cross-ledger enabled flag has been set.
