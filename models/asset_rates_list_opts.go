@@ -56,8 +56,13 @@ type AssetRatesFilters struct {
 //   - Limit is negative
 //   - Limit exceeds MaxLimit
 //   - SortDirection is non-empty and not one of the recognized values
-//   - StartDate or EndDate is non-empty and not a valid YYYY-MM-DD date
-//   - StartDate is after EndDate (when both are set)
+//   - StartDate or EndDate is non-empty and neither a valid YYYY-MM-DD
+//     date nor a date-time in RFC3339, YYYY-MM-DDTHH:MM:SS or
+//     YYYY-MM-DD HH:MM:SS (a value without a zone is read as UTC)
+//   - StartDate is after EndDate (when both are set), compared as
+//     instants; a pure-date EndDate is inclusive and covers that whole
+//     day. The server also treats a date-time end at 00:00:00 or
+//     23:59:59 as the whole day.
 //
 // Validate is safe to call on a zero-value AssetRatesListOpts; the
 // entity method calls it automatically before issuing the HTTP request.

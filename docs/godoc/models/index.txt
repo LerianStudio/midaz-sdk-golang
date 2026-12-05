@@ -62,6 +62,7 @@ func GetAccountIdentifier(account Account) string
 func IsStatusEmpty(status Status) bool
 func IsValidMetadataIndexEntity(entityName string) bool
 func PageQueryParams(o PageListOpts) map[string]string
+func ParseDateRangeBound(value string, isEnd bool) (time.Time, bool, error)
 func ValidateCursorListOpts(operation string, o CursorListOpts) error
 func ValidateCursorListOptsNoDates(operation string, o CursorListOpts) error
 func ValidateCursorListOptsRFC3339Dates(operation string, o CursorListOpts) error

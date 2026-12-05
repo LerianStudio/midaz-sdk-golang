@@ -302,16 +302,17 @@ func countServer(t *testing.T, query *url.Values) *httptest.Server {
 // TestTransactionCountTakesADateRange is the pin behind the promise the Count
 // docs make, on BOTH surfaces.
 //
-// Before this, NO spelling of a Count date range worked. The opts struct is
-// shared with List, so its validator enforces the list format (YYYY-MM-DD) and
-// refused an RFC3339 value locally; a YYYY-MM-DD value passed the SDK and the
-// count endpoint then rejected it with ErrInvalidDatetimeFormat, because that
-// endpoint strict-parses RFC3339 (count_transactions_by_filters.go:57 and 69).
+// Before the widening, NO spelling of a Count date range worked. The opts struct
+// is shared with List, whose validator then accepted only YYYY-MM-DD and refused
+// an RFC3339 value locally; a YYYY-MM-DD value passed the SDK and the count
+// endpoint then rejected it with ErrInvalidDatetimeFormat, because a Midaz ledger
+// before v4.5.0 strict-parses RFC3339 there (count_transactions_by_filters.go:57
+// and 69).
 // A caller asking "how many transactions in January" could not be answered at
 // all while three doc sites said they could — and Count is where the refused
 // list filters steer them.
 //
-// One format for the caller (YYYY-MM-DD, as List takes), widened here to the day
+// A pure date (YYYY-MM-DD, as List takes) is widened here to the day
 // boundaries. END-of-day on the upper bound is the load-bearing half: the query
 // compares created_at <= end_date (transaction.postgresql.go:1595), so a naive
 // midnight bound would silently drop every transaction on the last day the
@@ -375,20 +376,195 @@ func TestTransactionCountOmitsAnUnsetDateRange(t *testing.T) {
 	}
 }
 
+// TestTransactionListSendsDateBoundsAsWritten pins that a list sends start_date
+// and end_date with the text the caller wrote, a date-time included: the server
+// parses the value, so the SDK converts neither format nor zone.
+func TestTransactionListSendsDateBoundsAsWritten(t *testing.T) {
+	tests := []struct {
+		name       string
+		surfaces   []listFilterSurface
+		start, end string
+	}{
+		{
+			name:     "listagem-v1-envia-data-hora-sem-alterar",
+			surfaces: listFilterSurfaces[:1],
+			start:    "2026-12-04T17:36:00-03:00",
+			end:      "2026-12-04 20:36:40",
+		},
+		{
+			name:     "listagem-com-data-pura-inalterada",
+			surfaces: listFilterSurfaces,
+			start:    "2025-01-01",
+			end:      "2025-01-31",
+		},
+	}
+
+	for _, tt := range tests {
+		for _, surface := range tt.surfaces {
+			t.Run(tt.name+"/"+surface.name, func(t *testing.T) {
+				var got url.Values
+
+				opts := models.TransactionsListOpts{
+					CursorListOpts: models.CursorListOpts{StartDate: tt.start, EndDate: tt.end},
+				}
+
+				if err := surface.list(t, pageServer(t, nil, &got), opts); err != nil {
+					t.Fatalf("List: %v", err)
+				}
+
+				for key, want := range map[string]string{"start_date": tt.start, "end_date": tt.end} {
+					if got.Get(key) != want {
+						t.Fatalf("%s = %q, want %q", key, got.Get(key), want)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestTransactionCountTakesADateTimeRange pins the date-time half of the Count
+// wire contract on BOTH surfaces: an RFC3339 bound (with "Z" or an offset)
+// leaves as written, so the server reads its clock in its own offset exactly as
+// List does; a zoneless date-time leaves in RFC3339 with "Z" and the same clock,
+// so a ledger that strict-parses RFC3339 on the count endpoint still reads it;
+// a pure-date bound keeps its day suffix. An empty want means the key must be
+// absent.
+func TestTransactionCountTakesADateTimeRange(t *testing.T) {
+	tests := []struct {
+		name               string
+		start, end         string
+		wantStart, wantEnd string
+	}{
+		{
+			name:      "count-com-rfc3339-utc",
+			start:     "2026-12-04T20:36:00Z",
+			end:       "2026-12-04T20:36:40Z",
+			wantStart: "2026-12-04T20:36:00Z",
+			wantEnd:   "2026-12-04T20:36:40Z",
+		},
+		{
+			name:      "count-envia-offset-como-escrito",
+			start:     "2026-12-04T17:36:00-03:00",
+			wantStart: "2026-12-04T17:36:00-03:00",
+		},
+		{
+			name:    "count-preserva-fim-com-offset-a-meia-noite",
+			end:     "2026-12-04T00:00:00-03:00",
+			wantEnd: "2026-12-04T00:00:00-03:00",
+		},
+		{
+			name:      "count sends a plus offset intact",
+			start:     "2026-12-04T23:36:00+03:00",
+			wantStart: "2026-12-04T23:36:00+03:00",
+		},
+		{
+			name:    "count-le-valor-sem-fuso-como-utc",
+			end:     "2026-12-04 20:36:40",
+			wantEnd: "2026-12-04T20:36:40Z",
+		},
+		{
+			name:      "count reads a zoneless T value as UTC",
+			start:     "2026-12-04T20:36:00",
+			wantStart: "2026-12-04T20:36:00Z",
+		},
+		{
+			name:      "count-com-formatos-mistos",
+			start:     "2026-12-04",
+			end:       "2026-12-04T20:36:40Z",
+			wantStart: "2026-12-04T00:00:00Z",
+			wantEnd:   "2026-12-04T20:36:40Z",
+		},
+		{
+			name:      "count with a date-time start and a pure-date end",
+			start:     "2026-12-04T10:00:00Z",
+			end:       "2026-12-04",
+			wantStart: "2026-12-04T10:00:00Z",
+			wantEnd:   "2026-12-04T23:59:59.999999999Z",
+		},
+		{
+			name:      "count sends an offset start at the year-0 edge as written",
+			start:     "0000-01-01T00:00:00+01:00",
+			wantStart: "0000-01-01T00:00:00+01:00",
+		},
+		{
+			name:    "count sends an offset end at the year-9999 edge as written",
+			end:     "9999-12-31T23:59:59-01:00",
+			wantEnd: "9999-12-31T23:59:59-01:00",
+		},
+		{
+			name:    "count adds Z to a zoneless T value with fractional seconds",
+			end:     "2026-12-04T20:36:40.5",
+			wantEnd: "2026-12-04T20:36:40.5Z",
+		},
+		{
+			name:      "count keeps fractional seconds",
+			start:     "2026-12-04T17:36:00.50-03:00",
+			end:       "2026-12-04 20:36:40.123456789",
+			wantStart: "2026-12-04T17:36:00.50-03:00",
+			wantEnd:   "2026-12-04T20:36:40.123456789Z",
+		},
+		{
+			name: "count-sem-datas-continua-sem-enviar",
+		},
+	}
+
+	for _, tt := range tests {
+		for _, surface := range listFilterSurfaces {
+			t.Run(tt.name+"/"+surface.name, func(t *testing.T) {
+				var got url.Values
+
+				opts := models.TransactionsListOpts{
+					CursorListOpts: models.CursorListOpts{StartDate: tt.start, EndDate: tt.end},
+				}
+
+				if _, err := surface.count(t, countServer(t, &got), opts); err != nil {
+					t.Fatalf("Count: %v", err)
+				}
+
+				assertCountDateParam(t, got, "start_date", tt.wantStart)
+				assertCountDateParam(t, got, "end_date", tt.wantEnd)
+			})
+		}
+	}
+}
+
+// assertCountDateParam checks one date key of a captured Count query: an empty
+// want means the key must be absent; otherwise the value must equal want and
+// parse as RFC3339.
+func assertCountDateParam(t *testing.T, got url.Values, key, want string) {
+	t.Helper()
+
+	if want == "" {
+		if got.Has(key) {
+			t.Fatalf("%s must be omitted when unset, got %q", key, got.Get(key))
+		}
+
+		return
+	}
+
+	if got.Get(key) != want {
+		t.Fatalf("%s = %q, want %q", key, got.Get(key), want)
+	}
+
+	if _, err := time.Parse(time.RFC3339, got.Get(key)); err != nil {
+		t.Fatalf("%s = %q does not parse as RFC3339: %v", key, got.Get(key), err)
+	}
+}
+
 // TestTransactionCountStillRefusesAMalformedDate keeps the local refusal: the
-// widening appends a suffix and trusts the validator that ran first, so a value
-// that is not a calendar day must never reach it.
+// count params trust the validator that ran first, so a value that is neither a
+// recognized date nor a recognized date-time must never reach them.
 func TestTransactionCountStillRefusesAMalformedDate(t *testing.T) {
 	for _, surface := range listFilterSurfaces {
 		t.Run(surface.name, func(t *testing.T) {
-			for _, bad := range []string{"01/2026", "2026-01-01T00:00:00Z", "yesterday"} {
+			for _, bad := range []string{"01/2026", "2026-12-04T20:36", "yesterday"} {
 				opts := models.TransactionsListOpts{
 					CursorListOpts: models.CursorListOpts{StartDate: bad},
 				}
 
 				_, err := surface.count(t, countServer(t, nil), opts)
 				if err == nil {
-					t.Fatalf("%q is not a day and must be refused locally", bad)
+					t.Fatalf("%q is not a recognized date or date-time and must be refused locally", bad)
 				}
 
 				if !sdkerrors.IsValidationError(err) {

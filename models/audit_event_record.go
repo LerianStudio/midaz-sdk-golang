@@ -117,9 +117,9 @@ type HashChainVerificationResult struct {
 //
 // Like the validations list (and unlike rules/limits), this endpoint HAS native
 // start_date/end_date slots AND the tracer server strict-parses them as RFC3339 —
-// diverging from the ledger plane's YYYY-MM-DD — so Validate uses
-// ValidateCursorListOptsRFC3339Dates. Callers must pass RFC3339 (e.g.
-// 2026-01-01T00:00:00Z), never a bare date.
+// diverging from the ledger plane, which also takes a bare YYYY-MM-DD — so
+// Validate uses ValidateCursorListOptsRFC3339Dates. Callers must pass RFC3339
+// (e.g. 2026-01-01T00:00:00Z), never a bare date.
 type AuditEventRecordsListOpts struct {
 	CursorListOpts
 
@@ -159,8 +159,9 @@ type AuditEventRecordFilters struct {
 // direction, date range). Date filtering IS supported here — the generated
 // ListAuditEventsParams has native start_date/end_date slots — but the tracer
 // server strict-parses those as RFC3339, so this defers to
-// ValidateCursorListOptsRFC3339Dates (diverging from the ledger plane's
-// YYYY-MM-DD). Filter values are passed through; the server validates them.
+// ValidateCursorListOptsRFC3339Dates (diverging from the ledger plane, which
+// also takes a bare YYYY-MM-DD). Filter values are passed through; the server
+// validates them.
 func (o AuditEventRecordsListOpts) Validate() error {
 	return ValidateCursorListOptsRFC3339Dates("AuditEventRecordsListOpts.Validate", o.CursorListOpts)
 }

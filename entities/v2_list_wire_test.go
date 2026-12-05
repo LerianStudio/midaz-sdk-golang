@@ -827,6 +827,29 @@ func TestV2TransactionsListUnchangedWithoutParent(t *testing.T) {
 	}
 }
 
+// TestV2TransactionsListSendsDateTimeAsWritten pins that the /v2 transaction
+// list sends a date-time range with the text the caller wrote.
+func TestV2TransactionsListSendsDateTimeAsWritten(t *testing.T) {
+	t.Run("listagem-v2-envia-data-hora-sem-alterar", func(t *testing.T) {
+		var query url.Values
+
+		opts := models.TransactionsListOpts{
+			CursorListOpts: models.CursorListOpts{StartDate: "2026-12-04T20:36:00Z", EndDate: "2026-12-04T20:36:40Z"},
+		}
+
+		srv := queryCapturingServer(t, &query, `{"items":[]}`)
+
+		if _, err := newTransactionsV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts); err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		assertExactQuery(t, query, map[string]string{
+			"start_date": "2026-12-04T20:36:00Z",
+			"end_date":   "2026-12-04T20:36:40Z",
+		})
+	})
+}
+
 // TestV2TransactionsListCombinesParentWithOtherNarrowing pins that the parent
 // filter travels beside the metadata predicate and the cursor rather than
 // replacing either: the metadata editor re-encodes the query after the

@@ -521,10 +521,10 @@ type ValidationSource struct {
 //
 // Unlike the rules and limits lists, this endpoint HAS native start_date/end_date
 // query slots, so date filtering IS supported. But the tracer server strict-parses
-// those dates as RFC3339 — diverging from the ledger plane's YYYY-MM-DD — so
-// Validate uses ValidateCursorListOptsRFC3339Dates (not the plain
-// ValidateCursorListOpts, and not the NoDates variant). Callers must pass RFC3339
-// (e.g. 2026-01-01T00:00:00Z), never a bare date.
+// those dates as RFC3339 — diverging from the ledger plane, which also takes a
+// bare YYYY-MM-DD — so Validate uses ValidateCursorListOptsRFC3339Dates (not
+// the plain ValidateCursorListOpts, and not the NoDates variant). Callers must
+// pass RFC3339 (e.g. 2026-01-01T00:00:00Z), never a bare date.
 type ValidationsListOpts struct {
 	CursorListOpts
 
@@ -564,8 +564,9 @@ type ValidationsFilters struct {
 // direction, date range). Date filtering IS supported here — the generated
 // ListValidationsParams has native start_date/end_date slots — but the tracer
 // server strict-parses those as RFC3339, so this defers to
-// ValidateCursorListOptsRFC3339Dates (diverging from the ledger plane's
-// YYYY-MM-DD). Filters.TransactionID, when set, must be a UUID. The other
+// ValidateCursorListOptsRFC3339Dates (diverging from the ledger plane, which
+// also takes a bare YYYY-MM-DD). Filters.TransactionID, when set, must be a
+// UUID. The other
 // filter values are passed through; the server validates them.
 func (o ValidationsListOpts) Validate() error {
 	const operation = "ValidationsListOpts.Validate"

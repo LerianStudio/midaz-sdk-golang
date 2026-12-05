@@ -36,7 +36,13 @@ with a nil error:
   `Route` still narrow on `Count`.
 - **`Count` takes `YYYY-MM-DD` dates**, the same format `List` takes from the
   same opts struct; the SDK widens each day to its inclusive instant bounds.
-  Note the **default window is TODAY**, not the ledger.
+  Note the **default window is TODAY**, not the ledger. Later releases also
+  accept a date-time on both `List` and `Count`: `List` sends it as written,
+  and `Count` sends an RFC 3339 value as written and a zoneless one as RFC 3339
+  with `Z`. On Midaz v4.5.0 and later `Count` reads an end at `00:00:00` or
+  `23:59:59` as the whole day and so agrees with `List`; a ledger before v4.5.0
+  reads a date-time end on `Count` as that exact instant (its lists still widen
+  it), so there use a pure-date end to count a whole day.
 - **An empty 2xx list or object body is refused** rather than decoded into a
   zero value with a nil error. A dropped body used to read as an empty page with
   no next cursor, so a caller walking a ledger concluded it was empty.

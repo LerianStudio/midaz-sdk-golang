@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -584,6 +585,46 @@ func assertCountRefuses(t *testing.T, surface, field string, count func() (int, 
 	if !strings.Contains(err.Error(), field) {
 		t.Fatalf("%s err = %v, want the refusal to name %s", surface, err, field)
 	}
+}
+
+// TestTransactionsCountV2SendsTheSameDateTimeBoundsAsV1 pins that the /v2 count
+// renders a date-time range exactly as /v1 does: countTransactionsV2Params
+// delegates to countTransactionsParams, so the two must never drift.
+func TestTransactionsCountV2SendsTheSameDateTimeBoundsAsV1(t *testing.T) {
+	t.Run("count-v2-segue-a-mesma-regra", func(t *testing.T) {
+		opts := models.TransactionsListOpts{
+			CursorListOpts: models.CursorListOpts{StartDate: "2026-12-04T17:36:00-03:00", EndDate: "2026-12-04 20:36:40"},
+		}
+
+		capture := func(count func(srv *httptest.Server) (int, error)) url.Values {
+			var query url.Values
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				query = r.URL.Query()
+
+				w.Header().Set("X-Total-Count", "7")
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer srv.Close()
+
+			_, err := count(srv)
+			require.NoError(t, err)
+
+			return query
+		}
+
+		v1 := capture(func(srv *httptest.Server) (int, error) {
+			return newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
+		})
+		v2 := capture(func(srv *httptest.Server) (int, error) {
+			return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
+		})
+
+		assert.Equal(t, "2026-12-04T17:36:00-03:00", v2.Get("start_date"))
+		assert.Equal(t, "2026-12-04T20:36:40Z", v2.Get("end_date"))
+		assert.Equal(t, v1.Get("start_date"), v2.Get("start_date"))
+		assert.Equal(t, v1.Get("end_date"), v2.Get("end_date"))
+	})
 }
 
 // TestTransactionsCountStillSendsItsDeclaredFilters is the boundary on the
