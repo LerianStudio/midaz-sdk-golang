@@ -272,7 +272,7 @@ operation path, not in the base URL.
 | `BillingCalculations` | — | yes | Same move. Money-adjacent: the ledger travels only in the path — the request body carries no `ledgerId`. |
 
 That is 14 members on `V1` and 22 on `V2`. Tracer accessors (`Rules`, `Limits`,
-`Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`) are **not**
+`Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`, `Policies`) are **not**
 version-grouped: the Tracer serves one surface and carries its version in its
 base URL, so they stay flat on the client, backed by the `tracer` URL key.
 
@@ -317,7 +317,7 @@ The public SDK surface stays hand-written. The `entities/*_facade.go` files (for
 Two categories of facade sit on the plane clients:
 
 1. **Every** ledger-plane resource in the table above routes over a `genledger` facade, on both surfaces. Nothing is left on `entities.HTTPClient`: balances and operations were migrated onto the generated client, and the alias service was deleted (no server route at any version). No facade reads through a generated `*WithResponse` parser either — every call goes through the raw response plus a shared decode helper, which is what keeps a gateway's 403 or 404 from being destroyed by a failed unmarshal of an empty body. A structural test enforces both properties.
-2. Fourteen additional plane-native accessors are additive — new public surface with no legacy counterpart:
+2. Fifteen additional plane-native accessors are additive — new public surface with no legacy counterpart:
 
 **Tracer plane (flat — not organization/ledger-scoped):**
 
@@ -326,6 +326,7 @@ Two categories of facade sit on the plane clients:
 - `Validations` — evaluate a transaction against active rules/limits, read stored verdicts (with the Tracer 4.6.0 decision fields), and read the holds of a validation (`ListReservations`, Tracer 4.6.0+).
 - `Reservations` — two-phase capacity reservations, by reservation id or by transaction. **Deprecated**: the Tracer stopped serving these routes in 4.2.0; kept unchanged for older Tracers, removal planned for the 7.0 major. Use `Validations.ListReservations` to read holds.
 - `AuditEvents` — read-only audit trail with a server-side hash-chain verdict (`Verify`); the SDK performs no crypto.
+- `Policies` — policies (Midaz 4.7.0+): named groups of rules and limits, edited in a working set and published as revisions (create/get/list/update/delete, `SetRules`, `SetLimits`, `Publish`, `Revert`, `ListRevisions`, `GetRevision`).
 - `TracerDashboards` — read-only dashboards: validation metrics, daily validation volume, top rules and flagged traffic per payment scheme of a window.
 
 **Ledger-plane extensions (organization-scoped; some also ledger/holder-scoped):**

@@ -162,7 +162,7 @@ one included, is refused before the request; see
 Tracer-plane accessors are **not** version-grouped — the Tracer serves one
 surface and versions itself in its base URL — so they stay flat on the client:
 `c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
-`c.TracerDashboards`.
+`c.TracerDashboards`, `c.Policies`.
 
 `c.Reservations` is deprecated (the Tracer stopped serving its routes in
 4.2.0; removal planned for the 7.0 major); read the holds of a validation with
