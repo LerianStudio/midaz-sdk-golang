@@ -80,14 +80,8 @@ func (f *accountsV2Facade) List(ctx context.Context, orgID, ledgerID string, opt
 	return readList[models.Account](operation, resp, err)
 }
 
-// Pages yields one full page per iteration, advancing by page number. With
-// Filters.IDs it yields the one response the server gives and sends no page
-// number, which that filter refuses.
+// Pages yields one full page per iteration, advancing by page number.
 func (f *accountsV2Facade) Pages(ctx context.Context, orgID, ledgerID string, opts models.AccountsListOpts) iter.Seq2[*models.ListResponse[models.Account], error] {
-	if len(opts.Filters.IDs) > 0 {
-		return idsPage(ctx, opts, f.List, orgID, ledgerID)
-	}
-
 	return pageSeq(ctx, opts,
 		func(o *models.AccountsListOpts) *int { return &o.Page },
 		func(current models.AccountsListOpts) (*models.ListResponse[models.Account], error) {

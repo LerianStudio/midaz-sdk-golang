@@ -80,7 +80,6 @@ func listAccountsV2Params(opts models.AccountsListOpts) *genledger.ListAccountsV
 		ParentAccountId: v1.ParentAccountId,
 		Name:            v1.Name,
 		Alias:           v1.Alias,
-		Ids:             v1.Ids,
 	}
 }
 

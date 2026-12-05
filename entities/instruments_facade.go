@@ -397,7 +397,7 @@ func listInstrumentsReqEditors(opts models.InstrumentsListOpts) []genledger.Requ
 // reach the wire, and the cursor is injected by hand. Page cannot work at all —
 // the route is driven by next_cursor, so a caller setting Page=3 got page one
 // with a nil error. The date range has no declared parameter, and none of the
-// AccountsFilters fields does either.
+// twelve AccountsFilters fields does either.
 //
 // Refusing is the position the instruments list already takes for its own dates
 // (ValidateCursorListOptsNoDates): a filter with no wire slot is worse than an
@@ -424,7 +424,6 @@ func refuseUndeclaredHolderAccountFilters(operation string, opts models.Accounts
 		{"Filters.EntityID", opts.Filters.EntityID != ""},
 		{"Filters.IncludeDeleted", opts.Filters.IncludeDeleted},
 		{"Filters.Blocked", opts.Filters.Blocked},
-		{"Filters.IDs", len(opts.Filters.IDs) > 0},
 	}
 
 	var named []string

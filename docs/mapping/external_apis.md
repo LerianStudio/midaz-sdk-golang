@@ -225,7 +225,7 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `BalancesAtTimestamp(ctx, organizationID, ledgerID, accountID, timestamp)` - Point-in-time balance snapshot.
 - `Count(ctx, organizationID, ledgerID)`
 
-`AccountsFilters.IDs` (Midaz 4.7.0+) narrows `List` on both surfaces to 1 to 100 account IDs, sent as one comma-separated `ids` query value. The server lists a repeated ID once, answers with a limit equal to the number of IDs, keeps its own list order rather than the order requested, and refuses `ids` together with `Page`, `Limit` or a metadata filter; the SDK sends what it is given and passes that refusal on. `Pages` and `All` with `IDs` send one request without a page number and yield its single response. `Instruments.ListAccountsByHolder` refuses `IDs`, as it refuses every filter it cannot send.
+`ListByIDs(ctx, organizationID, ledgerID, ids)` (Midaz 4.7.0+) reads 1 to 100 accounts in one response on both surfaces, sending only one comma-separated `ids` query value and no page or limit, since the server refuses `ids` together with `Page`, `Limit` or a metadata filter. It lists a repeated ID once, answers with a limit equal to the number of IDs and keeps its own list order rather than the order requested. An empty `ids` is refused before sending; the 1 to 100 bound is left to the server.
 
 Account balances are listed via `Accounts.ListBalances` (and its `All` / `Pages` variants); there is no single-balance convenience getter on the `Accounts` facade. For cross-account or external-account balance queries, use the legacy `Balances` accessor (`ListAccountBalances`, `ListBalancesByExternalCode`, etc.).
 
@@ -930,7 +930,7 @@ On the ledger plane `StartDate` and `EndDate` of both base structs accept a pure
 
 Each list endpoint exposes a typed opts struct embedding the appropriate base and attaching a typed `Filters` sub-struct. Only fields the endpoint actually honors are exposed (replaces v2's mega-struct with its 30+ no-op'ing setters).
 
-- `models.AccountsListOpts` / `AccountsFilters{Type, Status, AssetCode, HolderID, PortfolioID, SegmentID, Alias, ParentAccountID, Name, EntityID, IncludeDeleted, Blocked, IDs}`
+- `models.AccountsListOpts` / `AccountsFilters{Type, Status, AssetCode, HolderID, PortfolioID, SegmentID, Alias, ParentAccountID, Name, EntityID, IncludeDeleted, Blocked}`
 - `models.AccountTypesListOpts` / `AccountTypesFilters`
 - `models.AssetsListOpts` / `AssetsFilters`
 - `models.AssetRatesListOpts` / `AssetRatesFilters` (cursor base)

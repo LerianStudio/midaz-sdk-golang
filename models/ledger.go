@@ -88,11 +88,10 @@ type TracerSettings struct {
 	Mode        string `json:"mode"`
 	TimeoutMs   int64  `json:"timeoutMs"`
 
-	// Flow is how the ledger calls Tracer when Mode is advisory or enforce:
-	// "reserve" (the default) holds limit capacity and Mode alone decides
-	// whether a refusal blocks; "decide" sends the request as a decision, which
-	// blocks on a refusal whatever Mode says. Midaz 4.7.0 and later. Empty is
-	// left out of a create body, so the server applies "reserve".
+	// Flow (Midaz 4.7.0 and later; empty is omitted, the server applies
+	// "reserve"): "reserve" holds limit capacity and Mode decides whether a deny
+	// blocks; "decide" has Tracer refuse or proceed per control, Mode being the
+	// fallback for controls no binding decides, and a refusal blocks.
 	Flow string `json:"flow,omitempty"`
 }
 

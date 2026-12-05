@@ -71,24 +71,25 @@ func TestTransactionsV2_GetReversal(t *testing.T) {
 	})
 }
 
-// TestAccountsList_IDsFilter pins the ids filter on both surfaces: one
-// comma-separated query value, and iterators that send one request without a
-// page number, which the server refuses together with ids.
-func TestAccountsList_IDsFilter(t *testing.T) {
-	opts := models.AccountsListOpts{Filters: models.AccountsFilters{IDs: []string{idsAccountA, idsAccountB}}}
+// TestAccountsListByIDs pins the ids read on both surfaces: one request with
+// the IDs comma-separated and no page or limit, which the server refuses beside
+// ids, and a local refusal of an empty list.
+func TestAccountsListByIDs(t *testing.T) {
+	ids := []string{idsAccountA, idsAccountB}
+	base := "/organizations/" + txOrgID + "/ledgers/" + txLedgerID + "/accounts"
 
 	lists := []struct {
-		name  string
-		path  string
-		pages func(*testing.T, *httptest.Server) ([]*models.ListResponse[models.Account], error)
+		name string
+		path string
+		call func(*testing.T, *httptest.Server, []string) (*models.ListResponse[models.Account], error)
 	}{
-		{"v1", "/v1/organizations/" + txOrgID + "/ledgers/" + txLedgerID + "/accounts", func(t *testing.T, srv *httptest.Server) ([]*models.ListResponse[models.Account], error) {
+		{"v1", "/v1" + base, func(t *testing.T, srv *httptest.Server, ids []string) (*models.ListResponse[models.Account], error) {
 			t.Helper()
-			return CollectAll(newTestAccountsFacade(t, srv).Pages(context.Background(), txOrgID, txLedgerID, opts))
+			return newTestAccountsFacade(t, srv).ListByIDs(context.Background(), txOrgID, txLedgerID, ids)
 		}},
-		{"v2", "/v2/organizations/" + txOrgID + "/ledgers/" + txLedgerID + "/accounts", func(t *testing.T, srv *httptest.Server) ([]*models.ListResponse[models.Account], error) {
+		{"v2", "/v2" + base, func(t *testing.T, srv *httptest.Server, ids []string) (*models.ListResponse[models.Account], error) {
 			t.Helper()
-			return CollectAll(newTestAccountsV2Facade(t, srv, true).Pages(context.Background(), txOrgID, txLedgerID, opts))
+			return newTestAccountsV2Facade(t, srv, true).ListByIDs(context.Background(), txOrgID, txLedgerID, ids)
 		}},
 	}
 
@@ -97,17 +98,24 @@ func TestAccountsList_IDsFilter(t *testing.T) {
 			rec, srv := newAPServer(t, http.StatusOK,
 				`{"items":[{"id":"`+idsAccountA+`"},{"id":"`+idsAccountB+`"}],"limit":2}`)
 
-			pages, err := l.pages(t, srv)
+			page, err := l.call(t, srv, ids)
 			require.NoError(t, err)
-			require.Len(t, pages, 1)
-			assert.Len(t, pages[0].Items, 2)
+			assert.Len(t, page.Items, 2)
 
 			req := rec.only(t)
 			assert.Equal(t, http.MethodGet, req.method)
 			assert.Equal(t, l.path, req.path)
 			assert.Equal(t, idsAccountA+","+idsAccountB, req.query.Get("ids"))
-			assert.Empty(t, req.query.Get("page"))
-			assert.Empty(t, req.query.Get("limit"))
+			assert.Len(t, req.query, 1)
+		})
+
+		t.Run(l.name+" empty", func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusOK, `{"items":[]}`)
+
+			_, err := l.call(t, srv, nil)
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err))
+			assert.Empty(t, rec.all())
 		})
 	}
 }
@@ -122,29 +130,30 @@ func TestArchivedDayPartialPages(t *testing.T) {
 
 	paths := []struct {
 		name string
+		path string
 		ids  func(*testing.T, *httptest.Server) ([]string, error)
 	}{
-		{"v1 transactions", func(t *testing.T, srv *httptest.Server) ([]string, error) {
+		{"v1 transactions", "/v1/organizations/" + txOrgID + "/ledgers/" + txLedgerID + "/transactions", func(t *testing.T, srv *httptest.Server) ([]string, error) {
 			t.Helper()
 			items, err := CollectAll(newTestTransactionsFacade(t, srv).All(ctx, txOrgID, txLedgerID, models.TransactionsListOpts{CursorListOpts: cursorOpts}))
 			return idsOf(items, func(x models.Transaction) string { return x.ID }), err
 		}},
-		{"v2 transactions", func(t *testing.T, srv *httptest.Server) ([]string, error) {
+		{"v2 transactions", "/v2/organizations/" + txOrgID + "/ledgers/" + txLedgerID + "/transactions", func(t *testing.T, srv *httptest.Server) ([]string, error) {
 			t.Helper()
 			items, err := CollectAll(newTestTransactionsV2Facade(t, srv).All(ctx, txOrgID, txLedgerID, models.TransactionsListOpts{CursorListOpts: cursorOpts}))
 			return idsOf(items, func(x models.TransactionV2) string { return x.ID }), err
 		}},
-		{"v1 operations", func(t *testing.T, srv *httptest.Server) ([]string, error) {
+		{"v1 operations", "/v1/organizations/" + txOrgID + "/ledgers/" + txLedgerID + "/accounts/" + txID + "/operations", func(t *testing.T, srv *httptest.Server) ([]string, error) {
 			t.Helper()
 			items, err := CollectAll(newTestOperationsFacade(t, srv).ListOperationsAll(ctx, txOrgID, txLedgerID, txID, models.OperationsListOpts{CursorListOpts: cursorOpts}))
 			return idsOf(items, func(x models.Operation) string { return x.ID }), err
 		}},
-		{"v1 account operations", func(t *testing.T, srv *httptest.Server) ([]string, error) {
+		{"v1 account operations", "/v1/organizations/" + txOrgID + "/ledgers/" + txLedgerID + "/accounts/" + txID + "/operations", func(t *testing.T, srv *httptest.Server) ([]string, error) {
 			t.Helper()
 			items, err := CollectAll(newTestAccountsFacade(t, srv).ListOperationsAll(ctx, txOrgID, txLedgerID, txID, models.AccountOperationsListOpts{CursorListOpts: cursorOpts}))
 			return idsOf(items, func(x models.Operation) string { return x.ID }), err
 		}},
-		{"v2 operations", func(t *testing.T, srv *httptest.Server) ([]string, error) {
+		{"v2 operations", "/v2/organizations/" + txOrgID + "/ledgers/" + txLedgerID + "/accounts/" + txID + "/operations", func(t *testing.T, srv *httptest.Server) ([]string, error) {
 			t.Helper()
 			items, err := CollectAll(newOperationsV2Facade(newTestLedgerClient(t, srv), true).ListOperationsAll(ctx, txOrgID, txLedgerID, txID, models.OperationsListOpts{CursorListOpts: cursorOpts}))
 			return idsOf(items, func(x models.Operation) string { return x.ID }), err
@@ -167,6 +176,7 @@ func TestArchivedDayPartialPages(t *testing.T) {
 
 			reqs := rec.all()
 			require.Len(t, reqs, 2)
+			assert.Equal(t, p.path, reqs[0].path)
 			assert.Empty(t, reqs[0].query.Get("cursor"))
 			assert.Equal(t, "c1", reqs[1].query.Get("cursor"))
 		})
