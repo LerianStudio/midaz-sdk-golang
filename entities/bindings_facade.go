@@ -17,8 +17,9 @@ import (
 )
 
 // bindingsFacade is the tracer-plane bindings facade (Midaz 4.7.0 and later):
-// generated types never leak, and a keyless write is sent once because the
-// Tracer deduplicates none.
+// generated types never leak. Create and Delete never send X-Idempotency, not
+// even from the context: the Tracer ignores it and a resend would add a second
+// binding or hide the first delete's success, so the retry layer sends each once.
 type bindingsFacade struct {
 	tracer            *gentracer.ClientWithResponses
 	enableIdempotency bool
@@ -39,7 +40,7 @@ func (f *bindingsFacade) Create(ctx context.Context, input *models.CreateBinding
 	}
 
 	return writeJSON[models.Binding](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.CreateBindingWithBody(ctx, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.CreateBindingWithBody(ctx, jsonContentType, body))
 	})
 }
 
@@ -85,7 +86,7 @@ func (f *bindingsFacade) Delete(ctx context.Context, id string) error {
 	}
 
 	//nolint:bodyclose // deleteResource drains and closes the body via readRawResponse.
-	resp, err := f.tracer.DeleteBinding(ctx, id, idempotencyEditorsTracer(ctx, f.enableIdempotency)...)
+	resp, err := f.tracer.DeleteBinding(ctx, id)
 
 	return deleteResource(operation, resp, err)
 }

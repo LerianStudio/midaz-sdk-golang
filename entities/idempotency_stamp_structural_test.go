@@ -68,6 +68,9 @@ var unstampedWrites = map[string]string{
 	"DeactivateLimit": "see ActivateLimit",
 	"DraftLimit":      "see ActivateLimit",
 
+	"CreateBinding": "the Tracer does not read the key; a resent create adds a second binding, so it is sent once",
+	"DeleteBinding": "the Tracer does not read the key; a resent delete answers 0591 after the first one landed, so it is sent once",
+
 	"EstimateFeeCalculationV2": "fee estimation computes an answer and creates nothing",
 	"CalculateBillingV2":       "billing calculation computes an answer and creates nothing",
 

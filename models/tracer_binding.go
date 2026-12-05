@@ -62,7 +62,7 @@ type Binding struct {
 }
 
 // CreateBindingInput is the payload of Bindings.Create. LedgerID, PolicyID and
-// both actions are required, and so is the selector: WithScheme restricts the
+// both actions are required, and the server refuses a create without a selector: WithScheme restricts the
 // binding, WithSelector(BindingSelector{}) matches every transaction of the
 // ledger. A Position of 0 appends after the policy's other bindings.
 type CreateBindingInput struct {

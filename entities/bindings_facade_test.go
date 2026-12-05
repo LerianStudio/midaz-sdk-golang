@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,6 +17,7 @@ import (
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
 
 const (
@@ -259,27 +261,37 @@ func TestBindingsFacade_RefusesLocally(t *testing.T) {
 	assert.Zero(t, hits)
 }
 
-// TestBindingsFacade_RetryEligibility pins that a keyless create is sent once
-// on a 503 (the Tracer deduplicates none), a keyed one is retried, and a read is
-// retried.
-func TestBindingsFacade_RetryEligibility(t *testing.T) {
-	problem := `{"code":"TRACER-0503","title":"Service Unavailable","status":503}`
-	create := func(gate bool) func(*gentracer.ClientWithResponses) error {
-		return func(c *gentracer.ClientWithResponses) error {
-			_, err := newBindingsFacade(c, gate).Create(context.Background(),
-				models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, "ENFORCE", "ENFORCE"))
+// TestBindingsFacade_WritesSentOnce proves create and delete are never resent and
+// never carry a key, even with the gate on and a key in the context: the Tracer
+// ignores it, so a resend would add a second binding or hide the first delete.
+func TestBindingsFacade_WritesSentOnce(t *testing.T) {
+	ctx := sdkctx.WithIdempotencyKey(context.Background(), "caller-key")
 
+	for name, call := range map[string]func(f *bindingsFacade) error{
+		"create": func(f *bindingsFacade) error {
+			_, err := f.Create(ctx, models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, "ENFORCE", "ENFORCE").WithScheme("PIX"))
 			return err
-		}
+		},
+		"delete": func(f *bindingsFacade) error { return f.Delete(ctx, bindingID) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var (
+				hits int32
+				key  atomic.Value
+			)
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				atomic.AddInt32(&hits, 1)
+				key.Store(r.Header.Get(idempotencyHeader))
+				w.WriteHeader(http.StatusBadGateway)
+			}))
+			defer srv.Close()
+
+			require.Error(t, call(newBindingsFacade(newRetryingTestTracerClient(t, srv), true)))
+			require.EqualValues(t, 1, atomic.LoadInt32(&hits))
+			require.Empty(t, key.Load())
+		})
 	}
-
-	hits, err := countTracerRequests(t, http.StatusServiceUnavailable, "application/problem+json", problem, create(false))
-	require.Error(t, err)
-	assert.Equal(t, 1, hits, "keyless create")
-
-	hits, err = countTracerRequests(t, http.StatusServiceUnavailable, "application/problem+json", problem, create(true))
-	require.Error(t, err)
-	assert.Equal(t, 1+tracerTestRetries, hits, "keyed create")
 
 	assertRetryLayerActive(t, func(c *gentracer.ClientWithResponses) error {
 		_, err := newBindingsFacade(c, false).Get(context.Background(), bindingID)
