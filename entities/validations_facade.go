@@ -42,6 +42,10 @@ func newValidationsFacade(tracer *gentracer.ClientWithResponses) *validationsFac
 // which decodes ANY 2xx (200 and 201 alike) into models.ValidationResponse
 // WITHOUT surfacing the replay/new distinction. The opaque openapi_types.File
 // body forces the WithBody variant regardless.
+//
+// On a 504 (code 0422 after 2 seconds, 0564 when the request budget ends first;
+// Midaz 4.7.0 and later) nothing is recorded: resending the same requestId
+// evaluates again. The SDK adds no retry of its own.
 func (f *validationsFacade) Evaluate(ctx context.Context, input *models.ValidateTransactionInput) (*models.ValidationResponse, error) {
 	const operation = "Validations.Evaluate"
 
@@ -54,9 +58,28 @@ func (f *validationsFacade) Evaluate(ctx context.Context, input *models.Validate
 	})
 }
 
+// EvaluateProjection is Evaluate with the full projection body (the transaction
+// and every leg, Midaz 4.7.0 and later). A Tracer that predates the shape answers
+// non-2xx, returned as *errors.Error; the 504 of Evaluate applies here too.
+func (f *validationsFacade) EvaluateProjection(ctx context.Context, input *models.ValidateProjectionInput) (*models.ValidationResponse, error) {
+	const operation = "Validations.EvaluateProjection"
+
+	if err := validationErr(operation, input.Validate()); err != nil {
+		return nil, err
+	}
+
+	return writeJSON[models.ValidationResponse](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.tracer.ValidateTransactionWithBody(ctx, jsonContentType, body))
+	})
+}
+
 // EvaluateRulesOnly is Evaluate on POST /v1/validations/rules-only: judged by rules alone, no limit
 // checked or counted. A Tracer without the route answers non-2xx, returned as *errors.Error.
-// requestId shares one space with Evaluate: a reused id replays the stored verdict on either route.
+// A requestId stored through either route answers 409 (code 0084) on the other route.
+//
+// Deprecated: since Midaz 4.7.0 the route aliases POST /v1/validations (Deprecation: true), the
+// 504 of Evaluate applies and Checks other than empty or [rules] answers 400 (code 0047). Use
+// Evaluate with models.ValidationCheckRules; a Tracer before 4.7 ignores Checks.
 func (f *validationsFacade) EvaluateRulesOnly(ctx context.Context, input *models.ValidateTransactionInput) (*models.ValidationResponse, error) {
 	const operation = "Validations.EvaluateRulesOnly"
 
@@ -158,7 +181,8 @@ func (f *validationsFacade) List(ctx context.Context, opts models.ValidationsLis
 }
 
 // ListPages yields one cursor page per iteration, advancing by the response
-// nextCursor until it is empty.
+// nextCursor until it is empty. On Midaz 4.7.0 and later a page can hold fewer
+// rows than Limit, or none, and still carry NextCursor; only an empty one ends the list.
 func (f *validationsFacade) ListPages(ctx context.Context, opts models.ValidationsListOpts) iter.Seq2[*models.ListResponse[models.ValidationSummary], error] {
 	return func(yield func(*models.ListResponse[models.ValidationSummary], error) bool) {
 		current := opts

@@ -67,6 +67,8 @@ func (f *limitsFacade) Get(ctx context.Context, id string) (*models.Limit, error
 
 // Update patches a limit by ID (PATCH, 200). LimitType and Asset are immutable
 // and structurally absent from UpdateLimitInput, so the body never carries them.
+// With input.Draft the content change is written as the draft version (Midaz
+// 4.7.0 and later).
 func (f *limitsFacade) Update(ctx context.Context, id string, input *models.UpdateLimitInput) (*models.Limit, error) {
 	const operation = "Limits.Update"
 
@@ -79,8 +81,45 @@ func (f *limitsFacade) Update(ctx context.Context, id string, input *models.Upda
 	}
 
 	return writeJSON[models.Limit](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.UpdateLimitWithBody(ctx, id, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.UpdateLimitWithBody(ctx, id, &gentracer.UpdateLimitParams{Draft: draftQuery(input.Draft)}, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
+}
+
+// Publish makes the pending draft version current (Midaz 4.7.0 and later) and
+// reports the new revision of every published policy that pins the limit.
+// Each publish adds a revision, so it is sent once and never with X-Idempotency.
+func (f *limitsFacade) Publish(ctx context.Context, id string, opts *models.PublishVersionOpts) (*models.PublishedVersion, error) {
+	const operation = "Limits.Publish"
+
+	if err := requirePathIDs(operation, "id", id); err != nil {
+		return nil, err
+	}
+
+	params := &gentracer.PublishLimitVersionParams{DraftVersion: draftVersionQuery(opts)}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.PublishLimitVersion(ctx, id, params)
+
+	return readOne[models.PublishedVersion](operation, resp, err)
+}
+
+// ListVersions returns every version of a limit, oldest first (Midaz 4.7.0 and later).
+func (f *limitsFacade) ListVersions(ctx context.Context, id string) ([]models.LimitVersion, error) {
+	const operation = "Limits.ListVersions"
+
+	if err := requirePathIDs(operation, "id", id); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.ListLimitVersions(ctx, id)
+
+	list, err := readOne[versionList[models.LimitVersion]](operation, resp, err)
+	if err != nil {
+		return nil, err
+	}
+
+	return list.Items, nil
 }
 
 // Delete removes a limit by ID. The server returns 204 with no body, so there is

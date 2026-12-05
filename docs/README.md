@@ -165,15 +165,20 @@ one included, is refused before the request; see
 
 Tracer-plane accessors are **not** version-grouped — the Tracer serves one
 surface and versions itself in its base URL — so they stay flat on the client:
-`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
-`c.TracerDashboards`.
+`c.Rules`, `c.Limits`, `c.Bindings`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
+`c.TracerDashboards`, `c.Policies`.
+Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
+`Publish` and `ListVersions` on `c.Rules` and `c.Limits`; see the [mapping](./mapping/external_apis.md).
 
 `c.Reservations` is deprecated (the Tracer stopped serving its routes in
 4.2.0; removal planned for the 7.0 major); read the holds of a validation with
 `c.Validations.ListReservations` (Tracer 4.6.0+). The Tracer 4.6.0 read fields
 (`TransactionValidation` and `ValidationSummary` decision fields,
 `Scope.Scheme`, `Limit.ResetTime`) and the `scheme` and `transaction_id` list
-filters are listed in the [mapping](./mapping/external_apis.md).
+filters are listed in the [mapping](./mapping/external_apis.md). With Midaz
+4.7.0 and later, `c.Validations.Evaluate` takes `Checks` and `LedgerID`,
+`c.Validations.EvaluateProjection` sends the full projection body, and
+`Validations.EvaluateRulesOnly` is deprecated in favor of `Checks` `[rules]`.
 
 ## Configuration baseline
 

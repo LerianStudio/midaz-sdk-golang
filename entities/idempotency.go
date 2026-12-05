@@ -160,8 +160,8 @@ func setHeaderTracer(key, value string) gentracer.RequestEditorFn {
 // idempotencyEditorsTracer is the gentracer twin of idempotencyEditors, same
 // gate semantics.
 //
-// Nuance (rules/limits): the tracer server does NOT honor idempotency today —
-// it neither reads X-Idempotency nor body-dedups these writes. The key is
+// Nuance (rules/limits/policy updates): the tracer server does NOT honor
+// idempotency today — it neither reads X-Idempotency nor body-dedups these writes. The key is
 // stamped anyway for parity with the legacy path and forward-compat with a
 // future server-side check. The consequence of the retry gate is that a 503
 // arriving AFTER the server committed a rule/limit could latently double-create
