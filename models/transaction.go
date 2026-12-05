@@ -356,10 +356,10 @@ type CreateTransactionInput struct {
 	//     Error.Retryable() is false for it, so an outer retry loop never
 	//     re-creates the write under a new key.
 	//   - After the TTL expires: the key is forgotten and a NEW transaction is
-	//     created (Midaz 4.7.0+: a single-ledger direct, hold, block, unblock or
-	//     /v1 inflow, outflow or json create, not /v2 batch, that failed or
-	//     timed out keeps its key normally for 24h, and a resend inside that
-	//     hold answers 0084 when the record is unavailable). A key is not a uniqueness constraint.
+	//     created. Midaz 4.7.0+: a single-ledger create, not /v2 batch, that
+	//     fails or times out after it may have been applied normally keeps its
+	//     key 24 hours; this does not extend a key after 0570. A key is not a
+	//     uniqueness constraint over time.
 	//
 	// Never read pkg/errors.IsIdempotencyError as "the original succeeded"; it
 	// says the server refused this request, either because another one held the

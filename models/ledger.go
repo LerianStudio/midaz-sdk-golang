@@ -91,6 +91,7 @@ type TracerSettings struct {
 	// Flow (Midaz 4.7.0+; empty means "reserve"): "reserve" holds limit capacity
 	// and Mode decides whether a deny blocks; "decide" has Tracer decide per
 	// control, Mode covering controls no binding decides; its refusal blocks.
+	// Mode off makes no call whatever the flow.
 	Flow string `json:"flow,omitempty"`
 }
 
