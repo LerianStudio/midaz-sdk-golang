@@ -149,6 +149,7 @@ func operationsByAccountV2Params(opts models.AccountOperationsListOpts) *genledg
 		StartDate: v1.StartDate,
 		EndDate:   v1.EndDate,
 		SortOrder: v1.SortOrder,
+		SortBy:    v1.SortBy,
 		Cursor:    v1.Cursor,
 		Type:      v1.Type,
 		Direction: v1.Direction,
@@ -200,17 +201,65 @@ func listOperationRoutesV2Params(opts models.OperationRoutesListOpts) *genledger
 	}
 }
 
-// listTransactionRoutesV2Params renders the V2 query set for this list.
-func listTransactionRoutesV2Params(opts models.TransactionRoutesListOpts) *genledger.ListTransactionRoutesV2Params {
-	v1 := listTransactionRoutesParams(opts)
+// listOrganizationOperationRoutesV2Params renders the V2 query set for the
+// organization-scoped operation-route list. The by-ledger list's filter
+// editors (listOperationRoutesReqEditors) ride beside it, so the same opts
+// produce the same query in both scopes.
+func listOrganizationOperationRoutesV2Params(opts models.OperationRoutesListOpts) *genledger.ListOrganizationOperationRoutesV2Params {
+	v1 := listOperationRoutesParams(opts)
 
-	return &genledger.ListTransactionRoutesV2Params{
+	return &genledger.ListOrganizationOperationRoutesV2Params{
 		Limit:     v1.Limit,
 		StartDate: v1.StartDate,
 		EndDate:   v1.EndDate,
 		SortOrder: v1.SortOrder,
 		Cursor:    v1.Cursor,
 	}
+}
+
+// listOrganizationTransactionRoutesV2Params renders the V2 query set for the
+// organization-scoped transaction-route list. The by-ledger list's filter
+// editors (listTransactionRoutesReqEditors) ride beside it, so the same opts
+// produce the same query in both scopes. The Alias filter rides in its
+// generated slot, only when set; the editors do not carry it, so it is sent
+// exactly once.
+func listOrganizationTransactionRoutesV2Params(opts models.TransactionRoutesListOpts) *genledger.ListOrganizationTransactionRoutesV2Params {
+	v1 := listTransactionRoutesParams(opts)
+
+	params := &genledger.ListOrganizationTransactionRoutesV2Params{
+		Limit:     v1.Limit,
+		StartDate: v1.StartDate,
+		EndDate:   v1.EndDate,
+		SortOrder: v1.SortOrder,
+		Cursor:    v1.Cursor,
+	}
+
+	if opts.Filters.Alias != "" {
+		params.Alias = strPtr(opts.Filters.Alias)
+	}
+
+	return params
+}
+
+// listTransactionRoutesV2Params renders the V2 query set for this list. The
+// Alias filter rides in its generated slot, only when set; it is not carried by
+// listTransactionRoutesReqEditors, so it is sent exactly once.
+func listTransactionRoutesV2Params(opts models.TransactionRoutesListOpts) *genledger.ListTransactionRoutesV2Params {
+	v1 := listTransactionRoutesParams(opts)
+
+	params := &genledger.ListTransactionRoutesV2Params{
+		Limit:     v1.Limit,
+		StartDate: v1.StartDate,
+		EndDate:   v1.EndDate,
+		SortOrder: v1.SortOrder,
+		Cursor:    v1.Cursor,
+	}
+
+	if opts.Filters.Alias != "" {
+		params.Alias = strPtr(opts.Filters.Alias)
+	}
+
+	return params
 }
 
 // metadataFilterEditors carries the metadata predicate the generated
@@ -237,7 +286,7 @@ func metadataFilterEditors(opts models.TransactionsListOpts) []genledger.Request
 func listTransactionsV2Params(opts models.TransactionsListOpts) *genledger.GetAllTransactionsV2Params {
 	v1 := listTransactionsParams(opts)
 
-	return &genledger.GetAllTransactionsV2Params{
+	params := &genledger.GetAllTransactionsV2Params{
 		Metadata:  v1.Metadata,
 		Limit:     v1.Limit,
 		StartDate: v1.StartDate,
@@ -245,6 +294,15 @@ func listTransactionsV2Params(opts models.TransactionsListOpts) *genledger.GetAl
 		SortOrder: v1.SortOrder,
 		Cursor:    v1.Cursor,
 	}
+
+	// Filled straight from opts, not copied from the /v1 params: the /v1 list
+	// refuses this filter, so its slot stays unset there. Left nil when unset so
+	// the query keeps no parent_transaction_id key.
+	if opts.Filters.ParentTransactionID != "" {
+		params.ParentTransactionId = strPtr(opts.Filters.ParentTransactionID)
+	}
+
+	return params
 }
 
 // countTransactionsV2Params renders the V2 query set for this list.

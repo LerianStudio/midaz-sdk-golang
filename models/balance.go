@@ -56,6 +56,32 @@ type BalanceHistory struct {
 	Metadata       map[string]any   `json:"metadata,omitempty"`
 }
 
+// BalanceTotals is the SDK-native response type of the balance totals read: the
+// sums of available and on-hold amounts and the number of balances of a ledger
+// for one balance key and one asset.
+//
+// The sums cover only non-external balances: the balances of external accounts
+// (such as @external/BRL) are left out of the totals and of the count.
+//
+// The totals are not an atomic snapshot: balances may change while the server
+// computes them, so a transaction committed concurrently may or may not be
+// reflected.
+type BalanceTotals struct {
+	// BalanceKey is the balance key the server answered for, which may differ
+	// in case from the one sent.
+	BalanceKey string `json:"balanceKey"`
+	// AssetCode is the asset code the server answered for.
+	AssetCode string `json:"assetCode"`
+	// Available is the sum of the available amounts of the counted balances,
+	// decoded without floating point.
+	Available decimal.Decimal `json:"available"`
+	// OnHold is the sum of the on-hold amounts of the counted balances,
+	// decoded without floating point.
+	OnHold decimal.Decimal `json:"onHold"`
+	// Count is the number of non-external balances included in the sums.
+	Count int64 `json:"count"`
+}
+
 const (
 	// BalanceScopeTransactional identifies a balance that participates in transactions.
 	BalanceScopeTransactional = "transactional"

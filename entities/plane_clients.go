@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/LerianStudio/lib-observability/v3/tracing"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/auth"
@@ -19,8 +21,11 @@ import (
 //
 // These are the low-level typed surfaces (oapi-codegen ClientWithResponses).
 // The hand-written entity facade layers ergonomics (error normalization,
-// pagination trinaldo, builders) on top of them; callers of the SDK never see
-// the generated types directly.
+// pagination trinaldo, builders) on top of them, and the facades are the
+// supported surface. Planes exposes these raw clients as an escape hatch: their
+// method set and types are generated from the vendored Midaz spec and change
+// whenever the spec is re-vendored, so they carry no compatibility guarantee
+// across SDK versions.
 type PlaneClients struct {
 	Ledger *genledger.ClientWithResponses
 	Tracer *gentracer.ClientWithResponses
@@ -65,6 +70,45 @@ type planeClientsConfig struct {
 	// customRetryPolicy, when non-nil, is the caller-supplied retry predicate
 	// threaded onto the plane retry round tripper. Nil is safe.
 	customRetryPolicy func(*http.Response, error) bool
+
+	// actorTokenSource, when non-nil, turns the actor relay on: the Ledger
+	// plane (and only it) gets [relayActor] as a request editor. Nil means no
+	// editor is installed, so Ledger requests are exactly as without the option.
+	actorTokenSource func(ctx context.Context) (string, bool)
+}
+
+// propagateTrace injects the caller's trace context through the OTel global
+// propagator (a no-op when the host installed none). A host transport such as
+// otelhttp runs later in the chain and overwrites the header with its own span.
+func propagateTrace(ctx context.Context, req *http.Request) error {
+	tracing.InjectHTTPContext(ctx, req.Header)
+
+	return nil
+}
+
+// relayActor returns the Ledger request editor that sets X-Lerian-Actor to the
+// token source returns for the call's context. No token, or a token that is
+// blank after trimming spaces, leaves the request untouched. Set replaces any
+// value already on the request, so a caller transport that writes the same
+// header still yields a single value. The editor runs once, before the request
+// enters the retry and auth round trippers, which clone it per attempt, so the
+// header is kept on every retry and on the replay after a 401.
+func relayActor(source func(ctx context.Context) (string, bool)) genledger.RequestEditorFn {
+	return func(ctx context.Context, req *http.Request) error {
+		token, ok := source(ctx)
+		if !ok {
+			return nil
+		}
+
+		token = strings.TrimSpace(token)
+		if token == "" {
+			return nil
+		}
+
+		req.Header.Set(actorHeader, token)
+
+		return nil
+	}
 }
 
 // newPlaneClients builds the two typed plane clients, each wired to an auth
@@ -121,10 +165,19 @@ func newPlaneClients(cfg planeClientsConfig) (*PlaneClients, error) {
 	retryLedgerRT := newRetryRoundTripper(ledgerRT, retryOpts, cfg.customRetryPolicy)
 	retryTracerRT := newRetryRoundTripper(tracerRT, retryOpts, cfg.customRetryPolicy)
 
-	ledger, err := genledger.NewClientWithResponses(
-		cfg.ledgerURL,
+	ledgerOpts := []genledger.ClientOption{
 		genledger.WithHTTPClient(newPlaneHTTPClient(retryLedgerRT, cfg.httpClient)),
-	)
+		genledger.WithRequestEditorFn(propagateTrace),
+	}
+
+	// The actor relay is Ledger-only by construction: the Tracer client below
+	// never gets this editor, and the Access Manager token exchange builds its
+	// own request outside both clients.
+	if cfg.actorTokenSource != nil {
+		ledgerOpts = append(ledgerOpts, genledger.WithRequestEditorFn(relayActor(cfg.actorTokenSource)))
+	}
+
+	ledger, err := genledger.NewClientWithResponses(cfg.ledgerURL, ledgerOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -132,6 +185,7 @@ func newPlaneClients(cfg planeClientsConfig) (*PlaneClients, error) {
 	tracer, err := gentracer.NewClientWithResponses(
 		cfg.tracerURL,
 		gentracer.WithHTTPClient(newPlaneHTTPClient(retryTracerRT, cfg.httpClient)),
+		gentracer.WithRequestEditorFn(propagateTrace),
 	)
 	if err != nil {
 		return nil, err
@@ -144,19 +198,12 @@ func newPlaneClients(cfg planeClientsConfig) (*PlaneClients, error) {
 // It bridges the entity-construction inputs (Config, AccessManager, normalized
 // base URLs) into the [planeClientsConfig] the low-level builder consumes.
 //
-// The Bearer token provider is the same shared Access Manager exchange the
-// legacy per-service *HTTPClient uses (GetTokenFromAccessManager is internally
-// cached + singleflighted), so a refresh triggered on either plane hits the
-// auth service once. When auth is disabled (anonymous stack) the provider is
+// The Bearer token provider is the shared Access Manager exchange
+// (GetTokenFromAccessManager is internally cached + singleflighted), so a
+// refresh triggered on either plane hits the auth service once. When auth is disabled (anonymous stack) the provider is
 // nil and requests go out unauthenticated.
 func buildPlaneClients(config Config, pluginAuth auth.AccessManager, normalizedBaseURLs map[string]string) (*PlaneClients, error) {
-	authCfg := authRoundTripperConfig{}
-	if pluginAuth.Enabled {
-		authCfg.tokenProvider = func(ctx context.Context) (string, error) {
-			return auth.GetTokenFromAccessManager(ctx, pluginAuth, config.GetHTTPClient())
-		}
-		authCfg.tokenInvalidator = func() { auth.InvalidateAccessManagerToken(pluginAuth) }
-	}
+	authCfg := accessManagerAuthConfig(config, pluginAuth)
 
 	//nolint:bodyclose // configPlaneRetry returns a retry-policy func (with *http.Response in its signature), not an HTTP response.
 	retryOptions, customRetryPolicy := configPlaneRetry(config)
@@ -169,11 +216,29 @@ func buildPlaneClients(config Config, pluginAuth auth.AccessManager, normalizedB
 		httpClient:        config.GetHTTPClient(),
 		retryOptions:      retryOptions,
 		customRetryPolicy: customRetryPolicy,
+		actorTokenSource:  configActorTokenSource(config),
 	})
 }
 
+// accessManagerAuthConfig wires the Access Manager token exchange into the
+// plane round tripper. Anonymous stacks get an empty config (no provider).
+func accessManagerAuthConfig(config Config, pluginAuth auth.AccessManager) authRoundTripperConfig {
+	if !pluginAuth.Enabled {
+		return authRoundTripperConfig{}
+	}
+
+	return authRoundTripperConfig{
+		tokenProvider: func(ctx context.Context) (string, error) {
+			return auth.GetTokenFromAccessManager(ctx, pluginAuth, config.GetHTTPClient())
+		},
+		refreshKey:       pluginAuth.TokenCacheKey,
+		tokenInvalidator: func(ctx context.Context) { auth.InvalidateAccessManagerTokenContext(ctx, pluginAuth) },
+	}
+}
+
 // Planes returns the two generated, typed plane clients (Ledger + Tracer).
-// Nil-safe: returns nil for a nil entity.
+// Nil-safe: returns nil for a nil entity. The clients follow the vendored spec
+// and carry no compatibility guarantee across SDK versions; see PlaneClients.
 func (e *Entity) Planes() *PlaneClients {
 	if e == nil {
 		return nil

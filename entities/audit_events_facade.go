@@ -53,7 +53,7 @@ func (f *auditEventsFacade) List(ctx context.Context, opts models.AuditEventReco
 	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
 	httpResp, body, err := readRawResponse(f.tracer.ListAuditEvents(ctx, listAuditEventRecordsParams(opts)))
 	if err != nil {
-		return nil, errors.NewInternalError(operation, err)
+		return nil, transportErr(operation, err)
 	}
 
 	if err := guardListBody(operation, httpResp.StatusCode, body, httpResp); err != nil {
@@ -151,7 +151,7 @@ func (f *auditEventsFacade) Verify(ctx context.Context, id string) (*models.Hash
 // ListAuditEventsParams. Every filter has a native *string slot; there is no
 // request editor.
 //
-//nolint:gocyclo,cyclop // A flat sequence of independent, optional filter guards (one per query param); complexity is the field count (18 slots), not branching logic. Any "simplification" (loop/table) would obscure the exact query-param wiring this audit-trail list depends on.
+//nolint:gocyclo,cyclop // A flat sequence of independent, optional filter guards (one per query param); complexity is one guard per filter the facade exposes, not branching logic. Any "simplification" (loop/table) would obscure the exact query-param wiring this audit-trail list depends on.
 func listAuditEventRecordsParams(opts models.AuditEventRecordsListOpts) *gentracer.ListAuditEventsParams {
 	params := &gentracer.ListAuditEventsParams{}
 
@@ -225,6 +225,10 @@ func listAuditEventRecordsParams(opts models.AuditEventRecordsListOpts) *gentrac
 
 	if opts.Filters.MatchedRuleID != "" {
 		params.MatchedRuleId = strPtr(opts.Filters.MatchedRuleID)
+	}
+
+	if opts.Filters.Scheme != "" {
+		params.Scheme = strPtr(opts.Filters.Scheme)
 	}
 
 	return params

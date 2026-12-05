@@ -92,7 +92,7 @@ func TestInvalidInputIsATypedValidationError(t *testing.T) {
 		{
 			name: "reserve with an empty payload",
 			call: func(ctx context.Context, c *Client) error {
-				_, err := c.Reservations.Reserve(ctx, &models.ReserveInput{})
+				_, err := c.Reservations.Reserve(ctx, &models.ReserveInput{}) //nolint:staticcheck // SA1019: this row proves the deprecated Reservations accessor still types its input validation error; it must keep calling it until the 7.0 removal.
 				return err
 			},
 		},

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 	"github.com/shopspring/decimal"
@@ -246,4 +247,53 @@ type TransactionActionResponse struct {
 
 	// Flipped is the count of reservations transitioned. Zero is a valid no-op.
 	Flipped int `json:"flipped"`
+}
+
+// ValidationReservation is one hold the ledger's reserve placed on a spending
+// limit for the transaction a validation decided on, as read by
+// Validations.ListReservations (GET /v1/validations/{validation_id}/reservations,
+// Tracer 4.6.0). Mirrors the generated gentracer.Reservation with the ids as
+// plain strings and Amount as exact decimal money, NEVER float.
+type ValidationReservation struct {
+	// ReservationID is the hold identity (UUID).
+	ReservationID string `json:"reservationId"`
+
+	// Status is the state of the hold: RESERVED (held), CONFIRMED (the
+	// transaction committed; the amount counts as spent), RELEASED (the
+	// transaction was cancelled; the amount was returned) or EXPIRED (nothing
+	// settled it before ReservationExpiresAt; the amount was returned).
+	Status string `json:"status"`
+
+	// LimitID is the limit the hold sits on (UUID).
+	LimitID string `json:"limitId"`
+
+	// TransactionID is the ledger transaction that placed the hold (UUID).
+	TransactionID string `json:"transactionId"`
+
+	// Amount is the amount held against the limit, in the transaction's asset,
+	// as exact decimal money.
+	Amount decimal.Decimal `json:"amount"`
+
+	// ScopeKey is the usage bucket the hold sits in: the scope's ids as acct:,
+	// port:, seg: and merch: entries joined by |. Empty for a limit scoped only
+	// by scheme or sub type.
+	ScopeKey string `json:"scopeKey"`
+
+	// PeriodKey is the usage period of the bucket: yyyy-mm-dd (DAILY), yyyy-mm
+	// (MONTHLY), yyyy-Www (WEEKLY) or custom (CUSTOM).
+	PeriodKey string `json:"periodKey"`
+
+	// CreatedAt is when the hold was placed.
+	CreatedAt time.Time `json:"createdAt"`
+
+	// ReservationExpiresAt is when an unsettled hold expires and returns its
+	// amount.
+	ReservationExpiresAt time.Time `json:"reservationExpiresAt"`
+
+	// ConfirmedAt is when the ledger confirmed the transaction. Nil until then.
+	ConfirmedAt *time.Time `json:"confirmedAt,omitempty"`
+
+	// ReleasedAt is when the hold returned its amount, by release or expiry. Nil
+	// otherwise. A hold confirmed after it expired carries both.
+	ReleasedAt *time.Time `json:"releasedAt,omitempty"`
 }

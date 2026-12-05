@@ -401,6 +401,120 @@ func TestAccountsFacade_ListOperations(t *testing.T) {
 	}
 }
 
+// TestAccountsFacade_ListOperationsSortBy pins the sort key on the operations
+// list reached through the accounts service: sent verbatim when set, absent
+// when unset (leaving the query as it was before the field existed), and an
+// unknown key refused before any request.
+func TestAccountsFacade_ListOperationsSortBy(t *testing.T) {
+	filters := models.AccountOperationsFilters{Type: "DEBIT", Direction: "debit", RouteID: "rt-1", RouteCode: "RC1"}
+	baseQuery := map[string]string{
+		"limit": "1", "sort_order": "asc",
+		"type": "DEBIT", "direction": "debit", "route_id": "rt-1", "route_code": "RC1",
+	}
+
+	tests := []struct {
+		name       string
+		sortBy     string
+		wantSortBy string
+	}{
+		{name: "ops-sort-created-at-v1", sortBy: models.OperationsSortByCreatedAt, wantSortBy: "created_at"},
+		{name: "ops-sort-id-explicito", sortBy: models.OperationsSortByID, wantSortBy: "id"},
+		{name: "ops-sort-ausente-preservado", sortBy: "", wantSortBy: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var q url.Values
+
+			srv := queryCapturingServer(t, &q, `{"items":[{"id":"o1","type":"DEBIT"}],"limit":1}`)
+
+			_, err := newTestAccountsFacade(t, srv).ListOperations(context.Background(), accountsOrgID, accountsLedgerID, accountsAcctID,
+				models.AccountOperationsListOpts{
+					CursorListOpts: models.CursorListOpts{Limit: 1, SortDirection: models.SortAscending},
+					SortBy:         tt.sortBy,
+					Filters:        filters,
+				})
+			if err != nil {
+				t.Fatalf("ListOperations: %v", err)
+			}
+
+			want := make(map[string]string, len(baseQuery)+1)
+			for key, value := range baseQuery {
+				want[key] = value
+			}
+
+			if tt.wantSortBy != "" {
+				want["sort_by"] = tt.wantSortBy
+			}
+
+			assertExactQuery(t, q, want)
+		})
+	}
+
+	t.Run("ops-sort-invalido-recusado", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			t.Error("server must not be hit on an unknown sort key")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		_, err := newTestAccountsFacade(t, srv).ListOperations(context.Background(), accountsOrgID, accountsLedgerID, accountsAcctID,
+			models.AccountOperationsListOpts{SortBy: "amount"})
+		if err == nil || !sdkerrors.IsValidationError(err) {
+			t.Fatalf("ListOperations with sort key amount = %v, want a validation error", err)
+		}
+	})
+}
+
+// TestAccountsFacade_ListOperationsPagesKeepSortBy proves the accounts-service
+// page iterator sends the same sort key on every page, next to the cursor the
+// previous page returned.
+func TestAccountsFacade_ListOperationsPagesKeepSortBy(t *testing.T) {
+	var queries []url.Values
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		if len(queries) > 4 {
+			t.Fatalf("infinite loop: iterator did not terminate, queries=%v", queries)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Query().Get("cursor") == "op-2" {
+			_, _ = w.Write([]byte(`{"items":[{"id":"o2","type":"CREDIT"}],"limit":1}`))
+			return
+		}
+
+		_, _ = w.Write([]byte(`{"items":[{"id":"o1","type":"DEBIT"}],"limit":1,"next_cursor":"op-2"}`))
+	}))
+	defer srv.Close()
+
+	opts := models.AccountOperationsListOpts{
+		CursorListOpts: models.CursorListOpts{Limit: 1},
+		SortBy:         models.OperationsSortByCreatedAt,
+	}
+
+	for _, err := range newTestAccountsFacade(t, srv).ListOperationsPages(context.Background(), accountsOrgID, accountsLedgerID, accountsAcctID, opts) {
+		if err != nil {
+			t.Fatalf("ListOperationsPages: %v", err)
+		}
+	}
+
+	if len(queries) != 2 {
+		t.Fatalf("ops-sort-iterador-mantem-chave: requests = %d, want 2", len(queries))
+	}
+
+	for i, query := range queries {
+		if got := query.Get("sort_by"); got != "created_at" {
+			t.Fatalf("ops-sort-iterador-mantem-chave: request %d sort_by = %q, want %q", i+1, got, "created_at")
+		}
+	}
+
+	if got := queries[1].Get("cursor"); got != "op-2" {
+		t.Fatalf("ops-sort-iterador-mantem-chave: second request cursor = %q, want %q", got, "op-2")
+	}
+}
+
 // TestAccountsFacade_ListBalancesAll_CursorTerminatesOnFullPage is the
 // money-path infinite-loop guard for the cursor-paginated balances sub-list.
 // The terminal page comes back FULL (ItemCount==Limit) and carries a page

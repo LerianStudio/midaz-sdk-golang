@@ -39,6 +39,12 @@ type FeePackage struct {
 	CreatedAt        time.Time         `json:"createdAt"`
 	UpdatedAt        time.Time         `json:"updatedAt"`
 	DeletedAt        *time.Time        `json:"deletedAt"`
+
+	// Rounding is the rounding of every fee the package charges. Midaz returns
+	// it from v4.6.0, only on a package that has one; nil means the package
+	// charges unrounded amounts (or the ledger is older), which is distinct from
+	// a rounding of scale zero.
+	Rounding *FeeRounding `json:"rounding,omitempty"`
 }
 
 // Fee is a single fee rule within a fee package. It mirrors the generated
@@ -52,6 +58,24 @@ type Fee struct {
 	ReferenceAmount  string              `json:"referenceAmount"`
 	RouteFrom        *string             `json:"routeFrom,omitempty"`
 	RouteTo          *string             `json:"routeTo,omitempty"`
+
+	// Deferrable marks the fee as deferrable: on a /v2 direct transaction, the
+	// share of the fee the payer cannot fund opens a fee debt instead of
+	// refusing the transaction. It applies to /v2 direct transactions only.
+	//
+	// Nil omits the key, so the body is the same as before the field existed.
+	// On create, nil leaves the fee not deferrable. On update
+	// (UpdatePackageInput.WithFees), nil keeps the stored value, and true or
+	// false turns deferral on or off. The server refuses a fee that is both
+	// deductible (IsDeductibleFrom true) and deferrable with 422 and code 0530,
+	// on create and on update, where it checks the sent fee against the stored
+	// one; the SDK does not check it locally.
+	//
+	// On read, the server returns it on every fee (false when the fee is not
+	// deferrable), so a fee read and sent back on update carries the stored
+	// value. Nil on read means the server sent no key, which is distinct from
+	// false.
+	Deferrable *bool `json:"deferrable,omitempty"`
 }
 
 // FeeCalculationModel describes how a fee is computed. It mirrors the generated
@@ -87,6 +111,11 @@ type CreatePackageInput struct {
 	WaivedAccounts   *[]string      `json:"waivedAccounts,omitempty"`
 	Fee              map[string]Fee `json:"fees"`
 	Enable           *bool          `json:"enable"`
+
+	// Rounding sets the rounding of every fee the package charges. Nil omits
+	// the key, so the package charges unrounded amounts and the body is the
+	// same as before the field existed. Requires Midaz 4.6.0 or later.
+	Rounding *FeeRounding `json:"rounding,omitempty"`
 }
 
 // NewCreatePackageInput builds a fee-package create payload with the required
@@ -158,8 +187,20 @@ func (input *CreatePackageInput) WithEnable(enable bool) *CreatePackageInput {
 	return input
 }
 
+// WithRounding sets the rounding of every fee the package charges. Requires
+// Midaz 4.6.0 or later.
+func (input *CreatePackageInput) WithRounding(rounding FeeRounding) *CreatePackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Rounding = &rounding
+
+	return input
+}
+
 // Validate enforces SDK-side preconditions on the create payload: the required
-// scalar fields and at least one fee.
+// scalar fields, at least one fee, and, when set, the rounding scale and mode.
 func (input *CreatePackageInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -185,6 +226,10 @@ func (input *CreatePackageInput) Validate() error {
 
 	if input.Enable == nil {
 		errs.Append("enable", "is required")
+	}
+
+	if input.Rounding != nil {
+		validateFeeRounding(&errs, *input.Rounding)
 	}
 
 	// The server create-package handler runs go-playground ValidateStruct on the
@@ -278,6 +323,10 @@ type UpdatePackageInput struct {
 	WaivedAccounts   *[]string      `json:"-"`
 	Fee              map[string]Fee `json:"-"`
 	Enable           *bool          `json:"-"`
+
+	// Rounding replaces the stored rounding whole. An update cannot remove a
+	// stored rounding. Requires Midaz 4.6.0 or later.
+	Rounding *FeeRounding `json:"-"`
 }
 
 // NewUpdatePackageInput builds an empty fee-package update payload.
@@ -385,6 +434,18 @@ func (input *UpdatePackageInput) WithEnable(enable bool) *UpdatePackageInput {
 	return input
 }
 
+// WithRounding replaces the stored rounding whole. Requires Midaz 4.6.0 or
+// later.
+func (input *UpdatePackageInput) WithRounding(rounding FeeRounding) *UpdatePackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Rounding = &rounding
+
+	return input
+}
+
 func (input *UpdatePackageInput) hasChanges() bool {
 	if input == nil {
 		return false
@@ -398,10 +459,12 @@ func (input *UpdatePackageInput) hasChanges() bool {
 		input.MaxAmount != nil ||
 		input.WaivedAccounts != nil ||
 		input.Fee != nil ||
-		input.Enable != nil
+		input.Enable != nil ||
+		input.Rounding != nil
 }
 
-// Validate rejects an empty PATCH; an empty update payload is a no-op round trip.
+// Validate rejects an empty PATCH, since an empty update payload is a no-op
+// round trip, and, when set, checks the rounding scale and mode.
 func (input *UpdatePackageInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -411,7 +474,13 @@ func (input *UpdatePackageInput) Validate() error {
 		return errors.New("empty update payload not allowed")
 	}
 
-	return nil
+	var errs validation.FieldErrors
+
+	if input.Rounding != nil {
+		validateFeeRounding(&errs, *input.Rounding)
+	}
+
+	return errs.OrNil()
 }
 
 // MarshalJSON emits only the fields that were set, under their server wire names.
@@ -456,6 +525,10 @@ func (input *UpdatePackageInput) MarshalJSON() ([]byte, error) {
 
 	if input.Enable != nil {
 		payload["enable"] = input.Enable
+	}
+
+	if input.Rounding != nil {
+		payload["rounding"] = input.Rounding
 	}
 
 	return json.Marshal(payload)

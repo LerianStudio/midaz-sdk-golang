@@ -51,7 +51,7 @@ func deleteResource(operation string, resp *http.Response, err error) error {
 	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
 	httpResp, body, err := readRawResponse(resp, err)
 	if err != nil {
-		return errors.NewInternalError(operation, err)
+		return transportErr(operation, err)
 	}
 
 	if !isSuccess(httpResp.StatusCode) {
@@ -73,8 +73,9 @@ func deleteResource(operation string, resp *http.Response, err error) error {
 // response this SDK reads is legitimately empty: every resource carries at least
 // an id, and the one id-less single-object read — a ledger's settings — declares
 // accounting, tracer and overrides all REQUIRED in the ledger contract
-// (components/ledger/api/openapi.huma.yaml, schema LedgerSettings), so "{}" is
-// not a valid body there either.
+// (components/ledger/api/openapi.huma.yaml, schema LedgerSettings; servers
+// older than v4.1.0 omit the crossLedger block and servers older than v4.5.0
+// omit the balances block), so "{}" is not a valid body there either.
 func isEmptyBody(body []byte) bool {
 	trimmed := bytes.TrimSpace(body)
 
@@ -88,7 +89,7 @@ func readOne[T any](operation string, resp *http.Response, err error) (*T, error
 	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
 	httpResp, body, err := readRawResponse(resp, err)
 	if err != nil {
-		return nil, errors.NewInternalError(operation, err)
+		return nil, transportErr(operation, err)
 	}
 
 	return decodeOne[T](operation, httpResp.StatusCode, body, httpResp)
@@ -140,7 +141,7 @@ func readList[T any](operation string, resp *http.Response, err error) (*models.
 	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
 	httpResp, body, err := readRawResponse(resp, err)
 	if err != nil {
-		return nil, errors.NewInternalError(operation, err)
+		return nil, transportErr(operation, err)
 	}
 
 	if err := guardListBody(operation, httpResp.StatusCode, body, httpResp); err != nil {
@@ -173,7 +174,7 @@ func readSlice[T any](operation string, resp *http.Response, err error) ([]T, er
 	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
 	httpResp, body, err := readRawResponse(resp, err)
 	if err != nil {
-		return nil, errors.NewInternalError(operation, err)
+		return nil, transportErr(operation, err)
 	}
 
 	if !isSuccess(httpResp.StatusCode) {

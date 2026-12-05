@@ -92,6 +92,8 @@ Generate documentation with:
 make docs
 ```
 
+The generated `docs/godoc/` index is versioned, and `make verify-sdk` fails when it no longer matches the code. To fix it, run `make docs` and commit the result.
+
 To start a documentation server:
 
 ```bash

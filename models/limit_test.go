@@ -4,6 +4,7 @@
 package models
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -174,3 +175,94 @@ func TestLimitsListOpts_RejectsDateFilter(t *testing.T) {
 }
 
 func strPtrLimitTest(s string) *string { return &s }
+
+// Limit input bodies develop encoded before Scope.Scheme and Limit.ResetTime
+// existed, recorded from the wire.
+const (
+	createLimitBodyBefore = `{"name":"daily-cap","description":"cap","limitType":"DAILY","maxAmount":"100.333333333333333333","asset":"BRL",` +
+		`"scopes":[{"accountId":"acc-1","merchantId":"mer-1","portfolioId":"por-1","segmentId":"seg-1","subType":"PAYMENT","transactionType":"PIX"}],` +
+		`"activeTimeStart":"08:00","activeTimeEnd":"20:00"}`
+	updateLimitBodyBefore = `{"activeTimeEnd":"18:00","activeTimeStart":"09:00","maxAmount":"999.99","name":"renamed",` +
+		`"scopes":[{"accountId":"acc-1","merchantId":"mer-1","portfolioId":"por-1","segmentId":"seg-1","subType":"PAYMENT","transactionType":"PIX"}]}`
+)
+
+// TestLimitInputs_BodyUnchangedWithoutScheme pins that create and update bodies
+// whose scopes do not set Scheme are byte for byte the develop bodies, that a
+// set Scheme reaches the scope on the wire, and that the update body never
+// carries resetTime.
+func TestLimitInputs_BodyUnchangedWithoutScheme(t *testing.T) {
+	scheme := "TED"
+	withScheme := fullScopeWithoutScheme()
+	withScheme.Scheme = &scheme
+
+	newCreate := func(scope Scope) any {
+		return NewCreateLimitInput("daily-cap", LimitTypeDaily, decimal.RequireFromString(highPrecision), "BRL").
+			WithDescription("cap").WithScope(scope).WithActiveTimeWindow("08:00", "20:00")
+	}
+	newUpdate := func(scope Scope) any {
+		return NewUpdateLimitInput().WithName("renamed").WithMaxAmount(decimal.RequireFromString("999.99")).
+			WithScopes([]Scope{scope}).WithActiveTimeWindow("09:00", "18:00")
+	}
+
+	tests := []struct {
+		name  string
+		input any
+		want  string
+	}{
+		{"create without scheme", newCreate(fullScopeWithoutScheme()), createLimitBodyBefore},
+		{"update without scheme", newUpdate(fullScopeWithoutScheme()), updateLimitBodyBefore},
+		{"create with scheme", newCreate(withScheme), strings.Replace(createLimitBodyBefore, `"portfolioId":"por-1",`, `"portfolioId":"por-1","scheme":"TED",`, 1)},
+		{"update with scheme", newUpdate(withScheme), strings.Replace(updateLimitBodyBefore, `"portfolioId":"por-1",`, `"portfolioId":"por-1","scheme":"TED",`, 1)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := json.Marshal(tt.input)
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			if !bytes.Equal(out, []byte(tt.want)) {
+				t.Fatalf("body:\n got %s\nwant %s", out, tt.want)
+			}
+			if strings.Contains(string(out), "resetTime") {
+				t.Fatalf("input body must not carry resetTime: %s", out)
+			}
+		})
+	}
+}
+
+// TestLimit_ResetTimeRead proves a server limit with resetTime decodes into the
+// field, and one without it decodes with the field nil and the rest intact.
+func TestLimit_ResetTimeRead(t *testing.T) {
+	const base = `"limitId":"lim-1","name":"daily-cap","limitType":"DAILY","maxAmount":"` + highPrecision + `",` +
+		`"asset":"BRL","status":"ACTIVE","scopes":[{"scheme":"TED"}],` +
+		`"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z"`
+
+	tests := []struct {
+		name string
+		body string
+		want *string
+	}{
+		{"with resetTime", `{` + base + `,"resetTime":"09:30"}`, strPtrLimitTest("09:30")},
+		{"without resetTime", `{` + base + `}`, nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var lim Limit
+			if err := json.Unmarshal([]byte(tt.body), &lim); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if lim.ID != "lim-1" || lim.Status != "ACTIVE" || lim.MaxAmount.String() != highPrecision ||
+				len(lim.Scopes) != 1 || lim.Scopes[0].Scheme == nil || *lim.Scopes[0].Scheme != "TED" {
+				t.Fatalf("limit = %+v", lim)
+			}
+			switch {
+			case tt.want == nil && lim.ResetTime != nil:
+				t.Fatalf("ResetTime = %q, want nil", *lim.ResetTime)
+			case tt.want != nil && (lim.ResetTime == nil || *lim.ResetTime != *tt.want):
+				t.Fatalf("ResetTime = %v, want %q", lim.ResetTime, *tt.want)
+			}
+		})
+	}
+}

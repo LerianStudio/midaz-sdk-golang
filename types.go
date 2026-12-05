@@ -100,6 +100,15 @@ type (
 )
 
 // -----------------------------------------------------------------------------
+// Transaction route sub-DTOs (compose CreateTransactionRouteInput and
+// UpdateTransactionRouteInput).
+// -----------------------------------------------------------------------------
+
+type (
+	TransactionRouteLink = models.TransactionRouteLink
+)
+
+// -----------------------------------------------------------------------------
 // Transaction sub-DTOs (compose CreateTransactionInput and UpdateTransactionInput).
 // -----------------------------------------------------------------------------
 
@@ -144,7 +153,9 @@ type (
 // -----------------------------------------------------------------------------
 
 type (
-	AccessManager = auth.AccessManager
+	AccessManager        = auth.AccessManager
+	CredentialSource     = auth.CredentialSource
+	CredentialSourceFunc = auth.CredentialSourceFunc
 )
 
 // -----------------------------------------------------------------------------

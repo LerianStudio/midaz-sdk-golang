@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // fieldError reports whether the error carries a FieldErrors entry for the exact
@@ -269,5 +271,316 @@ func TestCreatePackageInput_Validate(t *testing.T) {
 				t.Fatalf("Validate() err = %v, want FieldError key %q", err, tt.wantKey)
 			}
 		})
+	}
+}
+
+// The literals below are request and response bodies captured from a local
+// Midaz ledger (develop, contract of 4.6.0), in compact form with the server's
+// key order for responses and the SDK's key order for requests, except the one
+// marked as derived.
+const (
+	// POST packages, fee with deferrable true: request body
+	capturedFeePackageDeferrableRequest = `{"feeGroupLabel":"PKG-ADIAVEL-1796136801","segmentId":null,"transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10.00","maximumAmount":"100000.00","fees":{"adiavel":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Adiavel","isDeductibleFrom":false,"referenceAmount":"originalAmount","deferrable":true}},"enable":true}`
+	// POST packages, fee with deferrable true: 201 body
+	capturedFeePackageDeferrableCreated = `{"id":"01a23218-9762-7132-96f6-694d9c9b2faf","feeGroupLabel":"PKG-ADIAVEL-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"adiavel":{"feeLabel":"Adiavel","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":true}},"enable":true,"createdAt":"2026-12-01T14:53:22.146076666Z","updatedAt":"2026-12-01T14:53:22.146076666Z","deletedAt":null}`
+	// POST packages, fee without deferrable: request body
+	capturedFeePackagePlainRequest = `{"feeGroupLabel":"PKG-SEM-1796136801","segmentId":null,"transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10.00","maximumAmount":"100000.00","fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount"}},"enable":true}`
+	// GET packages/{id}, package with a deferrable fee, 200
+	capturedFeePackageDeferrableRead = `{"id":"01a23218-9762-7132-96f6-694d9c9b2faf","feeGroupLabel":"PKG-ADIAVEL-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"adiavel":{"feeLabel":"Adiavel","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":true}},"enable":true,"createdAt":"2026-12-01T14:53:22.146Z","updatedAt":"2026-12-01T14:53:22.146Z","deletedAt":null}`
+	// GET packages/{id}, package whose fee was created without deferrable, 200
+	capturedFeePackagePlainRead = `{"id":"01a23218-9779-7814-900a-9d8b6c03a72a","feeGroupLabel":"PKG-SEM-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"simples":{"feeLabel":"Simples","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":false}},"enable":true,"createdAt":"2026-12-01T14:53:22.169Z","updatedAt":"2026-12-01T14:53:22.169Z","deletedAt":null}`
+	// Derived: capturedFeePackageDeferrableRead without the deferrable key, as a
+	// server that does not know the field answers.
+	derivedFeePackageReadWithoutDeferrable = `{"id":"01a23218-9762-7132-96f6-694d9c9b2faf","feeGroupLabel":"PKG-ADIAVEL-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"adiavel":{"feeLabel":"Adiavel","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801"}},"enable":true,"createdAt":"2026-12-01T14:53:22.146Z","updatedAt":"2026-12-01T14:53:22.146Z","deletedAt":null}`
+	// PATCH packages/{id}, fee without deferrable on a deferrable fee: request
+	// body (the server keeps deferrable true)
+	capturedFeeUpdateKeepRequest = `{"fees":{"adiavel":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.50"}]},"creditAccount":"@fees-1796136801","feeLabel":"Adiavel","isDeductibleFrom":false,"referenceAmount":"originalAmount"}}}`
+	// GET packages/{id} after the update without deferrable, 200
+	capturedFeePackageReadAfterKeep = `{"id":"01a23218-9762-7132-96f6-694d9c9b2faf","feeGroupLabel":"PKG-ADIAVEL-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"adiavel":{"feeLabel":"Adiavel","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.5"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":true}},"enable":true,"createdAt":"2026-12-01T14:53:22.146Z","updatedAt":"2026-12-01T14:53:22.206Z","deletedAt":null}`
+	// PATCH packages/{id}, fee with deferrable true: request body
+	capturedFeeUpdateOnRequest = `{"fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount","deferrable":true}}}`
+	// PATCH packages/{id}, fee with deferrable false: request body
+	capturedFeeUpdateOffRequest = `{"fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount","deferrable":false}}}`
+	// PATCH packages/{id}, the fees of capturedFeePackageReadAfterKeep sent back: request body
+	capturedFeeUpdateResentRequest = `{"fees":{"adiavel":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.5"}]},"creditAccount":"@fees-1796136801","feeLabel":"Adiavel","isDeductibleFrom":false,"referenceAmount":"originalAmount","deferrable":true}}}`
+)
+
+// capturedFee builds a non-deductible flat fee of the captured exchanges,
+// without deferrable.
+func capturedFee(label, value string) Fee {
+	deductible := false
+
+	return Fee{
+		CalculationModel: FeeCalculationModel{
+			ApplicationRule: "flatFee",
+			Calculations:    []Calculation{{Type: "flat", Value: value}},
+		},
+		CreditAccount:    "@fees-1796136801",
+		FeeLabel:         label,
+		IsDeductibleFrom: &deductible,
+		ReferenceAmount:  "originalAmount",
+	}
+}
+
+// withDeferrable returns fee with Deferrable set to the given value.
+func withDeferrable(fee Fee, deferrable bool) Fee {
+	fee.Deferrable = &deferrable
+
+	return fee
+}
+
+// marshalFeeInput marshals a fee-package input and fails the test on error.
+func marshalFeeInput(t *testing.T, input any) string {
+	t.Helper()
+
+	b, err := json.Marshal(input)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+
+	return string(b)
+}
+
+// unmarshalFeePackage decodes a fee-package body and fails the test on error.
+func unmarshalFeePackage(t *testing.T, body string) FeePackage {
+	t.Helper()
+
+	var fp FeePackage
+	if err := json.Unmarshal([]byte(body), &fp); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+
+	return fp
+}
+
+// TestFeePackage_Deferrable pins the optional deferrable field of models.Fee
+// against the captured exchanges: the key is sent only when the caller sets
+// it, true and false both reach the update body, and the read keeps absent
+// distinct from false.
+func TestFeePackage_Deferrable(t *testing.T) {
+	t.Run("tarifa-adiavel-criada", func(t *testing.T) {
+		input := NewCreatePackageInput("PKG-ADIAVEL-1796136801", "10.00", "100000.00", map[string]Fee{
+			"adiavel": withDeferrable(capturedFee("Adiavel", "1.00"), true),
+		}).WithTransactionRoute("7792a895-68cf-4141-86c9-7f44f4a78286").WithEnable(true)
+
+		require.JSONEq(t, capturedFeePackageDeferrableRequest, marshalFeeInput(t, input))
+
+		fp := unmarshalFeePackage(t, capturedFeePackageDeferrableCreated)
+		require.NotNil(t, fp.Fees["adiavel"].Deferrable)
+		require.True(t, *fp.Fees["adiavel"].Deferrable)
+	})
+
+	t.Run("corpo-de-pacote-sem-deferrable", func(t *testing.T) {
+		input := NewCreatePackageInput("PKG-SEM-1796136801", "10.00", "100000.00", map[string]Fee{
+			"simples": capturedFee("Simples", "1.00"),
+		}).WithTransactionRoute("f08e57b5-65de-4683-be6d-3a4c16861afe").WithEnable(true)
+
+		got := marshalFeeInput(t, input)
+		require.JSONEq(t, capturedFeePackagePlainRequest, got)
+		require.NotContains(t, got, `"deferrable"`, "an unset deferrable must be omitted")
+	})
+
+	t.Run("leitura-de-pacote-com-tarifa-adiavel", func(t *testing.T) {
+		deferrable := unmarshalFeePackage(t, capturedFeePackageDeferrableRead).Fees["adiavel"]
+		require.NotNil(t, deferrable.Deferrable, "fees[adiavel]")
+		require.True(t, *deferrable.Deferrable, "fees[adiavel]")
+
+		plain := unmarshalFeePackage(t, capturedFeePackagePlainRead).Fees["simples"]
+		require.NotNil(t, plain.Deferrable, "fees[simples]: want present and false")
+		require.False(t, *plain.Deferrable, "fees[simples]: want present and false")
+	})
+
+	t.Run("leitura-de-pacote-sem-deferrable", func(t *testing.T) {
+		fp := unmarshalFeePackage(t, derivedFeePackageReadWithoutDeferrable)
+
+		require.Contains(t, fp.Fees, "adiavel")
+		require.Nil(t, fp.Fees["adiavel"].Deferrable, "absent, not false")
+	})
+
+	t.Run("update-liga-adiamento", func(t *testing.T) {
+		input := NewUpdatePackageInput().WithFees(map[string]Fee{
+			"simples": withDeferrable(capturedFee("Simples", "1.00"), true),
+		})
+
+		require.JSONEq(t, capturedFeeUpdateOnRequest, marshalFeeInput(t, input))
+	})
+
+	t.Run("update-desliga-adiamento", func(t *testing.T) {
+		input := NewUpdatePackageInput().WithFees(map[string]Fee{
+			"simples": withDeferrable(capturedFee("Simples", "1.00"), false),
+		})
+
+		got := marshalFeeInput(t, input)
+		require.JSONEq(t, capturedFeeUpdateOffRequest, got)
+		require.Contains(t, got, `"deferrable":false`, "an explicit false must be sent, not omitted")
+	})
+
+	t.Run("update-sem-deferrable-mantem", func(t *testing.T) {
+		input := NewUpdatePackageInput().WithFees(map[string]Fee{
+			"adiavel": capturedFee("Adiavel", "1.50"),
+		})
+
+		got := marshalFeeInput(t, input)
+		require.JSONEq(t, capturedFeeUpdateKeepRequest, got)
+		require.NotContains(t, got, `"deferrable"`, "an unset deferrable must be omitted so the server keeps the stored value")
+	})
+
+	t.Run("tarifa-lida-e-reenviada", func(t *testing.T) {
+		read := unmarshalFeePackage(t, capturedFeePackageReadAfterKeep)
+
+		// The full captured body pins the read deferrable and every other fee key.
+		require.JSONEq(t, capturedFeeUpdateResentRequest, marshalFeeInput(t, NewUpdatePackageInput().WithFees(read.Fees)))
+	})
+
+	t.Run("no local refusal of a deductible deferrable fee", func(t *testing.T) {
+		deductible := true
+		fee := withDeferrable(capturedFee("DedAdi", "1.00"), true)
+		fee.IsDeductibleFrom = &deductible
+
+		input := NewCreatePackageInput("PKG-DED-1796136801", "10.00", "100000.00", map[string]Fee{"dedadi": fee}).WithEnable(true)
+		require.NoError(t, input.Validate(), "the server owns the 0530 refusal")
+	})
+}
+
+// Fee-package rounding fixtures. capturedFeePackagePlainRequest and
+// capturedFeePackagePlainRead above are the captured create body and read of a
+// package with no rounding; the bodies below are derived from them by adding
+// the rounding key, in the shape of the 4.6.0 contract (FeeRounding, omitted
+// when the package has none).
+const (
+	// Derived: capturedFeePackagePlainRequest with a rounding of scale 2 and
+	// mode floor, in the SDK's key order.
+	derivedFeePackageRoundingRequest = `{"feeGroupLabel":"PKG-SEM-1796136801","segmentId":null,"transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10.00","maximumAmount":"100000.00","fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount"}},"enable":true,"rounding":{"scale":2,"mode":"floor"}}`
+	// Derived: capturedFeePackagePlainRequest with a rounding of scale 0 and
+	// mode halfUp, in the SDK's key order.
+	derivedFeePackageRoundingScaleZeroRequest = `{"feeGroupLabel":"PKG-SEM-1796136801","segmentId":null,"transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10.00","maximumAmount":"100000.00","fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount"}},"enable":true,"rounding":{"scale":0,"mode":"halfUp"}}`
+	// Derived: capturedFeePackagePlainRead with a rounding of scale 2 and mode
+	// floor.
+	derivedFeePackageRoundingRead = `{"id":"01a23218-9779-7814-900a-9d8b6c03a72a","feeGroupLabel":"PKG-SEM-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"simples":{"feeLabel":"Simples","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":false}},"rounding":{"scale":2,"mode":"floor"},"enable":true,"createdAt":"2026-12-01T14:53:22.169Z","updatedAt":"2026-12-01T14:53:22.169Z","deletedAt":null}`
+)
+
+// requireSameBytes fails unless got is byte for byte equal to want. It backs
+// the scenarios whose spec requires the body sent to be identical to the one
+// sent before the change; a semantic JSON comparison would hide a change of key
+// order or spacing there.
+func requireSameBytes(t *testing.T, want, got, label string) {
+	t.Helper()
+
+	if got != want {
+		t.Fatalf("%s: not byte for byte equal\nwant: %s\ngot:  %s", label, want, got)
+	}
+}
+
+// plainPackageInput builds the create input of capturedFeePackagePlainRequest.
+func plainPackageInput() *CreatePackageInput {
+	return NewCreatePackageInput("PKG-SEM-1796136801", "10.00", "100000.00", map[string]Fee{
+		"simples": capturedFee("Simples", "1.00"),
+	}).WithTransactionRoute("f08e57b5-65de-4683-be6d-3a4c16861afe").WithEnable(true)
+}
+
+// TestFeePackage_Rounding pins the optional rounding of a fee package: the key
+// is sent only when the caller sets it, scale zero is distinct from no
+// rounding, an update may change only the rounding, and the read keeps an
+// absent rounding nil.
+func TestFeePackage_Rounding(t *testing.T) {
+	t.Run("criacao-envia-rounding", func(t *testing.T) {
+		input := plainPackageInput().WithRounding(FeeRounding{Scale: 2, Mode: FeeRoundingModeFloor})
+
+		require.NoError(t, input.Validate())
+		require.JSONEq(t, derivedFeePackageRoundingRequest, marshalFeeInput(t, input))
+	})
+
+	t.Run("criacao-sem-rounding-omite-a-chave", func(t *testing.T) {
+		got := marshalFeeInput(t, plainPackageInput())
+
+		requireSameBytes(t, capturedFeePackagePlainRequest, got, "the body must be the one sent before the field existed")
+		require.NotContains(t, got, `"rounding"`)
+	})
+
+	t.Run("criacao-com-escala-zero", func(t *testing.T) {
+		input := plainPackageInput().WithRounding(FeeRounding{Scale: 0, Mode: FeeRoundingModeHalfUp})
+
+		require.NoError(t, input.Validate())
+
+		got := marshalFeeInput(t, input)
+		require.JSONEq(t, derivedFeePackageRoundingScaleZeroRequest, got)
+		require.Contains(t, got, `"rounding":{"scale":0,"mode":"halfUp"}`, "scale zero is sent, not omitted")
+	})
+
+	t.Run("update-somente-rounding", func(t *testing.T) {
+		input := NewUpdatePackageInput().WithRounding(FeeRounding{Scale: 4, Mode: FeeRoundingModeHalfUp})
+
+		require.NoError(t, input.Validate(), "an update that only sets the rounding is not empty")
+		require.JSONEq(t, `{"rounding":{"scale":4,"mode":"halfUp"}}`, marshalFeeInput(t, input))
+	})
+
+	t.Run("update-sem-rounding-preserva-o-corpo", func(t *testing.T) {
+		input := NewUpdatePackageInput().WithDescription("Pacote de tarifa revisado")
+
+		require.NoError(t, input.Validate())
+		requireSameBytes(t, `{"description":"Pacote de tarifa revisado"}`, marshalFeeInput(t, input), "the update body must be the one sent before the field existed")
+	})
+
+	t.Run("leitura-com-rounding", func(t *testing.T) {
+		fp := unmarshalFeePackage(t, derivedFeePackageRoundingRead)
+
+		require.NotNil(t, fp.Rounding)
+		require.Equal(t, FeeRounding{Scale: 2, Mode: FeeRoundingModeFloor}, *fp.Rounding)
+	})
+
+	t.Run("leitura-sem-rounding", func(t *testing.T) {
+		fp := unmarshalFeePackage(t, capturedFeePackagePlainRead)
+
+		require.Equal(t, "01a23218-9779-7814-900a-9d8b6c03a72a", fp.ID, "the rest of the package is read")
+		require.Nil(t, fp.Rounding, "absent, not a rounding of scale zero")
+	})
+
+	t.Run("nil-safe builders", func(t *testing.T) {
+		var create *CreatePackageInput
+		require.Nil(t, create.WithRounding(FeeRounding{Scale: 2, Mode: FeeRoundingModeFloor}))
+
+		var update *UpdatePackageInput
+		require.Nil(t, update.WithRounding(FeeRounding{Scale: 2, Mode: FeeRoundingModeFloor}))
+	})
+}
+
+// TestFeePackage_RoundingValidate pins the local refusal of a fee-package
+// rounding out of the contract, on create and on update, with the same rule as
+// the account plan rounding: scale from 0 to 18, mode floor or halfUp.
+func TestFeePackage_RoundingValidate(t *testing.T) {
+	tests := []struct {
+		name     string
+		rounding FeeRounding
+		wantKey  string
+		okKey    string
+	}{
+		{"escala-fora-da-faixa-recusada", FeeRounding{Scale: 19, Mode: FeeRoundingModeFloor}, "rounding.scale", "rounding.mode"},
+		{"escala-fora-da-faixa-recusada/negative", FeeRounding{Scale: -1, Mode: FeeRoundingModeHalfUp}, "rounding.scale", "rounding.mode"},
+		{"modo-desconhecido-recusado", FeeRounding{Scale: 2, Mode: "ceil"}, "rounding.mode", "rounding.scale"},
+		{"modo-desconhecido-recusado/empty", FeeRounding{Scale: 2}, "rounding.mode", "rounding.scale"},
+		{"largest scale accepted", FeeRounding{Scale: 18, Mode: FeeRoundingModeFloor}, "", ""},
+	}
+
+	for _, tt := range tests {
+		for _, op := range []struct {
+			name     string
+			validate func() error
+		}{
+			{"create", plainPackageInput().WithRounding(tt.rounding).Validate},
+			{"update", NewUpdatePackageInput().WithRounding(tt.rounding).Validate},
+		} {
+			t.Run(tt.name+"/"+op.name, func(t *testing.T) {
+				err := op.validate()
+				if tt.wantKey == "" {
+					require.NoError(t, err)
+
+					return
+				}
+
+				require.Error(t, err)
+				require.True(t, fieldError(t, err, tt.wantKey), "err = %v, want %s", err, tt.wantKey)
+				require.False(t, fieldError(t, err, tt.okKey), "err = %v, must not cite %s", err, tt.okKey)
+			})
+		}
 	}
 }

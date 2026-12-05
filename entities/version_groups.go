@@ -29,7 +29,7 @@ import "github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 //
 // The Tracer plane is NOT grouped: it versions itself in its base URL, serves one
 // surface, and its accessors stay flat on [Entity] (Rules, Limits, Validations,
-// Reservations, AuditEvents).
+// Reservations, AuditEvents, TracerDashboards).
 
 // V1Services is the Midaz /v1 ledger surface: deprecated server-side but alive,
 // and still the only version that serves asset rates and the legacy transaction
@@ -86,6 +86,11 @@ type V1Services struct {
 	// MetadataIndexes is the global metadata-index surface (/v1/settings/...,
 	// not organization-scoped).
 	MetadataIndexes *metadataIndexesFacade
+
+	// Dashboards reads the ledger dashboards: the current position per asset,
+	// the transaction metrics of a window and the daily volume series. Reads
+	// only; the server answers with Cache-Control max-age=60.
+	Dashboards *dashboardsFacade
 }
 
 // V2Services is the current Midaz /v2 ledger surface, and the one to build
@@ -149,6 +154,22 @@ type V2Services struct {
 	// TransactionRoutes is the transaction-route surface.
 	TransactionRoutes *transactionRoutesV2Facade
 
+	// OrganizationOperationRoutes is the operation-route surface scoped to an
+	// organization (/v2/organizations/{id}/operation-routes), with no ledger in
+	// the path. It creates routes that belong to the organization, returned with
+	// a zero LedgerID, and also lists, reads, updates and deletes the routes of
+	// every ledger under it, by ID. V2 ONLY, Midaz v4.1.0+.
+	OrganizationOperationRoutes *organizationOperationRoutesV2Facade
+
+	// OrganizationTransactionRoutes is the transaction-route surface scoped to
+	// an organization (/v2/organizations/{id}/transaction-routes), with no
+	// ledger in the path. It creates routes that belong to the organization,
+	// returned with a zero LedgerID, and also lists, reads, updates and deletes
+	// the routes of every ledger under it, by ID. Carries the route alias and
+	// optional operation routes, and the Alias list filter. V2 ONLY, Midaz
+	// v4.1.0+ (alias and its filter v4.5.0+, optional routes v4.3.0+).
+	OrganizationTransactionRoutes *organizationTransactionRoutesV2Facade
+
 	// Transactions is the transaction surface: the four top-level creates
 	// (direct, hold, block, unblock), the commit / revert / cancel transitions,
 	// the reads, the patch and Count. Its creates and its responses both differ
@@ -195,6 +216,40 @@ type V2Services struct {
 	// path — the request body carries no ledgerId and the server rejects one
 	// (closed schema).
 	BillingCalculations *billingCalculateFacade
+
+	// AccountPlans manages per-account fee plans, their versions, their
+	// assignment to accounts and the free-quota usage. /v2 only, Midaz 4.4.0+.
+	// Its writes never send X-Idempotency and are never retried automatically.
+	// Full reference: docs/mapping/external_apis.md, section AccountPlans.
+	AccountPlans *accountPlansFacade
+
+	// FeeDebts lists, reads and collects fee debts. /v2 only; the SDK follows
+	// the Midaz 4.6.0 contract. Collect sends X-Idempotency only when a key
+	// resolves, and the retry layer retries it only then; the auth layer may
+	// resend it once after a 401 re-authentication.
+	// Full reference: docs/mapping/external_apis.md, section FeeDebts.
+	FeeDebts *feeDebtsFacade
+
+	// FeeCharges charges service fees to an account and lists, reads and
+	// cancels the charges. /v2 only; the SDK follows the Midaz 4.6.0 contract.
+	// Charge always sends X-Idempotency and is refused locally when no key
+	// resolves; Cancel never sends it and the retry layer never resends it
+	// (the auth layer may resend it once after a 401 re-authentication).
+	// Full reference: docs/mapping/external_apis.md, section FeeCharges.
+	FeeCharges *feeChargesFacade
+
+	// BillingCharges charges the maintenance fee of a period one batch of
+	// accounts per call, and lists and cancels the recorded charges. /v2 only;
+	// the SDK follows the Midaz 4.6.0 contract. Its writes never send
+	// X-Idempotency and the retry layer never resends them (the auth layer
+	// may resend one once after a 401 re-authentication).
+	// Full reference: docs/mapping/external_apis.md, section BillingCharges.
+	BillingCharges *billingChargesFacade
+
+	// Dashboards reads the ledger dashboards: the current position per asset,
+	// the transaction metrics of a window and the daily volume series. Reads
+	// only; the server answers with Cache-Control max-age=60.
+	Dashboards *dashboardsV2Facade
 }
 
 // newV1Services wires every V1 ledger accessor over one plane client.
@@ -214,33 +269,41 @@ func newV1Services(ledger *genledger.ClientWithResponses, enableIdempotency bool
 		TransactionRoutes: newTransactionRoutesFacade(ledger, enableIdempotency),
 		Transactions:      newTransactionsFacade(ledger, enableIdempotency),
 		MetadataIndexes:   newMetadataIndexesFacade(ledger, enableIdempotency),
+		Dashboards:        newDashboardsFacade(ledger),
 	}
 }
 
 // newV2Services wires every V2 ledger accessor over one plane client.
 func newV2Services(ledger *genledger.ClientWithResponses, enableIdempotency bool) V2Services {
 	return V2Services{
-		Organizations:       newOrganizationsV2Facade(ledger, enableIdempotency),
-		Ledgers:             newLedgersV2Facade(ledger, enableIdempotency),
-		Accounts:            newAccountsV2Facade(ledger, enableIdempotency),
-		AccountTypes:        newAccountTypesV2Facade(ledger, enableIdempotency),
-		Assets:              newAssetsV2Facade(ledger, enableIdempotency),
-		Balances:            newBalancesV2Facade(ledger, enableIdempotency),
-		Operations:          newOperationsV2Facade(ledger, enableIdempotency),
-		Portfolios:          newPortfoliosV2Facade(ledger, enableIdempotency),
-		Segments:            newSegmentsV2Facade(ledger, enableIdempotency),
-		OperationRoutes:     newOperationRoutesV2Facade(ledger, enableIdempotency),
-		TransactionRoutes:   newTransactionRoutesV2Facade(ledger, enableIdempotency),
-		Transactions:        newTransactionsV2Facade(ledger, enableIdempotency),
-		MetadataIndexes:     newMetadataIndexesV2Facade(ledger, enableIdempotency),
-		Holders:             newHoldersFacade(ledger, enableIdempotency),
-		Instruments:         newInstrumentsFacade(ledger, enableIdempotency),
-		Encryption:          newEncryptionFacade(ledger, enableIdempotency),
-		Composition:         newCompositionFacade(ledger, enableIdempotency),
-		ProtectionAudit:     newAuditFacade(ledger),
-		BillingPackages:     newBillingPackagesFacade(ledger, enableIdempotency),
-		FeePackages:         newFeePackagesFacade(ledger, enableIdempotency),
-		FeeEstimates:        newFeeEstimateFacade(ledger),
-		BillingCalculations: newBillingCalculateFacade(ledger),
+		Organizations:                 newOrganizationsV2Facade(ledger, enableIdempotency),
+		Ledgers:                       newLedgersV2Facade(ledger, enableIdempotency),
+		Accounts:                      newAccountsV2Facade(ledger, enableIdempotency),
+		AccountTypes:                  newAccountTypesV2Facade(ledger, enableIdempotency),
+		Assets:                        newAssetsV2Facade(ledger, enableIdempotency),
+		Balances:                      newBalancesV2Facade(ledger, enableIdempotency),
+		Operations:                    newOperationsV2Facade(ledger, enableIdempotency),
+		Portfolios:                    newPortfoliosV2Facade(ledger, enableIdempotency),
+		Segments:                      newSegmentsV2Facade(ledger, enableIdempotency),
+		OperationRoutes:               newOperationRoutesV2Facade(ledger, enableIdempotency),
+		TransactionRoutes:             newTransactionRoutesV2Facade(ledger, enableIdempotency),
+		OrganizationOperationRoutes:   newOrganizationOperationRoutesV2Facade(ledger, enableIdempotency),
+		OrganizationTransactionRoutes: newOrganizationTransactionRoutesV2Facade(ledger, enableIdempotency),
+		Transactions:                  newTransactionsV2Facade(ledger, enableIdempotency),
+		MetadataIndexes:               newMetadataIndexesV2Facade(ledger, enableIdempotency),
+		Holders:                       newHoldersFacade(ledger, enableIdempotency),
+		Instruments:                   newInstrumentsFacade(ledger, enableIdempotency),
+		Encryption:                    newEncryptionFacade(ledger, enableIdempotency),
+		Composition:                   newCompositionFacade(ledger, enableIdempotency),
+		ProtectionAudit:               newAuditFacade(ledger),
+		BillingPackages:               newBillingPackagesFacade(ledger, enableIdempotency),
+		FeePackages:                   newFeePackagesFacade(ledger, enableIdempotency),
+		FeeEstimates:                  newFeeEstimateFacade(ledger),
+		BillingCalculations:           newBillingCalculateFacade(ledger),
+		AccountPlans:                  newAccountPlansFacade(ledger),
+		FeeDebts:                      newFeeDebtsFacade(ledger, enableIdempotency),
+		FeeCharges:                    newFeeChargesFacade(ledger, enableIdempotency),
+		BillingCharges:                newBillingChargesFacade(ledger),
+		Dashboards:                    newDashboardsV2Facade(ledger),
 	}
 }

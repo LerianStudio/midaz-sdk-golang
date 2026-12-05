@@ -155,6 +155,26 @@ func (input *FeeEstimateInput) WithTransactionDate(date string) *FeeEstimateInpu
 type FeeEstimateResponse struct {
 	Message     string             `json:"message"`
 	FeesApplied *FeeEstimateResult `json:"feesApplied"`
+
+	// Fees is the list of fees the estimate evaluated, in the shape of the
+	// items of a transaction's fee list. It is nil when the response did not
+	// carry the fees key, which the Midaz 4.6.0 contract always sends; the
+	// expected case is a server that predates that contract. It is non-nil
+	// with no items when the estimate evaluated no fee, for example when the
+	// package bounds exclude the amount.
+	Fees *FeeEstimateFees `json:"fees,omitempty"`
+}
+
+// FeeEstimateFees is the fee list of an estimate: only the items. An estimate
+// posts and records nothing, so unlike TransactionFees it carries no
+// transactionId, recorded or available. Every item has source package, since
+// an estimate does not evaluate account plans, and an outcome of charged or
+// exempt; an item never carries Collected, Deferred or FeeDebtIDs, which only a
+// direct create knows.
+type FeeEstimateFees struct {
+	// Items holds one entry per fee of the package the estimate evaluated, in
+	// evaluation order.
+	Items []TransactionFeeItem `json:"items"`
 }
 
 // FeeEstimateResult is the fee-adjusted projection returned when rules matched.

@@ -176,6 +176,14 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 		}},
 
 		// --- V2 ledger surface ---
+		{"organization operation routes", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationOperationRoutes.Get(ctx, "org-1", "")
+			return err
+		}},
+		{"organization transaction routes", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationTransactionRoutes.Get(ctx, "org-1", "")
+			return err
+		}},
 		{"holders", "id", func(ctx context.Context, c *Client) error {
 			_, err := c.V2.Holders.Get(ctx, "org-1", "")
 			return err
@@ -214,6 +222,54 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 				&models.BillingCalculateInput{})
 			return err
 		}},
+		{"account plans", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.AccountPlans.Get(ctx, "org-1", "led-1", "")
+			return err
+		}},
+		{"account plan assignments", "accountID", func(ctx context.Context, c *Client) error {
+			return c.V2.AccountPlans.Unassign(ctx, "org-1", "led-1", "")
+		}},
+		{"fee debts listing", "ledgerID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeDebts.List(ctx, "org-1", "", models.FeeDebtsListOpts{})
+			return err
+		}},
+		{"fee debts", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeDebts.Get(ctx, "org-1", "led-1", "")
+			return err
+		}},
+		{"fee debt collection", "orgID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeDebts.Collect(ctx, "", "led-1", models.NewCollectFeeDebtsInput("@debtor"))
+			return err
+		}},
+		{"fee charges listing", "accountID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeCharges.List(ctx, "org-1", "led-1", "", models.FeeChargesListOpts{})
+			return err
+		}},
+		{"fee charges", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeCharges.Get(ctx, "org-1", "led-1", "acc-1", "")
+			return err
+		}},
+		{"fee charge", "accountID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeCharges.Charge(ctx, "org-1", "led-1", "",
+				models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("k-1"))
+			return err
+		}},
+		{"fee charge cancel", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.FeeCharges.Cancel(ctx, "org-1", "led-1", "acc-1", "")
+			return err
+		}},
+		{"billing charges listing", "ledgerID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.BillingCharges.List(ctx, "org-1", "", models.BillingChargesListOpts{Period: "2026-11"})
+			return err
+		}},
+		{"billing charge", "orgID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.BillingCharges.Charge(ctx, "", "led-1", models.NewChargeBillingInput("2026-11"))
+			return err
+		}},
+		{"billing charge cancel", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.BillingCharges.Cancel(ctx, "org-1", "led-1", "")
+			return err
+		}},
 
 		// --- Tracer surface ---
 		{"rules", "id", func(ctx context.Context, c *Client) error {
@@ -235,15 +291,19 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 			return err
 		}},
 		{"reservation transition by transaction", "transactionID", func(ctx context.Context, c *Client) error {
-			_, err := c.Reservations.ConfirmByTransaction(ctx, "")
+			_, err := c.Reservations.ConfirmByTransaction(ctx, "") //nolint:staticcheck // SA1019: this row proves the deprecated Reservations accessor still refuses an empty path id locally; it must keep calling it until the 7.0 removal.
 			return err
 		}},
 		{"validations", "id", func(ctx context.Context, c *Client) error {
 			_, err := c.Validations.Get(ctx, "")
 			return err
 		}},
+		{"validation reservations", "validationID", func(ctx context.Context, c *Client) error {
+			_, err := c.Validations.ListReservations(ctx, "")
+			return err
+		}},
 		{"reservations", "id", func(ctx context.Context, c *Client) error {
-			_, err := c.Reservations.Confirm(ctx, "")
+			_, err := c.Reservations.Confirm(ctx, "") //nolint:staticcheck // SA1019: this row proves the deprecated Reservations accessor still refuses an empty path id locally; it must keep calling it until the 7.0 removal.
 			return err
 		}},
 		{"audit events", "id", func(ctx context.Context, c *Client) error {

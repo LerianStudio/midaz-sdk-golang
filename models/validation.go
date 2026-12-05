@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 	"github.com/shopspring/decimal"
 )
@@ -220,6 +221,10 @@ type ValidationResponse struct {
 // carries the party contexts and the decimal Amount the verdict was computed
 // against. Mirrors the generated gentracer.TransactionValidation with money as
 // decimal.Decimal.
+//
+// The decision fields (Outcome, InstructionSource, Policies, Sources) and the
+// ledger identity (OrganizationID, LedgerID, TransactionID) arrived with Tracer
+// 4.6.0. A server that does not send them leaves them at the zero value.
 type TransactionValidation struct {
 	// ValidationID is the record identity (UUID).
 	ValidationID string `json:"validationId"`
@@ -227,11 +232,42 @@ type TransactionValidation struct {
 	// RequestID is the caller-supplied idempotency key (UUID).
 	RequestID string `json:"requestId"`
 
+	// OrganizationID is the Midaz organization of the transaction a reservation
+	// decided on (UUID). Absent for a validation or rules-only request, and for
+	// records written before the ledger sent it.
+	OrganizationID *string `json:"organizationId,omitempty"`
+
+	// LedgerID is the Midaz ledger of the transaction a reservation decided on
+	// (UUID). Absent for a validation or rules-only request, and for records
+	// written before the ledger sent it.
+	LedgerID *string `json:"ledgerId,omitempty"`
+
+	// TransactionID is the ledger transaction a reservation decided on (UUID).
+	// Absent for a rules-only evaluation.
+	TransactionID *string `json:"transactionId,omitempty"`
+
 	// Decision is the verdict (ALLOW, DENY, REVIEW).
 	Decision string `json:"decision"`
 
 	// Reason is the human-readable explanation for the decision.
 	Reason string `json:"reason"`
+
+	// Outcome is the effect the caller obeyed (REFUSE or PROCEED). Absent for a
+	// record a decision did not write.
+	Outcome *string `json:"outcome,omitempty"`
+
+	// InstructionSource is where the instructions came from: BINDING, or
+	// FALLBACK when at least one control used the caller's fallback mode. Absent
+	// for a record a decision did not write.
+	InstructionSource *string `json:"instructionSource,omitempty"`
+
+	// Policies is the evaluation of every policy, per control. Absent for a
+	// record a decision did not write and for a request a partner made.
+	Policies []PolicyEvaluation `json:"policies,omitempty"`
+
+	// Sources is the outcome per source of a reserve with more than one source.
+	// Absent for any other record and for a request a partner made.
+	Sources []ValidationSource `json:"sources,omitempty"`
 
 	// Amount is the evaluated transaction amount as exact decimal money.
 	Amount decimal.Decimal `json:"amount"`
@@ -239,7 +275,12 @@ type TransactionValidation struct {
 	// Asset is the ISO-4217 asset code.
 	Asset string `json:"asset"`
 
-	// TransactionType is the transaction type (e.g. CARD, WIRE, PIX).
+	// Scheme is the payment scheme of the validated transaction (e.g. PIX).
+	// Empty when the server does not send it.
+	Scheme string `json:"scheme"`
+
+	// TransactionType is the transaction type (e.g. CARD, WIRE, PIX). The
+	// server sends the same value as Scheme under this former name.
 	TransactionType string `json:"transactionType"`
 
 	// SubType is the optional transaction sub-type.
@@ -288,9 +329,27 @@ type TransactionValidation struct {
 // ValidationSummary is one item in the validations cursor list: a compact stored
 // verdict with the account/segment/portfolio identity as bare UUID strings and
 // the decimal Amount. Mirrors the generated gentracer.ValidationSummary.
+//
+// The decision fields (Outcome, InstructionSource, Policies, Sources) and the
+// ledger identity (OrganizationID, LedgerID, TransactionID) arrived with Tracer
+// 4.6.0. A server that does not send them leaves them at the zero value.
 type ValidationSummary struct {
 	// ValidationID is the record identity (UUID).
 	ValidationID string `json:"validationId"`
+
+	// OrganizationID is the Midaz organization of the transaction a reservation
+	// decided on (UUID). Absent for a validation or rules-only request, and for
+	// records written before the ledger sent it.
+	OrganizationID *string `json:"organizationId,omitempty"`
+
+	// LedgerID is the Midaz ledger of the transaction a reservation decided on
+	// (UUID). Absent for a validation or rules-only request, and for records
+	// written before the ledger sent it.
+	LedgerID *string `json:"ledgerId,omitempty"`
+
+	// TransactionID is the ledger transaction a reservation decided on (UUID).
+	// Absent for a rules-only evaluation.
+	TransactionID *string `json:"transactionId,omitempty"`
 
 	// AccountID is the account the verdict applied to (UUID).
 	AccountID string `json:"accountId"`
@@ -313,7 +372,29 @@ type ValidationSummary struct {
 	// Reason is the human-readable explanation for the decision.
 	Reason string `json:"reason"`
 
-	// TransactionType is the transaction type (e.g. CARD, WIRE, PIX).
+	// Outcome is the effect the caller obeyed (REFUSE or PROCEED). Absent for a
+	// record a decision did not write.
+	Outcome *string `json:"outcome,omitempty"`
+
+	// InstructionSource is where the instructions came from: BINDING, or
+	// FALLBACK when at least one control used the caller's fallback mode. Absent
+	// for a record a decision did not write.
+	InstructionSource *string `json:"instructionSource,omitempty"`
+
+	// Policies is the evaluation of every policy, per control. Absent for a
+	// record a decision did not write and for a request a partner made.
+	Policies []PolicyEvaluation `json:"policies,omitempty"`
+
+	// Sources is the outcome per source of a reserve with more than one source.
+	// Absent for any other record and for a request a partner made.
+	Sources []ValidationSource `json:"sources,omitempty"`
+
+	// Scheme is the payment scheme of the validated transaction (e.g. PIX).
+	// Empty when the server does not send it.
+	Scheme string `json:"scheme"`
+
+	// TransactionType is the transaction type (e.g. CARD, WIRE, PIX). The
+	// server sends the same value as Scheme under this former name.
 	TransactionType string `json:"transactionType"`
 
 	// MatchedRuleIDs are the rules that matched (UUID strings).
@@ -361,16 +442,89 @@ type LimitUsageDetail struct {
 	Skipped *bool `json:"skipped,omitempty"`
 }
 
+// PolicyEvaluation is the evaluation of one policy in a stored validation, with
+// the verdict of each control it ran. Mirrors the generated
+// gentracer.PolicyEvaluation.
+type PolicyEvaluation struct {
+	// PolicyID is the evaluated policy. Empty for the active rules and limits
+	// evaluated as one.
+	PolicyID string `json:"policyId"`
+
+	// Revision is the revision of the evaluated policy. Zero for the active
+	// rules and limits evaluated as one.
+	Revision int `json:"revision"`
+
+	// Controls is the evaluation of each control of the policy.
+	Controls []ControlEvaluation `json:"controls"`
+}
+
+// ControlEvaluation is the evaluation of one control (RULES or LIMITS) inside a
+// policy. Mirrors the generated gentracer.ControlEvaluation, with the ids as
+// plain strings.
+type ControlEvaluation struct {
+	// Control is the control evaluated: RULES or LIMITS.
+	Control string `json:"control"`
+
+	// Verdict is what the control decided: ALLOW, DENY, REVIEW or NOT_EVALUATED.
+	Verdict string `json:"verdict"`
+
+	// Instruction is what the caller does with the verdict: ENFORCE, ADVISORY,
+	// AUDIT or OFF.
+	Instruction string `json:"instruction"`
+
+	// Effect is this control's contribution: REFUSE when the instruction is
+	// ENFORCE and the verdict is DENY or REVIEW, PROCEED otherwise.
+	Effect string `json:"effect"`
+
+	// DecidedBy are the rules (RULES control) or limits (LIMITS control) that
+	// produced the verdict (UUID strings).
+	DecidedBy []string `json:"decidedBy"`
+
+	// BindingID is the binding that decided the instruction. Absent when it came
+	// from the fallback mode.
+	BindingID *string `json:"bindingId,omitempty"`
+}
+
+// ValidationSource is the outcome for one source of a reserve with more than
+// one source. Amount is exact decimal money (a quoted string on the wire),
+// NEVER float. Mirrors the generated gentracer.ValidationSource.
+type ValidationSource struct {
+	// AccountID is the source account. Empty for the entry that groups the
+	// external legs.
+	AccountID string `json:"accountId"`
+
+	// AccountType is the optional source account type.
+	AccountType *string `json:"accountType,omitempty"`
+
+	// SegmentID is the optional segment of the source.
+	SegmentID *string `json:"segmentId,omitempty"`
+
+	// PortfolioID is the optional portfolio of the source.
+	PortfolioID *string `json:"portfolioId,omitempty"`
+
+	// Amount is the source amount as exact decimal money.
+	Amount decimal.Decimal `json:"amount"`
+
+	// Decision is the optional verdict for this source (ALLOW, DENY, REVIEW).
+	Decision *string `json:"decision,omitempty"`
+
+	// MatchedRuleIDs are the rules that matched for this source (UUID strings).
+	MatchedRuleIDs []string `json:"matchedRuleIds,omitempty"`
+
+	// ExceededLimitIDs are the limits this source exceeded (UUID strings).
+	ExceededLimitIDs []string `json:"exceededLimitIds,omitempty"`
+}
+
 // ValidationsListOpts is the typed options struct for the validations cursor
 // list. It embeds CursorListOpts for the shared cursor/sort-order/date fields,
 // adds SortBy, and attaches a typed Filters sub-struct.
 //
 // Unlike the rules and limits lists, this endpoint HAS native start_date/end_date
 // query slots, so date filtering IS supported. But the tracer server strict-parses
-// those dates as RFC3339 — diverging from the ledger plane's YYYY-MM-DD — so
-// Validate uses ValidateCursorListOptsRFC3339Dates (not the plain
-// ValidateCursorListOpts, and not the NoDates variant). Callers must pass RFC3339
-// (e.g. 2026-01-01T00:00:00Z), never a bare date.
+// those dates as RFC3339 — diverging from the ledger plane, which also takes a
+// bare YYYY-MM-DD — so Validate uses ValidateCursorListOptsRFC3339Dates (not
+// the plain ValidateCursorListOpts, and not the NoDates variant). Callers must
+// pass RFC3339 (e.g. 2026-01-01T00:00:00Z), never a bare date.
 type ValidationsListOpts struct {
 	CursorListOpts
 
@@ -391,15 +545,42 @@ type ValidationsFilters struct {
 	ExceededLimitID string
 	SegmentID       string
 	PortfolioID     string
-	TransactionType string
+	TransactionType string // sent as transaction_type; the server reads it as the former name of Scheme, and when both are sent they must carry the same value
+
+	// Scheme narrows to a payment scheme (e.g. PIX), sent as the scheme query
+	// parameter verbatim; the server trims, upper-cases and validates it, and
+	// refuses a value out of its format. When TransactionType is also sent,
+	// both must carry the same value. Empty means no filter.
+	Scheme string
+
+	// TransactionID narrows to the validations a reservation decided on for that
+	// ledger transaction, sent as transaction_id. It MUST be a UUID in its
+	// 36-character hyphenated form (either letter case); Validate refuses any
+	// other value before the request is sent. Empty means no filter.
+	TransactionID string
 }
 
 // Validate enforces the shared cursor-list preconditions (limit bounds, sort
 // direction, date range). Date filtering IS supported here — the generated
 // ListValidationsParams has native start_date/end_date slots — but the tracer
 // server strict-parses those as RFC3339, so this defers to
-// ValidateCursorListOptsRFC3339Dates (diverging from the ledger plane's
-// YYYY-MM-DD). Filter values are passed through; the server validates them.
+// ValidateCursorListOptsRFC3339Dates (diverging from the ledger plane, which
+// also takes a bare YYYY-MM-DD). Filters.TransactionID, when set, must be a
+// UUID. The other
+// filter values are passed through; the server validates them.
 func (o ValidationsListOpts) Validate() error {
-	return ValidateCursorListOptsRFC3339Dates("ValidationsListOpts.Validate", o.CursorListOpts)
+	const operation = "ValidationsListOpts.Validate"
+
+	if err := ValidateCursorListOptsRFC3339Dates(operation, o.CursorListOpts); err != nil {
+		return err
+	}
+
+	// Filled is tested without trimming, as on the other filters: a value of
+	// only spaces is a value the caller set, and it is not a UUID.
+	if o.Filters.TransactionID != "" && !validation.IsValidUUID(o.Filters.TransactionID) {
+		return sdkerrors.NewValidationError(operation,
+			"TransactionID must be a valid UUID", fmt.Errorf("got %q", o.Filters.TransactionID))
+	}
+
+	return nil
 }

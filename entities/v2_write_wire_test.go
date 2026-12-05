@@ -5,12 +5,18 @@ package entities
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/google/uuid"
+
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
@@ -792,6 +798,52 @@ func TestV2WriteDecodesTheResourceTheServerReturned(t *testing.T) {
 	}
 }
 
+// TestV2OperationRouteWritesAccountingActions pins both ends of a V2 operation
+// route write that carries block, unblock or crossLedger: the exact body that
+// left, and every action of the route that came back.
+func TestV2OperationRouteWritesAccountingActions(t *testing.T) {
+	base := "/v2/organizations/" + v2Org + "/ledgers/" + v2Ledger + "/operation-routes"
+
+	for _, sc := range operationRouteWriteScenarios() {
+		t.Run(sc.name, func(t *testing.T) {
+			var method, path, body string
+
+			wantMethod, wantPath, status := http.MethodPost, base, http.StatusCreated
+			if sc.update != nil {
+				wantMethod, wantPath, status = http.MethodPatch, base+"/"+sc.wantID, http.StatusOK
+			}
+
+			srv := routeWriteServer(t, &method, &path, &body, "application/json", status, sc.response)
+			facade := newOperationRoutesV2Facade(newTestLedgerClient(t, srv), true)
+
+			var (
+				route *models.OperationRoute
+				err   error
+			)
+
+			if sc.update != nil {
+				route, err = facade.Update(context.Background(), v2Org, v2Ledger, sc.wantID, sc.update)
+			} else {
+				route, err = facade.Create(context.Background(), v2Org, v2Ledger, sc.create)
+			}
+
+			if err != nil {
+				t.Fatalf("write: %v", err)
+			}
+
+			if method != wantMethod || path != wantPath {
+				t.Fatalf("write req = %s %s, want %s %s", method, path, wantMethod, wantPath)
+			}
+
+			if body != sc.wantBody {
+				t.Fatalf("body = %q, want exactly %q", body, sc.wantBody)
+			}
+
+			assertOperationRouteActions(t, route, sc.wantID, sc.want)
+		})
+	}
+}
+
 // TestV2WriteStampsIdempotencyOnTheWire is the replay guard, asserted where it
 // is actually observable: the header on the request.
 //
@@ -886,4 +938,482 @@ func derefString(v *string) string {
 	}
 
 	return *v
+}
+
+// capturedCreateTransactionRouteRequestJSON and
+// capturedClearOptionalRoutesRequestJSON are the bodies sent to a local Midaz
+// ledger on 2026-12-02 by the captures tr-org-criacao-com-alias-e-opcional and
+// tr-org-edicao-limpa-opcionais, which the server answered with 201 and 200.
+// The SDK's key order differs from the capture's, so the create body is
+// compared as JSON, not as bytes.
+const (
+	capturedCreateTransactionRouteRequestJSON = `{"title":"Pix out","description":"Pix out route","alias":"pix_out",` +
+		`"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"],` +
+		`"optionalOperationRoutes":["01a23816-8833-7057-9388-76cc64f4bb0d"],"metadata":{"channel":"pix"}}`
+	capturedClearOptionalRoutesRequestJSON = `{"title":"Pix out edited","optionalOperationRoutes":[]}`
+)
+
+// sameJSON reports whether two JSON documents decode to the same value.
+func sameJSON(t *testing.T, got, want string) bool {
+	t.Helper()
+
+	var gotValue, wantValue any
+
+	if err := json.Unmarshal([]byte(got), &gotValue); err != nil {
+		t.Fatalf("decode %q: %v", got, err)
+	}
+
+	if err := json.Unmarshal([]byte(want), &wantValue); err != nil {
+		t.Fatalf("decode %q: %v", want, err)
+	}
+
+	return reflect.DeepEqual(gotValue, wantValue)
+}
+
+// v2LedgerTransactionRoutesPath is the /v2 by-ledger transaction-route
+// collection path of the shared fixture ids.
+const v2LedgerTransactionRoutesPath = "/v2/organizations/" + v2Org + "/ledgers/" + v2Ledger + "/transaction-routes"
+
+// TestV2TransactionRouteWritesAliasAndOptionalRoutes pins both ends of a /v2
+// transaction-route write by ledger that carries alias and optional operation
+// routes: the exact body that left, the same document the live ledger accepted,
+// and the route that came back.
+func TestV2TransactionRouteWritesAliasAndOptionalRoutes(t *testing.T) {
+	t.Run("opcionais-na-criacao e alias-na-criacao", testV2TransactionRouteCreateWithAliasAndOptionalRoutes)
+
+	t.Run("opcionais-limpas-na-edicao", testV2TransactionRouteUpdateClearsOptionalRoutes)
+
+	t.Run("edicao-so-de-alias-aceita", testV2TransactionRouteUpdateOnlyAlias)
+}
+
+// testV2TransactionRouteCreateWithAliasAndOptionalRoutes is the "opcionais-na-criacao e alias-na-criacao" case of TestV2TransactionRouteWritesAliasAndOptionalRoutes.
+func testV2TransactionRouteCreateWithAliasAndOptionalRoutes(t *testing.T) {
+	const want = `{"title":"Pix out","description":"Pix out route","metadata":{"channel":"pix"},` +
+		`"operationRoutes":["01a23816-880d-7b1c-9b81-97ab3ad63228","01a23816-881e-7b9d-80c8-c9998d7fcf42"],` +
+		`"alias":"pix_out","optionalOperationRoutes":["01a23816-8833-7057-9388-76cc64f4bb0d"]}`
+
+	var method, path, body string
+
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusCreated, capturedCreatedTransactionRouteJSON)
+
+	input := models.NewCreateTransactionRouteInput("Pix out", "Pix out route",
+		[]string{capturedSourceOperationRoute, capturedDestinationOpRoute}).
+		WithMetadata(map[string]any{"channel": "pix"}).
+		WithAlias("pix_out").
+		WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(capturedOptionalOpRoute)})
+
+	route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).Create(context.Background(), v2Org, v2Ledger, input)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if method != http.MethodPost || path != v2LedgerTransactionRoutesPath {
+		t.Fatalf("create req = %s %s, want POST %s", method, path, v2LedgerTransactionRoutesPath)
+	}
+
+	if body != want {
+		t.Fatalf("body = %q, want exactly %q", body, want)
+	}
+
+	if !sameJSON(t, body, capturedCreateTransactionRouteRequestJSON) {
+		t.Fatalf("body = %q, want the document the ledger accepted: %q", body, capturedCreateTransactionRouteRequestJSON)
+	}
+
+	if route.Alias != "pix_out" || len(route.OptionalOperationRoutes) != 1 ||
+		route.OptionalOperationRoutes[0].ID.String() != capturedOptionalOpRoute {
+		t.Fatalf("Create returned alias %q and optional routes %+v, want pix_out and %s",
+			route.Alias, route.OptionalOperationRoutes, capturedOptionalOpRoute)
+	}
+}
+
+// testV2TransactionRouteUpdateClearsOptionalRoutes is the "opcionais-limpas-na-edicao" case of TestV2TransactionRouteWritesAliasAndOptionalRoutes.
+func testV2TransactionRouteUpdateClearsOptionalRoutes(t *testing.T) {
+	var method, path, body string
+
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedClearedTransactionRouteJSON)
+
+	input := models.NewUpdateTransactionRouteInput().WithTitle("Pix out edited").WithOptionalOperationRoutes([]uuid.UUID{})
+
+	route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
+		Update(context.Background(), v2Org, v2Ledger, capturedTransactionRouteID, input)
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	if method != http.MethodPatch || path != v2LedgerTransactionRoutesPath+"/"+capturedTransactionRouteID {
+		t.Fatalf("update req = %s %s, want PATCH %s/%s", method, path, v2LedgerTransactionRoutesPath, capturedTransactionRouteID)
+	}
+
+	// The SDK sends the same bytes the live ledger accepted.
+	if body != capturedClearOptionalRoutesRequestJSON {
+		t.Fatalf("body = %q, want exactly %q", body, capturedClearOptionalRoutesRequestJSON)
+	}
+
+	if route.Title != "Pix out edited" || route.Alias != "pix_out" || len(route.OptionalOperationRoutes) != 0 {
+		t.Fatalf("Update returned %+v, want the renamed route with no optional routes", route)
+	}
+}
+
+// testV2TransactionRouteUpdateOnlyAlias is the "edicao-so-de-alias-aceita" case of TestV2TransactionRouteWritesAliasAndOptionalRoutes.
+func testV2TransactionRouteUpdateOnlyAlias(t *testing.T) {
+	var method, path, body string
+
+	srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedClearedTransactionRouteJSON)
+
+	if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
+		Update(context.Background(), v2Org, v2Ledger, capturedTransactionRouteID,
+			models.NewUpdateTransactionRouteInput().WithAlias("pix_out")); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	if body != `{"alias":"pix_out"}` {
+		t.Fatalf("body = %q, want exactly %q", body, `{"alias":"pix_out"}`)
+	}
+}
+
+// The ids a local Midaz ledger served on 2026-12-04 to the link captures of
+// the openspec change accept-transaction-route-link-object (capturas/): one
+// organization, one ledger, three operation routes on the ledger and three on
+// the organization, a route created on the ledger and one on the organization.
+const (
+	linkCapturedOrgID          = "01a24263-7450-7af9-b470-8b4531c17339"
+	linkCapturedLedgerID       = "01a24263-7470-7348-9ea8-5e6300884316"
+	linkCapturedRouteID        = "01a24263-74c8-7b87-b957-627bd681a186"
+	linkCapturedOrgRouteID     = "01a24263-7512-7704-80b5-3c8df7488cbf"
+	linkCapturedSourceRoute    = "01a24263-747b-76c9-8708-cd130f0b0f19"
+	linkCapturedDestRoute      = "01a24263-7490-70e6-9bd5-b18e6c43ea73"
+	linkCapturedFeeRoute       = "01a24263-749b-7992-a5e1-cd76ca7c6bb2"
+	linkCapturedOrgSourceRoute = "01a24263-74a5-79f8-aa71-60a2371c62bc"
+	linkCapturedOrgDestRoute   = "01a24263-74b3-7065-9fab-0fdcabb2f99b"
+	linkCapturedOrgFeeRoute    = "01a24263-74be-77ea-8e97-3f61a1e4abdd"
+)
+
+// capturedLinkCreateRequestJSON is the body sent to
+// POST /v2/organizations/{id}/ledgers/{id}/transaction-routes, byte for byte as
+// the SDK serializes it, by the capture tr-ledger-create-links-corpo-sdk; the
+// ledger answered 201 with capturedLinkCreatedRouteJSON.
+const capturedLinkCreateRequestJSON = `{"title":"Pix out links sdk","description":"Pix out route with links","metadata":null,"operationRoutes":[` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19","alias":"src"},` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73"},` +
+	`{"id":"01a24263-749b-7992-a5e1-cd76ca7c6bb2","alias":"fees","optional":true}]}`
+
+// capturedLinkCreatedRouteJSON is the 201 body of that create: each link with
+// the alias it was given, the id-only link without alias.
+const capturedLinkCreatedRouteJSON = `{"id":"01a24268-cf3c-7924-a892-06a2de19067b","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Pix out links sdk","description":"Pix out route with links","createdAt":"2026-12-04T18:54:54.780597Z","updatedAt":"2026-12-04T18:54:54.780597Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link destination","description":"Link destination description","code":"LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.888049Z","updatedAt":"2026-12-04T18:49:03.888049Z","deletedAt":null},` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link source","description":"Link source description","code":"LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.867443Z","updatedAt":"2026-12-04T18:49:03.867443Z","deletedAt":null,"alias":"src"}],"optionalOperationRoutes":[` +
+	`{"id":"01a24263-749b-7992-a5e1-cd76ca7c6bb2","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link optional fee","description":"Link optional fee description","code":"LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.899625Z","updatedAt":"2026-12-04T18:49:03.899625Z","deletedAt":null,"alias":"fees"}]}`
+
+// capturedLinkUpdateRequestJSON is the body sent to
+// PATCH /v2/organizations/{id}/ledgers/{id}/transaction-routes/{id}, byte for
+// byte as the SDK serializes it, by the capture
+// tr-ledger-update-links-corpo-sdk; the ledger answered 200 with
+// capturedLinkUpdatedRouteJSON. The source link, sent without alias, kept the
+// alias it had, and the optional link, not sent, stayed linked.
+const capturedLinkUpdateRequestJSON = `{"operationRoutes":[` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19"},` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73","alias":"dst"}]}`
+
+// capturedLinkUpdatedRouteJSON is the 200 body of that update.
+const capturedLinkUpdatedRouteJSON = `{"id":"01a24263-74c8-7b87-b957-627bd681a186","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Pix out links","description":"Pix out route with links","createdAt":"2026-12-04T18:49:03.94475Z","updatedAt":"2026-12-04T18:54:54.827565Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link destination","description":"Link destination description","code":"LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.888049Z","updatedAt":"2026-12-04T18:49:03.888049Z","deletedAt":null,"alias":"dst"},` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link source","description":"Link source description","code":"LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.867443Z","updatedAt":"2026-12-04T18:49:03.867443Z","deletedAt":null,"alias":"src"}],"optionalOperationRoutes":[` +
+	`{"id":"01a24263-749b-7992-a5e1-cd76ca7c6bb2","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link optional fee","description":"Link optional fee description","code":"LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.899625Z","updatedAt":"2026-12-04T18:49:03.899625Z","deletedAt":null,"alias":"fees"}]}`
+
+// newCapturedLinksCreateInput is the create the link captures sent: a required
+// link with alias "src", a required id-only link and an optional link with
+// alias "fees".
+func newCapturedLinksCreateInput(title, description, src, dst, fee string) *models.CreateTransactionRouteInput {
+	return models.NewCreateTransactionRouteInput(title, description, nil).WithOperationRouteLinks([]models.TransactionRouteLink{
+		{ID: uuid.MustParse(src), Alias: "src"},
+		{ID: uuid.MustParse(dst)},
+		{ID: uuid.MustParse(fee), Alias: "fees", Optional: true},
+	})
+}
+
+// newCapturedLinksUpdateInput is the update the link captures sent: the source
+// link without alias and the destination link with alias "dst".
+func newCapturedLinksUpdateInput(src, dst string) *models.UpdateTransactionRouteInput {
+	return models.NewUpdateTransactionRouteInput().WithOperationRouteLinks([]models.TransactionRouteLink{
+		{ID: uuid.MustParse(src)},
+		{ID: uuid.MustParse(dst), Alias: "dst"},
+	})
+}
+
+// linkAliases maps the id of each link of route, required or optional, to its
+// alias, prefixing the optional ones with "optional:".
+func linkAliases(route *models.TransactionRoute) map[string]string {
+	aliases := map[string]string{}
+
+	if route == nil {
+		return aliases
+	}
+
+	for _, link := range route.OperationRoutes {
+		aliases[link.ID.String()] = link.Alias
+	}
+
+	for _, link := range route.OptionalOperationRoutes {
+		aliases["optional:"+link.ID.String()] = link.Alias
+	}
+
+	return aliases
+}
+
+// assertLinkAliases checks the link aliases of route against want.
+func assertLinkAliases(t *testing.T, route *models.TransactionRoute, want map[string]string) {
+	t.Helper()
+
+	if got := linkAliases(route); !reflect.DeepEqual(got, want) {
+		t.Fatalf("link aliases = %v, want %v", got, want)
+	}
+}
+
+// TestV2TransactionRouteWritesOperationRouteLinks pins both ends of a /v2
+// transaction-route write by ledger: plain UUIDs, objects and a mixed object
+// list leave as the caller described them, and the route that comes back
+// carries the alias of each link.
+func TestV2TransactionRouteWritesOperationRouteLinks(t *testing.T) {
+	createdAliases := map[string]string{
+		linkCapturedDestRoute: "", linkCapturedSourceRoute: "src", "optional:" + linkCapturedFeeRoute: "fees",
+	}
+
+	creates := []struct {
+		name  string
+		input *models.CreateTransactionRouteInput
+		want  string
+	}{
+		{
+			"create-links-ledger: mixed object list",
+			newCapturedLinksCreateInput("Pix out links sdk", "Pix out route with links", linkCapturedSourceRoute, linkCapturedDestRoute, linkCapturedFeeRoute),
+			capturedLinkCreateRequestJSON,
+		},
+		{
+			"create-links-ledger: objects",
+			models.NewCreateTransactionRouteInput("Pix out links sdk", "Pix out route with links", nil).
+				WithOperationRouteLinks([]models.TransactionRouteLink{
+					{ID: uuid.MustParse(linkCapturedSourceRoute), Alias: "src"},
+					{ID: uuid.MustParse(linkCapturedDestRoute), Alias: "dst"},
+				}),
+			`{"title":"Pix out links sdk","description":"Pix out route with links","metadata":null,` +
+				`"operationRoutes":[{"id":"` + linkCapturedSourceRoute + `","alias":"src"},{"id":"` + linkCapturedDestRoute + `","alias":"dst"}]}`,
+		},
+		{
+			"create-links-ledger: plain UUIDs",
+			models.NewCreateTransactionRouteInput("Pix out links sdk", "Pix out route with links", []string{linkCapturedSourceRoute, linkCapturedDestRoute}).
+				WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(linkCapturedFeeRoute)}),
+			`{"title":"Pix out links sdk","description":"Pix out route with links","metadata":null,` +
+				`"operationRoutes":["` + linkCapturedSourceRoute + `","` + linkCapturedDestRoute + `"],"optionalOperationRoutes":["` + linkCapturedFeeRoute + `"]}`,
+		},
+	}
+
+	for _, tt := range creates {
+		t.Run(tt.name, func(t *testing.T) {
+			var method, path, body string
+
+			srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusCreated, capturedLinkCreatedRouteJSON)
+
+			route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).Create(context.Background(), v2Org, v2Ledger, tt.input)
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+
+			if method != http.MethodPost || path != v2LedgerTransactionRoutesPath {
+				t.Fatalf("create req = %s %s, want POST %s", method, path, v2LedgerTransactionRoutesPath)
+			}
+
+			if body != tt.want {
+				t.Fatalf("body = %q, want exactly %q", body, tt.want)
+			}
+
+			assertLinkAliases(t, route, createdAliases)
+		})
+	}
+
+	t.Run("update-links-enviados", func(t *testing.T) {
+		var method, path, body string
+
+		srv := routeWriteServer(t, &method, &path, &body, "application/json", http.StatusOK, capturedLinkUpdatedRouteJSON)
+
+		route, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).
+			Update(context.Background(), v2Org, v2Ledger, linkCapturedRouteID, newCapturedLinksUpdateInput(linkCapturedSourceRoute, linkCapturedDestRoute))
+		if err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+
+		if method != http.MethodPatch || path != v2LedgerTransactionRoutesPath+"/"+linkCapturedRouteID {
+			t.Fatalf("update req = %s %s, want PATCH %s/%s", method, path, v2LedgerTransactionRoutesPath, linkCapturedRouteID)
+		}
+
+		// The SDK sends the same bytes the live ledger accepted.
+		if body != capturedLinkUpdateRequestJSON {
+			t.Fatalf("body = %q, want exactly %q", body, capturedLinkUpdateRequestJSON)
+		}
+
+		assertLinkAliases(t, route, map[string]string{
+			linkCapturedDestRoute: "dst", linkCapturedSourceRoute: "src", "optional:" + linkCapturedFeeRoute: "fees",
+		})
+	})
+}
+
+// linkWrite is the create or the update of one /v2 transaction-route facade.
+// call sends it with OperationRouteLinks when withLinks is true, and otherwise
+// the same write with plain UUIDs.
+type linkWrite struct {
+	name, method, path string
+	call               func(ctx context.Context, client *genledger.ClientWithResponses, enableIdempotency bool, withLinks bool) error
+}
+
+// transactionRouteLinkWrites is the create and the update of the by-ledger and
+// the by-organization /v2 transaction-route facades.
+func transactionRouteLinkWrites() []linkWrite {
+	createInput := func(withLinks bool) *models.CreateTransactionRouteInput {
+		if withLinks {
+			return newCapturedLinksCreateInput("Pix out links sdk", "Pix out route with links", linkCapturedSourceRoute, linkCapturedDestRoute, linkCapturedFeeRoute)
+		}
+
+		return models.NewCreateTransactionRouteInput("Pix out links sdk", "Pix out route with links", []string{linkCapturedSourceRoute, linkCapturedDestRoute}).
+			WithOptionalOperationRoutes([]uuid.UUID{uuid.MustParse(linkCapturedFeeRoute)})
+	}
+
+	updateInput := func(withLinks bool) *models.UpdateTransactionRouteInput {
+		if withLinks {
+			return newCapturedLinksUpdateInput(linkCapturedSourceRoute, linkCapturedDestRoute)
+		}
+
+		routes := []uuid.UUID{uuid.MustParse(linkCapturedSourceRoute), uuid.MustParse(linkCapturedDestRoute)}
+
+		return &models.UpdateTransactionRouteInput{OperationRoutes: &routes}
+	}
+
+	const orgPath = "/v2/organizations/" + v2Org + "/transaction-routes"
+
+	return []linkWrite{
+		{"V2.TransactionRoutes.Create", http.MethodPost, v2LedgerTransactionRoutesPath,
+			func(ctx context.Context, client *genledger.ClientWithResponses, enable bool, withLinks bool) error {
+				_, err := newTransactionRoutesV2Facade(client, enable).Create(ctx, v2Org, v2Ledger, createInput(withLinks))
+				return err
+			}},
+		{"V2.TransactionRoutes.Update", http.MethodPatch, v2LedgerTransactionRoutesPath + "/" + linkCapturedRouteID,
+			func(ctx context.Context, client *genledger.ClientWithResponses, enable bool, withLinks bool) error {
+				_, err := newTransactionRoutesV2Facade(client, enable).Update(ctx, v2Org, v2Ledger, linkCapturedRouteID, updateInput(withLinks))
+				return err
+			}},
+		{"V2.OrganizationTransactionRoutes.Create", http.MethodPost, orgPath,
+			func(ctx context.Context, client *genledger.ClientWithResponses, enable bool, withLinks bool) error {
+				_, err := newOrganizationTransactionRoutesV2Facade(client, enable).Create(ctx, v2Org, createInput(withLinks))
+				return err
+			}},
+		{"V2.OrganizationTransactionRoutes.Update", http.MethodPatch, orgPath + "/" + linkCapturedRouteID,
+			func(ctx context.Context, client *genledger.ClientWithResponses, enable bool, withLinks bool) error {
+				_, err := newOrganizationTransactionRoutesV2Facade(client, enable).Update(ctx, v2Org, linkCapturedRouteID, updateInput(withLinks))
+				return err
+			}},
+	}
+}
+
+// linkIdempotencyPolicy is one X-Idempotency configuration of a write and
+// the header it must produce.
+type linkIdempotencyPolicy struct {
+	name   string
+	ctx    context.Context
+	enable bool
+	keysOK func([]string) bool
+	want   string
+}
+
+// linkIdempotencyPolicies is the default, the context key and the gate on.
+func linkIdempotencyPolicies() []linkIdempotencyPolicy {
+	return []linkIdempotencyPolicy{
+		{"without a key by default", context.Background(), false, noIdempotencyKey, "the header absent"},
+		{"with the context key", sdkctx.WithIdempotencyKey(context.Background(), "caller-key"), false, callerIdempotencyKey, "exactly caller-key"},
+		{"with idempotency on", context.Background(), true, generatedIdempotencyKey, "one generated key"},
+	}
+}
+
+// TestV2TransactionRouteLinks_Idempotency pins idempotencia-e-reenvio-inalterados:
+// a /v2 transaction-route write with OperationRouteLinks sends or omits
+// X-Idempotency, and is resent or not, exactly as the same write with plain
+// UUIDs.
+func TestV2TransactionRouteLinks_Idempotency(t *testing.T) {
+	for _, policy := range linkIdempotencyPolicies() {
+		for _, write := range transactionRouteLinkWrites() {
+			checkLinkWriteHeaders(t, policy, write)
+		}
+	}
+
+	// A 503 answered once: the retry layer resends a keyed write with the
+	// same key and the same body, and does not resend a keyless one. The links
+	// do not change either outcome.
+	for _, policy := range linkIdempotencyPolicies() {
+		for _, write := range transactionRouteLinkWrites() {
+			t.Run("idempotencia-e-reenvio-inalterados/resend/"+policy.name+"/"+write.name, func(t *testing.T) {
+				checkLinkWriteResend(t, policy, write)
+			})
+		}
+	}
+}
+
+// checkLinkWriteHeaders runs write with plain UUIDs and with links under
+// policy, each as its own subtest, and checks the X-Idempotency it sent.
+func checkLinkWriteHeaders(t *testing.T, policy linkIdempotencyPolicy, write linkWrite) {
+	t.Helper()
+
+	for _, withLinks := range []bool{false, true} {
+		name := "idempotencia-e-reenvio-inalterados/" + policy.name + "/" + write.name + "/plain UUIDs"
+		if withLinks {
+			name = "idempotencia-e-reenvio-inalterados/" + policy.name + "/" + write.name + "/links"
+		}
+
+		t.Run(name, func(t *testing.T) {
+			checkOrgWriteKeys(t, capturedLinkCreatedRouteJSON, write.method, write.path, func(srv *httptest.Server) error {
+				return write.call(policy.ctx, newTestLedgerClient(t, srv), policy.enable, withLinks)
+			}, policy.keysOK, policy.want)
+		})
+	}
+}
+
+// sendLinkWriteAfter503 sends write through a retrying client against a server
+// that answers the first request with 503, and returns every request it got.
+func sendLinkWriteAfter503(t *testing.T, policy linkIdempotencyPolicy, write linkWrite, withLinks bool) []apRequest {
+	t.Helper()
+
+	var calls atomic.Int32
+
+	rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+		if calls.Add(1) == 1 {
+			return http.StatusServiceUnavailable, ""
+		}
+
+		return http.StatusOK, capturedLinkCreatedRouteJSON
+	})
+
+	_ = write.call(policy.ctx, newRetryingTestLedgerClient(t, srv), policy.enable, withLinks)
+
+	return rec.all()
+}
+
+// checkLinkWriteResend checks that write with links is resent after a 503
+// exactly as with plain UUIDs: the same number of attempts, two with a key and
+// one without, each with the first attempt's key and body.
+func checkLinkWriteResend(t *testing.T, policy linkIdempotencyPolicy, write linkWrite) {
+	t.Helper()
+
+	plain, linked := sendLinkWriteAfter503(t, policy, write, false), sendLinkWriteAfter503(t, policy, write, true)
+
+	if len(plain) != len(linked) {
+		t.Fatalf("attempts = %d with links, %d with plain UUIDs, want the same", len(linked), len(plain))
+	}
+
+	keys := linked[0].header.Values(idempotencyHeader)
+	if wantAttempts := map[bool]int{false: 1, true: 2}[!noIdempotencyKey(keys)]; len(linked) != wantAttempts {
+		t.Fatalf("attempts = %d, want %d for keys %q", len(linked), wantAttempts, keys)
+	}
+
+	for i, req := range linked {
+		if got := req.header.Values(idempotencyHeader); !reflect.DeepEqual(got, keys) || req.body != linked[0].body {
+			t.Fatalf("attempt %d sent keys %q and body %q, want the first attempt's %q and %q",
+				i, got, req.body, keys, linked[0].body)
+		}
+	}
 }

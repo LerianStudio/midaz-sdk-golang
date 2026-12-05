@@ -56,6 +56,32 @@ type BillingPackage struct {
 	CreatedAt string  `json:"createdAt"`
 	UpdatedAt string  `json:"updatedAt"`
 	DeletedAt *string `json:"deletedAt,omitempty"`
+
+	// Deferrable reports whether a maintenance package is deferrable: when a
+	// billing charge finds an account without enough balance, the unpaid rest
+	// opens a fee debt instead of refusing the item. The server returns it on
+	// every maintenance package (false when the package is not deferrable) and
+	// never on a volume package, so nil means the server sent no key, which is
+	// distinct from false. The value is fixed at creation:
+	// UpdateBillingPackageInput does not carry it.
+	Deferrable *bool `json:"deferrable,omitempty"`
+
+	// Timezone is the IANA timezone the billing period is cut in: each day, ISO
+	// week and month starts at midnight there. It drives volume packages only; a
+	// maintenance package stores it but no amount or period depends on it. The
+	// server returns it on every package (UTC by default) from Midaz 4.6.0, so
+	// an empty value means an earlier server. The value is fixed at creation:
+	// UpdateBillingPackageInput does not carry it. The tag has no omitempty, so
+	// json.Marshal of a BillingPackage always emits the key, empty when read
+	// from a server before 4.6.0.
+	Timezone string `json:"timezone"`
+
+	// Accounting holds the routes of the maintenance charge transaction: the
+	// transaction route and the operation routes of its debit and credit legs.
+	// Maintenance packages only. Nil means the package has none (or the server
+	// is earlier than Midaz 4.6.0). The value is fixed at creation:
+	// UpdateBillingPackageInput does not carry it.
+	Accounting *AccountPlanAccounting `json:"accounting,omitempty"`
 }
 
 // BillingAccountTarget identifies which accounts a maintenance package targets.
@@ -124,6 +150,30 @@ type CreateBillingPackageInput struct {
 	FeeAmount                *string               `json:"feeAmount,omitempty"`
 	MaintenanceCreditAccount *string               `json:"maintenanceCreditAccount,omitempty"`
 	AccountTarget            *BillingAccountTarget `json:"accountTarget,omitempty"`
+
+	// Deferrable marks a maintenance package as deferrable (see
+	// BillingPackage.Deferrable). Nil omits the key, so the body is the same as
+	// before the field existed. The field belongs to maintenance packages only:
+	// the server refuses a volume package that carries the key, even with false
+	// (400, code 0053). The value is fixed at creation; the billing-package
+	// update does not accept it. The SDK does not check either rule locally.
+	Deferrable *bool `json:"deferrable,omitempty"`
+
+	// Timezone sets the IANA timezone the billing period is cut in (see
+	// BillingPackage.Timezone). Nil omits the key, so the body is the same as
+	// before the field existed and the server picks the zone: every volume
+	// package of a transaction route shares one, so the server takes the
+	// route's zone, or UTC on its first package, and refuses a different one.
+	// The value is fixed at creation. Requires Midaz 4.6.0 or later.
+	Timezone *string `json:"timezone,omitempty"`
+
+	// Accounting sets the routes of the maintenance charge transaction (see
+	// BillingPackage.Accounting). Nil omits the key, so the body is the same as
+	// before the field existed. The field belongs to maintenance packages only:
+	// the server refuses a volume package that carries it (400, code 0053); the
+	// SDK does not check it locally. The value is fixed at creation. Requires
+	// Midaz 4.6.0 or later.
+	Accounting *AccountPlanAccountingInput `json:"accounting,omitempty"`
 }
 
 // NewCreateVolumeBillingPackageInput builds a volume billing-package create
@@ -249,6 +299,45 @@ func (input *CreateBillingPackageInput) WithAccountTarget(target BillingAccountT
 	}
 
 	input.AccountTarget = &target
+
+	return input
+}
+
+// WithDeferrable sets the deferrable flag of a maintenance package, sending the
+// key with the given value. Do not call it on a volume package: the server
+// refuses the key there even with false (400, code 0053). The value is fixed at
+// creation.
+func (input *CreateBillingPackageInput) WithDeferrable(deferrable bool) *CreateBillingPackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Deferrable = &deferrable
+
+	return input
+}
+
+// WithTimezone sets the IANA timezone the billing period is cut in. The value
+// is fixed at creation. Requires Midaz 4.6.0 or later.
+func (input *CreateBillingPackageInput) WithTimezone(timezone string) *CreateBillingPackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Timezone = &timezone
+
+	return input
+}
+
+// WithAccounting sets the routes of the maintenance charge transaction. Do not
+// call it on a volume package: the server refuses the key there (400, code
+// 0053). The value is fixed at creation. Requires Midaz 4.6.0 or later.
+func (input *CreateBillingPackageInput) WithAccounting(accounting AccountPlanAccountingInput) *CreateBillingPackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Accounting = &accounting
 
 	return input
 }

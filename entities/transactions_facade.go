@@ -11,6 +11,7 @@ import (
 	"iter"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
@@ -273,7 +274,7 @@ func (f *transactionsFacade) Commit(ctx context.Context, orgID, ledgerID, transa
 	//nolint:bodyclose // readRawResponse (transactions_facade.go:58) closes resp.Body via defer before returning.
 	resp, body, err := readRawResponse(f.ledger.CommitTransaction(ctx, orgID, ledgerID, transactionID, actionIdempotencyEditors(ctx)...))
 	if err != nil {
-		return nil, errors.NewInternalError(operation, err)
+		return nil, transportErr(operation, err)
 	}
 
 	return decodeOne[models.Transaction](operation, resp.StatusCode, body, resp)
@@ -293,7 +294,7 @@ func (f *transactionsFacade) Revert(ctx context.Context, orgID, ledgerID, transa
 	//nolint:bodyclose // readRawResponse (transactions_facade.go:58) closes resp.Body via defer before returning.
 	resp, body, err := readRawResponse(f.ledger.RevertTransaction(ctx, orgID, ledgerID, transactionID, actionIdempotencyEditors(ctx)...))
 	if err != nil {
-		return nil, errors.NewInternalError(operation, err)
+		return nil, transportErr(operation, err)
 	}
 
 	return decodeOne[models.Transaction](operation, resp.StatusCode, body, resp)
@@ -331,7 +332,7 @@ func (f *transactionsFacade) Cancel(ctx context.Context, orgID, ledgerID, transa
 	//nolint:bodyclose // readRawResponse (transactions_facade.go:58) closes resp.Body via defer before returning.
 	resp, body, err := readRawResponse(f.ledger.CancelTransaction(ctx, orgID, ledgerID, transactionID, actionIdempotencyEditors(ctx)...))
 	if err != nil {
-		return nil, errors.NewInternalError(operation, err)
+		return nil, transportErr(operation, err)
 	}
 
 	if !isSuccess(resp.StatusCode) {
@@ -433,6 +434,9 @@ func (f *transactionsFacade) Get(ctx context.Context, orgID, ledgerID, transacti
 // endpoint is CURSOR-paginated: opts carry a Cursor (never a Page). The
 // generated GetAllTransactionsParams exposes only the cursor/limit/sort/date
 // slots, and the metadata predicate rides as a query-param request editor.
+// Since v4.6.0 it also declares a parent_transaction_id slot, which the facade
+// leaves unset: Filters.ParentTransactionID is refused here and honoured only by
+// V2.Transactions.List.
 //
 // The six transaction filters (asset_code/status/reference/source_account/
 // destination_account/route) are REFUSED here, exactly as on /v2. They never
@@ -472,6 +476,16 @@ func (f *transactionsFacade) List(ctx context.Context, orgID, ledgerID string, o
 		return nil, err
 	}
 
+	// The parent filter is a /v2 list feature in this SDK. Refusing it here,
+	// rather than dropping it, keeps a caller from reading the whole ledger as
+	// the reversals of one transaction. Pages and All call List, so they refuse
+	// it too.
+	if opts.Filters.ParentTransactionID != "" {
+		return nil, errors.NewValidationError(operation,
+			"the /v1 transaction list does not narrow by ParentTransactionID; use V2.Transactions.List, "+
+				"which sends it as parent_transaction_id", nil)
+	}
+
 	//nolint:bodyclose // readList drains and closes the body via readRawResponse.
 	resp, err := f.ledger.GetAllTransactions(ctx, orgID, ledgerID, listTransactionsParams(opts), metadataFilterEditors(opts)...)
 
@@ -479,7 +493,8 @@ func (f *transactionsFacade) List(ctx context.Context, orgID, ledgerID string, o
 }
 
 // Pages yields one cursor page per iteration, advancing by the response
-// next_cursor until it is empty.
+// next_cursor until it is empty. It refuses what List refuses, including
+// Filters.ParentTransactionID; use V2.Transactions.Pages for that filter.
 func (f *transactionsFacade) Pages(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) iter.Seq2[*models.ListResponse[models.Transaction], error] {
 	return func(yield func(*models.ListResponse[models.Transaction], error) bool) {
 		current := opts
@@ -515,14 +530,17 @@ func (f *transactionsFacade) Pages(ctx context.Context, orgID, ledgerID string, 
 }
 
 // All yields every transaction across cursor pages, transparently advancing
-// pagination via the server-issued next_cursor.
+// pagination via the server-issued next_cursor. Like Pages, it refuses
+// Filters.ParentTransactionID; use V2.Transactions.All for that filter.
 func (f *transactionsFacade) All(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) iter.Seq2[models.Transaction, error] {
 	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
 }
 
 // Count returns the number of transactions matching the count-endpoint filters
-// (status/route/date-range). The endpoint is HEAD .../transactions/metrics/count
-// and reports the total in the X-Total-Count header; the count params struct
+// (status/route/date-range); every other filter, Filters.ParentTransactionID
+// included, is refused before the request is sent. The endpoint is HEAD
+// .../transactions/metrics/count and reports the total in the X-Total-Count
+// header; the count params struct
 // mirrors exactly the four filters the endpoint honors, so no editor injection
 // is needed. A missing/blank/non-integer/negative header is an error, never a
 // silent zero.
@@ -535,12 +553,22 @@ func (f *transactionsFacade) All(ctx context.Context, orgID, ledgerID string, op
 // TransactionsListOpts answers "how many transactions today", which a caller
 // reading it as the ledger total will misread — and the number looks plausible.
 //
-// To count any other span, set StartDate and EndDate as YYYY-MM-DD — the SAME
-// format List takes, from the same opts struct. Both bounds name a WHOLE day and
-// both are inclusive: 2026-01-01 to 2026-01-31 counts from the first instant of
-// January 1st through the last instant of January 31st. (The endpoint itself
-// parses RFC3339 rather than YYYY-MM-DD; countTransactionsParams widens the days
-// to the boundary instants, so the caller never carries two date formats.)
+// To count any other span, set StartDate and EndDate in the SAME formats List
+// takes, from the same opts struct: a pure date (YYYY-MM-DD) or a date-time in
+// RFC3339 (with "Z" or an offset), YYYY-MM-DDTHH:MM:SS or YYYY-MM-DD HH:MM:SS,
+// where a value without a zone is read as UTC. The two bounds may use different
+// formats. A pure date names a WHOLE day and both bounds are inclusive:
+// 2026-01-01 to 2026-01-31 counts from the first instant of January 1st through
+// the last instant of January 31st. A date-time bound names that exact instant.
+// On Midaz v4.5.0 and later an end at 00:00:00 or 23:59:59 in its own offset is
+// read as the whole day, so Count agrees with List; a ledger before v4.5.0 reads
+// a date-time end on Count as that exact instant (its lists still widen it), so
+// on those ledgers use a pure-date end to count a whole day.
+// (countTransactionsParams sends every bound as RFC3339, because a Midaz ledger
+// before v4.5.0 accepts only RFC3339 on this endpoint: a pure date is widened to
+// the day boundaries, a zoneless date-time gets "Z" with the same clock, and an
+// RFC3339 value goes as written, never converted to UTC, so the server reads the
+// end's clock in its own offset.)
 //
 // It calls the LOWER-LEVEL raw CountTransactionsByFilters (returning the raw
 // *http.Response) rather than the generated WithResponse variant on purpose: a
@@ -567,8 +595,9 @@ func (f *transactionsFacade) Count(ctx context.Context, orgID, ledgerID string, 
 	return readCount(f.ledger.CountTransactionsByFilters(ctx, orgID, ledgerID, countTransactionsParams(opts)))
 }
 
-// readCount maps a HEAD count response into the total. A transport error becomes
-// an internal error; a nil response with no error is refused for the reason
+// readCount maps a HEAD count response into the total. A transport error goes
+// through transportErr (network or timeout when it is one, internal otherwise);
+// a nil response with no error is refused for the reason
 // errNoResponse gives; a non-2xx decodes the unified RFC 9457 envelope via
 // DecodeProblemJSON (which handles the empty body a HEAD error carries, unlike
 // the generated status-exact parser); a 2xx reads the X-Total-Count header,
@@ -583,7 +612,7 @@ func readCount(resp *http.Response, err error) (int, error) {
 	const operation = "Count"
 
 	if err != nil {
-		return 0, errors.NewInternalError(operation, err)
+		return 0, transportErr(operation, err)
 	}
 
 	if resp == nil {
@@ -638,12 +667,12 @@ func listTransactionsParams(opts models.TransactionsListOpts) *genledger.GetAllT
 
 // The instants a named DAY widens to on the count endpoint.
 //
-// The count endpoint strict-parses its dates as RFC3339
+// A Midaz ledger before v4.5.0 strict-parses the count dates as RFC3339
 // (count_transactions_by_filters.go:57 and 69, time.Parse(time.RFC3339, ...)),
-// while every list on this plane takes YYYY-MM-DD (httputils.go:176). Callers
-// pass ONE opts struct to both, so the SDK keeps ONE caller-facing format —
-// YYYY-MM-DD — and widens it here rather than making the same two fields mean
-// different things depending on which method reads them.
+// while every list on this plane also takes a pure YYYY-MM-DD date and zoneless
+// date-times. Callers pass ONE opts struct to both, so the SDK keeps ONE set of
+// caller-facing formats and widens a pure date here rather than making the same
+// two fields mean different things depending on which method reads them.
 //
 // The chosen instants are the server's own: with no dates at all buildCountFilter
 // fills start = today 00:00:00 UTC and end = today 23:59:59.999999999 UTC
@@ -660,9 +689,12 @@ const (
 // honors (status/route/start_date/end_date). Cursor/limit/sort do not apply to
 // a count. Shared by both surfaces: countTransactionsV2Params delegates here.
 //
-// The date pair arrives as YYYY-MM-DD — opts.Validate() has already proved that,
-// and Count is the only caller — and leaves widened to the day boundaries the
-// endpoint's RFC3339 parser needs.
+// The date pair arrives in a format models.ParseDateRangeBound recognizes —
+// opts.Validate() has already proved that, and Count is the only caller. A pure
+// date leaves widened to the day boundaries above, byte for byte as before; an
+// RFC3339 date-time leaves as written and a zoneless one leaves in RFC3339 with
+// "Z" (see countDateBound), so a ledger that accepts only RFC3339 on this
+// endpoint still parses every bound.
 func countTransactionsParams(opts models.TransactionsListOpts) *genledger.CountTransactionsByFiltersParams {
 	params := &genledger.CountTransactionsByFiltersParams{}
 
@@ -675,14 +707,40 @@ func countTransactionsParams(opts models.TransactionsListOpts) *genledger.CountT
 	}
 
 	if opts.StartDate != "" {
-		params.StartDate = strPtr(opts.StartDate + countStartOfDayUTC)
+		params.StartDate = strPtr(countDateBound(opts.StartDate, countStartOfDayUTC))
 	}
 
 	if opts.EndDate != "" {
-		params.EndDate = strPtr(opts.EndDate + countEndOfDayUTC)
+		params.EndDate = strPtr(countDateBound(opts.EndDate, countEndOfDayUTC))
 	}
 
 	return params
+}
+
+// countDateBound renders one count date bound for the wire. A value that is
+// already RFC3339 (with "Z" or an offset) goes through as written: on Midaz
+// v4.5.0 and later the server reads an end whose clock, in its own offset, shows
+// 00:00:00 or 23:59:59 as the whole day, as List does, and converting the offset
+// would change that clock (a ledger before v4.5.0 reads a date-time end on Count
+// as that exact instant). A zoneless date-time is re-emitted in RFC3339 with "Z" and
+// the same clock, and a pure date gets daySuffix appended, unchanged from the
+// pure-date-only behavior. A value that does not parse (unreachable after
+// opts.Validate()) goes through as written.
+func countDateBound(value, daySuffix string) string {
+	if _, err := time.Parse(time.RFC3339, value); err == nil {
+		return value
+	}
+
+	instant, hasTime, err := models.ParseDateRangeBound(value, false)
+	if err != nil {
+		return value
+	}
+
+	if !hasTime {
+		return value + daySuffix
+	}
+
+	return instant.Format(time.RFC3339Nano)
 }
 
 // applyIdempotency stamps the resolved key/TTL onto a generated create's params

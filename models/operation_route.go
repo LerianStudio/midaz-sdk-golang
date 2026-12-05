@@ -31,7 +31,9 @@ type AccountingEntry struct {
 	Credit *AccountingRubric `json:"credit,omitempty" validate:"omitempty"`
 }
 
-// AccountingEntries groups accounting entries by transaction action type.
+// AccountingEntries groups accounting entries by transaction action type:
+// direct, hold, commit, cancel, revert, overdraft, block, unblock and
+// crossLedger.
 type AccountingEntries struct {
 	Direct    *AccountingEntry `json:"direct,omitempty"`
 	Hold      *AccountingEntry `json:"hold,omitempty"`
@@ -39,6 +41,15 @@ type AccountingEntries struct {
 	Cancel    *AccountingEntry `json:"cancel,omitempty"`
 	Revert    *AccountingEntry `json:"revert,omitempty"`
 	Overdraft *AccountingEntry `json:"overdraft,omitempty"`
+	// Block is the accounting entry for the block action. Requires Midaz v3.8.0 or later.
+	Block *AccountingEntry `json:"block,omitempty"`
+	// Unblock is the accounting entry for the unblock action. Requires Midaz v3.8.0 or later.
+	Unblock *AccountingEntry `json:"unblock,omitempty"`
+	// CrossLedger is the accounting entry for the cross-ledger bridge action.
+	// Requires Midaz v4.1.0 or later. The server only accepts it on a
+	// bidirectional route, with both debit and credit set, and with no other
+	// action on the same route.
+	CrossLedger *AccountingEntry `json:"crossLedger,omitempty"`
 }
 
 // OperationRoute is the SDK-native operation route response type (Track 7E — audit 7.1).
@@ -57,6 +68,15 @@ type OperationRoute struct {
 	CreatedAt            time.Time          `json:"createdAt" example:"2021-01-01T00:00:00Z" format:"date-time"`
 	UpdatedAt            time.Time          `json:"updatedAt" example:"2021-01-01T00:00:00Z" format:"date-time"`
 	DeletedAt            *time.Time         `json:"deletedAt" example:"2021-01-01T00:00:00Z" format:"date-time"`
+
+	// Alias is the alias of the link between a transaction route and this
+	// operation route, not an attribute of the operation route itself. It is
+	// filled only when the operation route is served as a link of a
+	// transaction route, in OperationRoutes or OptionalOperationRoutes, by the
+	// /v2 routes of Midaz v4.5.0 or later. It is empty when the link has no
+	// alias, when the server is older, on every /v1 response, and on the
+	// operation route endpoints.
+	Alias string `json:"alias,omitempty" example:"src"`
 }
 
 // CreateOperationRouteInput is the SDK-native operation route creation payload.

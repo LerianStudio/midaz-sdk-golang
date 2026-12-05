@@ -117,9 +117,9 @@ type HashChainVerificationResult struct {
 //
 // Like the validations list (and unlike rules/limits), this endpoint HAS native
 // start_date/end_date slots AND the tracer server strict-parses them as RFC3339 —
-// diverging from the ledger plane's YYYY-MM-DD — so Validate uses
-// ValidateCursorListOptsRFC3339Dates. Callers must pass RFC3339 (e.g.
-// 2026-01-01T00:00:00Z), never a bare date.
+// diverging from the ledger plane, which also takes a bare YYYY-MM-DD — so
+// Validate uses ValidateCursorListOptsRFC3339Dates. Callers must pass RFC3339
+// (e.g. 2026-01-01T00:00:00Z), never a bare date.
 type AuditEventRecordsListOpts struct {
 	CursorListOpts
 
@@ -145,16 +145,23 @@ type AuditEventRecordFilters struct {
 	AccountID       string
 	SegmentID       string
 	PortfolioID     string
-	TransactionType string
+	TransactionType string // sent as transaction_type; the server reads it as the former name of Scheme, and when both are sent they must carry the same value
 	MatchedRuleID   string
+
+	// Scheme narrows to a payment scheme (e.g. PIX), sent as the scheme query
+	// parameter verbatim; the server trims, upper-cases and validates it, and
+	// refuses a value out of its format. When TransactionType is also sent,
+	// both must carry the same value. Empty means no filter.
+	Scheme string
 }
 
 // Validate enforces the shared cursor-list preconditions (limit bounds, sort
 // direction, date range). Date filtering IS supported here — the generated
 // ListAuditEventsParams has native start_date/end_date slots — but the tracer
 // server strict-parses those as RFC3339, so this defers to
-// ValidateCursorListOptsRFC3339Dates (diverging from the ledger plane's
-// YYYY-MM-DD). Filter values are passed through; the server validates them.
+// ValidateCursorListOptsRFC3339Dates (diverging from the ledger plane, which
+// also takes a bare YYYY-MM-DD). Filter values are passed through; the server
+// validates them.
 func (o AuditEventRecordsListOpts) Validate() error {
 	return ValidateCursorListOptsRFC3339Dates("AuditEventRecordsListOpts.Validate", o.CursorListOpts)
 }

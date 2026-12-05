@@ -74,13 +74,20 @@ func TestVersionGroups_MembershipMatchesServerSurface(t *testing.T) {
 				"Organizations", "Ledgers", "Accounts", "AccountTypes", "Assets",
 				"AssetRates", "Balances", "Operations", "Portfolios", "Segments",
 				"OperationRoutes", "TransactionRoutes", "Transactions", "MetadataIndexes",
+				// Served on /v1 and /v2 from Midaz 4.6.0.
+				"Dashboards",
 			},
 			absent: []string{
 				"Holders", "Instruments", "Encryption", "Composition",
 				"ProtectionAudit", "BillingPackages", "FeePackages", "FeeEstimates",
-				"BillingCalculations",
+				"BillingCalculations", "AccountPlans", "FeeDebts", "FeeCharges",
+				"BillingCharges",
+				// /v1 answers 404 (code 0484) for /v1/organizations/{id}/operation-routes.
+				"OrganizationOperationRoutes",
+				// /v1 answers 404 (code 0484) for /v1/organizations/{id}/transaction-routes.
+				"OrganizationTransactionRoutes",
 			},
-			absentW: "Midaz removed this family from /v1; a V1 accessor for it would 404",
+			absentW: "Midaz removed this family from, or never served it on, /v1; a V1 accessor for it would 404",
 		},
 		{
 			group: "V2",
@@ -92,6 +99,17 @@ func TestVersionGroups_MembershipMatchesServerSurface(t *testing.T) {
 				"Holders", "Instruments", "Encryption", "Composition",
 				"ProtectionAudit", "BillingPackages", "FeePackages", "FeeEstimates",
 				"BillingCalculations",
+				// Served from Midaz 4.4.0 on /v2 only.
+				"AccountPlans",
+				// /v2 only; the SDK follows the Midaz 4.6.0 contract.
+				"FeeDebts",
+				"FeeCharges",
+				"BillingCharges",
+				// Served from Midaz 4.1.0 on /v2 only.
+				"OrganizationOperationRoutes",
+				"OrganizationTransactionRoutes",
+				// Served on /v1 and /v2 from Midaz 4.6.0.
+				"Dashboards",
 			},
 			absent:  []string{"AssetRates"},
 			absentW: "/v2 dropped asset rates; they are V1-only",

@@ -5,6 +5,7 @@ package entities
 
 import (
 	"context"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -350,6 +351,9 @@ var v2ListReads = []struct {
 			return idsOfPage(page, err, func(b models.Balance) string { return b.ID })
 		},
 	},
+	// ops-sort-created-at-v2 and ops-sort-com-outros-filtros: the sort key
+	// travels with the sort direction, limit and type filter, and the page it
+	// returns still decodes.
 	{
 		name: "V2.Operations.ListOperations",
 		wantQuery: map[string]string{
@@ -357,6 +361,7 @@ var v2ListReads = []struct {
 			"start_date": "2025-01-01", "end_date": "2025-01-31",
 			"type": "DEBIT", "direction": "debit",
 			"route_id": v2UUIDB, "route_code": "CASHOUT",
+			"sort_by": "created_at",
 		},
 		page:           `{"items":[{"id":"op-a","amount":{"value":"3"}}],"limit":5,"next_cursor":"cur-out"}`,
 		wantIDs:        []string{"op-a"},
@@ -367,6 +372,7 @@ var v2ListReads = []struct {
 			page, err := newOperationsV2Facade(newTestLedgerClient(t, srv), true).
 				ListOperations(context.Background(), v2Org, v2Ledger, v2Account, models.OperationsListOpts{
 					CursorListOpts: cursorOptsFixture(),
+					SortBy:         models.OperationsSortByCreatedAt,
 					Filters: models.AccountOperationsFilters{
 						Type: "DEBIT", Direction: "debit",
 						RouteID: v2UUIDB, RouteCode: "CASHOUT",
@@ -426,6 +432,33 @@ func TestV2ListDecodesThePageItReceives(t *testing.T) {
 	}
 }
 
+// TestV2OperationRoutesListDeliversAccountingActions asserts that the decoded
+// page reaches the caller with every accounting action of each item, block,
+// unblock and crossLedger included — not only its id.
+func TestV2OperationRoutesListDeliversAccountingActions(t *testing.T) {
+	var method, path string
+
+	srv := readCapturingServer(t, &method, &path, `{"items":[`+operationRouteEightActionsJSON+`,`+operationRouteBridgeJSON+`],"limit":2}`)
+
+	page, err := newOperationRoutesV2Facade(newTestLedgerClient(t, srv), true).
+		List(context.Background(), v2Org, v2Ledger, models.OperationRoutesListOpts{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	wantPath := "/v2/organizations/" + v2Org + "/ledgers/" + v2Ledger + "/operation-routes"
+	if method != http.MethodGet || path != wantPath {
+		t.Fatalf("list req = %s %s, want GET %s", method, path, wantPath)
+	}
+
+	if page == nil || len(page.Items) != 2 {
+		t.Fatalf("List = %+v, want the two routes the server sent", page)
+	}
+
+	assertOperationRouteActions(t, &page.Items[0], operationRouteEightActionsID, wantEightActions)
+	assertOperationRouteActions(t, &page.Items[1], operationRouteBridgeID, wantBridgeActions)
+}
+
 // TestV2ListSendsNoNarrowingWhenTheCallerSetNone is the negative half of the
 // bridge guard: a mapper that emitted a zero value instead of omitting the
 // field narrows a result set the caller asked to see whole. "limit=0" is the
@@ -452,6 +485,15 @@ func TestV2ListSendsNoNarrowingWhenTheCallerSetNone(t *testing.T) {
 			t.Fatalf("%s = %v, want the parameter omitted entirely when unset", key, got)
 		}
 	}
+
+	// ops-sort-ausente-preservado on /v2: an unset sort key sends no sort_by,
+	// and the bridge adds nothing else either.
+	if _, err := newOperationsV2Facade(newTestLedgerClient(t, srv), true).
+		ListOperations(context.Background(), v2Org, v2Ledger, v2Account, models.OperationsListOpts{}); err != nil {
+		t.Fatalf("ListOperations: %v", err)
+	}
+
+	assertExactQuery(t, query, map[string]string{})
 }
 
 // The narrowing every row sets. They are constants rather than per-row values
@@ -515,6 +557,88 @@ func assertNarrowingsOnWire(t *testing.T, got url.Values, want map[string]string
 	}
 }
 
+// assertExactQuery checks the query that left carries exactly the wanted keys
+// and values: nothing missing and nothing extra.
+func assertExactQuery(t *testing.T, got url.Values, want map[string]string) {
+	t.Helper()
+
+	if len(got) != len(want) {
+		t.Fatalf("query = %v, want exactly %v", got, want)
+	}
+
+	for key, value := range want {
+		if got.Get(key) != value {
+			t.Fatalf("%s = %q, want %q (query %v)", key, got.Get(key), value, got)
+		}
+	}
+}
+
+// twoPageServer answers firstPage, which carries nextCursor, until a request
+// sends that cursor back, then answers lastPage. It records the query of every
+// request and fails the test past four requests, so an iterator that never
+// stops fails fast instead of hanging.
+func twoPageServer(t *testing.T, firstPage, lastPage, nextCursor string) (*httptest.Server, *[]url.Values) {
+	t.Helper()
+
+	var queries []url.Values
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		if len(queries) > 4 {
+			t.Fatalf("infinite loop: iterator did not terminate, queries=%v", queries)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Query().Get("cursor") == nextCursor {
+			_, _ = w.Write([]byte(lastPage))
+			return
+		}
+
+		_, _ = w.Write([]byte(firstPage))
+	}))
+
+	t.Cleanup(srv.Close)
+
+	return srv, &queries
+}
+
+// assertEveryPageCarries checks a two-page walk: exactly two requests, each
+// carrying key=value, the second carrying the cursor the first page returned.
+func assertEveryPageCarries(t *testing.T, queries []url.Values, key, value, wantCursor string) {
+	t.Helper()
+
+	if len(queries) != 2 {
+		t.Fatalf("requests = %d, want 2", len(queries))
+	}
+
+	for i, query := range queries {
+		if got := query.Get(key); got != value {
+			t.Fatalf("request %d %s = %q, want %q", i+1, key, got, value)
+		}
+	}
+
+	if got := queries[1].Get("cursor"); got != wantCursor {
+		t.Fatalf("second request cursor = %q, want the first page's next_cursor %q", got, wantCursor)
+	}
+}
+
+// drainSeq walks an iterator to its end and returns the first error it yields.
+// A nil iterator yields nothing, as in CollectAll.
+func drainSeq[T any](seq iter.Seq2[T, error]) error {
+	if seq == nil {
+		return nil
+	}
+
+	for _, err := range seq {
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // assertIDs compares the decoded item ids with the ids the fixture page carries.
 func assertIDs(t *testing.T, got, want []string) {
 	t.Helper()
@@ -547,4 +671,440 @@ func idsOfPage[T any](page *models.ListResponse[T], err error, id func(T) string
 	}
 
 	return ids, page.Pagination, nil
+}
+
+// capturedV2ListByParentJSON is the page a Midaz ledger served on 2026-11-30 to
+// GET /v2/.../transactions?limit=10&parent_transaction_id=<parent>: the one
+// reversal a Revert created. Compacted to one line, otherwise byte for byte.
+const capturedV2ListByParentJSON = `{"items":[{"id":"01a22d8c-36e5-731d-a124-09573faede3b","parentTransactionId":"01a22d8c-33ec-7828-9b9b-85b4684bd764","description":"captura 11067","status":{"code":"APPROVED","description":"APPROVED"},"amount":"1","assetCode":"BRL","debit":["@alice-11067"],"credit":["@external/BRL"],"ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","feesSkipped":false,"tracerSkipped":false,"scheme":"PIX","subType":"instant","createdAt":"2026-11-30T17:41:33.541204Z","updatedAt":"2026-11-30T17:41:33.545382Z","deletedAt":null,"operations":[{"id":"01a22d8c-36eb-7de1-ac3a-813ed4a7a02d","transactionId":"01a22d8c-36e5-731d-a124-09573faede3b","description":"captura 11067","type":"DEBIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"9","onHold":"1","version":13,"overdraftUsed":"0"},"balanceAfter":{"available":"8","onHold":"1","version":14,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-3c22-799d-be08-0dbb3cfb2bac","accountAlias":"@alice-11067","balanceKey":"default","balanceId":"01a22d59-3d13-7406-9bd2-382f676f616a","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"debit","createdAt":"2026-11-30T17:41:33.541204Z","updatedAt":"2026-11-30T17:41:33.545382Z","deletedAt":null,"metadata":{"perna":"credito"}},{"id":"01a22d8c-36eb-7de3-8597-dbafd06e04df","transactionId":"01a22d8c-36e5-731d-a124-09573faede3b","description":"captura 11067","type":"CREDIT","assetCode":"BRL","amount":{"value":"1"},"balance":{"available":"10","onHold":"0","version":12,"overdraftUsed":"0"},"balanceAfter":{"available":"9","onHold":"0","version":13,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a22d59-39c3-7147-9ff1-0e06f5e97839","accountAlias":"@external/BRL","balanceKey":"default","balanceId":"01a22d59-3b8f-791e-af57-ad05aac311b3","organizationId":"01a22d59-360f-7101-a5ab-f40526959073","ledgerId":"01a22d59-37b3-7c57-bd0a-b53f58033dcf","balanceAffected":true,"direction":"credit","createdAt":"2026-11-30T17:41:33.541204Z","updatedAt":"2026-11-30T17:41:33.545382Z","deletedAt":null,"metadata":{"perna":"debito"}}]}],"limit":10}`
+
+// The parent the captured page was filtered by, and the reversal it served.
+const (
+	capturedParentTransactionID   = "01a22d8c-33ec-7828-9b9b-85b4684bd764"
+	capturedReversalTransactionID = "01a22d8c-36e5-731d-a124-09573faede3b"
+)
+
+// TestV2TransactionsListFiltersByParent pins the parent-transaction filter on
+// the /v2 transaction list: it reaches the wire as parent_transaction_id and the
+// served reversal decodes with its parent.
+func TestV2TransactionsListFiltersByParent(t *testing.T) {
+	t.Run("listagem-v2-filtrada-por-pai", func(t *testing.T) {
+		var query url.Values
+
+		srv := queryCapturingServer(t, &query, capturedV2ListByParentJSON)
+
+		opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: capturedParentTransactionID}}
+		opts.Limit = 10
+
+		page, err := newTransactionsV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		if got := query.Get("parent_transaction_id"); got != capturedParentTransactionID {
+			t.Fatalf("parent_transaction_id = %q, want %q", got, capturedParentTransactionID)
+		}
+
+		if len(page.Items) != 1 || page.Items[0].ID != capturedReversalTransactionID ||
+			page.Items[0].ParentTransactionID != capturedParentTransactionID {
+			t.Fatalf("items = %+v, want the served reversal with parentTransactionId %s", page.Items, capturedParentTransactionID)
+		}
+	})
+}
+
+// twoPageParentServer serves two cursor pages and records the
+// parent_transaction_id of every request it receives.
+func twoPageParentServer(t *testing.T, parents *[]string) *httptest.Server {
+	t.Helper()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*parents = append(*parents, r.URL.Query().Get("parent_transaction_id"))
+
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Query().Get("cursor") == "cur-2" {
+			_, _ = w.Write([]byte(`{"items":[{"id":"t-2","amount":"1"}],"limit":1}`))
+			return
+		}
+
+		_, _ = w.Write([]byte(`{"items":[{"id":"t-1","amount":"1"}],"limit":1,"next_cursor":"cur-2"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv
+}
+
+// TestV2TransactionsListIterationKeepsTheParentFilter pins that Pages and All
+// send the parent filter on every page they request.
+func TestV2TransactionsListIterationKeepsTheParentFilter(t *testing.T) {
+	opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: capturedParentTransactionID}}
+
+	iterations := []struct {
+		name string
+		walk func(f *transactionsV2Facade) error
+	}{
+		{"Pages", func(f *transactionsV2Facade) error {
+			return firstSeqError(f.Pages(context.Background(), v2Org, v2Ledger, opts))
+		}},
+		{"All", func(f *transactionsV2Facade) error {
+			return firstSeqError(f.All(context.Background(), v2Org, v2Ledger, opts))
+		}},
+	}
+
+	for _, it := range iterations {
+		t.Run("iteracao-v2-mantem-o-filtro/"+it.name, func(t *testing.T) {
+			var parents []string
+
+			srv := twoPageParentServer(t, &parents)
+
+			if err := it.walk(newTransactionsV2Facade(newTestLedgerClient(t, srv), true)); err != nil {
+				t.Fatalf("%s: %v", it.name, err)
+			}
+
+			if len(parents) != 2 || parents[0] != capturedParentTransactionID || parents[1] != capturedParentTransactionID {
+				t.Fatalf("parent_transaction_id per request = %q, want %s on both pages", parents, capturedParentTransactionID)
+			}
+		})
+	}
+}
+
+// rawQueryServer answers an empty page and records the raw query it received.
+func rawQueryServer(t *testing.T, raw *string) *httptest.Server {
+	t.Helper()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*raw = r.URL.RawQuery
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv
+}
+
+// TestV2TransactionsListUnchangedWithoutParent pins that, without the parent
+// filter, both transaction lists send the query they sent before.
+func TestV2TransactionsListUnchangedWithoutParent(t *testing.T) {
+	// The literal is what origin/develop sends for these opts: the generated
+	// client encodes the query in key order, and the metadata editor re-encodes
+	// it the same way.
+	const want = "cursor=CUR&end_date=2026-01-31&limit=10&metadata.orderId=abc-123&sort_order=desc&start_date=2026-01-01"
+
+	opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{MetadataKey: "orderId", MetadataValue: "abc-123"}}
+	opts.Limit = 10
+	opts.Cursor = "CUR"
+	opts.SortDirection = models.SortDescending
+	opts.StartDate = "2026-01-01"
+	opts.EndDate = "2026-01-31"
+
+	surfaces := []struct {
+		name string
+		list func(srv *httptest.Server) error
+	}{
+		{"V2", func(srv *httptest.Server) error {
+			_, err := newTransactionsV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+			return err
+		}},
+		{"V1", func(srv *httptest.Server) error {
+			_, err := newTransactionsFacade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+			return err
+		}},
+	}
+
+	for _, surface := range surfaces {
+		t.Run("listagem-sem-filtro-inalterada/"+surface.name, func(t *testing.T) {
+			var raw string
+
+			if err := surface.list(rawQueryServer(t, &raw)); err != nil {
+				t.Fatalf("List: %v", err)
+			}
+
+			if raw != want {
+				t.Fatalf("query = %q, want %q", raw, want)
+			}
+		})
+	}
+}
+
+// TestV2TransactionsListSendsDateTimeAsWritten pins that the /v2 transaction
+// list sends a date-time range with the text the caller wrote.
+func TestV2TransactionsListSendsDateTimeAsWritten(t *testing.T) {
+	t.Run("listagem-v2-envia-data-hora-sem-alterar", func(t *testing.T) {
+		var query url.Values
+
+		opts := models.TransactionsListOpts{
+			CursorListOpts: models.CursorListOpts{StartDate: "2026-12-04T20:36:00Z", EndDate: "2026-12-04T20:36:40Z"},
+		}
+
+		srv := queryCapturingServer(t, &query, `{"items":[]}`)
+
+		if _, err := newTransactionsV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts); err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		assertExactQuery(t, query, map[string]string{
+			"start_date": "2026-12-04T20:36:00Z",
+			"end_date":   "2026-12-04T20:36:40Z",
+		})
+	})
+}
+
+// TestV2TransactionsListCombinesParentWithOtherNarrowing pins that the parent
+// filter travels beside the metadata predicate and the cursor rather than
+// replacing either: the metadata editor re-encodes the query after the
+// generated client builds it, so a regression there would drop one of them.
+func TestV2TransactionsListCombinesParentWithOtherNarrowing(t *testing.T) {
+	t.Run("listagem-v2-filtrada-por-pai: with metadata and cursor", func(t *testing.T) {
+		var query url.Values
+
+		srv := queryCapturingServer(t, &query, `{"items":[]}`)
+
+		opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{
+			ParentTransactionID: capturedParentTransactionID,
+			MetadataKey:         "orderId",
+			MetadataValue:       "abc-123",
+		}}
+		opts.Cursor = "CUR"
+
+		if _, err := newTransactionsV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts); err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		assertNarrowingsOnWire(t, query, map[string]string{
+			"parent_transaction_id": capturedParentTransactionID,
+			"metadata.orderId":      "abc-123",
+			"cursor":                "CUR",
+		})
+	})
+}
+
+// capturedV2LedgerListByAliasJSON is the page a local Midaz ledger served on
+// 2026-12-02 to GET /v2/.../ledgers/{id}/transaction-routes?limit=10&alias=pix_out
+// (capture tr-ledger-v2-listagem-com-alias): the one route with that alias, an
+// organization route listed by the ledger. Compacted to one line, otherwise as
+// served.
+const capturedV2LedgerListByAliasJSON = `{"items":[{"id":"01a23816-8844-795e-9373-10d20c05b20c","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"Pix out","description":"Pix out route","metadata":{"channel":"pix"},"createdAt":"2026-12-02T18:48:50.50061Z","updatedAt":"2026-12-02T18:48:50.50061Z","deletedAt":null,"alias":"pix_out",` +
+	`"operationRoutes":[{"id":"01a23816-880d-7b1c-9b81-97ab3ad63228","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR source","description":"TR source description","code":"TR-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.445725Z","updatedAt":"2026-12-02T18:48:50.445725Z","deletedAt":null},` +
+	`{"id":"01a23816-881e-7b9d-80c8-c9998d7fcf42","organizationId":"01a23816-8781-7382-bf7d-7e22c431aa11","title":"TR destination","description":"TR destination description","code":"TR-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-02T18:48:50.462759Z","updatedAt":"2026-12-02T18:48:50.462759Z","deletedAt":null}],` +
+	`"optionalOperationRoutes":[` + capturedOptionalOperationRouteJSON + `]}],"limit":10}`
+
+// TestV2TransactionRoutesListFiltersByAlias pins the alias filter on the /v2
+// transaction-route list by ledger: it reaches the wire as alias, exactly once,
+// beside the filters the request editors carry, and the served page decodes.
+func TestV2TransactionRoutesListFiltersByAlias(t *testing.T) {
+	t.Run("filtro-alias-no-ledger-v2", func(t *testing.T) {
+		var query url.Values
+
+		srv := queryCapturingServer(t, &query, capturedV2LedgerListByAliasJSON)
+
+		opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Alias: "pix_out"}}
+		opts.Limit = 10
+
+		page, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		if got := query["alias"]; len(got) != 1 || got[0] != "pix_out" {
+			t.Fatalf("alias = %q, want exactly one alias=pix_out", got)
+		}
+
+		if len(page.Items) != 1 || page.Items[0].ID.String() != capturedTransactionRouteID ||
+			page.Items[0].Alias != "pix_out" || len(page.Items[0].OptionalOperationRoutes) != 1 {
+			t.Fatalf("items = %+v, want the served route with alias pix_out and one optional route", page.Items)
+		}
+	})
+
+	t.Run("filtro-alias-no-ledger-v2: beside the editor filters", func(t *testing.T) {
+		var query url.Values
+
+		srv := queryCapturingServer(t, &query, `{"items":[]}`)
+
+		opts := models.TransactionRoutesListOpts{
+			CursorListOpts: cursorOptsFixture(),
+			Filters: models.TransactionRoutesFilters{
+				Name: "Settlement", Status: "ACTIVE", OperationRouteID: v2UUIDB, Alias: "pix_out",
+			},
+		}
+
+		if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts); err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		if got := query["alias"]; len(got) != 1 || got[0] != "pix_out" {
+			t.Fatalf("alias = %q, want exactly one alias=pix_out", got)
+		}
+
+		assertNarrowingsOnWire(t, query, map[string]string{
+			"limit": "5", "cursor": "cur-in", "sort_order": "asc",
+			"start_date": "2025-01-01", "end_date": "2025-01-31",
+			"name": "Settlement", "status": "ACTIVE", "operation_route_id": v2UUIDB,
+		})
+	})
+
+	t.Run("filtro-alias-vazio-omitido", func(t *testing.T) {
+		var query url.Values
+
+		srv := queryCapturingServer(t, &query, `{"items":[]}`)
+
+		opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Name: "Settlement"}}
+		opts.Limit = 10
+
+		if _, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts); err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		if got, ok := query["alias"]; ok {
+			t.Fatalf("alias = %v, want the parameter omitted entirely when unset", got)
+		}
+	})
+}
+
+// twoPageAliasServer serves two cursor pages of transaction routes and records
+// the alias parameters of every request it receives.
+func twoPageAliasServer(t *testing.T, aliases *[][]string) *httptest.Server {
+	t.Helper()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*aliases = append(*aliases, r.URL.Query()["alias"])
+
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Query().Get("cursor") == "cur-2" {
+			_, _ = w.Write([]byte(`{"items":[{"id":"` + v2UUIDB + `","alias":"pix_out"}],"limit":1}`))
+			return
+		}
+
+		_, _ = w.Write([]byte(`{"items":[{"id":"` + v2UUIDA + `","alias":"pix_out"}],"limit":1,"next_cursor":"cur-2"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv
+}
+
+// TestV2TransactionRoutesListIterationKeepsTheAliasFilter pins that Pages and
+// All send the alias filter, once, on every page they request.
+func TestV2TransactionRoutesListIterationKeepsTheAliasFilter(t *testing.T) {
+	opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{Alias: "pix_out"}}
+
+	iterations := []struct {
+		name string
+		walk func(f *transactionRoutesV2Facade) error
+	}{
+		{"Pages", func(f *transactionRoutesV2Facade) error {
+			return firstSeqError(f.Pages(context.Background(), v2Org, v2Ledger, opts))
+		}},
+		{"All", func(f *transactionRoutesV2Facade) error {
+			return firstSeqError(f.All(context.Background(), v2Org, v2Ledger, opts))
+		}},
+	}
+
+	for _, it := range iterations {
+		t.Run("filtro-alias-mantido-entre-paginas/"+it.name, func(t *testing.T) {
+			var aliases [][]string
+
+			srv := twoPageAliasServer(t, &aliases)
+
+			if err := it.walk(newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true)); err != nil {
+				t.Fatalf("%s: %v", it.name, err)
+			}
+
+			if len(aliases) != 2 {
+				t.Fatalf("requests = %d, want 2", len(aliases))
+			}
+
+			for i, got := range aliases {
+				if len(got) != 1 || got[0] != "pix_out" {
+					t.Fatalf("page %d alias = %q, want exactly one alias=pix_out", i+1, got)
+				}
+			}
+		})
+	}
+}
+
+// TestV2TransactionRoutesListUnchangedWithoutAlias pins that, without the alias
+// filter, the /v1 and the /v2 transaction-route lists by ledger send the query
+// they sent before.
+func TestV2TransactionRoutesListUnchangedWithoutAlias(t *testing.T) {
+	// The literal is what origin/develop sends for these opts on both surfaces:
+	// the filter editors re-encode the query in key order.
+	const want = "cursor=CUR&end_date=2026-01-31&limit=10&name=Settlement&operation_route_id=" + v2UUIDB +
+		"&sort_order=desc&start_date=2026-01-01&status=ACTIVE"
+
+	opts := models.TransactionRoutesListOpts{Filters: models.TransactionRoutesFilters{
+		Name: "Settlement", Status: "ACTIVE", OperationRouteID: v2UUIDB,
+	}}
+	opts.Limit = 10
+	opts.Cursor = "CUR"
+	opts.SortDirection = models.SortDescending
+	opts.StartDate = "2026-01-01"
+	opts.EndDate = "2026-01-31"
+
+	surfaces := []struct {
+		name string
+		list func(srv *httptest.Server) error
+	}{
+		{"V2", func(srv *httptest.Server) error {
+			_, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+			return err
+		}},
+		{"V1", func(srv *httptest.Server) error {
+			_, err := newTransactionRoutesFacade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+			return err
+		}},
+	}
+
+	for _, surface := range surfaces {
+		t.Run("query-de-listagem-inalterada/"+surface.name, func(t *testing.T) {
+			var raw string
+
+			if err := surface.list(rawQueryServer(t, &raw)); err != nil {
+				t.Fatalf("List: %v", err)
+			}
+
+			if raw != want {
+				t.Fatalf("query = %q, want %q", raw, want)
+			}
+		})
+	}
+}
+
+// capturedLinkRoutesListJSON is the page served to
+// GET /v2/organizations/{id}/ledgers/{id}/transaction-routes?limit=10 on the
+// ledger of the link captures (capture tr-ledger-list of the openspec change
+// accept-transaction-route-link-object, capturas/).
+const capturedLinkRoutesListJSON = `{"items":[` +
+	`{"id":"01a24263-74c8-7b87-b957-627bd681a186","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Pix out links","description":"Pix out route with links","createdAt":"2026-12-04T18:49:03.94475Z","updatedAt":"2026-12-04T18:49:03.94475Z","deletedAt":null,"operationRoutes":[` +
+	`{"id":"01a24263-747b-76c9-8708-cd130f0b0f19","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link source","description":"Link source description","code":"LNK-SRC-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.867443Z","updatedAt":"2026-12-04T18:49:03.867443Z","deletedAt":null,"alias":"src"},` +
+	`{"id":"01a24263-7490-70e6-9bd5-b18e6c43ea73","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link destination","description":"Link destination description","code":"LNK-DST-001","operationType":"destination","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.888049Z","updatedAt":"2026-12-04T18:49:03.888049Z","deletedAt":null}],"optionalOperationRoutes":[` +
+	`{"id":"01a24263-749b-7992-a5e1-cd76ca7c6bb2","organizationId":"01a24263-7450-7af9-b470-8b4531c17339","ledgerId":"01a24263-7470-7348-9ea8-5e6300884316","title":"Link optional fee","description":"Link optional fee description","code":"LNK-FEE-001","operationType":"source","account":{"ruleType":"alias","validIf":"@cash"},"createdAt":"2026-12-04T18:49:03.899625Z","updatedAt":"2026-12-04T18:49:03.899625Z","deletedAt":null,"alias":"fees"}]}],"limit":10}`
+
+// TestV2TransactionRoutesListDeliversLinkAliases pins
+// leitura-alias-nas-escritas-e-na-listagem on the /v2 list by ledger: each
+// listed route carries the alias of each link as served.
+func TestV2TransactionRoutesListDeliversLinkAliases(t *testing.T) {
+	var query url.Values
+
+	srv := queryCapturingServer(t, &query, capturedLinkRoutesListJSON)
+
+	opts := models.TransactionRoutesListOpts{}
+	opts.Limit = 10
+
+	page, err := newTransactionRoutesV2Facade(newTestLedgerClient(t, srv), true).List(context.Background(), v2Org, v2Ledger, opts)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	if got := query.Get("limit"); got != "10" {
+		t.Fatalf("limit = %q, want 10", got)
+	}
+
+	if len(page.Items) != 1 || page.Items[0].ID.String() != linkCapturedRouteID {
+		t.Fatalf("items = %+v, want the one served route", page.Items)
+	}
+
+	assertLinkAliases(t, &page.Items[0], map[string]string{
+		linkCapturedSourceRoute: "src", linkCapturedDestRoute: "", "optional:" + linkCapturedFeeRoute: "fees",
+	})
 }

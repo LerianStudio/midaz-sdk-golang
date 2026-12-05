@@ -17,6 +17,7 @@ This map documents the recommended public SDK surface that consumers should use.
 - `midaz.WithEnvironment(config.Environment)` - Uses a named environment preset.
 - `midaz.WithHTTPClient(*http.Client)` - Supplies a custom HTTP client.
 - `midaz.WithHTTPTransport(func(base http.RoundTripper) http.RoundTripper)` - Wraps the transport every SDK request goes through (Access Manager token exchange, Ledger and Tracer planes). The wrapper receives the base transport and must delegate to it; timeout, redirect policy, auth and retries are kept, and auth/retry sit above it. Order-independent with `WithHTTPClient` / `WithTimeout`.
+- `midaz.WithActorRelay(func(ctx context.Context) (string, bool))` - Opt-in. Sets `X-Lerian-Actor` on every request sent through the typed Ledger client (`/v1` and `/v2` facades, default URL, raw `Entity.Planes().Ledger`) to the trimmed token the source returns for the call's context; no header when it returns `false` or a blank token. A `WithHTTPTransport` wrapper runs later and a value it sets wins. The source is not bounded by the SDK: it MUST honor its ctx and MUST NOT block. Not relayed: the Tracer plane, the Access Manager token exchange, `Client.ServerVersion` and `CRMReader`. A nil source makes `midaz.New` fail.
 - `midaz.WithTimeout(time.Duration)` - Sets request timeout.
 - `midaz.WithUserAgent(string)` - Sets the SDK user agent header.
 - `midaz.WithRetryOptions(...retry.Option)` - Tune retry behavior. Override-on-conflict semantics: config seeds (`MaxRetries`, `RetryWaitMin`, `RetryWaitMax`) run first; user-supplied options run afterward and the last write wins. Compose with `pkg/retry` options like `retry.WithJitterFactor`, `retry.WithRetryableHTTPCodes`, `retry.WithHighReliability`.
@@ -96,6 +97,7 @@ Use `github.com/LerianStudio/midaz-sdk-golang/v6/pkg/config`.
 - `config.WithAllowInsecureHTTP(bool) config.Option` - Ledger/Tracer plane equivalent of the option above. Apply before the URL setters; `Validate` refuses it together with `EnvironmentProduction`.
 - `config.WithHTTPClient(*http.Client) config.Option`
 - `config.WithHTTPTransport(func(base http.RoundTripper) http.RoundTripper) config.Option`
+- `config.WithActorRelay(func(ctx context.Context) (string, bool)) config.Option` - Config layer of `midaz.WithActorRelay`; a nil source is an error. Read back with `(*config.Config).GetActorTokenSource()` (nil when off or on a nil config).
 - `config.WithTimeout(time.Duration) config.Option`
 - `config.WithUserAgent(string) config.Option`
 - `config.WithMaxRetries(int) config.Option`
@@ -146,19 +148,22 @@ Ledger-plane accessors are grouped by the **server version that serves them**: `
 
 The grouping is a fact about the server, not a style choice. Midaz carries the version inside each operation path (`/v1/organizations`, `/v2/organizations`), deprecated all of /v1 while keeping it alive, and did not mirror every resource across the two. Grouping turns that asymmetry into a compile error rather than a 404. Base URLs carry no version — a `/v1` or `/v2` suffix on the Ledger base URL is rejected at construction.
 
-`V1Services`, 14 members:
+`V1Services`, 15 members:
 
-- `Client.V1.Organizations`, `Client.V1.Ledgers`, `Client.V1.Accounts`, `Client.V1.AccountTypes`, `Client.V1.Assets`, `Client.V1.Portfolios`, `Client.V1.Segments`, `Client.V1.OperationRoutes`, `Client.V1.TransactionRoutes`, `Client.V1.MetadataIndexes`, `Client.V1.Balances`, `Client.V1.Operations`, `Client.V1.Transactions`
+- `Client.V1.Organizations`, `Client.V1.Ledgers`, `Client.V1.Accounts`, `Client.V1.AccountTypes`, `Client.V1.Assets`, `Client.V1.Portfolios`, `Client.V1.Segments`, `Client.V1.OperationRoutes`, `Client.V1.TransactionRoutes`, `Client.V1.MetadataIndexes`, `Client.V1.Balances`, `Client.V1.Operations`, `Client.V1.Transactions`, `Client.V1.Dashboards`
 - `Client.V1.AssetRates` - **V1 only.** /v2 dropped the resource.
 
-`V2Services`, 22 members — wider than V1, and the surface to build against:
+`V2Services`, 29 members — wider than V1, and the surface to build against:
 
-- Dual-served families: `Client.V2.Organizations`, `Client.V2.Ledgers`, `Client.V2.Accounts`, `Client.V2.AccountTypes`, `Client.V2.Assets`, `Client.V2.Portfolios`, `Client.V2.Segments`, `Client.V2.OperationRoutes`, `Client.V2.TransactionRoutes`, `Client.V2.MetadataIndexes`, `Client.V2.Balances`, `Client.V2.Operations`, `Client.V2.Transactions`
+- Dual-served families: `Client.V2.Organizations`, `Client.V2.Ledgers`, `Client.V2.Accounts`, `Client.V2.AccountTypes`, `Client.V2.Assets`, `Client.V2.Portfolios`, `Client.V2.Segments`, `Client.V2.OperationRoutes`, `Client.V2.TransactionRoutes`, `Client.V2.MetadataIndexes`, `Client.V2.Balances`, `Client.V2.Operations`, `Client.V2.Transactions`, `Client.V2.Dashboards`
 - **V2 only** (Midaz removed these from /v1): `Client.V2.Holders`, `Client.V2.Instruments`, `Client.V2.Encryption`, `Client.V2.Composition`, `Client.V2.ProtectionAudit`, `Client.V2.BillingPackages`, `Client.V2.FeePackages`, `Client.V2.FeeEstimates`, `Client.V2.BillingCalculations`
+- **V2 only, never served on /v1** (Midaz 4.4.0+): `Client.V2.AccountPlans`
+- **V2 only**, contract adopted at Midaz 4.6.0: `Client.V2.FeeCharges`, `Client.V2.BillingCharges`, `Client.V2.FeeDebts`
+- **V2 only**, organization-scoped routes with no ledger in the path (Midaz 4.1.0+): `Client.V2.OrganizationOperationRoutes`, `Client.V2.OrganizationTransactionRoutes`
 
 Two V2 members differ in **shape** from their V1 namesake rather than only in path:
 
-- `V2.Transactions` creates at the top level (`/v2/transactions/direct`) with the organization and ledger travelling per leg in the body, and answers with `models.TransactionV2`. The four V1 creation styles (json, inflow, outflow, annotation) have no V2 twin.
+- `V2.Transactions` creates at the top level (`/v2/transactions/direct`) with the organization and ledger travelling per leg in the body, and answers with `models.TransactionV2` (a cross-ledger `direct` or `hold` answers with a group instead; see Transactions below). The four V1 creation styles (json, inflow, outflow, annotation) have no V2 twin.
 - `V2.Accounts` does not re-expose the account-scoped balance and operation reads. V1 spells each on two facades; V2 spells each once, on `V2.Balances` and `V2.Operations`.
 
 The billing family (`BillingPackages`, `FeePackages`, `FeeEstimates`, `BillingCalculations`) also **moved scope** between versions, from organization to ledger, so every method takes a ledger ID.
@@ -168,8 +173,11 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `Client.Rules` (`Client.Entity.Rules` compatibility path)
 - `Client.Limits` (`Client.Entity.Limits` compatibility path)
 - `Client.Validations` (`Client.Entity.Validations` compatibility path)
-- `Client.Reservations` (`Client.Entity.Reservations` compatibility path)
+- `Client.Reservations` (`Client.Entity.Reservations` compatibility path) - **Deprecated**: the Tracer stopped serving the reservation routes in 4.2.0; kept unchanged for older Tracers, removal planned for the 7.0 major. Read the holds of a validation with `Validations.ListReservations`.
 - `Client.AuditEvents` (`Client.Entity.AuditEvents` compatibility path)
+- `Client.TracerDashboards` (`Client.Entity.TracerDashboards` compatibility path)
+
+`Client.Entity.Planes()` returns the raw generated Ledger and Tracer clients as an escape hatch; their methods and types follow the vendored Midaz spec and may change whenever it is re-vendored, so they are outside the SDK's compatibility promise.
 
 ### Organizations
 
@@ -190,8 +198,8 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `Get(ctx, organizationID, id)`
 - `Create(ctx, organizationID, input)`
 - `Update(ctx, organizationID, id, input)`
-- `GetSettings(ctx, organizationID, id)` - `GET /organizations/{organizationID}/ledgers/{ledgerID}/settings`.
-- `UpdateSettings(ctx, organizationID, id, input)` - `PATCH /organizations/{organizationID}/ledgers/{ledgerID}/settings`; allowed fields are `accounting.validateAccountType` and `accounting.validateRoutes`.
+- `GetSettings(ctx, organizationID, id)` - `GET /organizations/{organizationID}/ledgers/{ledgerID}/settings`. `LedgerSettings.CrossLedger` (`*models.CrossLedgerSettings{Enabled}`) is nil when the server does not report the block (Midaz before v4.1.0). `LedgerSettings.Balances` (`*models.BalanceRetentionSettings{DeletedRetentionDays}`) is nil when the server does not report the block (Midaz before v4.5.0), which is distinct from a block with `DeletedRetentionDays` 0.
+- `UpdateSettings(ctx, organizationID, id, input)` - `PATCH /organizations/{organizationID}/ledgers/{ledgerID}/settings`; the patch carries only the blocks a setter touched (`accounting`, `overrides`, `tracer`, `crossLedger`, `balances`); `crossLedger` requires Midaz v4.1.0+ and `balances` requires Midaz v4.5.0+.
 - `Delete(ctx, organizationID, id)`
 - `Count(ctx, organizationID)`
 
@@ -206,6 +214,8 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `Create(ctx, organizationID, ledgerID, input)`
 - `Update(ctx, organizationID, ledgerID, id, input)`
 - `Delete(ctx, organizationID, ledgerID, id)`
+- `Close(ctx, organizationID, ledgerID, id)` - **V2 only**, Midaz 4.6.0+. Sends `POST /v2/organizations/{organizationID}/ledgers/{ledgerID}/accounts/{accountID}/close` with no body and returns only an error. The server closes an account whose balances are all exactly zero; the account keeps its `Status`, and the closing instant is read back as `ClosedAt` through `Get` (`Close` makes no read of its own). Closing is permanent: a later movement that touches the account is refused with `0519`.
+- `CreateBlockExceptions(ctx, organizationID, ledgerID, input)` - **V2 only**, Midaz 4.6.0+. `input` is `models.CreateAccountBlockExceptionsInput`; sends `POST /v2/organizations/{organizationID}/ledgers/{ledgerID}/accounts/block-exceptions` with `{"exceptions":[{"accountAlias":...,"amount":...,"ttl":...}]}`, where `ttl` is omitted when unset and the server default of 300 seconds applies. Returns `*models.AccountBlockExceptions`: one `models.AccountBlockException` per item, in request order, with `AccountBlockExceptionID`, `AccountAlias`, `Amount` (the string as sent) and `ExpiresAt`. `expiresAt` exists only in the response. Each exception authorizes one debit of the exact amount from a blocked account and expires on first use or when its TTL elapses; a transaction create sends the identifier as `AccountBlockExceptionID`.
 - `ListBalances(ctx, organizationID, ledgerID, accountID, opts)`
 - `ListBalancesAll(ctx, organizationID, ledgerID, accountID, opts)`
 - `ListBalancesPages(ctx, organizationID, ledgerID, accountID, opts)`
@@ -216,6 +226,10 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `Count(ctx, organizationID, ledgerID)`
 
 Account balances are listed via `Accounts.ListBalances` (and its `All` / `Pages` variants); there is no single-balance convenience getter on the `Accounts` facade. For cross-account or external-account balance queries, use the legacy `Balances` accessor (`ListAccountBalances`, `ListBalancesByExternalCode`, etc.).
+
+**`Close` and `CreateBlockExceptions`: local checks and server refusals.** Both refuse an empty or unsafe organization or ledger id before sending, and `Close` also refuses an empty or unsafe account id. `CreateBlockExceptions` also runs `input.Validate()` and sends nothing when it fails: from 1 to 100 exceptions, each with a non-empty `accountAlias` of at most 100 characters, a positive decimal `amount`, and a `ttl` from 1 to 86400 seconds when set; the error names the item, as in `exceptions[1].amount`. Whether the alias exists, and its format, are left to the server. Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`) and have no typed helper. On `Close`: `409`/`0521` (already closed), `422`/`0523` (a balance is not zero), `422`/`0074` (external account) and `404`/`0007` (no such account); the contract names more (`0518`, `0520`, `0522`, `0524`, `0526`, `0527`, `0528`), listed in the method documentation. `Close` does not turn `0521` into success. On `CreateBlockExceptions`: `400`/`0504` (more than 100 exceptions), `400`/`0505` (amount), `400`/`0506` (ttl) and `404`/`0507` (alias not in the ledger). A `2xx` to `CreateBlockExceptions` without the result is a response-decode error with a nil result. Against a server without these routes the SDK passes the refusal on (not executed against an older server; the server version is not checked first).
+
+**No `X-Idempotency` and no automatic retry on `Close` and `CreateBlockExceptions`.** The server ignores the key on both routes: the same key twice closes the account once and then answers `409`/`0521`, and creates two batches with different identifiers. The two methods send neither `X-Idempotency` nor `X-TTL` — not by default, not with `WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`, and not with `sdkctx.WithIdempotencyKey` — and the retry layer sends each once: a timeout or a `5xx` is not retried. The other `Accounts` writes keep their idempotency behaviour. After a timeout on `Close`, repeating it and getting `0521` means the account is closed. Repeating `CreateBlockExceptions` creates new exceptions, and the ones the first call may have created stay valid until their TTL elapses, so prefer a short TTL. The auth layer, below the retry layer, may still resend a request once after a `401` re-authentication when the client authenticates with a Bearer token provider.
 
 ### AccountTypes
 
@@ -266,6 +280,9 @@ Served on both surfaces: `V1.Balances` and `V2.Balances`.
 - `ListBalancesByAccountAlias(ctx, orgID, ledgerID, alias)`
 - `ListBalancesByExternalCode(ctx, orgID, ledgerID, code)`
 - `GetAccountBalancesHistory(ctx, orgID, ledgerID, accountID, date)`
+- `GetBalanceTotals(ctx, orgID, ledgerID, balanceKey, assetCode)` - Midaz 4.4.0+. Sends `GET /v1/organizations/{orgID}/ledgers/{ledgerID}/balances/metrics/totals?balance_key={balanceKey}&asset_code={assetCode}` on `V1.Balances`, and the same path under `/v2` on `V2.Balances`, with no body, and returns `*models.BalanceTotals`: the `BalanceKey` and `AssetCode` the server answered, the sums `Available` and `OnHold` (decimals, decoded without floating point) and `Count`, the number of balances summed.
+
+**`GetBalanceTotals`: what the totals cover and what is refused.** The sums and the count cover only non-external balances: the balances of external accounts (such as `@external/BRL`) are left out. The totals are not an atomic snapshot: a transaction committed concurrently may or may not be reflected. Both filters are sent as given, without any normalization: the server matches `balanceKey` ignoring case and answers it in lower case, while `assetCode` is compared exactly, so an asset in a different case answers zero totals. A balance key or a ledger that does not exist answers zero totals and a zero count, not an error. The SDK refuses an empty or unsafe organization or ledger id, and an empty `balanceKey` or `assetCode`, before sending; a filter with whitespace or longer than 100 characters goes to the server, which refuses it with `400`/`0082`. Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`), and a `2xx` that does not carry the totals (an empty body, `null`, or an object missing `available`, `onHold` or `count`, or carrying one of them as `null`) is a response-decode error with a nil result; a value of zero is delivered. A `503`/`0542` is retried by the default read retry policy, and the server walks the ledger's balances again on each attempt. Against a server without the route the SDK passes the refusal on (not executed against an older server; the server version is not checked first).
 
 The alias and external-code lookups take **no opts and have no `All`/`Pages` iterators**. Those endpoints accept no query parameters and are not paginated — the server answers with a fixed page — so an iterator over them could not advance, and an opts parameter whose only legal value is the zero value is not a parameter.
 
@@ -305,6 +322,8 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 
 `OperationsFilters` exposes the four predicates the server honors — `Type`, `Direction`, `RouteID`, `RouteCode`. On /v1 the account-scoped list is also reachable through `V1.Accounts.ListOperations`, and the transaction-scoped update through `V1.Transactions.UpdateOperation`; /v2 spells each once, here.
 
+**Sort key.** `OperationsListOpts.SortBy` (a `string` at the top level of the opts, like `RulesListOpts.SortBy`) is sent as `sort_by` by all three list entries (`V1.Operations`, `V2.Operations`, `V1.Accounts`) and their `All` / `Pages` iterators. Accepted keys are `models.OperationsSortByID` (`id`, the server default; ids are UUIDv7, so id order follows creation) and `models.OperationsSortByCreatedAt` (`created_at`: creation date, then id). `Validate` compares case-insensitively and ignores surrounding whitespace, as the server does, and the value goes to the wire as the caller wrote it (`CREATED_AT` is sent as `CREATED_AT`). Any other value is refused before the request with a validation error (`errors.IsValidationError`). An empty `SortBy` sends no `sort_by`, so the request is the same as before the field existed. The server honors `sort_by` from Midaz 4.3.0; an older server ignores it and returns the default order without error, and the SDK does not check the server version. A cursor belongs to the sort key it was issued with: the iterators send the same key on every page, and a cursor passed with a different key is refused by the server with status 400 and code `0082` (`errors.GetStatusCode`, `(*errors.Error).APICode`).
+
 **`V2.Operations` answers with `models.Operation`, not `models.OperationV2`.** The server's v2 operation endpoints return the v1 schema; `OperationV2` appears only nested inside `models.TransactionV2.Operations`. That is a server-side inconsistency the SDK reports rather than papers over.
 
 ### OperationRoutes
@@ -327,6 +346,85 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 - `Update(ctx, organizationID, ledgerID, transactionRouteID, input)`
 - `Delete(ctx, organizationID, ledgerID, transactionRouteID)`
 
+#### Alias and optional operation routes
+
+Two transaction-route fields that only the `/v2` transaction-route facades, `V2.TransactionRoutes` and `V2.OrganizationTransactionRoutes`, send and read. Both are sent only when filled, so a body that leaves them unset is unchanged.
+
+| Field | Where | Minimum Midaz | Wire |
+|---|---|---|---|
+| `Alias` (`string`) | `TransactionRoute`, `CreateTransactionRouteInput`, `UpdateTransactionRouteInput`; builder `WithAlias` on both inputs | v4.5.0 | `alias`, omitted when empty |
+| `OptionalOperationRoutes` | `TransactionRoute` (`[]OperationRoute`), `CreateTransactionRouteInput` (`[]uuid.UUID`), `UpdateTransactionRouteInput` (`*[]uuid.UUID`); builder `WithOptionalOperationRoutes` on both inputs | v4.3.0 | `optionalOperationRoutes` |
+
+- `Alias` is validated locally on create and update: 1 to 100 letters, digits, `_` or `-`, and not a UUID with or without hyphens. The value is sent as typed. An empty alias means "not informed": the SDK cannot ask to remove an alias, and the server refuses to change or remove one already set (`422`, code `0584`).
+- `OptionalOperationRoutes` on create: an empty list is omitted and the server assumes none. On update: a nil pointer leaves the list unchanged; a pointer to an empty list is sent as `[]` and clears it. `WithOptionalOperationRoutes` on the update input always sets the pointer, so a nil or empty argument clears.
+- On a response, both are empty when the route has none and on every `/v1` response; they are also expected to be empty from a `/v2` server older than the versions above. The `/v1` read and list of a route that has an alias and an optional route were observed serving neither field, and serving the optional route inside `operationRoutes`, beside the required ones.
+- `V1.TransactionRoutes.Create` refuses a filled `Alias` or a non-empty `OptionalOperationRoutes`, and `V1.TransactionRoutes.Update` refuses a filled `Alias` or any non-nil `OptionalOperationRoutes` (the empty list included), with a validation error that names the field and points at the `/v2` method. No request is sent: the `/v1` server was observed rejecting both fields with `400`, code `0053`, on create (alias, a non-empty list and the empty list) and on update (alias, a non-empty list and the empty list). The check runs after the path ids and before `Validate`, so a nil input still gets the usual input error.
+- Against a `/v2` server older than the versions above, the server's refusal is passed through unchanged and the request is not resent without the fields. This was not observed against an old server; the refusal is expected to look like the `/v1` one for the same fields (`400`, code `0053`).
+
+#### Operation route links
+
+On `/v2`, from Midaz v4.5.0, each item of `operationRoutes` can be a link object, `{"id", "alias", "optional"}`, instead of a plain UUID, and the response serves the alias of each link. The SDK sends links through a field of their own, so a body that uses only `OperationRoutes` is unchanged, byte for byte. The behaviours marked as observed below were observed against a local ledger development build (image of 2026-11-30); the tagged v4.5.0 release was not exercised.
+
+| Field | Where | Minimum Midaz | Wire |
+|---|---|---|---|
+| `OperationRouteLinks` | `CreateTransactionRouteInput` (`[]TransactionRouteLink`), `UpdateTransactionRouteInput` (`*[]TransactionRouteLink`); builder `WithOperationRouteLinks` on both inputs | v4.5.0 | `operationRoutes`, as an array of objects |
+| `TransactionRouteLink{ID, Alias, Optional}` | item of `OperationRouteLinks`; re-exported as `midaz.TransactionRouteLink` | v4.5.0 | `{"id":"<uuid>"}`, with `alias` only when filled and `optional` only when `true` |
+| `Alias` (`string`) | `OperationRoute`, read on each item of `TransactionRoute.OperationRoutes` and `TransactionRoute.OptionalOperationRoutes` | v4.5.0 | `alias`, read only |
+
+- `OperationRoutes` and `OperationRouteLinks` are exclusive: fill one of them. `Validate` refuses both on create (both non-empty) and on update (both pointers set, empty lists included), with field `operationRouteLinks`. On create either one is the required list; with neither, the error is still `operationRoutes is required`. When links are set they are the whole list and `OperationRoutes` is not sent, even if `Validate` was not called.
+- Each link is always sent as an object, in the order given; there is no conversion to a plain UUID, so a caller that wants plain UUIDs uses `OperationRoutes`. A link with only `ID` was observed to behave like a plain UUID, and `Optional: true` links the operation route as optional.
+- On create, an empty list is not sent. On update, a nil pointer leaves the links unchanged and is omitted; a pointer to an empty list is sent as `"operationRoutes":[]`. `WithOperationRouteLinks` copies the list, and on the update input always sets the pointer, so a nil or empty argument sends `[]`.
+- Validated locally, for each link with an alias, with field `operationRoutes[i].alias`, the name the server uses in its message: the route-alias rule (1 to 100 letters, digits, `_` or `-`), not a UUID with or without hyphens, and not repeated by another link of the same list. An empty alias means a link without alias. The values are sent as typed.
+- Left to the server, and passed through unchanged with its status and code: the same operation route listed twice with a different alias or optionality (`400`, code `0047`), a link that is also in `optionalOperationRoutes` (`400`, code `0541`), an alias another link of the route already has (`409`, code `0583`), a change or removal of a link alias already set (`422`, code `0584`), and an action left without a source operation route (code `0153`, not captured). A zero `ID` in a link is not checked locally either.
+- Observed on update: a link sent without alias keeps the alias it already has, and an optional link stays linked when it is missing from `operationRoutes`.
+- On a response, `OperationRoute.Alias` is filled only for the links of a transaction route served by `/v2` (create, get, list and update, by ledger and by organization). It was observed empty when the link has no alias, on every `/v1` response and on the operation-route endpoints; it is expected to be empty from a server older than v4.5.0, which was not observed.
+- `V1.TransactionRoutes.Create` refuses a non-empty `OperationRouteLinks`, and `V1.TransactionRoutes.Update` any non-nil one (the empty list included), with a validation error that names `OperationRouteLinks` and points at `V2.TransactionRoutes.Create` or `V2.TransactionRoutes.Update`. No request is sent: the `/v1` server was observed rejecting an object in `operationRoutes` with `400`, code `0094`. The check runs after the path ids and before `Validate`, so a malformed link alias gets the `/v2` answer, not the alias rule.
+- `X-Idempotency` and resending follow the same rule as the same write with `OperationRoutes`.
+- Against a `/v2` server older than v4.5.0, the server's refusal is passed through unchanged and the request is not resent without the links; the same caller can still create the route with `OperationRoutes`. This was not observed against an old server.
+
+### OrganizationOperationRoutes
+
+`Client.V2.OrganizationOperationRoutes`, **V2 only**, Midaz v4.1.0+: the operation-route surface scoped to an organization, `/v2/organizations/{organizationID}/operation-routes`, with no ledger in the path.
+
+- `List(ctx, organizationID, opts)`
+- `All(ctx, organizationID, opts)`
+- `Pages(ctx, organizationID, opts)`
+- `Get(ctx, organizationID, operationRouteID)`
+- `Create(ctx, organizationID, input)`
+- `Update(ctx, organizationID, operationRouteID, input)`
+- `Delete(ctx, organizationID, operationRouteID)`
+
+It takes the inputs, opts and model of `V2.OperationRoutes`: the same create input sends the same body, and the same opts send the same query, on both.
+
+- Validated locally, with no request sent: an empty or path-unsafe `organizationID` or `operationRouteID`, the list opts (`Validate`), a nil input, and an update with no field set.
+- A route created here belongs to the organization. The server returns it without `ledgerId`, so its `LedgerID` is the zero UUID.
+- The organization scope reaches the routes of every ledger under it: `List` returns them beside the organization's own, each with its `ledgerId`, and `Get`, `Update` and `Delete` act on a ledger route by ID.
+- `Get` of a missing route answers `404`, code `0101`.
+- Writes follow the `X-Idempotency` rule of `V2.OperationRoutes`: no key by default, a generated key when idempotency is enabled (`MIDAZ_IDEMPOTENCY=true` / `midaz.WithIdempotency(true)`), and the key from `sdkctx.WithIdempotencyKey` whenever one is supplied.
+- A server older than v4.1.0 is expected to answer the path with `404`, as the `/v1` surface does for it (code `0484`). This was not observed against an old server. The SDK passes the refusal through unchanged.
+
+### OrganizationTransactionRoutes
+
+`Client.V2.OrganizationTransactionRoutes`, **V2 only**, Midaz v4.1.0+: the transaction-route surface scoped to an organization, `/v2/organizations/{organizationID}/transaction-routes`, with no ledger in the path.
+
+- `List(ctx, organizationID, opts)`
+- `All(ctx, organizationID, opts)`
+- `Pages(ctx, organizationID, opts)`
+- `Get(ctx, organizationID, transactionRouteID)`
+- `Create(ctx, organizationID, input)`
+- `Update(ctx, organizationID, transactionRouteID, input)`
+- `Delete(ctx, organizationID, transactionRouteID)`
+
+It takes the inputs, opts and model of `V2.TransactionRoutes`, including `Alias`, `OptionalOperationRoutes`, `OperationRouteLinks` and the `Alias` list filter (see "Alias and optional operation routes" and "Operation route links" above): the same create input sends the same body, and the same opts send the same query, on both.
+
+- Validated locally, with no request sent: an empty or path-unsafe `organizationID` or `transactionRouteID`, the list opts (`Validate`), a nil input, an update with no field set, an `Alias` on the create or update input outside the route-alias rule, `OperationRoutes` and `OperationRouteLinks` filled together, and a link alias outside the rules of "Operation route links" above. The list filter `Filters.Alias` is not checked locally; the server decides (an alias that names no route answers an empty page).
+- `Filters.Alias` is sent as `alias`, once, on every page, and only when filled; an alias that names no route answers an empty page.
+- A route created here belongs to the organization. The server returns it without `ledgerId`, so its `LedgerID` is the zero UUID. The `/v2` list by ledger also returns that route, still without `ledgerId`.
+- The organization scope reaches the routes of every ledger under it: `List` returns them beside the organization's own, each with its `ledgerId`, and `Get`, `Update` and `Delete` act on a ledger route by ID.
+- `Get` of a missing route answers `404`, code `0105`. Changing or removing an alias already set answers `422`, code `0584`, for the route alias and for a link alias.
+- Writes follow the `X-Idempotency` rule of `V2.TransactionRoutes`, the same as `V2.OrganizationOperationRoutes` above.
+- A server older than v4.1.0 is expected to answer the path with `404`, as the `/v1` surface does for it (code `0484`); one older than v4.3.0 or v4.5.0 is expected to refuse `optionalOperationRoutes`, or `alias` and the link objects. Neither was observed against an old server. The SDK passes the refusal through unchanged.
+
 ### Transactions
 
 The one family whose two surfaces differ in **shape**, not only in path.
@@ -344,39 +442,149 @@ The one family whose two surfaces differ in **shape**, not only in path.
 - `UpdateOperation(ctx, orgID, ledgerID, transactionID, operationID, input)`
 - `Commit` / `Revert` / `Cancel(ctx, orgID, ledgerID, transactionID)`
 
-`V2.Transactions`, returning `models.TransactionV2`:
+`V2.Transactions`, returning `models.TransactionV2` (the two `...CrossLedger` creates return the group instead):
 
 - `CreateDirect(ctx, orgID, ledgerID, input)` - settles immediately
 - `CreateHold(ctx, orgID, ledgerID, input)` - reserves value for a later `Commit`
 - `CreateBlock` / `CreateUnblock(ctx, orgID, ledgerID, input)`
 - `CreateBatch(ctx, orgID, ledgerID, items)` - posts `direct` and `hold` items (`models.TransactionBatchItemV2`) to `POST /v2/transactions/batch` as one atomic batch, all or none, under one idempotency key from `sdkctx` (else auto; an item carrying its own `IdempotencyKey` is refused); returns the transactions in `Order`
+- `CreateDirectCrossLedger(ctx, input)` - posts a `direct` whose legs name more than one organization and ledger pair to `POST /v2/transactions/direct`; returns `models.CrossLedgerTransactionGroupV2`
+- `CreateHoldCrossLedger(ctx, input)` - the same for `hold` via `POST /v2/transactions/hold`; the group carries only the parts the hold reserved
 - `Get` / `List` / `All` / `Pages` / `Count(ctx, orgID, ledgerID, ...)`
+- `Get` with a context tagged by `sdkctx.WithoutTransactionFees` reads the transaction without its fee list (see [The fee list of a V2 transaction](#the-fee-list-of-a-v2-transaction))
+- `GetFees(ctx, orgID, ledgerID, transactionID)` - reads only the fee list of a transaction from `GET /v2/organizations/{organizationID}/ledgers/{ledgerID}/transactions/{transactionID}/fees`; returns `*models.TransactionFees`
 - `Update(ctx, orgID, ledgerID, transactionID, input)`
 - `Commit` / `Revert` / `Cancel(ctx, orgID, ledgerID, transactionID)`
 
 The four V1 creation styles nest a `send` envelope (`send.source.from`, `send.distribute.to`) behind four endpoints. All four V2 creates share **one** request type, `models.CreateTransactionV2Input`, which is flat: an asset, a total, and two leg arrays (`Debits`, `Credits`). Nothing in the payload says which action runs — the endpoint does.
 
-The V2 creates are posted at the **top level** (`POST /v2/transactions/direct`); the URL carries no organization or ledger at all. Instead **every leg** names the pair its account belongs to, and the server refuses a body whose legs disagree. The facade still takes `(orgID, ledgerID)` and stamps them onto any leg that left them empty, into a deep copy — so a caller reusing one input across two ledgers cannot carry the first call's scope into the second. A leg that names a *different* pair is refused rather than posted into the wrong ledger.
+The V2 creates are posted at the **top level** (`POST /v2/transactions/direct`); the URL carries no organization or ledger at all. Instead **every leg** names the pair its account belongs to, and the server refuses a body whose legs disagree, except a cross-ledger `direct` or `hold`, which Midaz v4.1.0+ accepts when `crossLedger.enabled` is on (below). The facade still takes `(orgID, ledgerID)` and stamps them onto any leg that left them empty, into a deep copy — so a caller reusing one input across two ledgers cannot carry the first call's scope into the second. A leg that names a *different* pair is refused rather than posted into the wrong ledger.
+
+Since Midaz v4.1.0 a `direct` or `hold` whose legs name **two or more** pairs is accepted as a cross-ledger transaction when every ledger involved has `crossLedger.enabled`, and the server answers with an atomic group instead of one transaction. `CreateDirectCrossLedger` and `CreateHoldCrossLedger` are the separate methods for it; the single-ledger creates above keep their scope stamping and their refusal of a leg in another pair unchanged.
+
+- They take **no** `(orgID, ledgerID)`: a cross-ledger request has no single addressed pair, so each leg's `OrganizationID` and `LedgerID` are the caller's data. The facade trims surrounding whitespace from them, fills nothing, and leaves the caller's input untouched; a leg without either is refused by validation.
+- Legs that all name **one** pair, compared ignoring letter case as the server does, are refused locally with a validation error that points at `CreateDirect` / `CreateHold`, before anything is sent.
+- `models.CrossLedgerTransactionGroupV2` carries `GroupID` and `Transactions []models.TransactionV2` in the order the server served them. A `direct` group holds one transaction per ledger. A `hold` group holds **only the parts the hold reserved** (PENDING); the rest are created on `Commit`, which, like `Cancel`, takes a member's ID and moves the whole group.
+- A 2xx that is not a group (no `groupId` or no transactions, which is what a single-transaction body looks like) is a response-decode error (`errors.IsResponseDecodeError`), never a zero-valued group with a nil error.
+- The SDK checks neither the server version nor the setting. The refusal comes back as the API error with its status and code: `0249` when `crossLedger.enabled` is off, `0499` from a server that takes legs in one pair only.
+- Idempotency follows the other V2 creates (input or `sdkctx` key, auto key only with `midaz.WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true`). The server documents keeping a key after a failed or timed-out create for single-ledger creates, not for cross-ledger ones.
 
 A V2 leg carries **exactly one** value expression: an explicit `Amount`, or a `Share` of the transaction total. Both, or neither, is refused before the request leaves.
 
 `CreateTransactionV2Input.Skip` (`*models.TransactionV2Skip{Fees, Tracer}`) opts one create out of the fee engine, the Tracer, or both, on all four V2 creates. Nil sends no `skip`; `&models.TransactionV2Skip{}` sends `"skip":{}`, which the server reads as no skip; a set flag sends only that flag. The server honours a flag only when the ledger's override policy allows it (`Ledgers.UpdateSettings` with `models.NewUpdateLedgerSettingsInput().WithAllowFeeSkip(true)` / `WithAllowTracerSkip(true)`) and otherwise refuses the create with `0490` (`errors.IsSkipNotPermitted`). The response's `FeesSkipped` / `TracerSkipped` report what actually ran.
 
+#### Optional contract fields on a V2 create
+
+`models.CreateTransactionV2Input` takes these optional fields on all four V2 creates, on each `CreateBatch` item and on the two cross-ledger creates. Each is omitted from the body when empty, so a caller who fills none of them sends the same body as before.
+
+| Field | JSON | Where | What it is |
+|---|---|---|---|
+| `Scheme` | `scheme` | transaction | payment scheme, for example `PIX`, `WIRE`, `CARD` or `CRYPTO` |
+| `SubType` | `subType` | transaction | subType, for example `instant` or `refund` |
+| `RouteAlias` | `routeAlias` | transaction | alias of the transaction route, the alternative to `RouteID` |
+| `OperationRouteAlias` | `operationRouteAlias` | transaction and each leg | alias of the operation route link, the alternative to `OperationRouteID` |
+| `AccountBlockExceptionID` | `accountBlockExceptionId` | transaction | single-use account-block exception (UUID) that authorizes one debit out of a blocked account |
+| `Metadata` | `metadata` | each leg (`models.TransactionV2Leg`) | flat attributes stored on the operation the leg produces |
+
+**ID or alias, not both.** Each level takes the route ID or the route alias: `RouteID` or `RouteAlias` on the transaction, `OperationRouteID` or `OperationRouteAlias` on the transaction and on each leg. An operation route alias is resolved inside the transaction route. On a leg it MUST come with `RouteID` or `RouteAlias` on the transaction. On the transaction it MUST come with one of them only when some leg inherits it, that is, names neither `OperationRouteID` nor `OperationRouteAlias` of its own; when every leg names its own, the server discards the transaction-level alias unresolved and accepts the body.
+
+**Values travel as typed.** The SDK checks `Scheme` and `SubType` in the form the server normalizes them to, but sends the caller's value unchanged: `" pix "` leaves as `" pix "`. The server trims and upper-cases the scheme, trims and lower-cases the subType, and the transaction it returns carries that normalized form. A value of only spaces is accepted and treated by the server as absent. The caller's input is not modified, leg metadata included.
+
+Refused locally, before the request leaves, as a validation error naming the field (and, on a leg, `debits[i]` or `credits[i]`):
+
+- `Scheme` that, trimmed and upper-cased, is not 1 to 50 characters of `A-Z`, `0-9`, `_` or `-`.
+- `SubType` longer than 50 bytes once trimmed and lower-cased (the byte count is taken after lower-casing, which can change it).
+- A route ID and its alias filled together, on the transaction or on a leg.
+- `RouteAlias` or `OperationRouteAlias` that is not 1 to 100 letters, digits, `_` or `-`, or that the server reads as a UUID: the SDK runs the same `uuid.Parse` the server does, which reads the hyphenated form, 32 hexadecimal digits, and any 38 characters whose middle 36 are a hyphenated UUID, in any case. A value of only spaces counts as filled and is refused.
+- `OperationRouteAlias` on a leg without `RouteID` or `RouteAlias` on the transaction, and `OperationRouteAlias` on the transaction without either of them when a leg inherits it.
+- Leg `Metadata` that breaks the rule the transaction `Metadata` follows (nested values, empty or over-long keys, `.` or a leading `$` in a key). A value that is an array passes this local check, as it does on the transaction metadata, and is refused by the server.
+- `AccountBlockExceptionID` that is not a UUID.
+
+Left to the server, because they depend on ledger state or on the action; the refusal comes back as the API error with its status and code:
+
+| Code | Status | When |
+|---|---|---|
+| `0579` | 404 | `RouteAlias` names no transaction route in the organization |
+| `0508` | 422 | the account-block exception does not exist, expired, was already used, or does not cover this debit |
+| `0509` | 400 | `AccountBlockExceptionID` sent on the hold action |
+| `0512` | 400 | leg metadata carries a key the ledger reserves, such as `feeLeg` |
+| `0053` | 400 | a ledger that predates a field refuses the body as carrying an unexpected field |
+
+**Rollout of `SubType`:** send it only after Tracer and every ledger pod run a version that accepts it, Tracer first. Until then the ledger refuses the body with `0053`.
+
 A create the Tracer refuses (enforce mode) is refused before any balance moves with `0177` (limit exceeded), `0531` (rule asked for review or could not be evaluated), `0532` (reservation request rejected) or `0535` (rule denied), all matched by `errors.IsTransactionReservationDenied`. midaz emits these only as a 422, which the SDK's retry transport does not retry.
 
 On a transaction that belongs to a cross-ledger group, V2 `Commit`, `Cancel` and `Revert` act on the whole group and the server answers with the group; the SDK returns the member the call addressed (for `Revert`, the reversal whose `ParentTransactionID` is that transaction), and a group without it is a response-decode error naming the group.
 
-`models.TransactionV2` is not `models.Transaction` with fields added: it drops four V1 fields the surface does not serve (`chartOfAccountsGroupName`, `route`, `source`, `destination`), carries two V1 dropped (`FeesSkipped`, `TracerSkipped`), and names the participating aliases `Debit`/`Credit` rather than `Source`/`Destination`.
+`models.TransactionV2` is not `models.Transaction` with fields added: it drops four V1 fields the surface does not serve (`chartOfAccountsGroupName`, `route`, `source`, `destination`), carries two V1 dropped (`FeesSkipped`, `TracerSkipped`), and names the participating aliases `Debit`/`Credit` rather than `Source`/`Destination`. It also carries `Fees`, the fee list of the transaction (below).
+
+On every operation that returns a `models.TransactionV2` (the creates, the batch, the cross-ledger groups, `Get`, `List`, the lifecycle actions), it also decodes `Scheme` (upper case), `SubType` (lower case) and `CreatedBy` (the user id or client id that created it) when the server sends them. Each is empty when the transaction declared none, when the ledger does not record creators, or when the server does not serve the field. Each `OperationV2.Metadata` carries the metadata of the leg that produced it.
 
 Structured splits (multiple sources or destinations in one transaction) are multiple `Debits` / `Credits` entries on V2, and multiple `Distribute.To` entries on the V1 send payload. There is no dedicated DSL endpoint on either.
 
 #### What a transaction list can narrow by
 
-The date range, the sort direction, and **one metadata predicate** — nothing else, on either surface.
+The date range, the sort direction, and **one metadata predicate** on either surface, plus the parent transaction filter on `/v2` only (below).
 
 Six `TransactionsFilters` fields — `Status`, `AssetCode`, `Reference`, `SourceAccount`, `DestinationAccount`, `Route` — are **refused before the request is built**, naming every one the caller set. The ledger never honored them: both list routes call the same server function, which parses `status` and `asset_code` and then discards them (`ToCursorPagination` returns only limit/cursor/sort_order/start_date/end_date), and never parses the other four at all. Setting one previously returned the whole unfiltered ledger with a nil error, which is why refusal replaced it in v5. `Status` and `Route` remain honored by `Count`.
 
-The metadata pair (`Filters.MetadataKey` + `MetadataValue`, rendered as `metadata.<key>=<value>`) is the only content filter that survives, which is why a correlation identifier belongs in transaction metadata at create time — useful for lost-response recovery where the Midaz transaction id was never received. Only one metadata predicate is honored per request (not AND-combinable). Metadata keys are not indexed by default; for a hot correlation key, create the index via `MetadataIndexes.Create(ctx, "transaction", input)` to avoid a backend collection scan at scale.
+The metadata pair (`Filters.MetadataKey` + `MetadataValue`, rendered as `metadata.<key>=<value>`) is the only content filter that survives on both surfaces (the `/v2` list also honours the parent transaction filter below), which is why a correlation identifier belongs in transaction metadata at create time — useful for lost-response recovery where the Midaz transaction id was never received. Only one metadata predicate is honored per request (not AND-combinable). Metadata keys are not indexed by default; for a hot correlation key, create the index via `MetadataIndexes.Create(ctx, "transaction", input)` to avoid a backend collection scan at scale.
+
+`Filters.ParentTransactionID` narrows the list to the transactions whose parent is that transaction, such as the reversal `Revert` created. It MUST be a UUID in its 36-character hyphenated form, in either letter case; any other value, the 32-digit form without hyphens included, is refused by `TransactionsListOpts.Validate` on every surface, before anything is sent. Where it is honoured and where it is refused:
+
+| Surface | Behavior |
+|---|---|
+| `V2.Transactions.List`, `Pages`, `All` | sent as `parent_transaction_id` on every page request |
+| `V1.Transactions.List`, `Pages`, `All` | refused locally with a validation error naming `ParentTransactionID` and pointing at `V2.Transactions.List`; nothing is sent |
+| `V1.Transactions.Count`, `V2.Transactions.Count` | refused locally with a validation error naming `ParentTransactionID`; nothing is sent. The `/v1` count declares no such parameter and the `/v2` count returns the same total with or without it |
+
+Lists are eventually consistent: right after a `Revert` the reversal may take a moment to appear, so an empty page means retry, not "no reversal". Without the filter, the query of both lists is unchanged.
+
+#### The fee list of a V2 transaction
+
+Under the Midaz **4.6.0** contract a `/v2` transaction carries the list of fees the ledger evaluated for it: what each fee amounted to and what happened to it. `models.TransactionV2.Fees` (`*models.TransactionFees`) decodes it, with `TransactionID`, `Recorded`, `Available` and `Items []models.TransactionFeeItem`, one item per fee in evaluation order.
+
+`Fees` is filled on `CreateDirect` and `CreateHold` (a replayed idempotent `CreateDirect` included, as measured), on each transaction `CreateBatch` returns, on each transaction of the group `CreateDirectCrossLedger` and `CreateHoldCrossLedger` return, and on `Get`. It is nil when the response carried no `fees` key, for one of three causes:
+
+- the operation does not serve it: `List` / `Pages` / `All`, `Update`, `Commit`, `Cancel` and `Revert` answer without it; `Get` or `GetFees` afterwards returns it;
+- `Get` ran with a context tagged by `sdkctx.WithoutTransactionFees`;
+- the server predates the 4.6.0 contract.
+
+```go
+// Only the fee list, from the dedicated route.
+fees, err := client.V2.Transactions.GetFees(ctx, orgID, ledgerID, transactionID)
+if err != nil {
+	return err
+}
+
+fmt.Println(fees.Recorded, fees.Available, len(fees.Items))
+
+// The read by id without the list: tx.Fees is nil.
+tx, err := client.V2.Transactions.Get(sdkctx.WithoutTransactionFees(ctx), orgID, ledgerID, transactionID)
+if err != nil {
+	return err
+}
+
+fmt.Println(tx.ID, tx.Fees == nil)
+```
+
+**Reading without the list.** `sdkctx.WithoutTransactionFees(ctx)` makes `V2.Transactions.Get` send `include_fees=false`, and the server leaves `fees` out. An untagged `Get` sends no query, the same request as before the list existed. Only `Get` reads the tag; the creates, the listings and `GetFees` ignore it. The server removes the list only for `false`, in any letter case, and keeps it for any other value; the SDK only ever sends `false`. A 4.6.0 server answers a read that carries an unknown query as it answers one without it.
+
+**`GetFees`.** Path ids are checked locally (empty, padded or path-like ids are refused before anything is sent) and the server version is not checked. Every error response comes back as the API error with its status and code, the `404`/`0007` for a transaction the ledger does not hold included. When the ledger cannot read the list, the route answers `503`/`0567` instead of a list; `GetFees` gives it no handling of its own, so the SDK retries it as any read answered with `503` (once with `sdkctx.WithoutHTTPRetries`) and then returns the API error.
+
+**States.** The SDK passes `Recorded` and `Available` on exactly as served: it does not read again, does not turn a state into an error and does not fetch the list by another route.
+
+| `Recorded` | `Available` | Meaning |
+|---|---|---|
+| `true` | `true` | `Items` is the list. |
+| `false` | `true` | The transaction has no list: no fee evaluated, created before the ledger recorded lists, fees skipped, or an annotation. A ledger that does not record lists (`TRANSACTION_FEE_ITEMS_ENABLED` off) also answers this for a transaction that paid a fee, so it does not mean "no fee": the fee operations of the transaction show what was charged. |
+| `false` | `false` | The ledger could not read the list; `Items` is empty and says nothing about the fees. By the contract, a create always answers with `Available` true and `GetFees` answers `503`/`0567` instead, which leaves `Get` as the read that carries this state, with `200`; the state was not reproduced. Read the transaction again to get the list. |
+
+**Items.** `FeeKey`, `Label`, `Source` (`package` or `account_plan`), `AssetCode`, `Amount` (a decimal string, `"0"` when the outcome is `exempt` or `quota`), `Deductible` and `Outcome` (`charged`, `exempt`, `quota`, `released`, `reversed`) are always served. The rest depend on the fee: `Reason` on an `exempt` fee (`all_accounts_exempt`, `all_source_accounts_exempt`, `all_destination_accounts_exempt`, `cross_ledger_bridge`, `zero_fee_amount`); `PackageID` on a `package` fee; `AccountID`, `AccountAlias`, `AccountPlanID`, `AccountPlanVersion`, `Unit` and `FreeQuota` on an `account_plan` fee; `Collected`, `Deferred` and `FeeDebtIDs` on a deferrable fee of a direct transaction. A field the server does not send stays nil or empty; `FeeDebtIDs` decodes as nil when the key is absent and as an empty slice when the server sends `[]` (the payers funded the whole fee), and its ids are not UUIDs (`<transactionId>:from:<n>:debit`). An outcome, reason or source the SDK does not know decodes as its raw string. A canceled hold reads its charged fees as `released`; a `Revert` creates a reversal transaction whose list shows them as `reversed`, while the reverted transaction keeps its own.
+
+**Deprecated on the server.** `accountPlanFees` on the transaction and the metadata keys `feeApplied`, `packageAppliedID` and `feeExemption` are deprecated: the list answers the same per fee. The server still writes and returns them. `accountPlanFees` has no field in the SDK; the three keys stay in `TransactionV2.Metadata` as served.
+
+**Older servers.** How a server earlier than 4.6.0 answers `include_fees` and the dedicated route was not tested. A `TransactionV2` serialized back emits `fees` only when the response carried it.
 
 ### Count method behavior
 
@@ -386,7 +594,7 @@ These methods call Midaz `metrics/count` endpoints with `HEAD` and read the inte
 
 **`Transactions.Count`'s default window is TODAY, not the ledger.** The SDK omits the dates when the opts leave them unset, and the server then fills in the current UTC day. A `Count` with a zero `TransactionsListOpts` therefore answers "how many transactions today" — a number that looks plausible to a caller reading it as the ledger total.
 
-To count any other span set `StartDate` and `EndDate` as `YYYY-MM-DD`, the **same format `List` takes** from the same opts struct. Both bounds name a whole day and both are inclusive: `2026-01-01` to `2026-01-31` counts from the first instant of January 1st through the last instant of January 31st. The endpoint itself parses RFC 3339; the SDK widens each named day to the boundary instants at param-mapping time, so a caller never carries two date formats for one struct.
+To count any other span set `StartDate` and `EndDate` in the **same formats `List` takes** from the same opts struct: a pure date (`YYYY-MM-DD`) or a date-time in RFC 3339 (with `Z` or an offset), `YYYY-MM-DDTHH:MM:SS` or `YYYY-MM-DD HH:MM:SS`. A value without a zone is read as UTC, and the two bounds may use different formats. A pure date names a whole day and both bounds are inclusive: `2026-01-01` to `2026-01-31` counts from the first instant of January 1st through the last instant of January 31st. A date-time names that exact instant. On Midaz v4.5.0 and later an end at `00:00:00` or `23:59:59` in its own offset is read as the whole day, so `Count` agrees with `List`; a ledger before v4.5.0 reads a date-time end on `Count` as that exact instant (its lists still widen it), so on those ledgers use a pure-date end to count a whole day. At param-mapping time the SDK widens each pure date to the boundary instants (`T00:00:00Z` for the start, `T23:59:59.999999999Z` for the end), sends an RFC 3339 date-time as written and a zoneless date-time as RFC 3339 with `Z` and the same clock, because a Midaz ledger before v4.5.0 accepts only RFC 3339 on this endpoint. An offset is not converted to UTC, so the server reads the end's clock in its own offset. A caller never carries two date formats for one struct.
 
 ### MetadataIndexes
 
@@ -395,6 +603,25 @@ To count any other span set `StartDate` and `EndDate` as `YYYY-MM-DD`, the **sam
 - `Delete(ctx, entityName, metadataKey)`
 
 `List` returns a non-paginated `[]models.MetadataIndex` slice. There are no `All` or `Pages` helpers because the service does not use the SDK `ListResponse` pagination envelope.
+
+### Dashboards
+
+Served on both surfaces: `V1.Dashboards` and `V2.Dashboards`. Midaz 4.6.0+. Read only.
+
+- `GetAssets(ctx, orgID, ledgerID)` - Sends `GET /v1/organizations/{orgID}/ledgers/{ledgerID}/dashboard/assets` on `V1.Dashboards`, and the same path under `/v2` on `V2.Dashboards`, with no body and no query, and returns `*models.LedgerDashboardAssets`: per asset, the `Asset` code, the number of `Accounts` that hold it and the summed `Available` and `OnHold` (decimals, decoded without floating point), plus `UpdatedAt`.
+- `GetMetrics(ctx, orgID, ledgerID, window)` - Sends `GET .../dashboard/metrics` with the window as query, and returns `*models.LedgerDashboardMetrics`: the `Total` of transactions in the window, `ByStatus` (a `map[string]int64` keyed by the status the server sends, unknown ones included), `VolumeByAsset` and `ReversalsByAsset` (`Asset`, decimal `Amount`, `Transactions`), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetVolume(ctx, orgID, ledgerID, window)` - Sends `GET .../dashboard/volume` with the window as query, and returns `*models.LedgerDashboardVolume`: the `Points` of the series (`Date` as `yyyy-mm-dd` text, `Transactions`, `ByAsset`), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+
+**The window: `models.DashboardWindow`.** Three strings, `Period`, `StartDate` and `EndDate`, sent as `period`, `start_date` and `end_date` exactly as given (no trimming, no reformatting); an empty field is left out of the query. The zero value sends no window, and the server answers for its default, the last 30 days. The server accepts `Period` `7d`, `30d` or `90d`, and a date as RFC3339, `yyyy-mm-dd` or `yyyy-mm-dd hh:mm:ss` (the last two read in UTC); an end at `00:00:00` or `23:59:59` covers that whole day in its own time zone, and the window may not exceed 90 days. `Period` and the dates are mutually exclusive. `GetAssets` takes no window: it is the position now, read from the balances.
+
+**What is refused, and where.** The SDK refuses before sending an empty or unsafe organization or ledger id, and an ambiguous window: a `Period` together with any date, or only one of the two dates (a validation error naming the operation; a blank `Period` is not empty and counts as set). Every other window value goes to the server, which refuses an unknown period, a malformed date or a window longer than 90 days with `400`/`0498`. Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`) in both the `/v2` `problem+json` and the `/v1` legacy shape. A `2xx` that lacks a top-level field the contract requires (an empty body, `null`, `{}`, an object missing any of them, or carrying a non-list one as `null`) is a response-decode error with a nil result; a list sent as `null` is accepted and delivered as a nil slice, and zeros are delivered. Only the top level is checked, not the fields of the list items. A `503` is retried by the default read retry policy. Against a server without the routes the SDK passes the `404`/`0484` refusal on (inferred from the answer for a route that does not exist; not executed against an older server; the server version is not checked first).
+
+**Reading the answers.**
+
+- The server sends each answer with `Cache-Control: private, max-age=60`, so it may be up to 60 seconds old; `UpdatedAt` says when it was computed.
+- A ledger that does not exist answers `GetAssets` with no positions and `GetMetrics` with zeros and empty lists, not an error.
+- Amounts are per asset and are never summed across assets. `VolumeByAsset` is the gross settled volume (transactions in status `APPROVED`), reversal legs included; `ReversalsByAsset` is the part of it made of reversal legs. A net volume cannot be derived from the two alone.
+- The volume series has one point per UTC day the window touches, days without transactions included, in the order the server sent them. The window is not aligned to midnight, so a `7d` window may answer eight points.
 
 ### CRM services
 
@@ -418,7 +645,7 @@ The shared CRM value types the alias models used to carry — `BankingDetails`, 
 
 ### Plane-native accessors (v4 remodel)
 
-Concrete facades added in the v4 remodel over the typed generated plane clients (`internal/gentracer` for the Tracer plane, `internal/genledger` for the ledger-plane extensions). Their public surface is exactly `models.*` + `*errors.Error`; the generated types never leak. Tracer-plane accessors (`Rules`, `Limits`, `Validations`, `Reservations`, `AuditEvents`) are flat — they are not scoped by organization/ledger path segments. The ledger-plane accessors carry organization (and where noted, ledger/holder) path scope.
+Concrete facades added in the v4 remodel over the typed generated plane clients (`internal/gentracer` for the Tracer plane, `internal/genledger` for the ledger-plane extensions). Their public surface is exactly `models.*` + `*errors.Error`; the generated types never leak. Tracer-plane accessors (`Rules`, `Limits`, `Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`) are flat — they are not scoped by organization/ledger path segments. The ledger-plane accessors carry organization (and where noted, ledger/holder) path scope.
 
 #### Rules
 
@@ -431,9 +658,11 @@ Tracer plane. Rule definitions and their lifecycle.
 - `Activate(ctx, id)`
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
-- `List(ctx, opts)`
+- `List(ctx, opts)` - `models.RulesFilters.Scheme` sends the `scheme` query parameter verbatim when not empty; the server normalizes it and refuses a value out of its format. The server reads `transaction_type` (`models.RulesFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
+
+`models.Scope.Scheme` (`*string`, Tracer 4.6.0) reads the scope's payment scheme and, when set, sends it in the create and update bodies; left nil, the scope encodes as before. `Scope` is shared by rules and limits.
 
 #### Limits
 
@@ -447,9 +676,11 @@ Tracer plane. Limit definitions, their lifecycle, and point-in-time usage.
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
 - `GetUsage(ctx, id)`
-- `List(ctx, opts)`
+- `List(ctx, opts)` - `models.LimitsFilters.Scheme` sends the `scheme` query parameter verbatim when not empty. The server reads `transaction_type` (`models.LimitsFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
+
+`models.Limit.ResetTime` (`*string`, Tracer 4.6.0) reads the time of day the window resets (e.g. `09:00`); nil when the server does not send it. It is read only: `UpdateLimitInput` never carries it.
 
 #### Validations
 
@@ -458,11 +689,16 @@ Tracer plane. Evaluate a transaction against the active rules/limits and read st
 - `Evaluate(ctx, input)`
 - `EvaluateRulesOnly(ctx, input)` - `POST /v1/validations/rules-only`: rules only, no limit checked or counted; gate it with `midaz.SupportsRulesOnly`.
 - `Get(ctx, id)`
-- `List(ctx, opts)`
+- `List(ctx, opts)` - `models.ValidationsFilters.Scheme` sends `scheme` verbatim and `models.ValidationsFilters.TransactionID` sends `transaction_id`, each only when not empty; `ValidationsListOpts.Validate` refuses a `TransactionID` that is not a UUID before the request. The server reads `transaction_type` (`models.ValidationsFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
+- `ListReservations(ctx, validationID)` - `GET /v1/validations/{validation_id}/reservations` (Tracer 4.6.0+). Returns `[]models.ValidationReservation`: `ReservationID`, `Status` (`RESERVED`, `CONFIRMED`, `RELEASED` or `EXPIRED`), `LimitID`, `TransactionID`, decimal `Amount`, `ScopeKey`, `PeriodKey`, `CreatedAt`, `ReservationExpiresAt`, and the optional `ConfirmedAt` and `ReleasedAt`. A validation with no holds returns an empty, non-nil slice. An unknown validation (`404`, code `0432`) and a Tracer that does not serve the route (`404`) both return `*errors.Error`.
+
+`models.TransactionValidation` (from `Get`) and `models.ValidationSummary` (from `List`) read the Tracer 4.6.0 decision fields: `Outcome`, `InstructionSource`, `Policies` (`[]models.PolicyEvaluation`, each with `[]models.ControlEvaluation`), `Sources` (`[]models.ValidationSource`, decimal `Amount`), `Scheme`, `OrganizationID`, `LedgerID` and `TransactionID`. A Tracer before 4.6.0 leaves them at the zero value.
 
 #### Reservations
+
+**Deprecated.** The Tracer stopped serving these routes in 4.2.0, so against a Tracer from 4.2.0 on every method returns the server's `404` as `*errors.Error`. The facade is kept unchanged for older Tracers and is planned for removal in the 7.0 major; read the holds of a validation with `Validations.ListReservations`.
 
 Tracer plane. Two-phase capacity reservations, by reservation id or by transaction.
 
@@ -476,11 +712,31 @@ Tracer plane. Two-phase capacity reservations, by reservation id or by transacti
 
 Tracer plane. Read-only audit trail with a server-side hash-chain verdict (the SDK performs no crypto).
 
-- `List(ctx, opts)`
+- `List(ctx, opts)` - `models.AuditEventRecordFilters.Scheme` sends the `scheme` query parameter verbatim when not empty. The server reads `transaction_type` (`models.AuditEventRecordFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
 - `Get(ctx, id)`
 - `Verify(ctx, id)`
+
+#### TracerDashboards
+
+Tracer plane. Midaz 4.6.0+. Read only. Every method sends a `GET` with no body, with the window as query, under the Tracer base URL (which carries `/v1`).
+
+- `GetMetrics(ctx, window)` - Sends `GET /v1/dashboard/metrics` and returns `*models.TracerDashboardMetrics`: `TransactionsProcessed`, the decision counts `Allowed`, `FraudsBlocked` and `ManualReviews`, the rates `ApprovalRate`, `FraudDetectionRate` and `ManualReviewRate`, the blocked amount per asset `AmountSavedByAsset` (`Asset`, decimal `Amount`), the optional `AmountSaved` and `Asset`, `AvgProcessingTimeMs`, the live counts `ActiveRules` and `ActiveLimits`, and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetVolume(ctx, window)` - Sends `GET /v1/dashboard/volume` and returns `*models.TracerDashboardVolume`: the `Points` of the series (`Date` as `yyyy-mm-dd` text, `Volume`, the number of validations of the day), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetTopRules(ctx, window)` - Sends `GET /v1/dashboard/top-rules` and returns `*models.TracerDashboardTopRules`: up to ten `Rules`, ordered by how often they matched (`Name`, `Matches`, `Executions`, `DetectionRate`, `AvgProcessingMs`, the optional `ProductType`), and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+- `GetFraudTypes(ctx, window)` - Sends `GET /v1/dashboard/fraud-types` and returns `*models.TracerDashboardFraudTypes`: the flagged validations (decided `DENY` or `REVIEW`) per payment scheme in `Types` (`Type`, `Count`, `Percentage`, `Total`), the ten schemes that flag most plus, when there are more, one `OTHER` slice summing the rest; `TotalFlagged`; and `WindowStart`, `WindowEnd` and `UpdatedAt`.
+
+**The window** is the same `models.DashboardWindow` the ledger `Dashboards` take, with the same rules: sent exactly as given, an empty field left out of the query, the zero value answered with the server default of the last 30 days, `Period` (`7d`, `30d` or `90d`) and the dates mutually exclusive.
+
+**What is refused, and where.** The SDK refuses before sending an ambiguous window: a `Period` together with any date, or only one of the two dates (a validation error naming the operation; a blank `Period` is not empty and counts as set). Every other window value goes to the server, which refuses an unknown period with `400`/`0498` (a malformed date or a window longer than 90 days is refused the same way on the ledger; not captured on the Tracer). Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); a `401` is returned with its status; under Bearer auth the auth layer first refreshes the token and replays the request once, and a Tracer API key (`MIDAZ_TRACER_API_KEY`) is not refreshed. A `2xx` that lacks a top-level field the contract requires (an empty body, `null`, `{}`, an object missing any of them, or carrying a non-list one as `null`) is a response-decode error with a nil result; a list sent as `null` is accepted and delivered as a nil slice, and the optional `amountSaved`, `asset` and `productType` may be absent. Only the top level is checked, not the fields of the list items. A `503` is retried by the default read retry policy. Against a server without the routes the SDK passes the `404`/`0484` refusal on (inferred from the answer for a route that does not exist; not executed against an older server; the server version is not checked first).
+
+**Reading the answers.**
+
+- The server sends each answer with `Cache-Control: private, max-age=60`, so it may be up to 60 seconds old; `UpdatedAt` is the instant the server stamped on it.
+- The rates (`ApprovalRate`, `FraudDetectionRate`, `ManualReviewRate`, `DetectionRate`) and `Percentage` are proportions between 0 and 1, delivered as the server sent them: `0.4` is 40%, and a `Percentage` of `1` is the whole of the flagged traffic.
+- Blocked amounts are per asset and are never summed across assets. `AmountSaved` and `Asset` come only when exactly one asset carried blocked value, and are nil otherwise.
+- The volume series carries only the days that had validations; the SDK does not add the missing days, so a window without validations answers no points. This differs from the ledger series, which carries every day.
 
 #### ProtectionAudit
 
@@ -513,17 +769,19 @@ Ledger plane. CRM instruments under a holder, plus the holder's accounts.
 - `ListAccountsByHolderPages(ctx, organizationID, ledgerID, holderID, opts)`
 - `ListAccountsByHolderAll(ctx, organizationID, ledgerID, holderID, opts)`
 
+**List filters.** Besides `Type`, `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six filters, each sent only when set and as written: `BankingDetailsAccount` (`banking_details_account`), `BankingDetailsBranch` (`banking_details_branch`), `BankingDetailsIBAN` (`banking_details_iban`), `RegulatoryFieldsParticipantDocument` (`regulatory_fields_participant_document`), `RelatedPartyDocument` (`related_party_document`) and `RelatedPartyRole` (`related_party_role`). The server matches each one exactly against the stored value: case-sensitive, with no CPF/CNPJ formatting stripped, so a branch filter of `0002` does not match a stored `2`. The first five are free text and the SDK neither validates nor reformats them. `RelatedPartyRole` MUST be exactly one of `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`), `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`): the server answers a lowercase, padded or unknown role with an empty list rather than an error and ignores a whitespace-only one (every instrument comes back), so `InstrumentsListOpts.Validate` refuses all of them before the request with a validation error (`errors.IsValidationError`). All set filters travel in the same request, next to `holder_id`, and `ListAll` / `ListPages` send them on every page. With none of the six set the request is the same as before they existed.
+
 The three holder-accounts methods take a ledger even though only the holder is a path segment: the endpoint declares `ledger_id` as an optional query parameter that narrows the listing to one ledger, and the SDK fills it through that parameter. The SDK keeps the ledger **required** on its own side — omitting it would silently widen the listing to every account the holder owns across the whole organization, which is never what a ledger-scoped caller meant. Pass the ledger you are addressing.
 
 #### Composition
 
 Ledger plane. Opens a holder-owned account and, when instrument fields are present, its instrument in one call. A populated `InstrumentError` on a 2xx response means the account committed but the instrument write failed (no rollback) — that is a success, not an error.
 
-- `CreateHolderAccount(ctx, organizationID, ledgerID, holderID, input)`
+- `CreateHolderAccount(ctx, organizationID, ledgerID, holderID, input)` - Sends the key from `sdkctx.WithIdempotencyKey` as `X-Idempotency` and the TTL from `sdkctx.WithIdempotencyTTL` (seconds) as `X-TTL`; with no key in the context and automatic keys off (the default) it sends neither. The server honours both headers from Midaz 4.3.0; when it answers a repeated key with the original response, the SDK returns that account as a success.
 
 #### FeePackages
 
-Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` and stops on `!HasMore()`). The read model carries `MetadataSelector` (Midaz v4.2.0+; nil on older ledgers); `CreatePackageInput` does not set it, and the Midaz package update does not accept it.
+Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` and stops on `!HasMore()`). The read model carries `MetadataSelector` (Midaz v4.2.0+; nil on older ledgers); `CreatePackageInput` does not set it, and the Midaz package update does not accept it. The listings send `limit`, `page`, the `PackagesFilters` (`segmentId`, `transactionRoute`, `enable`) and `SortDirection` as `sort_order` (by creation time; empty omits the key and keeps the server default, `desc`), on every page of `Pages` and `All`; an invalid direction is refused before any request. `StartDate` and `EndDate` are not sent.
 
 - `List(ctx, organizationID, ledgerID, opts)`
 - `Pages(ctx, organizationID, ledgerID, opts)`
@@ -533,15 +791,21 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` 
 - `Update(ctx, organizationID, ledgerID, id, input)`
 - `Delete(ctx, organizationID, ledgerID, id)`
 
+**Deferrable fees.** `models.Fee.Deferrable` (`*bool`) marks a fee as deferrable: on a `/v2` direct transaction, the share the payer cannot fund opens a fee debt (see `FeeDebts`) instead of refusing the transaction. Nil omits the key, so a caller that never sets it sends the same body as before. On `Update` (fees sent with `WithFees`), nil keeps the stored value, and `true` and `false` turn deferral on and off. The server refuses a fee that is both deductible (`IsDeductibleFrom` true) and deferrable with `422`/`0530`, on create and on update (where it checks the sent fee against the stored one); the SDK does not check it locally and passes the refusal on. The read returns `deferrable` on every fee (`false` when not deferrable), so fees read and sent back on `Update` carry the stored value; nil on read means the server sent no key.
+
+**Package rounding.** `models.FeePackage.Rounding`, `CreatePackageInput.Rounding` and `UpdatePackageInput.Rounding` (`*models.FeeRounding`, the same type as the account plan rounding, set with `WithRounding`) round every fee the package charges to one scale (`Scale`, 0 to 18) with one mode (`FeeRoundingModeFloor` or `FeeRoundingModeHalfUp`). Requires Midaz 4.6.0 or later. Nil omits the key, so a caller that never sets it sends the same body as before; a rounding of scale 0 is sent and is distinct from no rounding. `Validate` refuses, before any request, a scale outside 0 to 18 (`rounding.scale`) or another mode (`rounding.mode`), on create and on update. On `Update`, a rounding alone is a valid change; it replaces the stored rounding whole, and an update cannot remove a stored rounding. The read returns the key only on a package that has a rounding, so nil on read means none (or an earlier server). A server before 4.6.0 refuses a body carrying `rounding` (closed schema); the SDK passes the `400` on as any other package error, without a retry.
+
 #### FeeEstimates
 
 Ledger plane, **ledger-scoped**. Dry-run fee estimation; a 2xx with `feesApplied:null` (no rules matched) is a success, not an error.
 
 - `EstimateFee(ctx, organizationID, ledgerID, input)`
 
+`models.FeeEstimateResponse.Fees` (`*models.FeeEstimateFees`) carries the fees the estimate evaluated, `Items` only, in the shape of `models.TransactionFeeItem`. An estimate records nothing, so there is no `TransactionID`, `Recorded` or `Available`; every item has source `package` and outcome `charged` or `exempt`, and never `Collected`, `Deferred` or `FeeDebtIDs`. `Items` is empty when no fee was evaluated, for example when the package bounds exclude the amount. `Fees` is nil when the response carried no `fees` key, which the 4.6.0 contract always sends; the expected case is an earlier server. The request body is unchanged.
+
 #### BillingPackages
 
-Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page++` and stops on `!HasMore()`).
+Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page++` and stops on `!HasMore()`). The listings send `limit`, `page`, the `type` filter and `SortDirection` as `sort_order` (by creation time; empty omits the key and keeps the server default, `desc`), on every page of `ListPages` and `ListAll`; an invalid direction is refused before any request. `StartDate` and `EndDate` are not sent.
 
 - `List(ctx, organizationID, ledgerID, opts)`
 - `ListPages(ctx, organizationID, ledgerID, opts)`
@@ -551,11 +815,90 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`ListPages` advances `Page
 - `Update(ctx, organizationID, ledgerID, id, input)`
 - `Delete(ctx, organizationID, ledgerID, id)`
 
+**Deferrable maintenance packages.** `models.CreateBillingPackageInput.Deferrable` (`*bool`, set with `WithDeferrable`) marks a maintenance package as deferrable: when a billing charge finds an account without enough balance, the unpaid rest opens a fee debt instead of refusing the item. Nil omits the key, so a caller that never sets it sends the same body as before. The field belongs to maintenance packages only: the server refuses a volume package that carries the key, even with `false` (`400`/`0053`); the SDK does not check it locally and passes the refusal on. The value is fixed at creation: `models.UpdateBillingPackageInput` does not carry it, and the server refuses it on update. `models.BillingPackage.Deferrable` is returned on every maintenance package (`false` when not deferrable) by `Create`, `Get` and the listings, and is nil on a volume package.
+
+**Timezone and accounting.** Both require Midaz 4.6.0 or later and are fixed at creation: `models.UpdateBillingPackageInput` does not carry them, since the server update accepts only `label`, `description` and `enable`. `models.CreateBillingPackageInput.Timezone` (`*string`, set with `WithTimezone`) is the IANA timezone the billing period is cut in; it drives volume packages, and a maintenance package stores it without using it. Nil omits the key and the server picks the zone: every volume package of a transaction route shares one, so it takes the route's zone, or `UTC` on the route's first package, and refuses a different one. `models.CreateBillingPackageInput.Accounting` (`*models.AccountPlanAccountingInput`, the account plan type, set with `WithAccounting`) carries the transaction route and the two operation routes of the maintenance charge transaction. It belongs to maintenance packages only: the server refuses a volume package that carries it (`400`/`0053`); the SDK does not check it locally and passes the refusal on. Nil omits either key, so a caller that never sets them sends the same body as before. On read, `models.BillingPackage.Timezone` (`string`) is returned on every package (`UTC` by default) and is empty only on a server before 4.6.0 (the field has no `omitempty`, so `json.Marshal` of a `BillingPackage` always emits `"timezone"`, empty in that case); `models.BillingPackage.Accounting` (`*models.AccountPlanAccounting`) is nil when the package has none.
+
 #### BillingCalculations
 
 Ledger plane, **ledger-scoped**. Period billing calculation; a 2xx with empty results (no packages matched) is a success, not an error. The ledger travels in the path only — the request body carries no `ledgerId` and the server rejects one that does.
 
 - `CalculateBilling(ctx, organizationID, ledgerID, input)`
+
+Each `models.BillingCalculationResult` carries `Timezone` (`string`), the IANA timezone of its billing package, where the period starts and ends at midnight. It is empty on a server before 4.6.0; the field has no `omitempty`, so `json.Marshal` of a result always emits `"timezone"`, empty in that case. The request body is unchanged.
+
+#### AccountPlans
+
+Ledger plane, **ledger-scoped**, /v2 only. Per-account fee plans: the plan and its versions, the assignment of a plan to an account, and the free-quota usage of an account. Midaz serves these routes from **4.4.0**; against an older server the SDK passes the `404` on (it does not check the server version first). `rounding` and the `received` fee direction require **4.6.0**.
+
+- `Create(ctx, organizationID, ledgerID, input)` - `input` is `models.CreateAccountPlanInput`; returns `*models.AccountPlanView` (the plan with the version in effect).
+- `List(ctx, organizationID, ledgerID, opts)` - `opts` is `models.AccountPlansListOpts` (`Limit`, `Page`, `Filters.Enable`); returns `*models.ListResponse[models.AccountPlan]`.
+- `Pages(ctx, organizationID, ledgerID, opts)` / `All(ctx, organizationID, ledgerID, opts)`
+- `Get(ctx, organizationID, ledgerID, id)` - returns `*models.AccountPlanView`; `Rounding` is nil when the version in effect does not round, which is distinct from a rounding of scale 0.
+- `Update(ctx, organizationID, ledgerID, id, input)` - `input` is `models.UpdateAccountPlanInput`; only the fields it sets are sent. Setting fees or rounding creates a new version.
+- `Delete(ctx, organizationID, ledgerID, id)` - the server refuses a plan still assigned to an account (`409`/`0546`).
+- `ListVersions(ctx, organizationID, ledgerID, id, opts)` - `opts` is `models.AccountPlanVersionsListOpts`; returns `*models.ListResponse[models.AccountPlanVersion]`.
+- `VersionPages(ctx, organizationID, ledgerID, id, opts)` / `AllVersions(ctx, organizationID, ledgerID, id, opts)`
+- `ListAccounts(ctx, organizationID, ledgerID, id, opts)` - `opts` is `models.AccountPlanAccountsListOpts` (`SortDirection` is sent as `sort_order`, by assignment start); returns `*models.ListResponse[models.AccountPlanAssignment]`. The response carries no total.
+- `AccountPages(ctx, organizationID, ledgerID, id, opts)` / `AllAccounts(ctx, organizationID, ledgerID, id, opts)`
+- `Assign(ctx, organizationID, ledgerID, accountID, input)` - `input` is `models.AssignAccountPlanInput`; replaces the account's active plan and returns `*models.AccountPlanAssignment`.
+- `GetAssignment(ctx, organizationID, ledgerID, accountID)` - returns `*models.AccountPlanAssignments`; `Active` is nil when the account has no plan.
+- `Unassign(ctx, organizationID, ledgerID, accountID)` - `404`/`0554` when the account has no active plan.
+- `GetUsage(ctx, organizationID, ledgerID, accountID, opts)` - `opts` is `models.AccountPlanUsageOpts{Period}` (`YYYY-MM`, empty for the current period); returns `*models.AccountPlanUsage`.
+
+**No `X-Idempotency` and no automatic retry.** The server ignores the key on these routes (the same key and body answer `409`/`0543` on a create instead of a replay), so the five writes never send it — not by default, not with `WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`, and not with `sdkctx.WithIdempotencyKey` — and, being keyless, each is sent exactly once: a timeout or a `5xx` is not retried. A retried update that sets fees or rounding would create one more version. `Assign` is idempotent on the server, so a caller may repeat it after an unknown outcome.
+
+**Pagination.** The three listings are page-mode, and their `total` is the number of items on the page, not across pages, so `Pagination.HasMore()` is not reliable on them. The iterators start at page 1 and stop on the first page shorter than the limit the server echoes. Only `limit`, `page`, `enable` (plans) and `sort_order` (plan accounts) are sent; the inherited date-range fields are not.
+
+**Rollout note on `received`.** `models.AccountPlanTriggerDirectionReceived` charges the account that receives, deducted from what it receives. Create a `received` fee only when every server pod runs Midaz 4.6.0 or later: during a rolling upgrade an older pod charges the sender instead.
+
+Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); the account plan codes (`0543` to `0560`) have no typed helper.
+
+#### FeeCharges
+
+Ledger plane, **ledger-scoped**, /v2 only. Service fee charges of an account: charging service codes against the account's plan, and listing, reading and canceling the charges. The SDK follows the Midaz **4.6.0** contract of these routes; against a server without them it passes the `404` on (not executed against an older server; the server version is not checked first).
+
+- `Charge(ctx, organizationID, ledgerID, accountID, input)` - `input` is `models.ChargeServiceFeesInput`; returns `*models.FeeCharge`. Each occurrence of a code in `ServiceCodes` is one unit; items come back `charged`, `quota` or `not_covered`, and the charge `APPROVED` or `DEFERRED`. On an account without a plan, `AccountPlanID` is empty (the server sends `null`).
+- `List(ctx, organizationID, ledgerID, accountID, opts)` - `opts` is `models.FeeChargesListOpts` (`Limit`, `Page`, `Period` as `YYYY-MM`); returns `*models.ListResponse[models.FeeCharge]`, newest first. The response carries no total.
+- `Pages(ctx, organizationID, ledgerID, accountID, opts)` / `All(ctx, organizationID, ledgerID, accountID, opts)`
+- `Get(ctx, organizationID, ledgerID, accountID, id)` - returns `*models.FeeCharge`; `CanceledAt` is nil while the charge is active.
+- `Cancel(ctx, organizationID, ledgerID, accountID, id)` - no body; returns the charge with `CanceledAt`. A second cancel answers `200` with the same `canceledAt`.
+
+**`X-Idempotency` is required on `Charge`.** The key comes from `input.IdempotencyKey` (`WithIdempotencyKey`), then `sdkctx.WithIdempotencyKey` on the context, then a generated one when the client enables idempotency (`midaz.WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`). Generation does not apply when the context carries `sdkctx.WithoutAutoIdempotency`, so a charge without an input or context key is then refused locally. When none resolves, or the resolved one is blank, `Charge` returns a validation error naming `IdempotencyKey` and these three ways to supply it, and sends nothing. A generated key is new on every call: it protects a transport retry of that call, not a second call of the application, so set a key of your own to charge at most once. With a key the server answers a repeat with the recorded charge, so a transient failure is retried with the same key and body. A retry under a caller-supplied key that meets the first attempt still in flight gets `409`/`0084`, which is passed on; under a generated key the retry layer retries it. `X-TTL` is not sent.
+
+**`Cancel` never sends `X-Idempotency`**, in any configuration, not even a context key: the server answers a second cancel from the charge's state. The retry layer never resends it (a timeout or a `5xx` is not retried), and the caller may repeat it. The auth layer, below the retry layer, may still resend a request once after a `401` re-authentication when the client authenticates with a Bearer token provider.
+
+**Pagination.** Page-mode with no total, so `Pagination.HasMore()` does not apply. The iterators start at page 1, or at `opts.Page` when set, and stop on the first page shorter than the limit the server echoes; when the number of charges is an exact multiple of the limit, one extra request returns the empty page that ends the iteration. Only `limit`, `page` and `period` are sent.
+
+#### BillingCharges
+
+Ledger plane, **ledger-scoped**, /v2 only. Maintenance billing charges: charging the maintenance fee of a period one batch of accounts at a time, listing the recorded charges and canceling one. The SDK follows the Midaz **4.6.0** contract of these routes; against a server without them it passes the `404` on (not executed against an older server; the server version is not checked first).
+
+- `Charge(ctx, organizationID, ledgerID, input)` - `input` is `models.ChargeBillingInput`; returns `*models.BillingChargeResult` (`Period`, `Items`, `HasMore`, `NextCursor`). Each item is `posted`, `replayed`, `refused` (with `Code`, for example `0018`) or `in_flight`; `TransactionID` is nil on an item without a fee transaction.
+- `List(ctx, organizationID, ledgerID, opts)` - `opts` is `models.BillingChargesListOpts` (`Period` required, `BillingPackageID`, `Limit`, `Cursor`); returns `*models.ListResponse[models.BillingCharge]`. A missing or malformed period is refused locally.
+- `Pages(ctx, organizationID, ledgerID, opts)` / `All(ctx, organizationID, ledgerID, opts)`
+- `Cancel(ctx, organizationID, ledgerID, id)` - no body; returns `*models.BillingCharge` with status `canceled`, `CanceledAt` and, when the charge posted one, its fee transaction. A second cancel answers `200` with the same `canceledAt`.
+
+**One batch per call.** `Charge` sends one request. While `HasMore` is true, resume with `input.WithCursor(result.NextCursor)`; the SDK never fetches the next batch by itself. Starting over without a cursor is safe: an account already charged answers `replayed` and posts nothing, and a refused account is tried again.
+
+**No `X-Idempotency` and no automatic retry.** The server does not read the key on these routes and answers from its own state: each package, account and period is charged at most once, and a second cancel returns the same charge. `Charge` and `Cancel` never send the key — not by default, not with `WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`, and not with `sdkctx.WithIdempotencyKey` — and the retry layer never resends them: a timeout or a `5xx` is not retried. The caller may repeat either. The auth layer, below the retry layer, may still resend a request once after a `401` re-authentication when the client authenticates with a Bearer token provider.
+
+**Pagination.** Cursor-based, in id order. The iterators follow `next_cursor` and stop when it comes back empty or equal to the one sent. Only `period`, `billingPackageId`, `limit` and `cursor` are sent.
+
+#### FeeDebts
+
+Ledger plane, **ledger-scoped**, /v2 only. Fee debts: the share of a deferrable fee a debtor balance could not fund, listed with the account's open total, read one by one, and collected on demand. The SDK follows the Midaz **4.6.0** contract of these routes; against a server without them it passes the `404` on (not executed against an older server; the server version is not checked first).
+
+- `List(ctx, organizationID, ledgerID, opts)` - `opts` is `models.FeeDebtsListOpts` (`AccountAlias`, `BalanceKey` (only with `AccountAlias`), `Status`, `OriginType`, `Limit`, `Cursor`); returns `*models.FeeDebtList`: the page plus `OpenTotal`, what the debtor balance owes over all its open debts. The server sends `openTotal` only when the listing is narrowed to an account (`"0"` when nothing is owed); otherwise `OpenTotal` is nil. `Status` and `OriginType` are passed as given; the server refuses a value it does not know (`400`/`0082`).
+- `Pages(ctx, organizationID, ledgerID, opts)` / `All(ctx, organizationID, ledgerID, opts)` - the pages are `*models.ListResponse[models.FeeDebt]`; `OpenTotal` is only on `List`.
+- `Get(ctx, organizationID, ledgerID, id)` - returns `*models.FeeDebt`. The id is `<transactionId>:from:0:debit`, not a UUID, and travels in the path as the listing returns it. `Origin` is nil when the server sends none.
+- `Collect(ctx, organizationID, ledgerID, input)` - `input` is `models.CollectFeeDebtsInput`; returns `*models.FeeDebtCollection`. `Collected` is `"0"` and `TransactionID` nil when nothing was settled.
+
+**Optional key on `Collect`.** `X-Idempotency` is sent only when a key resolves: `input.IdempotencyKey`, then `sdkctx.WithIdempotencyKey`, then a generated one when the client enables idempotency; `X-TTL` rides along when the context sets it. With a key the server answers a repeat with the first collection, so a transient failure is retried with the same key; a retry under a caller-supplied key that meets the first attempt still in flight gets `409`/`0084`, which is passed on, and under a generated key the retry layer retries it. Without a key no header is sent (not even `X-TTL`), every call is a new collection, and the retry layer never resends it. The auth layer, below the retry layer, may still resend a request once after a `401` re-authentication when the client authenticates with a Bearer token provider.
+
+**Pagination.** Cursor-based, oldest first. The iterators follow `next_cursor` and stop when it comes back empty or equal to the one sent. Only `account_alias`, `balance_key`, `status`, `origin_type`, `limit` and `cursor` are sent.
+
+Server refusals of the three families keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); their codes (`0549` to `0552`, `0585` to `0587`, `0084`) have no typed helper. A `2xx` that carries no resource (an empty body, `null` or `{}`) is a response-decode error with a nil result, never a zero model or an empty page.
 
 ## Transaction helpers package
 
@@ -576,6 +919,8 @@ The SDK uses typed list-opts per endpoint. Page-based and cursor-based endpoints
 - `models.PageListOpts{Limit, Page, SortDirection, StartDate, EndDate}` - Shared base for page-based endpoints (Organizations, Ledgers, Assets, Portfolios, Segments, Accounts, AccountTypes). Embedded in per-entity opts. Balances, Holders and Instruments are **cursor**-based, not page-based.
 - `models.CursorListOpts{Limit, Cursor, SortDirection, StartDate, EndDate}` - Shared base for cursor-based endpoints (Transactions, Operations, OperationRoutes, TransactionRoutes, AssetRates). Embedded in per-entity opts.
 
+On the ledger plane `StartDate` and `EndDate` of both base structs accept a pure date (`YYYY-MM-DD`) or a date-time in RFC 3339 (with `Z` or an offset), `YYYY-MM-DDTHH:MM:SS` or `YYYY-MM-DD HH:MM:SS`, and the two bounds may use different formats. A value without a zone is read as UTC. `Validate()` refuses any other spelling, and refuses a start after the end, comparing instants with a pure-date end counted as the end of that day. A list sends each value as written. Midaz v4.5.0 and later honour an offset and fractional seconds as an exact instant; a ledger before v4.5.0 ignores the offset (reads the clock as written) and drops the fraction, so on those ledgers send UTC (`Z`) or zoneless whole-second values. The server reads a pure-date end as the whole day, inclusive, and also treats a date-time end at `00:00:00` or `23:59:59` as the whole day. The Tracer plane's cursor opts accept RFC 3339 only (`ValidateCursorListOptsRFC3339Dates`), and endpoints with no date slot refuse any date (`ValidateCursorListOptsNoDates`).
+
 #### Per-entity opts
 
 Each list endpoint exposes a typed opts struct embedding the appropriate base and attaching a typed `Filters` sub-struct. Only fields the endpoint actually honors are exposed (replaces v2's mega-struct with its 30+ no-op'ing setters).
@@ -587,21 +932,39 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
 - `models.BalancesListOpts` (cursor base, **no Filters**) - the balance lists
   honor no predicate: the account is a path segment on the account-scoped
   list, and there is no asset-code or status filter to narrow by.
-- `models.BillingPackagesListOpts` / `BillingPackagesFilters`
+- `models.BillingPackagesListOpts` / `BillingPackagesFilters` - `SortDirection`
+  is sent as `sort_order`; the date-range fields are not.
 - `models.HoldersListOpts` / `HoldersFilters` (cursor base)
 - `models.InstrumentsListOpts` / `InstrumentFilters` (cursor base) - the
-  resource /v1 served as "aliases" before Midaz renamed it. V2 only.
+  resource /v1 served as "aliases" before Midaz renamed it. V2 only. Filters:
+  `Type`, `Document`, `IncludeDeleted`, `BankingDetailsAccount`,
+  `BankingDetailsBranch`, `BankingDetailsIBAN`,
+  `RegulatoryFieldsParticipantDocument`, `RelatedPartyDocument`,
+  `RelatedPartyRole` (validated against the three `RelatedPartyRole*`
+  constants); see [Instruments](#instruments).
 - `models.LedgersListOpts` / `LedgersFilters`
 - `models.OperationsListOpts` / `OperationsFilters` (cursor base) - aliases of
   `AccountOperationsListOpts` / `AccountOperationsFilters`. One server endpoint,
-  one type, so the two spellings cannot drift apart.
-- `models.PackagesListOpts` / `PackagesFilters`
+  one type, so the two spellings cannot drift apart. Also carries `SortBy`
+  (`models.OperationsSortByID`, `models.OperationsSortByCreatedAt`); see
+  [Operations](#operations).
+- `models.PackagesListOpts` / `PackagesFilters` - `SortDirection` is sent as
+  `sort_order`; the date-range fields are not.
 - `models.OperationRoutesListOpts` / `OperationRoutesFilters` (cursor base)
 - `models.OrganizationsListOpts` / `OrganizationsFilters`
 - `models.PortfoliosListOpts` / `PortfoliosFilters`
 - `models.SegmentsListOpts` / `SegmentsFilters`
 - `models.TransactionsListOpts` / `TransactionsFilters` (cursor base)
-- `models.TransactionRoutesListOpts` / `TransactionRoutesFilters` (cursor base)
+- `models.TransactionRoutesListOpts` / `TransactionRoutesFilters{Name, Status, OperationRouteID, Alias}` (cursor base) -
+  `Alias` keeps only the route whose alias is exactly that value, case
+  included, and is sent as `alias` only when filled. It is honored by the `/v2`
+  list by ledger (`V2.TransactionRoutes.List`, `Pages`, `All`) and by
+  organization (`V2.OrganizationTransactionRoutes.List`, `Pages`, `All`), Midaz
+  v4.5.0+;
+  an alias that names no route yields an empty page. `V1.TransactionRoutes.List`,
+  `Pages` and `All` refuse a filled `Alias` with a validation error and send no
+  request, because the `/v1` server ignores the parameter and returns every
+  route.
 
 Each per-entity opts struct exposes:
 
@@ -627,7 +990,7 @@ Each per-entity opts struct exposes:
 - `models.NewUpdateOrganizationInput()`
 - `models.NewCreateLedgerInput(name)`
 - `models.NewUpdateLedgerInput()`
-- `models.NewUpdateLedgerSettingsInput()`
+- `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field), and `WithBalancesDeletedRetentionDays(days int64)` (Midaz v4.5.0+; an older server refuses the field). The server accepts 0 to 3650 whole days for the retention, and 0 keeps deleted balances forever and is sent explicitly; the SDK does not check the range, and the server refuses a value outside it with `400` and code `0176`.
 - `models.NewCreateAccountInput(name, assetCode, accountType)`
 - `models.NewUpdateAccountInput()`
 - `models.NewCreateAccountTypeInput(name, keyValue)` with `WithDescription`, `WithDefaultDirection` ("credit" or "debit", Midaz v4.0.0+), and `WithMetadata`.
@@ -654,19 +1017,29 @@ Each per-entity opts struct exposes:
 - `models.NewCreateHolderInput(holderType, name, document)` with `WithExternalID`, `WithAddresses`, `WithContact`, `WithNaturalPerson`, `WithLegalPerson`, and `WithMetadata`.
 - `models.NewUpdateHolderInput()` with field setters and `WithNullFields` / `WithNullField` for explicit JSON null removals. Empty holder updates are rejected by the SDK.
 - `models.MonetaryAmount{Value, Currency, ReferenceDate}` - a holder financial figure: `NaturalPerson.MonthlyGrossIncome`, `LegalPerson.AnnualGrossRevenue`, `LegalPerson.TotalAssets`. The holder inputs' `Validate()` applies Midaz's rules: all three members present; a non-negative value with at most 20 integer and 10 fraction digits; an ISO 4217 currency; a `YYYY-MM-DD` date. `WithNullField("legalPerson.totalAssets")` and the other two dotted paths remove one figure.
-- `models.NewCreatePackageInput(feeGroupLabel, minAmount, maxAmount, fees)` with `WithDescription`, `WithSegmentID`, `WithTransactionRoute`, `WithWaivedAccounts`, and `WithEnable`. Feeds `FeePackages.Create`.
+- `models.NewCreatePackageInput(feeGroupLabel, minAmount, maxAmount, fees)` with `WithDescription`, `WithSegmentID`, `WithTransactionRoute`, `WithWaivedAccounts`, and `WithEnable`. Each `models.Fee` is filled as a literal (no builder); its optional `Deferrable` is sent only when set. Feeds `FeePackages.Create`.
 - `models.NewFeeEstimateInput(packageID, send)` with `WithChartOfAccountsGroupName`, `WithDescription`, `WithCode`, `WithPending`, and `WithMetadata`. Feeds `FeeEstimates.EstimateFee`.
-- `models.NewCreateVolumeBillingPackageInput(label, assetCode, debitAlias, creditAlias)` and `models.NewCreateMaintenanceBillingPackageInput(label, assetCode, feeAmount, maintenanceCreditAccount)` with `WithDescription`, `WithEnable`, `WithEventFilter`, `WithPricingModel`, `WithPricingTiers`, `WithFreeQuota`, `WithDiscountTiers`, `WithCountMode`, and `WithAccountTarget`. Feed `BillingPackages.Create`.
+- `models.NewCreateVolumeBillingPackageInput(label, assetCode, debitAlias, creditAlias)` and `models.NewCreateMaintenanceBillingPackageInput(label, assetCode, feeAmount, maintenanceCreditAccount)` with `WithDescription`, `WithEnable`, `WithEventFilter`, `WithPricingModel`, `WithPricingTiers`, `WithFreeQuota`, `WithDiscountTiers`, `WithCountMode`, `WithAccountTarget`, and `WithDeferrable` (maintenance packages only; the server refuses the key on a volume package, even with `false`). Feed `BillingPackages.Create`.
 - `models.NewBillingCalculateInput(period)` with `WithType` (empty calculates all billing types). Feeds `BillingCalculations.CalculateBilling`.
+- `models.NewCreateAccountPlanInput(label, enable, fees)` with `WithDescription`, `WithTimezone` and `WithRounding(models.FeeRounding{Scale, Mode})`. `fees` maps a fee key (`^[a-z][a-zA-Z0-9]*$`) to `models.AccountPlanFeeInput` (label, `AccountPlanTriggerInput`, `FeeCalculationModel`, credit account, and optional free quota, deferrable and accounting routes). `enable` is always sent, `false` included; unset optional fields are omitted. Feeds `AccountPlans.Create`.
+- `models.NewUpdateAccountPlanInput()` with `WithLabel`, `WithDescription`, `WithEnable`, `WithTimezone`, `WithRounding` (always the whole object; a stored rounding cannot be removed), `WithEffectiveFrom`, `WithFeePatch(key, models.AccountPlanFeePatch)` (only the fields the patch sets; a new key adds a fee and must carry every required field) and `WithoutFee(key)` (sent as `null`). The last fee call on a key wins. An empty update, and a fee patch that sets nothing, are refused locally. Feeds `AccountPlans.Update`.
+- `models.NewAssignAccountPlanInput(accountPlanID)` - the plan id must be a UUID. Feeds `AccountPlans.Assign`.
+- `models.NewChargeServiceFeesInput(serviceCodes...)` with `WithDescription`, `WithMetadata` and `WithIdempotencyKey` (sent as `X-Idempotency`, never in the body). From 1 to 100 service codes and a description of at most 256 characters; unset optional fields are omitted. Feeds `FeeCharges.Charge`.
+- `models.NewChargeBillingInput(period)` with `WithBillingPackageID`, `WithLimit` (1 to 500; zero is omitted) and `WithCursor`. The period is required as `YYYY-MM`; a future period and the package id format are left to the server. Carries no idempotency key. Feeds `BillingCharges.Charge`.
+- `models.NewCollectFeeDebtsInput(accountAlias)` with `WithBalanceKey`, `WithMaxAmount` and `WithIdempotencyKey` (sent as `X-Idempotency`, never in the body). The alias is required and, like the balance key, at most 100 characters; the `maxAmount` format is left to the server. Feeds `FeeDebts.Collect`.
+- `models.NewCreateAccountBlockExceptionsInput()` with `WithException(accountAlias, amount)` and `WithExceptionTTL(accountAlias, amount, ttlSeconds)`, one exception per call. From 1 to 100 exceptions; the alias is required and at most 100 characters (an empty or longer alias is refused locally; whether it exists is left to the server), the amount is a positive decimal string sent as given, and the TTL is 1 to 86400 seconds (zero is omitted and the server default of 300 applies). Carries no idempotency key. Feeds `V2.Accounts.CreateBlockExceptions`.
 - `models.NewCreateHolderAccountInput(assetCode, accountType)` with account setters (`WithName`, `WithParentAccountID`, `WithEntityID`, `WithPortfolioID`, `WithSegmentID`, `WithStatus`, `WithAlias`, `WithMetadata`) and instrument setters (`WithBankingDetails`, `WithRegulatoryFields`, `WithRelatedParties`). An instrument is written if and only if any instrument setter is used. Feeds `Composition.CreateHolderAccount`.
 
-None of the four fee/billing inputs carries a ledger: the ledger is a path segment on every fee/billing route and the server rejects a body that also names one.
+None of the fee/billing inputs carries a ledger: the ledger is a path segment on every fee/billing route and the server rejects a body that also names one.
 
 ### Response fields worth knowing
 
 - `models.Account.HolderID` (`*string`) and `models.Account.HolderCheckSkipped` (`bool`) - decode-only, populated **only** by `/v2` endpoints. `/v1` withholds both keys by server contract, so on a `/v1` response `HolderID` is always nil and `HolderCheckSkipped` always false — neither says anything about the account. Account create and update carry no counterpart.
 - `models.Account.ClosedAt` (`*time.Time`) - decode-only, on both `/v1` and `/v2`: the instant the account was closed, nil while it is open. A movement touching a closed account is refused by the ledger with 0519, so a caller can check this field first.
 - `models.TransactionV2Leg.Description` (`string`) - optional per-leg note, distinct from the transaction-level description, refused above 256 characters before the request leaves.
+- `models.TransactionV2Leg.Metadata` (`map[string]any`) and `models.TransactionV2Leg.OperationRouteAlias` (`string`) - optional per-leg metadata and operation route alias; see "Optional contract fields on a V2 create" under Transactions.
+- `models.CreateTransactionV2Input.Scheme`, `SubType`, `RouteAlias`, `OperationRouteAlias` and `AccountBlockExceptionID` (`string`) - optional create fields, sent as typed; see the same section.
+- `models.TransactionV2.Scheme`, `SubType` and `CreatedBy` (`string`) - decode-only: the classification as the server normalized it and the creator, empty when absent or null.
 
 ## Correlation contract package
 
@@ -688,7 +1061,12 @@ Use `github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors`.
 - Sentinel errors: `ErrValidation`, `ErrAuthentication`, `ErrPermission`, `ErrAuth`, `ErrNotFound`, `ErrAlreadyExists`, `ErrIdempotency`, `ErrRateLimit`, `ErrTimeout`, `ErrCancellation`, `ErrInternal`, `ErrUnprocessable`, `ErrConfiguration`, `ErrInsufficientBalance`, `ErrAccountEligibility`, `ErrAssetMismatch`.
 - Checkers: `IsValidationError`, `IsNotFoundError`, `IsAuthenticationError`, `IsAuthorizationError`, `IsAuthError`, `IsConfigurationError`, `IsBootstrapError`, `IsConflictError`, `IsRateLimitError`, `IsTimeoutError`, `IsNetworkError`, `IsCancellationError`, `IsInternalError`, `IsInsufficientBalanceError`, `IsAccountEligibilityError`, `IsAssetMismatchError`, `IsIdempotencyError`, `IsUnprocessableError`. (v3 — `IsPermissionError` and `IsAlreadyExistsError` were retired; use `IsAuthorizationError` and `IsConflictError` respectively.)
 - Accessors: `GetErrorCategory`, `GetStatusCode`, `GetErrorCode`, `GetErrorDetails`, `GetTransactionErrorContext`, `(*Error).GetUpstreamBody`, `(*Error).IsUpstreamBodyTruncated`, `(*Error).GetUpstreamBodyOriginalBytes`.
+- Code helper: `APICodeSuffix` returns the four-digit suffix of a raw API code (`"CRM-0006"` gives `"0006"`, `"0084"` gives `"0084"`); `""` when the part after the last `-` is not exactly four digits; spaces are not trimmed.
 - v4 plane predicates (added with the plane-native accessors): `IsSkipNotPermitted`, `IsTransactionReservationDenied` (`0177`, `0531`, `0532`, `0535`: the Tracer refused the reservation), `IsHolderRequired`, `IsHolderNotFound`, `IsFeeError`, and `IsFeatureNotAvailable` (a `404` from `Encryption` / `ProtectionAudit` meaning the feature is disabled for the deployment, distinct from a generic not-found).
+- Ledger code predicates (Midaz 4.2 to 4.6, one predicate per code, exact match on the outermost SDK error): `IsBalanceStateUnavailable` (`APICodeBalanceStateUnavailable`, `0542`, 503), `IsDependencyUnavailable` (`APICodeDependencyUnavailable`, `0567`, 503), `IsTransactionOutcomeUncertain` (`APICodeTransactionOutcomeUncertain`, `0570`, 503: may have been applied; a resend with the same idempotency key and body within the key's `X-TTL` retention, 300 s by default and at most 604800 s, returns the recorded result, or `0084` while the original is still in flight), `IsTransactionBatchInputLegsLimitExceeded` (`APICodeTransactionBatchInputLegsLimitExceeded`, `0515`, 400), `IsAccountAdministrativeOperationInProgress` (`APICodeAccountAdministrativeOperationInProgress`, `0526`, 409), `IsFeeDebtRecordPending` (`APICodeFeeDebtRecordPending`, `0529`, 409), `IsAccountPlanFeeMatchAmbiguous` (`APICodeAccountPlanFeeMatchAmbiguous`, `0548`, 422) and `IsOverdraftLimitBelowUsage` (`APICodeOverdraftLimitBelowUsage`, `0173`, 422). Classification comes from the HTTP status, and retry follows the existing rules (`X-Idempotency`, or a keyless create the ledger dedupes by body), unchanged. The SDK returns only the last attempt's answer, so on a write it retried a final `0542` or `0567` can hide an earlier `0570`: treat it as possibly applied.
+- Ledger refusal predicates (exact match on the code of the first SDK error found in the error chain, status not considered): `IsAccountBlocked` (`APICodeAccountBlocked`, `0502`, 422; does not say which leg), `IsAccountTransactionRestricted` (`APICodeAccountStatusTransactionRestriction`, `0024`, 422: the balance send or receive permission, not an account block), `IsAccountClosed` (`APICodeAccountClosed`, `0519`, 422) and `IsAccountingRouteRefusal`, a closed list of 15 codes: `APICodeOperationRouteNotFound` (`0101`, 404), `APICodeNoOperationRoutesFound` (`0102`, 404), `APICodeInvalidOperationRouteType` (`0103`, 400), `APICodeMissingOperationRoutes` (`0104`, 400), `APICodeTransactionRouteNotFound` (`0105`, 404), `APICodeNoTransactionRoutesFound` (`0106`, 404), `APICodeTransactionRouteNotInformed` (`0114`, 422), `APICodeInvalidTransactionRouteID` (`0115`, 400), `APICodeAccountingRouteCountMismatch` (`0116`, 422), `APICodeAccountingRouteNotFound` (`0117`, 422), `APICodeDirectionRouteMismatch` (`0152`, 422), `APICodeInvalidRouteAction` (`0155`, 400), `APICodeNoRoutesForAction` (`0157`, 422), `APICodeTooManyOperationRoutes` (`0158`, 400) and `APICodeOverdraftRouteNotConfigured` (`0492`, 422). Other route codes (`0150`, `0255`) do not match; `0101` and `0105` are also answered by a read, update or delete of a route that does not exist (`0105` also by a fee configuration that names one), where `IsNotFoundError` stays true. Classification comes from the HTTP status, unchanged, and none is retryable.
+- Transaction transition predicates (exact match on the code of the first SDK error found in the error chain, status not considered): `IsPendingTransactionLocked` (`APICodePendingTransactionLocked`, `0486`, 409: the pending transaction is locked by a transition, either the same transition still in progress or the opposite transition that already won, which the predicate cannot tell apart because the SDK does not expose the `X-Idempotency-Held` header; the opposite-transition case lasts 300 s, then the call answers `0099`; `IsStatusPreconditionError` does not match it; do not resend, read the transaction) and `IsTransactionAlreadyTransitioned` (`APICodeTransactionAlreadyTransitioned`, `0511`, 409: the opposite transition was already applied; the current ledger does not emit it, no production emitter since Midaz v4.1.0). Classification comes from the HTTP status, unchanged, and neither is retryable, although the server's `0486` message says to retry shortly.
+- Partner refusal (lib-auth `auth/middleware/actor.go` codes): `IsPartnerRefusal` and `GetPartnerRefusalReason` (type `PartnerRefusalReason`: `PartnerRefusalOtherTenant`, `PartnerRefusalSuspended`, `PartnerRefusalNoLongerValid`, `PartnerRefusalNotAllowed`) over `APICodePartnerOtherTenant` (`AUT-1016`), `APICodePartnerSuspended` (`AUT-1017`), `APICodePartnerNoLongerValid` (`AUT-1018`) and `APICodePartnerNotAllowed` (`AUT-1019`): the server refused the relayed partner. Whole-code, case-sensitive match after trimming spaces, on every SDK error in the chain (outermost first; in an `errors.Join` tree only the branch of the first SDK error found), status not considered; `AUT-1020` (the caller's own credential) does not match. The error's existing classification (`permission_error`, `authorization`) is unchanged.
 - Constructors: `NewValidationError`, `NewInvalidInputError`, `NewMissingParameterError`, `NewNotFoundError`, `NewAuthenticationError`, `NewAuthorizationError`, `NewConflictError`, `NewRateLimitError`, `NewTimeoutError`, `NewCancellationError`, `NewNetworkError`, `NewUpstreamHTTPError`, `NewInternalError`, `NewConfigurationError`, `NewUnprocessableError`, `NewInsufficientBalanceError`, `NewAssetMismatchError`, `NewAccountEligibilityError`.
 - Midaz wire errors may include `code`, `title`, `message`, `entityType`, and `fields`; CRM errors may include `err`. The SDK preserves expanded envelope data on `Error.APICode`, `Error.Title`, `Error.EntityType`, `Error.Fields`, and `Error.Details` when available. Received upstream 4xx/5xx responses attach raw, unredacted, truncated body text on `Error.UpstreamBody` only when error body exposure is explicitly enabled.
 

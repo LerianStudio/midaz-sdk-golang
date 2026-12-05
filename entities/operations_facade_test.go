@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -85,6 +86,214 @@ func TestOperationsFacade_ListOperations(t *testing.T) {
 
 	if len(page.Items) != 1 || page.Items[0].ID != "op-1" {
 		t.Fatalf("ListOperations items = %+v", page.Items)
+	}
+}
+
+// TestOperationsFacade_ListOperationsSortBy pins the sort key on the /v1 list:
+// it reaches the wire exactly as the caller set it, and an unset key sends no
+// sort_by at all, leaving the query identical to the one sent before the field
+// existed.
+func TestOperationsFacade_ListOperationsSortBy(t *testing.T) {
+	baseCursor := models.CursorListOpts{
+		Limit:         9,
+		Cursor:        "cur-1",
+		SortDirection: models.SortDescending,
+		StartDate:     "2026-01-01",
+		EndDate:       "2026-01-31",
+	}
+	baseFilters := models.OperationsFilters{Type: "DEBIT", Direction: "debit", RouteID: "route-1", RouteCode: "RC1"}
+	baseQuery := map[string]string{
+		"limit": "9", "cursor": "cur-1", "sort_order": "desc",
+		"start_date": "2026-01-01", "end_date": "2026-01-31",
+		"type": "DEBIT", "direction": "debit", "route_id": "route-1", "route_code": "RC1",
+	}
+
+	tests := []struct {
+		name       string
+		sortBy     string
+		wantSortBy string
+	}{
+		{name: "ops-sort-created-at-v1", sortBy: models.OperationsSortByCreatedAt, wantSortBy: "created_at"},
+		{name: "ops-sort-id-explicito", sortBy: models.OperationsSortByID, wantSortBy: "id"},
+		{name: "ops-sort-caixa-alta-aceita: sent verbatim", sortBy: "CREATED_AT", wantSortBy: "CREATED_AT"},
+		{name: "ops-sort-ausente-preservado", sortBy: "", wantSortBy: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotQuery url.Values
+
+			srv := queryCapturingServer(t, &gotQuery, `{"items":[{"id":"op-1","type":"DEBIT"}],"limit":9}`)
+
+			_, err := newTestOperationsFacade(t, srv).ListOperations(context.Background(), operationsOrgID, operationsLedgerID, operationsAcctID,
+				models.OperationsListOpts{CursorListOpts: baseCursor, SortBy: tt.sortBy, Filters: baseFilters})
+			if err != nil {
+				t.Fatalf("ListOperations: %v", err)
+			}
+
+			want := make(map[string]string, len(baseQuery)+1)
+			for key, value := range baseQuery {
+				want[key] = value
+			}
+
+			if tt.wantSortBy != "" {
+				want["sort_by"] = tt.wantSortBy
+			}
+
+			assertExactQuery(t, gotQuery, want)
+		})
+	}
+}
+
+// operationsIterators is the iterator pair V1.Operations and V2.Operations
+// share, so one table walks both surfaces.
+type operationsIterators interface {
+	ListOperationsPages(ctx context.Context, orgID, ledgerID, accountID string, opts models.OperationsListOpts) iter.Seq2[*models.ListResponse[models.Operation], error]
+	ListOperationsAll(ctx context.Context, orgID, ledgerID, accountID string, opts models.OperationsListOpts) iter.Seq2[models.Operation, error]
+}
+
+// TestOperationsFacade_ListOperationsIteratorsKeepSortBy proves both iterators,
+// on /v1 and /v2, send the same sort key on every page, next to the cursor the
+// previous page returned. A cursor belongs to the sort key it was issued with,
+// so a second page without the key would be refused by the server.
+func TestOperationsFacade_ListOperationsIteratorsKeepSortBy(t *testing.T) {
+	facades := []struct {
+		name string
+		new  func(t *testing.T, srv *httptest.Server) operationsIterators
+	}{
+		{
+			name: "V1.Operations",
+			new: func(t *testing.T, srv *httptest.Server) operationsIterators {
+				t.Helper()
+
+				return newTestOperationsFacade(t, srv)
+			},
+		},
+		{
+			name: "V2.Operations",
+			new: func(t *testing.T, srv *httptest.Server) operationsIterators {
+				t.Helper()
+
+				return newOperationsV2Facade(newTestLedgerClient(t, srv), true)
+			},
+		},
+	}
+
+	iterators := []struct {
+		name string
+		walk func(facade operationsIterators, opts models.OperationsListOpts) error
+	}{
+		{
+			name: "ops-sort-iterador-mantem-chave: pages",
+			walk: func(facade operationsIterators, opts models.OperationsListOpts) error {
+				return drainSeq(facade.ListOperationsPages(context.Background(), operationsOrgID, operationsLedgerID, operationsAcctID, opts))
+			},
+		},
+		{
+			name: "ops-sort-iterador-mantem-chave: items",
+			walk: func(facade operationsIterators, opts models.OperationsListOpts) error {
+				return drainSeq(facade.ListOperationsAll(context.Background(), operationsOrgID, operationsLedgerID, operationsAcctID, opts))
+			},
+		},
+	}
+
+	opts := models.OperationsListOpts{
+		CursorListOpts: models.CursorListOpts{Limit: 1},
+		SortBy:         models.OperationsSortByCreatedAt,
+	}
+
+	for _, facade := range facades {
+		for _, it := range iterators {
+			t.Run(facade.name+"/"+it.name, func(t *testing.T) {
+				srv, queries := twoPageServer(t,
+					`{"items":[{"id":"op-1","type":"DEBIT"}],"limit":1,"next_cursor":"op-1"}`,
+					`{"items":[{"id":"op-2","type":"CREDIT"}],"limit":1}`,
+					"op-1")
+
+				if err := it.walk(facade.new(t, srv), opts); err != nil {
+					t.Fatalf("iterate: %v", err)
+				}
+
+				assertEveryPageCarries(t, *queries, "sort_by", "created_at", "op-1")
+			})
+		}
+	}
+}
+
+// TestOperationsFacade_ListOperationsSortByOldServer pins the no-version-gate
+// contract: against a server that predates sort_by and ignores it, the SDK
+// neither probes the version nor fails, and hands back the page it received.
+func TestOperationsFacade_ListOperationsSortByOldServer(t *testing.T) {
+	var paths []string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		// Default (id) order: the server ignored the sort key.
+		_, _ = w.Write([]byte(`{"items":[{"id":"op-1","type":"DEBIT"},{"id":"op-2","type":"CREDIT"}],"limit":10}`))
+	}))
+	defer srv.Close()
+
+	page, err := newTestOperationsFacade(t, srv).ListOperations(context.Background(), operationsOrgID, operationsLedgerID, operationsAcctID,
+		models.OperationsListOpts{SortBy: models.OperationsSortByCreatedAt})
+	if err != nil {
+		t.Fatalf("ops-sort-servidor-antigo: ListOperations = %v, want the page without error", err)
+	}
+
+	if len(page.Items) != 2 || page.Items[0].ID != "op-1" || page.Items[1].ID != "op-2" {
+		t.Fatalf("ops-sort-servidor-antigo: items = %+v, want the page as received", page.Items)
+	}
+
+	if want := operationsLedgerScope() + "/accounts/" + operationsAcctID + "/operations"; len(paths) != 1 || paths[0] != want {
+		t.Fatalf("ops-sort-servidor-antigo: requests = %v, want exactly one to %q", paths, want)
+	}
+}
+
+// TestOperationsFacade_ListOperationsRefusesUnknownSortBy proves an unknown sort
+// key is refused locally on the /v1 and /v2 lists, as a classifiable validation
+// error, before any request leaves.
+func TestOperationsFacade_ListOperationsRefusesUnknownSortBy(t *testing.T) {
+	entries := []struct {
+		name string
+		list func(t *testing.T, srv *httptest.Server, opts models.OperationsListOpts) error
+	}{
+		{
+			name: "ops-sort-invalido-recusado: V1.Operations",
+			list: func(t *testing.T, srv *httptest.Server, opts models.OperationsListOpts) error {
+				t.Helper()
+
+				_, err := newTestOperationsFacade(t, srv).ListOperations(context.Background(), operationsOrgID, operationsLedgerID, operationsAcctID, opts)
+				return err
+			},
+		},
+		{
+			name: "ops-sort-invalido-recusado: V2.Operations",
+			list: func(t *testing.T, srv *httptest.Server, opts models.OperationsListOpts) error {
+				t.Helper()
+
+				_, err := newOperationsV2Facade(newTestLedgerClient(t, srv), true).ListOperations(context.Background(), operationsOrgID, operationsLedgerID, operationsAcctID, opts)
+				return err
+			},
+		},
+	}
+
+	for _, entry := range entries {
+		t.Run(entry.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				t.Error("server must not be hit on an unknown sort key")
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer srv.Close()
+
+			err := entry.list(t, srv, models.OperationsListOpts{SortBy: "amount"})
+			if err == nil {
+				t.Fatal("expected an unknown sort key to be refused")
+			}
+
+			if !sdkerrors.IsValidationError(err) {
+				t.Fatalf("error = %v, want a validation error", err)
+			}
+		})
 	}
 }
 

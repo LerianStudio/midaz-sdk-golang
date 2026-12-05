@@ -4,8 +4,12 @@
 package models
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func validEstimateSend() *SendInput {
@@ -95,4 +99,93 @@ func TestFeeEstimateInput_Wire(t *testing.T) {
 	if strings.Contains(got, `"value":`+precise) {
 		t.Fatalf("wire = %s, send value must not be a bare number", got)
 	}
+}
+
+// Estimate response bodies a local Midaz ledger (develop, contract of 4.6.0,
+// auth off) served on 2026-12-01, compacted to one line with the server's key
+// order, except the one marked as derived.
+const (
+	// capturedFeeEstimateWithFee is the 200 body of an estimate of 100 against
+	// a package with a flat fee of 2.
+	capturedFeeEstimateWithFee = `{"message":"Successfully estimated fee.","feesApplied":{"ledgerId":"01a232d4-9d4e-7285-bffa-c97c4a8b9d58","transaction":{"description":"captura 11066: estimate","metadata":{"packageAppliedID":"01a232d4-9e3c-717a-a36e-2bfcef9a3174","tarifa":"pacote"},"send":{"asset":"BRL","value":"102","source":{"from":[{"accountAlias":"@alice-1796149124","amount":{"asset":"BRL","value":"100","overdraftAmount":"0"},"chartOfAccounts":"","metadata":null},{"accountAlias":"@alice-1796149124","amount":{"asset":"BRL","value":"2","overdraftAmount":"0"},"chartOfAccounts":"","metadata":{"feeLeg":"true"}}]},"distribute":{"to":[{"accountAlias":"@bob-1796149124","amount":{"asset":"BRL","value":"100","overdraftAmount":"0"},"chartOfAccounts":"","metadata":null},{"accountAlias":"@fees-1796149124","amount":{"asset":"BRL","value":"2","overdraftAmount":"0"},"chartOfAccounts":"","metadata":{"feeLeg":"true","source":"@alice-1796149124"}}]}}}},"fees":{"items":[{"feeKey":"tarifaFixa","label":"Tarifa fixa","source":"package","assetCode":"BRL","amount":"2","deductible":false,"outcome":"charged","packageId":"01a232d4-9e3c-717a-a36e-2bfcef9a3174"}]}}`
+
+	// capturedFeeEstimateOutOfBand is the 200 body of an estimate of 0.5
+	// against a package whose minimumAmount is 1: no fee evaluated.
+	capturedFeeEstimateOutOfBand = `{"message":"No fee or gratuity rules were found for the given parameters.","feesApplied":null,"fees":{"items":[]}}`
+
+	// derivedFeeEstimateWithoutFeesKey is DERIVED from
+	// capturedFeeEstimateWithFee: the fees key was removed, as a server that
+	// predates the list would answer. Not captured.
+	derivedFeeEstimateWithoutFeesKey = `{"message":"Successfully estimated fee.","feesApplied":{"ledgerId":"01a232d4-9d4e-7285-bffa-c97c4a8b9d58","transaction":{"description":"captura 11066: estimate","metadata":{"packageAppliedID":"01a232d4-9e3c-717a-a36e-2bfcef9a3174","tarifa":"pacote"},"send":{"asset":"BRL","value":"102","source":{"from":[{"accountAlias":"@alice-1796149124","amount":{"asset":"BRL","value":"100","overdraftAmount":"0"},"chartOfAccounts":"","metadata":null},{"accountAlias":"@alice-1796149124","amount":{"asset":"BRL","value":"2","overdraftAmount":"0"},"chartOfAccounts":"","metadata":{"feeLeg":"true"}}]},"distribute":{"to":[{"accountAlias":"@bob-1796149124","amount":{"asset":"BRL","value":"100","overdraftAmount":"0"},"chartOfAccounts":"","metadata":null},{"accountAlias":"@fees-1796149124","amount":{"asset":"BRL","value":"2","overdraftAmount":"0"},"chartOfAccounts":"","metadata":{"feeLeg":"true","source":"@alice-1796149124"}}]}}}}}`
+)
+
+// TestFeeEstimateResponse pins the decode of the estimate fee list: present
+// with items, present and empty, and absent, with Message and FeesApplied
+// decoding as before in each case. Expectations are written by hand.
+func TestFeeEstimateResponse(t *testing.T) {
+	decode := func(t *testing.T, body string) FeeEstimateResponse {
+		t.Helper()
+
+		var out FeeEstimateResponse
+		require.NoError(t, json.Unmarshal([]byte(body), &out))
+
+		return out
+	}
+
+	requireAppliedProjection := func(t *testing.T, out FeeEstimateResponse) {
+		t.Helper()
+
+		assert.Equal(t, "Successfully estimated fee.", out.Message)
+		require.NotNil(t, out.FeesApplied)
+		assert.Equal(t, "01a232d4-9d4e-7285-bffa-c97c4a8b9d58", out.FeesApplied.LedgerID)
+		assert.Equal(t, "captura 11066: estimate", out.FeesApplied.Transaction.Description)
+		require.NotNil(t, out.FeesApplied.Transaction.Send)
+		assert.Equal(t, "102", out.FeesApplied.Transaction.Send.Value)
+		require.Len(t, out.FeesApplied.Transaction.Send.Source.From, 2)
+		assert.Equal(t, "2", out.FeesApplied.Transaction.Send.Source.From[1].Amount.Value)
+		require.Len(t, out.FeesApplied.Transaction.Send.Distribute.To, 2)
+		assert.Equal(t, "@fees-1796149124", out.FeesApplied.Transaction.Send.Distribute.To[1].AccountAlias)
+	}
+
+	t.Run("estimate-com-tarifa", func(t *testing.T) {
+		out := decode(t, capturedFeeEstimateWithFee)
+
+		requireAppliedProjection(t, out)
+		require.Equal(t, &FeeEstimateFees{Items: []TransactionFeeItem{{
+			FeeKey: "tarifaFixa", Label: "Tarifa fixa", Source: TransactionFeeSourcePackage,
+			AssetCode: "BRL", Amount: "2", Outcome: TransactionFeeOutcomeCharged,
+			PackageID: "01a232d4-9e3c-717a-a36e-2bfcef9a3174",
+		}}}, out.Fees)
+	})
+
+	t.Run("estimate-sem-a-chave (derived fixture)", func(t *testing.T) {
+		out := decode(t, derivedFeeEstimateWithoutFeesKey)
+
+		requireAppliedProjection(t, out)
+		assert.Nil(t, out.Fees)
+	})
+
+	t.Run("estimate with no fee evaluated: list present and empty", func(t *testing.T) {
+		out := decode(t, capturedFeeEstimateOutOfBand)
+
+		assert.Equal(t, "No fee or gratuity rules were found for the given parameters.", out.Message)
+		assert.Nil(t, out.FeesApplied)
+		require.NotNil(t, out.Fees)
+		require.NotNil(t, out.Fees.Items)
+		assert.Empty(t, out.Fees.Items)
+	})
+
+	t.Run("serialization: nil Fees omits the key, an empty list is emitted", func(t *testing.T) {
+		without, err := json.Marshal(FeeEstimateResponse{Message: "No fee or gratuity rules were found."})
+		require.NoError(t, err)
+		require.JSONEq(t, `{"message":"No fee or gratuity rules were found.","feesApplied":null}`, string(without))
+
+		empty, err := json.Marshal(FeeEstimateResponse{
+			Message: "No fee or gratuity rules were found.",
+			Fees:    &FeeEstimateFees{Items: []TransactionFeeItem{}},
+		})
+		require.NoError(t, err)
+		require.JSONEq(t,
+			`{"message":"No fee or gratuity rules were found.","feesApplied":null,"fees":{"items":[]}}`, string(empty))
+	})
 }

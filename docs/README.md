@@ -4,10 +4,10 @@ This directory contains hand-written guides and generated package documentation 
 
 ## Start here
 
-- [Authentication](./auth.md) - Access Manager OAuth and anonymous mode.
+- [Authentication](./auth.md) - Access Manager OAuth, anonymous mode, and relaying a partner's token to the Ledger (`midaz.WithActorRelay`).
 - [Configuration](./configuration.md) - Four configuration surfaces, precedence rules, every option.
 - [Environment variables](./environment.md) - Runtime configuration and `.env` usage.
-- [Error handling](./errors.md) - SDK error categories, helpers, upstream bodies, and retry boundaries.
+- [Error handling](./errors.md) - SDK error categories, helpers (including partner refusals: `IsPartnerRefusal`, `GetPartnerRefusalReason`), upstream bodies, and retry boundaries.
 - [Architecture](./comprehensive-architecture.md) - SDK structure and implementation overview. (Older [architecture.md](./architecture.md) is retained as historical v2 context only.)
 - [Examples](./examples.md) - Runnable examples and common workflows.
 - [Pagination](./pagination.md) - List options, page metadata, and cursor behavior.
@@ -28,6 +28,8 @@ Generate or refresh static package docs with:
 make docs
 ```
 
+The generated `docs/godoc/` index is versioned, and `make verify-sdk` fails when it no longer matches the code. To fix it, run `make docs` and commit the result.
+
 Run an interactive Go documentation server with:
 
 ```bash
@@ -41,17 +43,29 @@ Generated docs currently include:
 - [Root package](./godoc/index.txt)
 - [Entities package](./godoc/entities/index.txt)
 - [Models package](./godoc/models/index.txt)
+- [Correlation package](./godoc/models/correlation/index.txt)
+- [Correlation test package](./godoc/models/correlation/correlationtest/index.txt)
 - [Auth package](./godoc/pkg/auth/index.txt)
 - [Config package](./godoc/pkg/config/index.txt)
 - [Errors package](./godoc/pkg/errors/index.txt)
 - [Observability package](./godoc/pkg/observability/index.txt)
 - [SDK context package](./godoc/pkg/sdkctx/index.txt)
 - [Validation package](./godoc/pkg/validation/index.txt)
+- [Validation core package](./godoc/pkg/validation/core/index.txt)
 - [Concurrent package](./godoc/pkg/concurrent/index.txt)
 - [Retry package](./godoc/pkg/retry/index.txt)
 - [Performance package](./godoc/pkg/performance/index.txt)
 - [Generator package](./godoc/pkg/generator/index.txt)
 - [Format package](./godoc/pkg/format/index.txt)
+- [Transaction package](./godoc/pkg/transaction/index.txt)
+- [Accounts package](./godoc/pkg/accounts/index.txt)
+- [Conversion package](./godoc/pkg/conversion/index.txt)
+- [Data package](./godoc/pkg/data/index.txt)
+- [Integrity package](./godoc/pkg/integrity/index.txt)
+- [Security package](./godoc/pkg/security/index.txt)
+- [Server version package](./godoc/pkg/serverversion/index.txt)
+- [Stats package](./godoc/pkg/stats/index.txt)
+- [Utils package](./godoc/pkg/utils/index.txt)
 
 ## Package structure
 
@@ -78,19 +92,65 @@ accessors are therefore grouped by the version that serves them, reached as
 `c.V1.<Service>` / `c.V2.<Service>` (or through the embedded `c.Entity` field).
 The version travels in the request path, not in the base URL.
 
-**Build against `c.V2`.** It is the wider surface: 22 services against V1's 14.
+**Build against `c.V2`.** It is the wider surface: 29 services against V1's 15.
 
-Served by both (13 families):
+Served by both (14 families):
 
 - `Organizations`, `Ledgers`, `Accounts`, `AccountTypes`, `Assets`
 - `Balances`, `Operations`, `Transactions`, `MetadataIndexes`
 - `Portfolios`, `Segments`, `OperationRoutes`, `TransactionRoutes`
+- `Dashboards` (the current position per asset, the transaction metrics of a
+  window and the daily volume series of a ledger; Midaz 4.6.0+)
 
-`c.V2` only, because Midaz removed them from `/v1`:
+`Balances.GetBalanceTotals` is served by both as well (the sums of available
+and on-hold amounts and the count of a ledger's non-external balances for one
+balance key and asset; Midaz 4.4.0+).
+
+`c.V2` only, because Midaz removed them from, or never served them on, `/v1`:
 
 - `Holders`, `Instruments`, `Encryption`, `Composition`, `ProtectionAudit`
 - `BillingPackages`, `FeePackages`, `FeeEstimates`, `BillingCalculations`
-  (ledger-scoped on `/v2` — the family moved from organization scope)
+  (ledger-scoped on `/v2` — the family moved from organization scope; package
+  `rounding`, billing-package `timezone` and `accounting`, the calculation
+  result `timezone` and `sort_order` on the package listings follow the Midaz
+  4.6.0 contract)
+- `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+)
+- `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
+  billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
+- `OrganizationOperationRoutes`, `OrganizationTransactionRoutes` (route CRUD
+  scoped to an organization, with no ledger in the path; Midaz 4.1.0+)
+- `OperationRouteLinks` on the transaction-route inputs, sent by
+  `TransactionRoutes` and `OrganizationTransactionRoutes` (the links of a
+  transaction route as objects with an alias and an optional flag, read back in
+  `OperationRoute.Alias`; Midaz 4.5.0+). `V1.TransactionRoutes` refuses them
+  before sending.
+- `Transactions.GetFees` and the fee list of a `/v2` transaction
+  (`models.TransactionV2.Fees`; the SDK follows the Midaz 4.6.0 contract)
+- `Accounts.Close` and `Accounts.CreateBlockExceptions`, methods of the
+  dual-served `Accounts` that exist on `c.V2` only (closing an account and
+  creating single-use block exceptions; the SDK follows the Midaz 4.6.0
+  contract)
+
+The account operations list takes a sort key on all three entries that serve
+it (`V1.Operations`, `V2.Operations` and `V1.Accounts`, through
+`ListOperations` and its iterators): `SortBy` on `models.OperationsListOpts`,
+sent as `sort_by`, accepts
+`models.OperationsSortByID` (`id`, the default) and
+`models.OperationsSortByCreatedAt` (`created_at`), compared case-insensitively
+and sent as written; any other value is refused before the request. It requires
+Midaz 4.3.0+ (an older server ignores it), and a cursor belongs to the sort key
+it was issued with (another key is refused with `0082`); see
+[the public API map](./mapping/external_apis.md#operations).
+
+`V2.Instruments.List` (and its iterators) narrows by six more filters on
+`models.InstrumentFilters`: `BankingDetailsAccount`, `BankingDetailsBranch`,
+`BankingDetailsIBAN`, `RegulatoryFieldsParticipantDocument`,
+`RelatedPartyDocument` and `RelatedPartyRole`. The server matches each one
+exactly against the stored value; the SDK sends them as written.
+`RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or
+`RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`); any other value, a lowercase
+one included, is refused before the request; see
+[the public API map](./mapping/external_apis.md#instruments).
 
 `c.V1` only, because `/v2` dropped them:
 
@@ -101,7 +161,15 @@ Served by both (13 families):
 
 Tracer-plane accessors are **not** version-grouped — the Tracer serves one
 surface and versions itself in its base URL — so they stay flat on the client:
-`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`.
+`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
+`c.TracerDashboards`.
+
+`c.Reservations` is deprecated (the Tracer stopped serving its routes in
+4.2.0; removal planned for the 7.0 major); read the holds of a validation with
+`c.Validations.ListReservations` (Tracer 4.6.0+). The Tracer 4.6.0 read fields
+(`TransactionValidation` and `ValidationSummary` decision fields,
+`Scope.Scheme`, `Limit.ResetTime`) and the `scheme` and `transaction_id` list
+filters are listed in the [mapping](./mapping/external_apis.md).
 
 ## Configuration baseline
 
@@ -121,4 +189,4 @@ c, err := midaz.New(
 
 See [Environment variables](./environment.md) for the full list of supported variables.
 
-Unsafe SDK requests (`POST`, `PUT`, `PATCH`, `DELETE`) send no random `X-Idempotency` header by default: a keyless `/v1` annotation, block or unblock create sends a key derived from the request (they share one body shape and the ledger's `/v1` keyless slot ignores the action, so block and unblock with one body would otherwise collide), and the ledger dedupes other transaction, holder and instrument creates by body; other keyless creates (organizations, accounts and the rest) are not deduped. Use `sdkctx.WithIdempotencyKey` or input-level idempotency keys when a caller-chosen stable key is required; `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true` opts in to a random key per request.
+Unsafe SDK requests (`POST`, `PUT`, `PATCH`, `DELETE`) send no random `X-Idempotency` header by default: a keyless `/v1` annotation, block or unblock create sends a key derived from the request (they share one body shape and the ledger's `/v1` keyless slot ignores the action, so block and unblock with one body would otherwise collide), and the ledger dedupes other transaction, holder and instrument creates by body; other keyless creates (organizations, accounts and the rest) are not deduped. Use `sdkctx.WithIdempotencyKey` or input-level idempotency keys when a caller-chosen stable key is required; `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true` opts in to a random key per request. `V2.Accounts.Close` and `V2.Accounts.CreateBlockExceptions` send no key in any configuration, not even a context key, and the retry layer sends each once; see [the public API map](./mapping/external_apis.md#accounts).

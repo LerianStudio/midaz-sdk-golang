@@ -99,6 +99,12 @@ type BillingCalculationResult struct {
 	TotalSkipped        int64           `json:"totalSkipped"`
 	TotalNetAmount      string          `json:"totalNetAmount"`
 	TransactionPayload  json.RawMessage `json:"transactionPayload,omitempty"`
+
+	// Timezone is the IANA timezone of the billing package: the period starts
+	// and ends at midnight there. Midaz returns it from 4.6.0; it is empty on an
+	// earlier server. The tag has no omitempty, so json.Marshal of a result
+	// always emits the key, empty when read from an earlier server.
+	Timezone string `json:"timezone"`
 }
 
 // BillingCalculateSummary aggregates the calculation across every result. It

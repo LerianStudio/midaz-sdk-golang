@@ -59,6 +59,7 @@ The full list (v3):
 | Option | Concern |
 |---|---|
 | `WithAccessManager` | Plugin-based authentication (OAuth M2M) |
+| `WithActorRelay` | Opt-in: relay the partner token from each call's context to the Ledger plane in `X-Lerian-Actor` (see [auth](auth.md#relaying-the-partner-actor-to-the-ledger)) |
 | `WithAllowInsecureAccessManagerHTTP` | Permit non-loopback `http://` Access Manager URLs for trusted in-cluster networks |
 | `WithAllowInsecureHTTP` | Permit non-loopback `http://` Ledger / Tracer URLs for trusted in-cluster networks (e.g. `*.svc.cluster.local`); apply BEFORE the URL setters |
 | `WithAnonymous` | Disable authentication (testing/local) |
@@ -185,6 +186,7 @@ The full list:
 | `sdkctx.WithIdempotencyKey(ctx, key)` | Set an explicit `X-Idempotency` header (sent as-is, overrides opt-in generation) |
 | `sdkctx.WithoutAutoIdempotency(ctx)` | Skip the opt-in random `X-Idempotency` for this request; a `/v1` annotation, block or unblock create still sends its derived key |
 | `sdkctx.WithoutHTTPRetries(ctx)` | Suppress the SDK HTTP retry loop for this request |
+| `sdkctx.WithoutTransactionFees(ctx)` | Read a `/v2` transaction with `V2.Transactions.Get` without its fee list (`include_fees=false`); every other call ignores it |
 | `sdkctx.WithIncludeDeleted(ctx, true)` | Include soft-deleted resources in list responses |
 | `sdkctx.WithHardDelete(ctx, true)` | Use hard-delete instead of soft-delete |
 
@@ -258,11 +260,12 @@ Without `observability.WithCollectorEndpoint`, the SDK's tracer, meter and
 propagator are the host's global ones, and a host with no providers gets
 noop. One warning goes to the provider's logger.
 
-**Spans.** Facade calls to Midaz (`client.V1.*`, `client.V2.*`) are not
-instrumented today: they create no SDK span and send no `traceparent`. SDK
-spans and trace headers come from `observability.NewHTTPMiddleware` when the
-host wraps a transport with it; without an endpoint those spans become
-children of the host's spans and the host exports them.
+**Spans.** Facade calls to Midaz (`client.V1.*`, `client.V2.*`, `client.Rules`
+and the other Tracer services) create no SDK span but send the caller's trace
+context (`traceparent`, `tracestate`, `baggage`) from `ctx` through the global
+propagator; with none installed they add nothing. Client spans come from
+`observability.NewHTTPMiddleware` or the host's own `httpobs`/`otelhttp`
+transport; without an endpoint they become children of the host's spans.
 
 ---
 

@@ -15,6 +15,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
@@ -457,4 +460,631 @@ func validFee() models.Fee {
 func newTestFeePackagesFacade(t *testing.T, srv *httptest.Server) *feePackagesFacade {
 	t.Helper()
 	return newFeePackagesFacade(newTestLedgerClient(t, srv), true)
+}
+
+// Identifiers of the captured deferrable exchanges below.
+const (
+	fpdOrgID       = "01a23218-96bf-7b94-b29a-fd709be894dd"
+	fpdLedgerID    = "01a23218-96ca-7715-b090-e036f095d240"
+	fpdPackagesURL = "/v2/organizations/" + fpdOrgID + "/ledgers/" + fpdLedgerID + "/packages"
+	fpdDeferrable  = "01a23218-9762-7132-96f6-694d9c9b2faf"
+	fpdPlain       = "01a23218-9779-7814-900a-9d8b6c03a72a"
+)
+
+// The literals below are request and response bodies captured from a local
+// Midaz ledger (develop, contract of 4.6.0), in compact form with the server's
+// key order for responses and the SDK's key order for requests, except the one
+// marked as derived.
+const (
+	// POST packages, fee with deferrable true: request body
+	fpdDeferrableRequest = `{"feeGroupLabel":"PKG-ADIAVEL-1796136801","segmentId":null,"transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10.00","maximumAmount":"100000.00","fees":{"adiavel":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Adiavel","isDeductibleFrom":false,"referenceAmount":"originalAmount","deferrable":true}},"enable":true}`
+	// POST packages, fee with deferrable true: 201 body
+	fpdDeferrableCreated = `{"id":"01a23218-9762-7132-96f6-694d9c9b2faf","feeGroupLabel":"PKG-ADIAVEL-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"adiavel":{"feeLabel":"Adiavel","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":true}},"enable":true,"createdAt":"2026-12-01T14:53:22.146076666Z","updatedAt":"2026-12-01T14:53:22.146076666Z","deletedAt":null}`
+	// POST packages, fee without deferrable: request body
+	fpdPlainRequest = `{"feeGroupLabel":"PKG-SEM-1796136801","segmentId":null,"transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10.00","maximumAmount":"100000.00","fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount"}},"enable":true}`
+	// POST packages, fee without deferrable: 201 body
+	fpdPlainCreated = `{"id":"01a23218-9779-7814-900a-9d8b6c03a72a","feeGroupLabel":"PKG-SEM-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"simples":{"feeLabel":"Simples","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":false}},"enable":true,"createdAt":"2026-12-01T14:53:22.169525559Z","updatedAt":"2026-12-01T14:53:22.169525559Z","deletedAt":null}`
+	// POST packages, fee both deductible and deferrable: request body
+	fpdDeductibleDeferrableRequest = `{"feeGroupLabel":"PKG-DED-1796136801","segmentId":null,"transactionRoute":"3feb35e9-fcfe-4a97-862a-e922411e37b8","minimumAmount":"10.00","maximumAmount":"100000.00","fees":{"dedadi":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"DedAdi","isDeductibleFrom":true,"referenceAmount":"originalAmount","deferrable":true}},"enable":true}`
+	// POST packages, fee both deductible and deferrable, 422/0530
+	fpdErrDeductibleDeferrableCreate = `{"type":"https://errors.lerian.studio/v1/0530","title":"Deductible fee cannot be deferrable","status":422,"detail":"Fee dedadi is deducted from the payment (isDeductibleFrom true), so it cannot be deferrable. Set deferrable to false or isDeductibleFrom to false.","code":"0530"}`
+	// GET packages/{id}, package with a deferrable fee, 200
+	fpdDeferrableRead = `{"id":"01a23218-9762-7132-96f6-694d9c9b2faf","feeGroupLabel":"PKG-ADIAVEL-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"adiavel":{"feeLabel":"Adiavel","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":true}},"enable":true,"createdAt":"2026-12-01T14:53:22.146Z","updatedAt":"2026-12-01T14:53:22.146Z","deletedAt":null}`
+	// GET packages/{id}, package whose fee was created without deferrable, 200
+	fpdPlainRead = `{"id":"01a23218-9779-7814-900a-9d8b6c03a72a","feeGroupLabel":"PKG-SEM-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"simples":{"feeLabel":"Simples","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":false}},"enable":true,"createdAt":"2026-12-01T14:53:22.169Z","updatedAt":"2026-12-01T14:53:22.169Z","deletedAt":null}`
+	// Derived: fpdDeferrableRead without the deferrable key, as a server that
+	// does not know the field answers.
+	fpdReadWithoutDeferrable = `{"id":"01a23218-9762-7132-96f6-694d9c9b2faf","feeGroupLabel":"PKG-ADIAVEL-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"adiavel":{"feeLabel":"Adiavel","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801"}},"enable":true,"createdAt":"2026-12-01T14:53:22.146Z","updatedAt":"2026-12-01T14:53:22.146Z","deletedAt":null}`
+	// PATCH packages/{id}, fee without deferrable on a deferrable fee: request body
+	fpdUpdateKeepRequest = `{"fees":{"adiavel":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.50"}]},"creditAccount":"@fees-1796136801","feeLabel":"Adiavel","isDeductibleFrom":false,"referenceAmount":"originalAmount"}}}`
+	// PATCH packages/{id}, fee without deferrable on a deferrable fee: 200 body,
+	// the stored deferrable kept
+	fpdUpdateKeepResponse = `{"id":"01a23218-9762-7132-96f6-694d9c9b2faf","feeGroupLabel":"PKG-ADIAVEL-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"adiavel":{"feeLabel":"Adiavel","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.5"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":true}},"enable":true,"createdAt":"2026-12-01T14:53:22.146Z","updatedAt":"2026-12-01T14:53:22.206Z","deletedAt":null}`
+	// GET packages/{id} after the update without deferrable, 200
+	fpdReadAfterKeep = `{"id":"01a23218-9762-7132-96f6-694d9c9b2faf","feeGroupLabel":"PKG-ADIAVEL-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"adiavel":{"feeLabel":"Adiavel","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.5"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":true}},"enable":true,"createdAt":"2026-12-01T14:53:22.146Z","updatedAt":"2026-12-01T14:53:22.206Z","deletedAt":null}`
+	// PATCH packages/{id}, fee with deferrable true: request body
+	fpdUpdateOnRequest = `{"fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount","deferrable":true}}}`
+	// PATCH packages/{id}, fee with deferrable true: 200 body
+	fpdUpdateOnResponse = `{"id":"01a23218-9779-7814-900a-9d8b6c03a72a","feeGroupLabel":"PKG-SEM-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"simples":{"feeLabel":"Simples","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":true}},"enable":true,"createdAt":"2026-12-01T14:53:22.169Z","updatedAt":"2026-12-01T14:53:22.236Z","deletedAt":null}`
+	// PATCH packages/{id}, fee with deferrable false: request body
+	fpdUpdateOffRequest = `{"fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount","deferrable":false}}}`
+	// PATCH packages/{id}, fee with deferrable false: 200 body
+	fpdUpdateOffResponse = `{"id":"01a23218-9779-7814-900a-9d8b6c03a72a","feeGroupLabel":"PKG-SEM-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"simples":{"feeLabel":"Simples","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":false}},"enable":true,"createdAt":"2026-12-01T14:53:22.169Z","updatedAt":"2026-12-01T14:53:22.257Z","deletedAt":null}`
+	// PATCH packages/{id}, the fees of fpdReadAfterKeep sent back: request body
+	fpdUpdateResentRequest = `{"fees":{"adiavel":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.5"}]},"creditAccount":"@fees-1796136801","feeLabel":"Adiavel","isDeductibleFrom":false,"referenceAmount":"originalAmount","deferrable":true}}}`
+	// PATCH packages/{id}, the fees of fpdReadAfterKeep sent back: 200 body
+	fpdUpdateResentResponse = `{"id":"01a23218-9762-7132-96f6-694d9c9b2faf","feeGroupLabel":"PKG-ADIAVEL-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"7792a895-68cf-4141-86c9-7f44f4a78286","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"adiavel":{"feeLabel":"Adiavel","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.5"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":true}},"enable":true,"createdAt":"2026-12-01T14:53:22.146Z","updatedAt":"2026-12-01T14:53:22.284Z","deletedAt":null}`
+	// PATCH packages/{id}, a deferrable fee made deductible: request body
+	fpdUpdateDeductibleRequest = `{"fees":{"adiavel":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.50"}]},"creditAccount":"@fees-1796136801","feeLabel":"Adiavel","isDeductibleFrom":true,"referenceAmount":"originalAmount"}}}`
+	// PATCH packages/{id}, a deferrable fee made deductible, 422/0530
+	fpdErrDeductibleDeferrableUpdate = `{"type":"https://errors.lerian.studio/v1/0530","title":"Deductible fee cannot be deferrable","status":422,"detail":"Fee adiavel is deducted from the payment (isDeductibleFrom true), so it cannot be deferrable. Set deferrable to false or isDeductibleFrom to false.","code":"0530"}`
+)
+
+// fpdFee builds a flat fee of the captured exchanges, without deferrable.
+func fpdFee(label, value string, deductible bool) models.Fee {
+	return models.Fee{
+		CalculationModel: models.FeeCalculationModel{
+			ApplicationRule: "flatFee",
+			Calculations:    []models.Calculation{{Type: "flat", Value: value}},
+		},
+		CreditAccount:    "@fees-1796136801",
+		FeeLabel:         label,
+		IsDeductibleFrom: &deductible,
+		ReferenceAmount:  "originalAmount",
+	}
+}
+
+// fpdDeferrableFee returns fee with Deferrable set to the given value.
+func fpdDeferrableFee(fee models.Fee, deferrable bool) models.Fee {
+	fee.Deferrable = &deferrable
+
+	return fee
+}
+
+// fpdCreateInput builds the create input of the captured exchanges.
+func fpdCreateInput(label, route, key string, fee models.Fee) *models.CreatePackageInput {
+	return models.NewCreatePackageInput(label, "10.00", "100000.00", map[string]models.Fee{key: fee}).
+		WithTransactionRoute(route).
+		WithEnable(true)
+}
+
+// TestFeePackagesFacade_Deferrable pins, over the wire, the optional
+// deferrable field of fee package fees on Create, Get and Update against the
+// captured exchanges.
+func TestFeePackagesFacade_Deferrable(t *testing.T) {
+	t.Run("tarifa-adiavel-criada", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, fpdDeferrableCreated)
+
+		pkg, err := newTestFeePackagesFacade(t, srv).Create(context.Background(), fpdOrgID, fpdLedgerID,
+			fpdCreateInput("PKG-ADIAVEL-1796136801", "7792a895-68cf-4141-86c9-7f44f4a78286", "adiavel",
+				fpdDeferrableFee(fpdFee("Adiavel", "1.00", false), true)))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPost, req.method)
+		assert.Equal(t, fpdPackagesURL, req.path)
+		assert.JSONEq(t, fpdDeferrableRequest, req.body)
+
+		deferrable := pkg.Fees["adiavel"].Deferrable
+		require.NotNil(t, deferrable)
+		assert.True(t, *deferrable)
+	})
+
+	t.Run("corpo-de-pacote-sem-deferrable", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, fpdPlainCreated)
+
+		_, err := newTestFeePackagesFacade(t, srv).Create(context.Background(), fpdOrgID, fpdLedgerID,
+			fpdCreateInput("PKG-SEM-1796136801", "f08e57b5-65de-4683-be6d-3a4c16861afe", "simples",
+				fpdFee("Simples", "1.00", false)))
+		require.NoError(t, err)
+
+		body := rec.only(t).body
+		assert.JSONEq(t, fpdPlainRequest, body)
+		assert.NotContains(t, body, `"deferrable"`)
+	})
+
+	t.Run("leitura-de-pacote-com-tarifa-adiavel", func(t *testing.T) {
+		for _, tc := range []struct {
+			id, body, key string
+			want          bool
+		}{
+			{fpdDeferrable, fpdDeferrableRead, "adiavel", true},
+			{fpdPlain, fpdPlainRead, "simples", false},
+		} {
+			rec, srv := newAPServer(t, http.StatusOK, tc.body)
+
+			pkg, err := newTestFeePackagesFacade(t, srv).Get(context.Background(), fpdOrgID, fpdLedgerID, tc.id)
+			require.NoError(t, err)
+
+			assert.Equal(t, fpdPackagesURL+"/"+tc.id, rec.only(t).path)
+			deferrable := pkg.Fees[tc.key].Deferrable
+			require.NotNil(t, deferrable, "fees[%s] carries the field", tc.key)
+			assert.Equal(t, tc.want, *deferrable)
+		}
+	})
+
+	t.Run("leitura-de-pacote-sem-deferrable", func(t *testing.T) {
+		_, srv := newAPServer(t, http.StatusOK, fpdReadWithoutDeferrable)
+
+		pkg, err := newTestFeePackagesFacade(t, srv).Get(context.Background(), fpdOrgID, fpdLedgerID, fpdDeferrable)
+		require.NoError(t, err)
+
+		require.Contains(t, pkg.Fees, "adiavel")
+		assert.Nil(t, pkg.Fees["adiavel"].Deferrable, "absent, not false")
+	})
+
+	t.Run("update-liga-adiamento", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fpdUpdateOnResponse)
+
+		pkg, err := newTestFeePackagesFacade(t, srv).Update(context.Background(), fpdOrgID, fpdLedgerID, fpdPlain,
+			models.NewUpdatePackageInput().WithFees(map[string]models.Fee{
+				"simples": fpdDeferrableFee(fpdFee("Simples", "1.00", false), true),
+			}))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPatch, req.method)
+		assert.Equal(t, fpdPackagesURL+"/"+fpdPlain, req.path)
+		assert.JSONEq(t, fpdUpdateOnRequest, req.body)
+		require.NotNil(t, pkg.Fees["simples"].Deferrable)
+		assert.True(t, *pkg.Fees["simples"].Deferrable)
+	})
+
+	t.Run("update-desliga-adiamento", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fpdUpdateOffResponse)
+
+		pkg, err := newTestFeePackagesFacade(t, srv).Update(context.Background(), fpdOrgID, fpdLedgerID, fpdPlain,
+			models.NewUpdatePackageInput().WithFees(map[string]models.Fee{
+				"simples": fpdDeferrableFee(fpdFee("Simples", "1.00", false), false),
+			}))
+		require.NoError(t, err)
+
+		body := rec.only(t).body
+		assert.JSONEq(t, fpdUpdateOffRequest, body)
+		assert.Contains(t, body, `"deferrable":false`, "an explicit false is sent, not omitted")
+		require.NotNil(t, pkg.Fees["simples"].Deferrable)
+		assert.False(t, *pkg.Fees["simples"].Deferrable)
+	})
+
+	t.Run("update-sem-deferrable-mantem", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fpdUpdateKeepResponse)
+
+		pkg, err := newTestFeePackagesFacade(t, srv).Update(context.Background(), fpdOrgID, fpdLedgerID, fpdDeferrable,
+			models.NewUpdatePackageInput().WithFees(map[string]models.Fee{
+				"adiavel": fpdFee("Adiavel", "1.50", false),
+			}))
+		require.NoError(t, err)
+
+		body := rec.only(t).body
+		assert.JSONEq(t, fpdUpdateKeepRequest, body)
+		assert.NotContains(t, body, `"deferrable"`)
+		require.NotNil(t, pkg.Fees["adiavel"].Deferrable, "the server keeps the stored value")
+		assert.True(t, *pkg.Fees["adiavel"].Deferrable)
+	})
+
+	t.Run("tarifa-lida-e-reenviada", func(t *testing.T) {
+		rec, srv := newAPServerFunc(t, func(r *http.Request) (int, string) {
+			if r.Method == http.MethodGet {
+				return http.StatusOK, fpdReadAfterKeep
+			}
+
+			return http.StatusOK, fpdUpdateResentResponse
+		})
+		facade := newTestFeePackagesFacade(t, srv)
+
+		read, err := facade.Get(context.Background(), fpdOrgID, fpdLedgerID, fpdDeferrable)
+		require.NoError(t, err)
+
+		_, err = facade.Update(context.Background(), fpdOrgID, fpdLedgerID, fpdDeferrable,
+			models.NewUpdatePackageInput().WithFees(read.Fees))
+		require.NoError(t, err)
+
+		reqs := rec.all()
+		require.Len(t, reqs, 2)
+		assert.Equal(t, http.MethodPatch, reqs[1].method)
+		assert.JSONEq(t, fpdUpdateResentRequest, reqs[1].body)
+	})
+
+	t.Run("recusa-de-tarifa-dedutivel-e-adiavel", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, request, response string
+			call                    func(ctx context.Context, f *feePackagesFacade) (bool, error)
+		}{
+			{"create", fpdDeductibleDeferrableRequest, fpdErrDeductibleDeferrableCreate, func(ctx context.Context, f *feePackagesFacade) (bool, error) {
+				got, err := f.Create(ctx, fpdOrgID, fpdLedgerID, fpdCreateInput("PKG-DED-1796136801", "3feb35e9-fcfe-4a97-862a-e922411e37b8", "dedadi",
+					fpdDeferrableFee(fpdFee("DedAdi", "1.00", true), true)))
+				return got == nil, err
+			}},
+			{"update", fpdUpdateDeductibleRequest, fpdErrDeductibleDeferrableUpdate, func(ctx context.Context, f *feePackagesFacade) (bool, error) {
+				got, err := f.Update(ctx, fpdOrgID, fpdLedgerID, fpdDeferrable, models.NewUpdatePackageInput().WithFees(map[string]models.Fee{
+					"adiavel": fpdFee("Adiavel", "1.50", true),
+				}))
+				return got == nil, err
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusUnprocessableEntity, tc.response)
+
+				isNil, err := tc.call(context.Background(), newTestFeePackagesFacade(t, srv))
+				require.Error(t, err)
+
+				assert.JSONEq(t, tc.request, rec.only(t).body, "the request reaches the server with the fields as given")
+
+				var sdkErr *sdkerrors.Error
+				require.ErrorAs(t, err, &sdkErr)
+				assert.Equal(t, http.StatusUnprocessableEntity, sdkerrors.GetStatusCode(err))
+				assert.Equal(t, "0530", sdkErr.APICode)
+				assert.True(t, isNil)
+			})
+		}
+	})
+}
+
+// TestFeePackagesFacade_BodiesWithoutDeferrableUnchanged pins, byte for byte,
+// what a caller that never sets deferrable sends on a fee-package create and on
+// an update with caller-built fees: method, path, no idempotency headers under
+// the default configuration, and the exact body, which carries no deferrable
+// key.
+func TestFeePackagesFacade_BodiesWithoutDeferrableUnchanged(t *testing.T) {
+	t.Run("pacotes-existentes-inalterados", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, method, path, response, want string
+			call                               func(ctx context.Context, f *feePackagesFacade) error
+		}{
+			{"create", http.MethodPost, fpdPackagesURL, fpdPlainCreated, fpdPlainRequest, func(ctx context.Context, f *feePackagesFacade) error {
+				_, err := f.Create(ctx, fpdOrgID, fpdLedgerID, fpdCreateInput("PKG-SEM-1796136801", "f08e57b5-65de-4683-be6d-3a4c16861afe", "simples",
+					fpdFee("Simples", "1.00", false)))
+				return err
+			}},
+			{"update with caller-built fees", http.MethodPatch, fpdPackagesURL + "/" + fpdDeferrable, fpdUpdateKeepResponse, fpdUpdateKeepRequest, func(ctx context.Context, f *feePackagesFacade) error {
+				_, err := f.Update(ctx, fpdOrgID, fpdLedgerID, fpdDeferrable, models.NewUpdatePackageInput().WithFees(map[string]models.Fee{
+					"adiavel": fpdFee("Adiavel", "1.50", false),
+				}))
+				return err
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusOK, tc.response)
+
+				require.NoError(t, tc.call(context.Background(), newFeePackagesFacade(newTestLedgerClient(t, srv), false)))
+
+				req := rec.only(t)
+				assert.Equal(t, tc.method, req.method)
+				assert.Equal(t, tc.path, req.path)
+				assert.Empty(t, req.header.Values(idempotencyHeader))
+				assert.Empty(t, req.header.Values(ttlHeader))
+				assert.Equal(t, tc.want, req.body)
+			})
+		}
+	})
+}
+
+// Fee-package rounding exchanges, derived from the captured fpdPlain* bodies
+// above by adding the rounding key in the shape of the 4.6.0 contract
+// (FeeRounding, omitted from a package that has none).
+const (
+	// Derived: fpdPlainRequest with a rounding of scale 2 and mode floor.
+	fprRoundingRequest = `{"feeGroupLabel":"PKG-SEM-1796136801","segmentId":null,"transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10.00","maximumAmount":"100000.00","fees":{"simples":{"calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1.00"}]},"creditAccount":"@fees-1796136801","feeLabel":"Simples","isDeductibleFrom":false,"referenceAmount":"originalAmount"}},"enable":true,"rounding":{"scale":2,"mode":"floor"}}`
+	// Derived: fpdPlainCreated with a rounding of scale 2 and mode floor.
+	fprRoundingCreated = `{"id":"01a23218-9779-7814-900a-9d8b6c03a72a","feeGroupLabel":"PKG-SEM-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"simples":{"feeLabel":"Simples","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":false}},"rounding":{"scale":2,"mode":"floor"},"enable":true,"createdAt":"2026-12-01T14:53:22.169525559Z","updatedAt":"2026-12-01T14:53:22.169525559Z","deletedAt":null}`
+	// Derived: PATCH that only replaces the rounding: request body.
+	fprUpdateRoundingRequest = `{"rounding":{"scale":4,"mode":"halfUp"}}`
+	// Derived: fpdPlainRead with the rounding of fprUpdateRoundingRequest.
+	fprUpdateRoundingResponse = `{"id":"01a23218-9779-7814-900a-9d8b6c03a72a","feeGroupLabel":"PKG-SEM-1796136801","description":null,"segmentId":null,"ledgerId":"01a23218-96ca-7715-b090-e036f095d240","transactionRoute":"f08e57b5-65de-4683-be6d-3a4c16861afe","minimumAmount":"10","maximumAmount":"100000","waivedAccounts":null,"fees":{"simples":{"feeLabel":"Simples","calculationModel":{"applicationRule":"flatFee","calculations":[{"type":"flat","value":"1"}]},"referenceAmount":"originalAmount","isDeductibleFrom":false,"creditAccount":"@fees-1796136801","deferrable":false}},"rounding":{"scale":4,"mode":"halfUp"},"enable":true,"createdAt":"2026-12-01T14:53:22.169Z","updatedAt":"2026-12-01T14:55:10.042Z","deletedAt":null}`
+	// Derived: the 400/0053 refusal of a closed schema that does not know the
+	// rounding field, as a server before 4.6.0 answers.
+	fprErrUnknownRounding = `{"type":"https://errors.lerian.studio/v1/0053","title":"Unexpected Fields in the Request","status":400,"detail":"The request body contains more fields than expected. Please send only the allowed fields as per the documentation. The unexpected fields are listed in the fields object.","errors":[{"message":"unexpected field","location":"rounding","value":{"scale":2,"mode":"floor"}}],"code":"0053"}`
+)
+
+// requireSameBytes fails unless got is byte for byte equal to want. It backs
+// the scenarios whose spec requires the body sent to be identical to the one
+// sent before the change; a semantic JSON comparison would hide a change of key
+// order or spacing there.
+func requireSameBytes(t *testing.T, want, got, label string) {
+	t.Helper()
+
+	if got != want {
+		t.Fatalf("%s: not byte for byte equal\nwant: %s\ngot:  %s", label, want, got)
+	}
+}
+
+// fprPlainInput builds the create input of fpdPlainRequest.
+func fprPlainInput() *models.CreatePackageInput {
+	return fpdCreateInput("PKG-SEM-1796136801", "f08e57b5-65de-4683-be6d-3a4c16861afe", "simples", fpdFee("Simples", "1.00", false))
+}
+
+// newRetryingFeePackagesFacade builds the facade over a ledger client whose
+// retry engine is ENABLED and with idempotency on, so a create carries a key
+// and a retryable write would be retried.
+func newRetryingFeePackagesFacade(t *testing.T, srv *httptest.Server) *feePackagesFacade {
+	t.Helper()
+
+	planes, err := newPlaneClients(planeClientsConfig{
+		ledgerURL: srv.URL,
+		tracerURL: srv.URL + "/v1",
+		auth: authRoundTripperConfig{
+			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
+		},
+		httpClient:   srv.Client(),
+		retryOptions: fastRetryOpts(),
+	})
+	require.NoError(t, err)
+
+	return newFeePackagesFacade(planes.Ledger, true)
+}
+
+// TestFeePackagesFacade_Rounding pins, over the wire, the optional rounding of
+// a fee package on Create, Get, List and Update.
+func TestFeePackagesFacade_Rounding(t *testing.T) {
+	t.Run("criacao-envia-rounding", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, fprRoundingCreated)
+
+		pkg, err := newTestFeePackagesFacade(t, srv).Create(context.Background(), fpdOrgID, fpdLedgerID,
+			fprPlainInput().WithRounding(models.FeeRounding{Scale: 2, Mode: models.FeeRoundingModeFloor}))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPost, req.method)
+		assert.Equal(t, fpdPackagesURL, req.path)
+		assert.JSONEq(t, fprRoundingRequest, req.body)
+
+		require.NotNil(t, pkg.Rounding)
+		assert.Equal(t, models.FeeRounding{Scale: 2, Mode: models.FeeRoundingModeFloor}, *pkg.Rounding)
+	})
+
+	t.Run("criacao-sem-rounding-omite-a-chave", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusCreated, fpdPlainCreated)
+
+		pkg, err := newFeePackagesFacade(newTestLedgerClient(t, srv), false).Create(context.Background(), fpdOrgID, fpdLedgerID, fprPlainInput())
+		require.NoError(t, err)
+
+		body := rec.only(t).body
+		requireSameBytes(t, fpdPlainRequest, body, "the body must be the one sent before the field existed")
+		assert.NotContains(t, body, `"rounding"`)
+		assert.Nil(t, pkg.Rounding)
+	})
+
+	t.Run("update-somente-rounding", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fprUpdateRoundingResponse)
+
+		pkg, err := newTestFeePackagesFacade(t, srv).Update(context.Background(), fpdOrgID, fpdLedgerID, fpdPlain,
+			models.NewUpdatePackageInput().WithRounding(models.FeeRounding{Scale: 4, Mode: models.FeeRoundingModeHalfUp}))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPatch, req.method)
+		assert.Equal(t, fpdPackagesURL+"/"+fpdPlain, req.path)
+		assert.JSONEq(t, fprUpdateRoundingRequest, req.body)
+
+		require.NotNil(t, pkg.Rounding)
+		assert.Equal(t, models.FeeRounding{Scale: 4, Mode: models.FeeRoundingModeHalfUp}, *pkg.Rounding)
+	})
+
+	t.Run("update-sem-rounding-preserva-o-corpo", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, fpdPlainRead)
+
+		_, err := newTestFeePackagesFacade(t, srv).Update(context.Background(), fpdOrgID, fpdLedgerID, fpdPlain,
+			models.NewUpdatePackageInput().WithDescription("Pacote de tarifa revisado"))
+		require.NoError(t, err)
+
+		requireSameBytes(t, `{"description":"Pacote de tarifa revisado"}`, rec.only(t).body, "the update body must be the one sent before the field existed")
+	})
+
+	t.Run("leitura-com-rounding", func(t *testing.T) {
+		want := models.FeeRounding{Scale: 2, Mode: models.FeeRoundingModeFloor}
+
+		rec, srv := newAPServer(t, http.StatusOK, fprRoundingCreated)
+		pkg, err := newTestFeePackagesFacade(t, srv).Get(context.Background(), fpdOrgID, fpdLedgerID, fpdPlain)
+		require.NoError(t, err)
+		assert.Equal(t, fpdPackagesURL+"/"+fpdPlain, rec.only(t).path)
+		require.NotNil(t, pkg.Rounding, "Get")
+		assert.Equal(t, want, *pkg.Rounding, "Get")
+
+		_, srv = newAPServer(t, http.StatusOK, `{"items":[`+fprRoundingCreated+`],"limit":10,"page":1,"total":1}`)
+		page, err := newTestFeePackagesFacade(t, srv).List(context.Background(), fpdOrgID, fpdLedgerID, models.PackagesListOpts{})
+		require.NoError(t, err)
+		require.Len(t, page.Items, 1)
+		require.NotNil(t, page.Items[0].Rounding, "List")
+		assert.Equal(t, want, *page.Items[0].Rounding, "List")
+
+		_, srv = newAPServer(t, http.StatusOK, `{"items":[`+fprRoundingCreated+`],"limit":10,"page":1,"total":1}`)
+		all, err := CollectAll(newTestFeePackagesFacade(t, srv).All(context.Background(), fpdOrgID, fpdLedgerID, models.PackagesListOpts{}))
+		require.NoError(t, err)
+		require.Len(t, all, 1)
+		require.NotNil(t, all[0].Rounding, "All")
+		assert.Equal(t, want, *all[0].Rounding, "All")
+	})
+
+	t.Run("leitura-sem-rounding", func(t *testing.T) {
+		_, srv := newAPServer(t, http.StatusOK, fpdPlainRead)
+
+		pkg, err := newTestFeePackagesFacade(t, srv).Get(context.Background(), fpdOrgID, fpdLedgerID, fpdPlain)
+		require.NoError(t, err)
+
+		assert.Equal(t, fpdPlain, pkg.ID)
+		assert.Nil(t, pkg.Rounding, "absent, not a rounding of scale zero")
+	})
+
+	t.Run("servidor-anterior-recusa-o-campo", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusBadRequest, fprErrUnknownRounding)
+
+		pkg, err := newRetryingFeePackagesFacade(t, srv).Create(context.Background(), fpdOrgID, fpdLedgerID,
+			fprPlainInput().WithRounding(models.FeeRounding{Scale: 2, Mode: models.FeeRoundingModeFloor}))
+		require.Error(t, err)
+		assert.Nil(t, pkg)
+
+		req := rec.only(t)
+		assert.JSONEq(t, fprRoundingRequest, req.body, "the request is sent once, with the rounding key")
+		assert.NotEmpty(t, req.header.Get(idempotencyHeader), "the create carries a key, so a retryable write would be retried")
+
+		var sdkErr *sdkerrors.Error
+		require.ErrorAs(t, err, &sdkErr)
+		assert.Equal(t, http.StatusBadRequest, sdkerrors.GetStatusCode(err))
+		assert.Equal(t, "0053", sdkErr.APICode)
+	})
+
+	t.Run("control: the retry engine is on", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusServiceUnavailable, "")
+
+		_, err := newRetryingFeePackagesFacade(t, srv).Get(context.Background(), fpdOrgID, fpdLedgerID, fpdPlain)
+		require.Error(t, err)
+		assert.Greater(t, len(rec.all()), 1, "a read is retried on 503, or the single refusal above proves nothing")
+	})
+}
+
+// TestFeePackagesFacade_RoundingRefusedLocally pins the local refusal of a
+// rounding out of the contract on Create and Update: a validation error that
+// cites the field, and no request.
+func TestFeePackagesFacade_RoundingRefusedLocally(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		rounding models.FeeRounding
+		wantKey  string
+	}{
+		{"escala-fora-da-faixa-recusada", models.FeeRounding{Scale: 19, Mode: models.FeeRoundingModeFloor}, "rounding.scale"},
+		{"modo-desconhecido-recusado", models.FeeRounding{Scale: 2, Mode: "ceil"}, "rounding.mode"},
+	} {
+		for _, op := range []struct {
+			name string
+			call func(ctx context.Context, f *feePackagesFacade) (*models.FeePackage, error)
+		}{
+			{"create", func(ctx context.Context, f *feePackagesFacade) (*models.FeePackage, error) {
+				return f.Create(ctx, fpdOrgID, fpdLedgerID, fprPlainInput().WithRounding(tc.rounding))
+			}},
+			{"update", func(ctx context.Context, f *feePackagesFacade) (*models.FeePackage, error) {
+				return f.Update(ctx, fpdOrgID, fpdLedgerID, fpdPlain, models.NewUpdatePackageInput().WithRounding(tc.rounding))
+			}},
+		} {
+			t.Run(tc.name+"/"+op.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusOK, fpdPlainRead)
+
+				pkg, err := op.call(context.Background(), newTestFeePackagesFacade(t, srv))
+				require.Error(t, err)
+				assert.Nil(t, pkg)
+
+				assert.True(t, sdkerrors.IsValidationError(err), "err = %v, want a validation error", err)
+				assert.Contains(t, err.Error(), tc.wantKey)
+				assert.Empty(t, rec.all(), "no request is sent")
+			})
+		}
+	}
+}
+
+// fpsTwoPages answers a fee-package listing with two pages of limit 2: a full
+// first page and a short second one, which ends the iteration.
+func fpsTwoPages(r *http.Request) (int, string) {
+	if r.URL.Query().Get("page") == "2" {
+		return http.StatusOK, `{"items":[{"id":"cccc","feeGroupLabel":"P3"}],"limit":2,"page":2,"total":1}`
+	}
+
+	return http.StatusOK, `{"items":[{"id":"aaaa","feeGroupLabel":"P1"},{"id":"bbbb","feeGroupLabel":"P2"}],"limit":2,"page":1,"total":2}`
+}
+
+// TestFeePackagesFacade_SortOrder pins that the fee-package listings pass the
+// sort direction on as sort_order, on every page of the iterators, omit it when
+// unset, and refuse an invalid one before any request.
+func TestFeePackagesFacade_SortOrder(t *testing.T) {
+	t.Run("pacotes-listagem-envia-sort-order", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, `{"items":[],"limit":3,"page":1,"total":0}`)
+
+		_, err := newTestFeePackagesFacade(t, srv).List(context.Background(), feePackagesOrgID, feePackagesLedgerID, models.PackagesListOpts{
+			PageListOpts: models.PageListOpts{Limit: 3, SortDirection: models.SortAscending},
+		})
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, feePackagesBase(), req.path)
+		assert.Equal(t, url.Values{"limit": {"3"}, "sort_order": {"asc"}}, req.query)
+	})
+
+	t.Run("pacotes-listagem-sem-ordenacao-omite-a-chave", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, `{"items":[],"limit":3,"page":1,"total":0}`)
+
+		enable := true
+		_, err := newTestFeePackagesFacade(t, srv).List(context.Background(), feePackagesOrgID, feePackagesLedgerID, models.PackagesListOpts{
+			PageListOpts: models.PageListOpts{Limit: 3},
+			Filters:      models.PackagesFilters{SegmentID: "seg-1", TransactionRoute: "route-1", Enable: &enable},
+		})
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.NotContains(t, req.query, "sort_order")
+		assert.Equal(t, url.Values{"segmentId": {"seg-1"}, "transactionRoute": {"route-1"}, "enable": {"true"}, "limit": {"3"}}, req.query,
+			"the query sent before sort_order was passed on")
+	})
+
+	t.Run("pacotes-iterador-mantem-a-ordenacao-entre-paginas", func(t *testing.T) {
+		opts := models.PackagesListOpts{PageListOpts: models.PageListOpts{Limit: 2, SortDirection: models.SortDescending}}
+
+		for _, tc := range []struct {
+			name  string
+			count func(f *feePackagesFacade) (int, error)
+		}{
+			{"All", func(f *feePackagesFacade) (int, error) {
+				items, err := CollectAll(f.All(context.Background(), feePackagesOrgID, feePackagesLedgerID, opts))
+				return len(items), err
+			}},
+			{"Pages", func(f *feePackagesFacade) (int, error) {
+				n := 0
+				for page, err := range f.Pages(context.Background(), feePackagesOrgID, feePackagesLedgerID, opts) {
+					if err != nil {
+						return n, err
+					}
+
+					n += len(page.Items)
+				}
+
+				return n, nil
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServerFunc(t, fpsTwoPages)
+
+				n, err := tc.count(newTestFeePackagesFacade(t, srv))
+				require.NoError(t, err)
+				assert.Equal(t, 3, n, "items of both pages")
+
+				reqs := rec.all()
+				require.Len(t, reqs, 2)
+				for i, req := range reqs {
+					assert.Equal(t, strconv.Itoa(i+1), req.query.Get("page"))
+					assert.Equal(t, "desc", req.query.Get("sort_order"), "page %d", i+1)
+				}
+			})
+		}
+	})
+
+	t.Run("direcao-invalida-recusada", func(t *testing.T) {
+		opts := models.PackagesListOpts{PageListOpts: models.PageListOpts{SortDirection: "up"}}
+
+		for _, tc := range []struct {
+			name string
+			call func(f *feePackagesFacade) error
+		}{
+			{"List", func(f *feePackagesFacade) error {
+				_, err := f.List(context.Background(), feePackagesOrgID, feePackagesLedgerID, opts)
+				return err
+			}},
+			{"Pages", func(f *feePackagesFacade) error {
+				for _, err := range f.Pages(context.Background(), feePackagesOrgID, feePackagesLedgerID, opts) {
+					return err
+				}
+
+				return nil
+			}},
+			{"All", func(f *feePackagesFacade) error {
+				_, err := CollectAll(f.All(context.Background(), feePackagesOrgID, feePackagesLedgerID, opts))
+				return err
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec, srv := newAPServer(t, http.StatusOK, `{"items":[],"limit":10,"page":1,"total":0}`)
+
+				err := tc.call(newTestFeePackagesFacade(t, srv))
+				require.Error(t, err)
+				assert.True(t, sdkerrors.IsValidationError(err), "err = %v, want a validation error", err)
+				assert.Empty(t, rec.all(), "no request is sent")
+			})
+		}
+	})
 }

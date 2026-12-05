@@ -36,7 +36,13 @@ with a nil error:
   `Route` still narrow on `Count`.
 - **`Count` takes `YYYY-MM-DD` dates**, the same format `List` takes from the
   same opts struct; the SDK widens each day to its inclusive instant bounds.
-  Note the **default window is TODAY**, not the ledger.
+  Note the **default window is TODAY**, not the ledger. Later releases also
+  accept a date-time on both `List` and `Count`: `List` sends it as written,
+  and `Count` sends an RFC 3339 value as written and a zoneless one as RFC 3339
+  with `Z`. On Midaz v4.5.0 and later `Count` reads an end at `00:00:00` or
+  `23:59:59` as the whole day and so agrees with `List`; a ledger before v4.5.0
+  reads a date-time end on `Count` as that exact instant (its lists still widen
+  it), so there use a pure-date end to count a whole day.
 - **An empty 2xx list or object body is refused** rather than decoded into a
   zero value with a nil error. A dropped body used to read as an empty page with
   no next cursor, so a caller walking a ledger concluded it was empty.
@@ -142,7 +148,7 @@ for a resource the other version does not have is a compile error instead of a
 404:
 
 **Build against `c.V2`.** Midaz deprecated all of `/v1`, and `c.V2` is the
-wider surface — 22 services against V1's 14, not a small add-on.
+wider surface — 29 services against V1's 15, not a small add-on.
 
 ```go
 orgs, err := c.V2.Organizations.List(ctx, opts)
@@ -150,6 +156,7 @@ ledger, err := c.V2.Ledgers.Create(ctx, orgID, input)
 account, err := c.V2.Accounts.Get(ctx, orgID, ledgerID, accountID)
 balance, err := c.V2.Balances.GetBalance(ctx, orgID, ledgerID, balanceID)
 tx, err := c.V2.Transactions.CreateDirect(ctx, orgID, ledgerID, input)
+fees, err := c.V2.Transactions.GetFees(ctx, orgID, ledgerID, tx.ID)
 holder, err := c.V2.Holders.Get(ctx, orgID, holderID)
 
 // /v1 for the two things it alone still serves:
@@ -157,16 +164,62 @@ rate, err := c.V1.AssetRates.GetAssetRate(ctx, orgID, ledgerID, externalID)
 legacy, err := c.V1.Transactions.CreateJSON(ctx, orgID, ledgerID, sendInput)
 ```
 
-**Served by both** (13 families, same method names on each):
+**Served by both** (14 families, same method names on each):
 `Organizations`, `Ledgers`, `Accounts`, `AccountTypes`, `Assets`, `Balances`,
 `Operations`, `Portfolios`, `Segments`, `OperationRoutes`, `TransactionRoutes`,
-`Transactions`, `MetadataIndexes`.
+`Transactions`, `MetadataIndexes`, `Dashboards`.
+`Balances.GetBalanceTotals` (Midaz 4.4.0+) is served by both: it reads the sums
+of available and on-hold amounts and the count of a ledger's non-external
+balances for one balance key and asset; see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#balances).
+`Dashboards` (Midaz 4.6.0+) reads a ledger's current position per asset, the
+transaction metrics of a window and the daily volume series; see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#dashboards).
 
 **`c.V2` only** — Midaz *removed* these from `/v1`: `Holders`, `Instruments`,
 `Encryption`, `Composition`, `ProtectionAudit`, `BillingPackages`,
 `FeePackages`, `FeeEstimates`, `BillingCalculations`. The billing family is also
 **ledger-scoped** on `/v2` (it moved from organization scope), so its methods
-take a ledger ID.
+take a ledger ID. `AccountPlans` (per-account fee plans, Midaz 4.4.0+) is
+`c.V2` only as well: it was never served on `/v1`. Its writes send no
+`X-Idempotency` and are not retried — see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#accountplans).
+`FeeCharges`, `BillingCharges` and `FeeDebts` (service fee charges of an
+account, maintenance billing charges, fee debts; the SDK follows the Midaz
+4.6.0 contract) are `c.V2` only too. `FeeCharges.Charge` always sends
+`X-Idempotency` and is refused locally without a key; the billing charge and
+the two cancels never send one and are not retried by the retry layer — see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#feecharges).
+On the dual-served `c.V2.Accounts`, `Close` (closing an account; the closing
+instant is read back as `ClosedAt` through `Get`) and `CreateBlockExceptions`
+(single-use exceptions that authorize one debit from a blocked account) are
+`c.V2` only, following the Midaz 4.6.0 contract. Like the two cancels, they
+send no `X-Idempotency` and are not retried by the retry layer — see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#accounts).
+`OrganizationOperationRoutes` and `OrganizationTransactionRoutes` (Midaz 4.1.0+)
+are `c.V2` only: the route CRUD scoped to an organization, with no ledger in the
+path. A route created there comes back with a zero `LedgerID`, and both also
+reach the routes of every ledger under the organization — see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#organizationoperationroutes).
+On `c.V2.TransactionRoutes` and `c.V2.OrganizationTransactionRoutes` (Midaz
+4.5.0+), a transaction route can link its operation routes as objects, each
+with an alias and an optional flag, through `OperationRouteLinks`; the
+response returns the alias of each link in `OperationRoute.Alias`. Fill
+`OperationRoutes` or `OperationRouteLinks`, not both. `c.V1.TransactionRoutes`
+refuses the links before sending — see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#operation-route-links).
+
+```go
+input := models.NewCreateTransactionRouteInput("Pix out", "Pix out route", nil).
+    WithOperationRouteLinks([]models.TransactionRouteLink{
+        {ID: sourceRouteID, Alias: "src"},
+        {ID: destinationRouteID},
+        {ID: feeRouteID, Alias: "fees", Optional: true},
+    })
+route, err := c.V2.TransactionRoutes.Create(ctx, orgID, ledgerID, input)
+// route.OperationRoutes[i].Alias and route.OptionalOperationRoutes[i].Alias
+// carry the alias of each link; empty for a link without alias.
+```
 
 **`c.V1` only** — `/v2` dropped these: `AssetRates`, and the four transaction
 creation styles `CreateJSON` / `CreateInflow` / `CreateOutflow` /
@@ -178,7 +231,15 @@ creates at the **top level** (`POST /v2/transactions/direct`) with a flat body �
 an asset, a total, and two leg arrays — and the organization and ledger
 travelling per leg rather than in the URL. `c.V2.Transactions` answers with
 `models.TransactionV2`, which drops four `/v1` fields and carries two `/v1`
-dropped. `c.V2.Accounts` also does not re-expose the account-scoped balance and
+dropped. A `direct` or `hold` whose legs span more than one ledger (Midaz
+v4.1.0+, `crossLedger.enabled` on every ledger) goes through
+`CreateDirectCrossLedger` / `CreateHoldCrossLedger`, which answer with the
+atomic group, `models.CrossLedgerTransactionGroupV2`. Under the Midaz 4.6.0
+contract a `/v2` transaction also carries the fees the ledger evaluated for it,
+in `Fees`; `c.V2.Transactions.GetFees` reads only that list, and
+`sdkctx.WithoutTransactionFees(ctx)` reads a transaction without it — see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#the-fee-list-of-a-v2-transaction).
+`c.V2.Accounts` also does not re-expose the account-scoped balance and
 operation reads: `/v1` spells each on two accessors, `/v2` spells each once, on
 `c.V2.Balances` and `c.V2.Operations`.
 
@@ -188,7 +249,15 @@ base URL is bare, and a `/v1` or `/v2` suffix on it is rejected at construction.
 Tracer-plane services are **not** version-grouped — the Tracer serves one
 surface and carries its version in the base URL — so they stay flat on the
 client: `c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`,
-`c.AuditEvents`.
+`c.AuditEvents`, `c.TracerDashboards`.
+
+`c.Reservations` is **deprecated**: the Tracer stopped serving its routes in
+4.2.0, so against a Tracer from 4.2.0 on every call returns the server's 404.
+It is kept unchanged for older Tracers and is planned for removal in the 7.0
+major. To read the holds a validation placed, use
+`c.Validations.ListReservations(ctx, validationID)` (Tracer 4.6.0+). See the
+[mapping](docs/mapping/external_apis.md) for the Tracer 4.6.0 read fields and
+the `scheme` and `transaction_id` list filters.
 
 ### Settlement waits
 
@@ -217,6 +286,15 @@ emitted as `feeContext` and checked by `correlation.ValidateFeeContext`
 (`^[a-z][a-z0-9_]{0,49}$`); a package whose selector is
 `{"feeContext": "<label>"}` prices that posting. See
 [`docs/mapping/external_apis.md`](docs/mapping/external_apis.md).
+
+Midaz 4.6.0 adds optional fields to the fee and billing packages. A fee package
+carries `Rounding` (`models.FeeRounding`, set with `WithRounding` on create and
+update). A billing package carries `Timezone` and, on a maintenance package,
+`Accounting` (set with `WithTimezone` and `WithAccounting` on create, fixed
+afterward), and each `models.BillingCalculationResult` returns its package's
+`Timezone`. The `FeePackages` and `BillingPackages` listings send
+`SortDirection` as `sort_order`. A caller that sets none of these sends the same
+bodies and queries as before.
 
 ### Server version and fee mode
 
@@ -267,6 +345,71 @@ Page-based and cursor-based endpoints use separate opts types. See
 [`examples/05-listing-pages/`](examples/05-listing-pages/) and
 [`examples/04-listing-cursor/`](examples/04-listing-cursor/).
 
+The operations list of an account takes a sort key, `SortBy` on
+`models.OperationsListOpts` (alias of `models.AccountOperationsListOpts`), sent
+as `sort_by` by `c.V1.Operations`, `c.V1.Accounts` and `c.V2.Operations`:
+
+```go
+opts := models.OperationsListOpts{
+    CursorListOpts: models.CursorListOpts{Limit: 50},
+    SortBy:         models.OperationsSortByCreatedAt,
+}
+
+for op, err := range c.V2.Operations.ListOperationsAll(ctx, orgID, ledgerID, accountID, opts) {
+    if err != nil { return err }
+    process(op)
+}
+```
+
+- Accepted keys: `models.OperationsSortByID` (`id`, the server default) and
+  `models.OperationsSortByCreatedAt` (`created_at`: creation date, then id).
+  Like the server, the SDK compares them case-insensitively and ignores
+  surrounding whitespace; the value is sent as written. Any other value is
+  refused before the request with a validation error
+  (`errors.IsValidationError`). An empty `SortBy` sends no `sort_by`.
+- Requires Midaz 4.3.0 or newer. An older server ignores the parameter and
+  returns the default (id) order without error; the SDK does not check the
+  server version first.
+- A cursor belongs to the sort key it was issued with. `All` and `Pages` send
+  the same key on every page; passing a cursor with a different key is refused
+  by the server with status 400 and code `0082` (`errors.GetStatusCode`,
+  `(*errors.Error).APICode`).
+
+The instruments list of a holder (`c.V2.Instruments`) narrows by banking
+details, regulatory participant document and related party, through six fields
+on `models.InstrumentFilters`:
+
+```go
+opts := models.InstrumentsListOpts{
+    Filters: models.InstrumentFilters{
+        BankingDetailsAccount: "111111",
+        RelatedPartyRole:      models.RelatedPartyRoleLegalRepresentative,
+    },
+}
+
+for instrument, err := range c.V2.Instruments.ListAll(ctx, orgID, holderID, opts) {
+    if err != nil { return err }
+    process(instrument)
+}
+```
+
+- `BankingDetailsAccount`, `BankingDetailsBranch`, `BankingDetailsIBAN`,
+  `RegulatoryFieldsParticipantDocument` and `RelatedPartyDocument` are sent as
+  `banking_details_account`, `banking_details_branch`, `banking_details_iban`,
+  `regulatory_fields_participant_document` and `related_party_document`, as
+  written. The server matches each one exactly against the stored value
+  (case-sensitive, no CPF/CNPJ formatting stripped), so the SDK does not
+  validate or reformat them.
+- `RelatedPartyRole` is sent as `related_party_role` and MUST be exactly one of
+  `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`),
+  `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or
+  `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`). The server
+  answers a lowercase, padded or unknown role with an empty list and ignores a
+  whitespace-only one (every instrument comes back), so the SDK refuses all of
+  them before the request with a validation error (`errors.IsValidationError`).
+- An unset filter is not sent; all set filters travel together and on every
+  page of `ListAll` / `ListPages`.
+
 ### Idempotency
 
 Random keys are off by default. Without an integrator key, a `/v1` annotation,
@@ -297,6 +440,16 @@ ctx := sdkctx.WithoutAutoIdempotency(ctx)
 See
 [`examples/06-idempotency/`](examples/06-idempotency/).
 
+A holder-account create (`c.V2.Composition.CreateHolderAccount`) sends the
+context key as `X-Idempotency` and the context TTL, in seconds, as `X-TTL`;
+by default, without a key, it sends neither. The server honours both from
+Midaz 4.3.0:
+
+```go
+ctx = sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(ctx, "holder-acct-001"), 120)
+resp, err := c.V2.Composition.CreateHolderAccount(ctx, orgID, ledgerID, holderID, input)
+```
+
 ### Errors
 
 Every error is a `*pkg/errors.Error`. Use the typed predicates or
@@ -315,7 +468,7 @@ if err != nil {
     case sdkerrors.IsValidationError(err):
         return fmt.Errorf("input invalid: %w", err)
     case sdkerrors.IsNetworkError(err):
-        return fmt.Errorf("transient transport: %w", err) // retry-safe
+        return fmt.Errorf("transient transport: %w", err) // transient; retry writes only with an idempotency key
     }
 }
 ```
@@ -333,6 +486,10 @@ if errors.As(err, &sdkErr) {
 `Retryable()` is the canonical retry-policy source — derived from
 `Category`. Use it instead of re-implementing a category switch in
 consumer code.
+
+`sdkerrors.IsPartnerRefusal(err)` and `sdkerrors.GetPartnerRefusalReason(err)`
+tell you the Ledger refused the partner a call was relayed for (`AUT-1016` to
+`AUT-1019`), and why. See [`docs/errors.md`](docs/errors.md#domain-specific-error-predicates).
 
 ### Logging
 
@@ -400,10 +557,11 @@ c, err := midaz.New(
 )
 ```
 
-Facade calls to Midaz (`client.V1.*`, `client.V2.*`) are not instrumented today:
-SDK HTTP spans and W3C `traceparent` headers come only from
-`observability.NewHTTPMiddleware` on a transport you wrap. Without a collector
-endpoint the SDK's tracer, meter and propagator are your process's OTel globals
+Facade calls to Midaz (`client.V1.*`, `client.V2.*`) propagate the trace context
+in `ctx` through your global OTel propagator (nothing is added without one).
+SDK HTTP spans come only from `observability.NewHTTPMiddleware` on a transport
+you wrap. Without a collector endpoint the SDK's tracer, meter and propagator
+are your process's OTel globals
 ([configuration §2.2](docs/configuration.md#22-the-one-exception-withobservabilityoptions-and-withobservabilityprovider)).
 Business logs carry safe IDs only — never payloads, names, addresses, or auth
 headers. See [`examples/10-observability-otel/`](examples/10-observability-otel/).
@@ -423,6 +581,10 @@ token. The SDK does not expose tenant configuration and does not send
 scope differs.
 
 See [`docs/multi-tenancy.md`](docs/multi-tenancy.md).
+
+A plugin that calls the Ledger on behalf of a partner can relay the partner's
+token in `X-Lerian-Actor` with `midaz.WithActorRelay` (off by default; Ledger
+plane only). See [`docs/auth.md`](docs/auth.md#relaying-the-partner-actor-to-the-ledger).
 
 ### Testing with mocks
 
@@ -504,7 +666,7 @@ precedence rules.
 Generate docs locally:
 
 ```bash
-make docs       # static HTML to docs/godoc/
+make docs       # plain-text package indexes to docs/godoc/
 make godoc      # interactive server at http://localhost:6060
 ```
 
@@ -544,7 +706,7 @@ make examples-test
 ```bash
 make test                    # unit tests
 make coverage                # HTML coverage report under artifacts/
-make verify-sdk              # API compatibility + parity checks
+make verify-sdk              # reference and API compatibility checks, config parity, codegen and godoc drift, examples
 make examples-test           # build every example, run example tests
 make ci                      # full local pipeline: tidy + fmt + lint + gosec + test + verify-sdk
 ```

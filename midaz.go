@@ -23,14 +23,17 @@
 // and c.V2.<Service>. The version travels in the request path, never in the
 // base URL.
 //
-// Build against c.V2: it is the wider surface (22 services against V1's 14).
+// Build against c.V2: it is the wider surface (27 services against V1's 15).
 // /v1 alone still serves asset rates and the four legacy transaction creation
 // styles; /v2 alone serves holders, instruments, encryption, composition,
 // protection audit and the whole billing family.
 //
 // Tracer accessors are not version-grouped — the Tracer serves one surface and
 // versions itself in its base URL — so they stay flat: c.Rules, c.Limits,
-// c.Validations, c.Reservations, c.AuditEvents.
+// c.Validations, c.Reservations, c.AuditEvents, c.TracerDashboards.
+// c.Reservations is deprecated: the Tracer stopped serving its routes in 4.2.0
+// and the accessor is planned for removal in the 7.0 major; read the holds of a
+// validation with c.Validations.ListReservations (Tracer 4.6.0+).
 //
 // # Authentication
 //
@@ -81,7 +84,12 @@
 // Random auto-idempotency is off by default (a keyless /v1 annotation, block or
 // unblock create sends a key derived from the request; the ledger dedupes other transaction, holder and instrument creates by body); with
 // [WithIdempotency](true) the SDK emits a random X-Idempotency header per create,
-// update and delete request. Override per-call via
+// update and delete request, except the V2.AccountPlans writes, which never send
+// a key and are never retried automatically. V2.FeeCharges.Charge always sends a
+// key and is refused locally without one (the option supplies a generated key,
+// new per call); V2.FeeDebts.Collect sends one only when supplied or generated;
+// V2.BillingCharges.Charge and the two fee cancels never send one, not even a
+// context key, and are never retried by the retry layer. Override per-call via
 // [github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx.WithIdempotencyKey]
 // (caller-supplied key) or
 // [github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx.WithoutAutoIdempotency]
@@ -133,8 +141,9 @@ const Version = version.Version
 // is a fact about Midaz, which keeps both ledger surfaces alive and does not
 // mirror every resource across them — see [entities.V1Services] and
 // [entities.V2Services]. The Tracer serves a single surface and stays flat:
-// c.Rules, c.Limits, c.Validations, c.Reservations, c.AuditEvents. The embedded
-// pointer is also reachable as c.Entity.
+// c.Rules, c.Limits, c.Validations, c.Reservations (deprecated; see
+// c.Validations.ListReservations), c.AuditEvents, c.TracerDashboards. The
+// embedded pointer is also reachable as c.Entity.
 //
 // Client wraps a small subset of Entity methods (SetObservability,
 // GetObservabilityProvider) so the Client view of state never drifts from the
@@ -590,8 +599,9 @@ func resolveRetryOptions(opts []retry.Option) (*retry.Options, error) {
 // ALSO exposes the effective plane retry policy (entities.planeRetryConfig).
 // The embedded *config.Config promotes every base and optional Config method
 // (GetHTTPClient, GetBaseURLs, GetObservabilityProvider, GetPluginAuth,
-// GetTracerAPIKey, GetAllowInsecureHTTP); this wrapper adds only the resolved
-// retry policy, which lives on the midaz.Client rather than on config.Config.
+// GetTracerAPIKey, GetAllowInsecureHTTP, GetActorTokenSource); this wrapper
+// adds only the resolved retry policy, which lives on the midaz.Client rather
+// than on config.Config.
 type planeRetryConfigWrapper struct {
 	*config.Config
 

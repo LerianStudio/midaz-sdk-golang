@@ -143,6 +143,46 @@ func TestBalanceAndOperationWirePaths(t *testing.T) {
 			},
 		},
 		{
+			name:       "get balance totals",
+			wantMethod: http.MethodGet,
+			wantPath:   ledgerScope + "/balances/metrics/totals",
+			wantQuery:  map[string]string{"balance_key": "default", "asset_code": "BRL"},
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.V1.Balances.GetBalanceTotals(ctx, "org-1", "led-1", "default", "BRL")
+				return err
+			},
+		},
+		{
+			name:       "get dashboard assets",
+			wantMethod: http.MethodGet,
+			wantPath:   ledgerScope + "/dashboard/assets",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.V1.Dashboards.GetAssets(ctx, "org-1", "led-1")
+				return err
+			},
+		},
+		{
+			name:       "get dashboard metrics",
+			wantMethod: http.MethodGet,
+			wantPath:   ledgerScope + "/dashboard/metrics",
+			wantQuery:  map[string]string{"period": "7d"},
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.V1.Dashboards.GetMetrics(ctx, "org-1", "led-1", models.DashboardWindow{Period: "7d"})
+				return err
+			},
+		},
+		{
+			name:       "get dashboard volume",
+			wantMethod: http.MethodGet,
+			wantPath:   ledgerScope + "/dashboard/volume",
+			wantQuery:  map[string]string{"start_date": "2026-11-30", "end_date": "2026-12-02"},
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.V1.Dashboards.GetVolume(ctx, "org-1", "led-1",
+					models.DashboardWindow{StartDate: "2026-11-30", EndDate: "2026-12-02"})
+				return err
+			},
+		},
+		{
 			name:       "list account operations",
 			wantMethod: http.MethodGet,
 			wantPath:   ledgerScope + "/accounts/acc-1/operations",
@@ -226,6 +266,15 @@ func balanceOperationWireBody(path string) string {
 	)
 
 	switch {
+	case strings.HasSuffix(path, "/balances/metrics/totals"):
+		return `{"balanceKey":"default","assetCode":"BRL","available":"150.5","onHold":"0","count":2}`
+	case strings.HasSuffix(path, "/dashboard/assets"):
+		return `{"assets":[],"updatedAt":"2026-12-02T19:53:00Z"}`
+	case strings.HasSuffix(path, "/dashboard/metrics"):
+		return `{"total":0,"byStatus":{},"volumeByAsset":[],"reversalsByAsset":[],` +
+			`"windowStart":"2026-11-25T19:54:00Z","windowEnd":"2026-12-02T19:54:00Z","updatedAt":"2026-12-02T19:53:00Z"}`
+	case strings.HasSuffix(path, "/dashboard/volume"):
+		return `{"points":[],"windowStart":"2026-11-25T19:54:00Z","windowEnd":"2026-12-02T19:54:00Z","updatedAt":"2026-12-02T19:53:00Z"}`
 	case strings.HasSuffix(path, "/balances/history"):
 		return `[{"id":"` + balanceUUID + `","accountId":"` + accountUUID + `","assetCode":"USD","available":"10"}]`
 	case strings.HasSuffix(path, "/history"):

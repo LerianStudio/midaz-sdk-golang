@@ -12,6 +12,7 @@ import (
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
 // transactionRoutesFacade is the Phase 2 (Task 2.3.2) hand-written facade over
@@ -54,6 +55,11 @@ func newTransactionRoutesFacade(ledger *genledger.ClientWithResponses, enableIde
 }
 
 // List retrieves one cursor page of transaction routes under an org+ledger.
+//
+// Filters.Alias is refused with a validation error before any request: the /v1
+// server ignores the alias parameter and returns every route, which would read
+// exactly like a narrowed page. Use V2.TransactionRoutes.List to filter by
+// alias.
 func (f *transactionRoutesFacade) List(ctx context.Context, orgID, ledgerID string, opts models.TransactionRoutesListOpts) (*models.ListResponse[models.TransactionRoute], error) {
 	const operation = "TransactionRoutes.List"
 
@@ -65,6 +71,15 @@ func (f *transactionRoutesFacade) List(ctx context.Context, orgID, ledgerID stri
 		return nil, err
 	}
 
+	// The alias filter is a /v2 list feature. Refusing it here, rather than
+	// dropping it, keeps a caller from reading every route as the one route the
+	// alias names. Pages and All call List, so they refuse it too.
+	if opts.Filters.Alias != "" {
+		return nil, errors.NewValidationError(operation,
+			"the /v1 transaction route list does not narrow by the Alias filter; use V2.TransactionRoutes.List, "+
+				"which sends it as alias", nil)
+	}
+
 	//nolint:bodyclose // readList drains and closes the body via readRawResponse.
 	resp, err := f.ledger.ListTransactionRoutes(ctx, orgID, ledgerID, listTransactionRoutesParams(opts), listTransactionRoutesReqEditors(opts)...)
 
@@ -72,7 +87,8 @@ func (f *transactionRoutesFacade) List(ctx context.Context, orgID, ledgerID stri
 }
 
 // Pages yields one cursor page per iteration, advancing by the response
-// next_cursor until it is empty.
+// next_cursor until it is empty. It refuses what List refuses, including
+// Filters.Alias; use V2.TransactionRoutes.Pages for that filter.
 func (f *transactionRoutesFacade) Pages(ctx context.Context, orgID, ledgerID string, opts models.TransactionRoutesListOpts) iter.Seq2[*models.ListResponse[models.TransactionRoute], error] {
 	return func(yield func(*models.ListResponse[models.TransactionRoute], error) bool) {
 		current := opts
@@ -107,7 +123,8 @@ func (f *transactionRoutesFacade) Pages(ctx context.Context, orgID, ledgerID str
 }
 
 // All yields every transaction route across cursor pages, transparently
-// advancing pagination.
+// advancing pagination. It refuses what List refuses, including Filters.Alias;
+// use V2.TransactionRoutes.All for that filter.
 func (f *transactionRoutesFacade) All(ctx context.Context, orgID, ledgerID string, opts models.TransactionRoutesListOpts) iter.Seq2[models.TransactionRoute, error] {
 	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
 }
@@ -116,11 +133,26 @@ func (f *transactionRoutesFacade) All(ctx context.Context, orgID, ledgerID strin
 // write-facade pattern (marshal input -> rewindable *bytes.Reader -> WithBody
 // variant). The input's operationRoutes serialize as a flat UUID array. The
 // server returns 200 on success.
+//
+// A filled Alias or a non-empty OptionalOperationRoutes is refused with a
+// validation error before any request, because the /v1 server rejects both
+// fields (code 0053). A non-empty OperationRouteLinks is refused the same way,
+// because the /v1 server rejects objects in operationRoutes (code 0094). Use
+// V2.TransactionRoutes.Create for them.
 func (f *transactionRoutesFacade) Create(ctx context.Context, orgID, ledgerID string, input *models.CreateTransactionRouteInput) (*models.TransactionRoute, error) {
 	const operation = "TransactionRoutes.Create"
 
 	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID); err != nil {
 		return nil, err
+	}
+
+	// Refused before Validate so a malformed alias gets the "use /v2" answer
+	// rather than the alias format rule. A nil input falls through to Validate.
+	if input != nil {
+		if err := refuseV1TransactionRouteBodyFields(operation, input.Alias, len(input.OptionalOperationRoutes) > 0,
+			len(input.OperationRouteLinks) > 0, "V2.TransactionRoutes.Create"); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := validationErr(operation, input.Validate()); err != nil {
@@ -148,11 +180,27 @@ func (f *transactionRoutesFacade) Get(ctx context.Context, orgID, ledgerID, id s
 
 // Update patches a transaction route by ID under an org+ledger. Same
 // write-facade pattern as Create; the server returns 200 on success.
+//
+// A filled Alias or any non-nil OptionalOperationRoutes, the empty list
+// included, is refused with a validation error before any request, because the
+// /v1 server rejects both fields (code 0053). Any non-nil OperationRouteLinks,
+// the empty list included, is refused the same way, because the /v1 server
+// rejects objects in operationRoutes (code 0094). Use
+// V2.TransactionRoutes.Update for them.
 func (f *transactionRoutesFacade) Update(ctx context.Context, orgID, ledgerID, id string, input *models.UpdateTransactionRouteInput) (*models.TransactionRoute, error) {
 	const operation = "TransactionRoutes.Update"
 
 	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "id", id); err != nil {
 		return nil, err
+	}
+
+	// Same order as Create. An empty list is refused too: it would be sent as
+	// [] and the /v1 server rejects the field whatever its value.
+	if input != nil {
+		if err := refuseV1TransactionRouteBodyFields(operation, input.Alias, input.OptionalOperationRoutes != nil,
+			input.OperationRouteLinks != nil, "V2.TransactionRoutes.Update"); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := validationErr(operation, input.Validate()); err != nil {
@@ -177,6 +225,31 @@ func (f *transactionRoutesFacade) Delete(ctx context.Context, orgID, ledgerID, i
 	resp, err := f.ledger.DeleteTransactionRoute(ctx, orgID, ledgerID, id, idempotencyEditors(ctx, f.enableIdempotency)...)
 
 	return deleteResource(operation, resp, err)
+}
+
+// refuseV1TransactionRouteBodyFields refuses, with a validation error naming
+// the field, the transaction-route body fields only /v2 accepts: the /v1
+// server rejects alias and optionalOperationRoutes with code 0053, and the
+// OperationRouteLinks objects in operationRoutes with code 0094. v2Method
+// names the /v2 facade method the caller should use instead.
+func refuseV1TransactionRouteBodyFields(operation, alias string, optionalRoutesSet, routeLinksSet bool, v2Method string) error {
+	if alias != "" {
+		return errors.NewValidationError(operation,
+			"the /v1 transaction route body does not accept alias; use "+v2Method+", which sends it", nil)
+	}
+
+	if optionalRoutesSet {
+		return errors.NewValidationError(operation,
+			"the /v1 transaction route body does not accept optionalOperationRoutes; use "+v2Method+", which sends it", nil)
+	}
+
+	if routeLinksSet {
+		return errors.NewValidationError(operation,
+			"the /v1 transaction route body does not accept OperationRouteLinks, the operationRoutes items as objects; use "+
+				v2Method+", which sends them", nil)
+	}
+
+	return nil
 }
 
 // listTransactionRoutesParams renders the cursor/sort/date fields that have a

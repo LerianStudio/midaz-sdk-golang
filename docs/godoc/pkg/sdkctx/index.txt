@@ -18,6 +18,8 @@ configuration set via midaz.With*.
     auto-idempotency for a single call when client-level idempotency is on.
   - WithoutHTTPRetries / HTTPRetriesSuppressed — suppress the SDK HTTP retry
     loop for one call when a higher-level retry owner already exists.
+  - WithoutTransactionFees / TransactionFeesSuppressed — read a /v2 transaction
+    by id without its fee list.
   - WithIncludeDeleted / IncludeDeletedFromContext — include soft-deleted
     resources in Get/List operations.
   - WithHardDelete / HardDeleteFromContext — perform a hard delete instead of
@@ -41,9 +43,11 @@ func HardDeleteFromContext(ctx context.Context) bool
 func IdempotencyKeyFromContext(ctx context.Context) string
 func IdempotencyTTLFromContext(ctx context.Context) (string, bool)
 func IncludeDeletedFromContext(ctx context.Context) bool
+func TransactionFeesSuppressed(ctx context.Context) bool
 func WithHardDelete(ctx context.Context, hard bool) context.Context
 func WithIdempotencyKey(ctx context.Context, key string) context.Context
 func WithIdempotencyTTL(ctx context.Context, seconds int) context.Context
 func WithIncludeDeleted(ctx context.Context, include bool) context.Context
 func WithoutAutoIdempotency(ctx context.Context) context.Context
 func WithoutHTTPRetries(ctx context.Context) context.Context
+func WithoutTransactionFees(ctx context.Context) context.Context

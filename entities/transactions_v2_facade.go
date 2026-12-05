@@ -14,6 +14,7 @@ import (
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
 
 // transactionsV2Facade serves the /v2 transaction surface. It is the money-write
@@ -52,6 +53,15 @@ import (
 // It drops four /v1 fields the surface does not serve and keeps two /v1 dropped.
 // See models.TransactionV2. The list, the reads, the patch and the three
 // lifecycle transitions all answer with it.
+//
+// # Cross-ledger creates are separate methods
+//
+// CreateDirectCrossLedger and CreateHoldCrossLedger post to the same direct and
+// hold endpoints a body whose legs name MORE than one organization and ledger
+// pair, and return the CrossLedgerTransactionGroupV2 the server creates. They
+// take no orgID or ledgerID and stamp nothing: each leg's pair is the caller's
+// data. The creates above keep their addressed pair, their stamping and their
+// refusal of a leg in another ledger unchanged.
 type transactionsV2Facade struct {
 	ledger *genledger.ClientWithResponses
 	// enableIdempotency gates auto-generated X-Idempotency keys on creates; an
@@ -183,6 +193,99 @@ func (f *transactionsV2Facade) CreateBatch(ctx context.Context, orgID, ledgerID 
 	}
 
 	return out.Transactions, nil
+}
+
+// CreateDirectCrossLedger posts a transaction whose legs name more than one
+// organization and ledger pair, via POST /v2/transactions/direct, and returns
+// the atomic group the server creates: one transaction per ledger, bound by
+// GroupID, in the order the server served them.
+//
+// Unlike CreateDirect it takes no orgID or ledgerID. A cross-ledger request has
+// no single addressed pair, so every leg names its own organization and ledger;
+// the facade trims surrounding whitespace from them and fills nothing. Legs that
+// all name one pair (compared ignoring letter case) are refused before the
+// request leaves: use CreateDirect for them.
+//
+// It requires Midaz v4.1.0 or later and crossLedger.enabled on every ledger the
+// legs name. The SDK checks neither; the server's refusal (0249 when the setting
+// is off, 0499 from a server that takes legs in one pair only) comes back as the
+// API error with its status and code.
+//
+// Idempotency follows CreateDirect: an input or sdkctx key travels as
+// X-Idempotency, and a keyless call carries one only when automatic idempotency
+// is on. The server documents keeping a key after a failed or timed-out create
+// for single-ledger creates, not for cross-ledger ones, so retrying with the
+// same key is not assured to replay the first outcome.
+func (f *transactionsV2Facade) CreateDirectCrossLedger(ctx context.Context, input *models.CreateTransactionV2Input) (*models.CrossLedgerTransactionGroupV2, error) {
+	const operation = "V2.Transactions.CreateDirectCrossLedger"
+
+	prepared, params, err := prepareCrossLedgerCreate(ctx, operation, "CreateDirect", f.enableIdempotency, input)
+	if err != nil {
+		return nil, err
+	}
+
+	return writeCrossLedgerGroupV2(ctx, operation, prepared, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.ledger.CreateTransactionDirectV2WithBody(ctx,
+			&genledger.CreateTransactionDirectV2Params{XIdempotency: params.XIdempotency, XTTL: params.XTTL},
+			jsonContentType, body, params.mark...))
+	})
+}
+
+// CreateHoldCrossLedger opens a transaction PENDING whose legs name more than
+// one organization and ledger pair, via POST /v2/transactions/hold, and returns
+// the group the server creates.
+//
+// The group carries ONLY the parts the hold reserved, as PENDING transactions;
+// the remaining parts are created when the hold is committed. Do not expect one
+// transaction per ledger the legs name. Commit or Cancel a returned transaction
+// by its ID, as with CreateHold: the whole group moves, and the call returns the
+// addressed member.
+//
+// Scope, refusals, server requirements and idempotency are those of
+// CreateDirectCrossLedger, with CreateHold as the single-ledger alternative.
+func (f *transactionsV2Facade) CreateHoldCrossLedger(ctx context.Context, input *models.CreateTransactionV2Input) (*models.CrossLedgerTransactionGroupV2, error) {
+	const operation = "V2.Transactions.CreateHoldCrossLedger"
+
+	prepared, params, err := prepareCrossLedgerCreate(ctx, operation, "CreateHold", f.enableIdempotency, input)
+	if err != nil {
+		return nil, err
+	}
+
+	return writeCrossLedgerGroupV2(ctx, operation, prepared, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.ledger.CreateTransactionHoldV2WithBody(ctx,
+			&genledger.CreateTransactionHoldV2Params{XIdempotency: params.XIdempotency, XTTL: params.XTTL},
+			jsonContentType, body, params.mark...))
+	})
+}
+
+// writeCrossLedgerGroupV2 posts a cross-ledger create through writeJSON and
+// refuses a 2xx that is not a group.
+//
+// writeJSON already refuses an empty body, null, {} and unreadable JSON. What it
+// cannot see is a body that decodes cleanly into the group type while carrying
+// no group: a single-transaction 201 sets neither groupId nor transactions, and
+// handing back that zero-valued group with a nil error would read as success.
+// Like decodeLifecycleV2's group without the expected member, it is a decode
+// error, because the request may already have taken effect.
+func writeCrossLedgerGroupV2(ctx context.Context, operation string, input *models.CreateTransactionV2Input, send func(body io.Reader) (*http.Response, []byte, error)) (*models.CrossLedgerTransactionGroupV2, error) {
+	var status int
+
+	group, err := writeJSON[models.CrossLedgerTransactionGroupV2](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		resp, raw, err := send(body)
+		status = statusOf(resp)
+
+		return resp, raw, err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if group.GroupID == "" || len(group.Transactions) == 0 {
+		return nil, errors.NewResponseDecodeError(operation, status,
+			fmt.Errorf("2xx response is not a cross-ledger group: groupId %q, %d transactions", group.GroupID, len(group.Transactions)))
+	}
+
+	return group, nil
 }
 
 // createParams carries the resolved idempotency headers between prepareCreate
@@ -326,7 +429,103 @@ func scopeLegField(operation, side string, index int, field, addressed string, l
 	return nil
 }
 
-// Get retrieves one transaction by ID.
+// prepareCrossLedgerCreate runs everything the two cross-ledger creates share:
+// refuse a nil input, copy the legs with their scope trimmed, refuse a bad
+// payload, refuse legs that never leave one organization and ledger pair, and
+// resolve the idempotency key. Nothing reaches the wire before it returns.
+//
+// It fills NO scope, which is the whole difference from prepareCreate. A
+// cross-ledger request has no addressed pair: the pair each leg names is the
+// data, so a leg without one is refused by Validate rather than completed.
+//
+// The single-pair refusal compares organization and ledger ignoring letter case,
+// the rule the server applies when it counts the pairs of a body. Without it a
+// request spelling one ledger in two cases would leave as cross-ledger and come
+// back as a single-ledger refusal. single names the method the caller should
+// use instead.
+func prepareCrossLedgerCreate(ctx context.Context, operation, single string, gate bool, input *models.CreateTransactionV2Input) (*models.CreateTransactionV2Input, createParams, error) {
+	if input == nil {
+		return nil, createParams{}, errors.NewValidationError(operation, "input cannot be nil", nil)
+	}
+
+	trimmed := *input
+	trimmed.Debits = trimV2LegScopes(input.Debits)
+	trimmed.Credits = trimV2LegScopes(input.Credits)
+
+	if err := validationErr(operation, trimmed.Validate()); err != nil {
+		return nil, createParams{}, err
+	}
+
+	if !legsSpanTwoScopes(trimmed.Debits, trimmed.Credits) {
+		return nil, createParams{}, errors.NewValidationError(operation, fmt.Sprintf(
+			"every leg names the same organization and ledger; a cross-ledger create needs legs in at least two organization and ledger pairs, use %s for a single-ledger transaction",
+			single), nil)
+	}
+
+	key, ttl, mark := resolveIdempotency(ctx, trimmed.IdempotencyKey, gate)
+	params := createParams{mark: mark}
+	applyIdempotency(&params.XIdempotency, &params.XTTL, key, ttl)
+
+	return &trimmed, params, nil
+}
+
+// trimV2LegScopes copies one side's legs with the surrounding whitespace removed
+// from each leg's organization and ledger, filling nothing.
+//
+// It COPIES for the same reason scopeTransactionV2 does: writing through the
+// caller's slice would change their input. Only the two identifiers are
+// rewritten; a leg's Share pointer is shared with the caller's leg and only read.
+// Trimming is what scopeLegField does to a leg that keeps its own pair, and
+// here it also keeps " uuid " and "uuid" from counting as two pairs and reaching
+// a server that does not trim.
+func trimV2LegScopes(legs []models.TransactionV2Leg) []models.TransactionV2Leg {
+	if legs == nil {
+		return nil
+	}
+
+	out := make([]models.TransactionV2Leg, len(legs))
+	copy(out, legs)
+
+	for i := range out {
+		out[i].OrganizationID = strings.TrimSpace(out[i].OrganizationID)
+		out[i].LedgerID = strings.TrimSpace(out[i].LedgerID)
+	}
+
+	return out
+}
+
+// legsSpanTwoScopes reports whether the legs name at least two distinct
+// organization and ledger pairs, comparing both identifiers ignoring letter
+// case. Two pairs exist exactly when some leg differs from the first one, so
+// the scan stops at the first leg that does.
+func legsSpanTwoScopes(sides ...[]models.TransactionV2Leg) bool {
+	var first *models.TransactionV2Leg
+
+	for _, legs := range sides {
+		for i := range legs {
+			leg := &legs[i]
+
+			if first == nil {
+				first = leg
+
+				continue
+			}
+
+			if !strings.EqualFold(leg.OrganizationID, first.OrganizationID) || !strings.EqualFold(leg.LedgerID, first.LedgerID) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// Get retrieves one transaction by ID. A server on the Midaz 4.6.0 contract
+// returns it with its fee list in Fees.
+//
+// When ctx is tagged with sdkctx.WithoutTransactionFees, the request carries
+// include_fees=false, and a 4.6.0 server answers without the list (Fees nil).
+// Untagged, the request carries no query, as before the list existed.
 func (f *transactionsV2Facade) Get(ctx context.Context, orgID, ledgerID, transactionID string) (*models.TransactionV2, error) {
 	const operation = "V2.Transactions.Get"
 
@@ -334,16 +533,51 @@ func (f *transactionsV2Facade) Get(ctx context.Context, orgID, ledgerID, transac
 		return nil, err
 	}
 
+	var params *genledger.GetTransactionV2Params
+	if sdkctx.TransactionFeesSuppressed(ctx) {
+		params = &genledger.GetTransactionV2Params{IncludeFees: strPtr("false")}
+	}
+
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.ledger.GetTransactionV2(ctx, orgID, ledgerID, transactionID)
+	resp, err := f.ledger.GetTransactionV2(ctx, orgID, ledgerID, transactionID, params)
 
 	return readOne[models.TransactionV2](operation, resp, err)
 }
 
+// GetFees retrieves only the fee list of one transaction: the fees the ledger
+// evaluated for it, with Recorded and Available passed on as served (see
+// models.TransactionFees). The SDK follows the Midaz 4.6.0 contract of this
+// route, served on /v2 only, and does not check the server version. Any error
+// response, the 404 for a transaction that does not exist included, comes
+// back as the API error with the server's status and code. How a server
+// earlier than 4.6.0 answers the route was not tested.
+//
+// When the ledger cannot read the list, the route answers 503 (code 0567)
+// instead of a list. GetFees gives it no handling of its own: the SDK retries
+// it as it retries any read answered with 503, and once the attempts are spent
+// returns it as the API error.
+//
+// It sends no query whatever the context carries; sdkctx.WithoutTransactionFees
+// applies to Get only.
+func (f *transactionsV2Facade) GetFees(ctx context.Context, orgID, ledgerID, transactionID string) (*models.TransactionFees, error) {
+	const operation = "V2.Transactions.GetFees"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "transactionID", transactionID); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.GetTransactionFeesV2(ctx, orgID, ledgerID, transactionID)
+
+	return readOne[models.TransactionFees](operation, resp, err)
+}
+
 // List retrieves one cursor page of transactions under an org+ledger.
 //
-// Only the metadata predicate and the date range narrow the result set. Asking
-// for any other narrowing is REFUSED here rather than sent and ignored, which is
+// The metadata predicate, the date range and Filters.ParentTransactionID narrow
+// the result set; the parent filter is sent as parent_transaction_id on List
+// and on every page Pages and All request. Asking for any other narrowing is
+// REFUSED here rather than sent and ignored, which is
 // the position operationsV2Facade.ListOperations already takes for its own
 // filters: a filter with no wire slot is worse than an absent one, because the
 // caller reads a full unfiltered result set as if it had been narrowed. On a
@@ -353,12 +587,14 @@ func (f *transactionsV2Facade) Get(ctx context.Context, orgID, ledgerID, transac
 // The /v1 list refuses the same six, for the same reason and on the same
 // evidence: both routes call ONE server function (transaction_handler.go:500 and
 // transaction_v2_mirror_handler.go:148 both invoke handler.getAllTransactions),
-// so the two surfaces cannot differ here. See V1.Transactions.List for the full
-// handler trace.
+// so the two surfaces cannot differ on those. See V1.Transactions.List for the
+// full handler trace. The one difference is the SDK's: the /v1 list also
+// refuses Filters.ParentTransactionID, which this list sends.
 //
 // Count is unaffected on both surfaces: countTransactionsByFilters and its /v2
 // twin DO declare status and route, so those two filters are honoured there.
-// Note what Count's default window is before reaching for it — see Count.
+// Count refuses Filters.ParentTransactionID on both surfaces. Note what Count's
+// default window is before reaching for it — see Count.
 func (f *transactionsV2Facade) List(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) (*models.ListResponse[models.TransactionV2], error) {
 	const operation = "V2.Transactions.List"
 
@@ -417,6 +653,9 @@ func refuseUndeclaredListFilters(operation string, filters models.TransactionsFi
 		return nil
 	}
 
+	// The text is kept as it was for compatibility: callers and tests match it.
+	// It predates the parent filter, which the /v2 list also honours
+	// (Filters.ParentTransactionID) and which never reaches this refusal.
 	return errors.NewValidationError(operation, fmt.Sprintf(
 		"the transaction list does not narrow by %s on either surface; it honours only the "+
 			"metadata predicate and the date range, so sending these would return every "+
@@ -451,6 +690,10 @@ func refuseUndeclaredCountFilters(operation string, filters models.TransactionsF
 		// The predicate is named by its key alone: Validate has already refused a
 		// half-set pair, so a set key means a caller asking for metadata narrowing.
 		{"MetadataKey", filters.MetadataKey},
+		// The /v1 count declares no parent_transaction_id, and the /v2 count
+		// accepts it but returns the same total with or without it, so on both
+		// surfaces it would be reported as honoured while counting everything.
+		{"ParentTransactionID", filters.ParentTransactionID},
 	}
 
 	var named []string
@@ -476,7 +719,8 @@ func refuseUndeclaredCountFilters(operation string, filters models.TransactionsF
 }
 
 // Pages yields one cursor page per iteration, advancing by the response
-// next_cursor until it is empty.
+// next_cursor until it is empty. Every page request carries the same filters,
+// Filters.ParentTransactionID included.
 func (f *transactionsV2Facade) Pages(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) iter.Seq2[*models.ListResponse[models.TransactionV2], error] {
 	return cursorSeq(ctx, opts,
 		func(o *models.TransactionsListOpts) *string { return &o.Cursor },
@@ -485,7 +729,8 @@ func (f *transactionsV2Facade) Pages(ctx context.Context, orgID, ledgerID string
 		})
 }
 
-// All yields every transaction across cursor pages.
+// All yields every transaction across cursor pages, with the filters of
+// Pages, Filters.ParentTransactionID included.
 func (f *transactionsV2Facade) All(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) iter.Seq2[models.TransactionV2, error] {
 	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
 }
@@ -564,7 +809,7 @@ func readLifecycleV2(operation string, resp *http.Response, err error, isMember 
 	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
 	httpResp, body, err := readRawResponse(resp, err)
 	if err != nil {
-		return nil, errors.NewInternalError(operation, err)
+		return nil, transportErr(operation, err)
 	}
 
 	return decodeLifecycleV2(operation, httpResp, body, isMember)
@@ -640,7 +885,7 @@ func (f *transactionsV2Facade) Cancel(ctx context.Context, orgID, ledgerID, tran
 	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
 	resp, body, err := readRawResponse(f.ledger.CancelTransactionV2(ctx, orgID, ledgerID, transactionID, actionIdempotencyEditors(ctx)...))
 	if err != nil {
-		return nil, errors.NewInternalError(operation, err)
+		return nil, transportErr(operation, err)
 	}
 
 	if !isSuccess(resp.StatusCode) {
@@ -661,7 +906,8 @@ func (f *transactionsV2Facade) Cancel(ctx context.Context, orgID, ledgerID, tran
 
 // Count returns the number of transactions matching the count-endpoint filters.
 // Only status, route and the date range are honoured there; cursor, limit and
-// sort do not apply to a count.
+// sort do not apply to a count. Every other filter, Filters.ParentTransactionID
+// included, is refused before the request is sent.
 //
 // THE DEFAULT WINDOW IS TODAY, NOT THE WHOLE LEDGER. The SDK omits the dates
 // when opts leaves them unset, and the server then fills them in with the
@@ -671,12 +917,22 @@ func (f *transactionsV2Facade) Cancel(ctx context.Context, orgID, ledgerID, tran
 // TransactionsListOpts answers "how many transactions today", which a caller
 // reading it as the ledger total will misread — and the number looks plausible.
 //
-// To count any other span, set StartDate and EndDate as YYYY-MM-DD — the SAME
-// format List takes, from the same opts struct. Both bounds name a WHOLE day and
-// both are inclusive: 2026-01-01 to 2026-01-31 counts from the first instant of
-// January 1st through the last instant of January 31st. (The endpoint itself
-// parses RFC3339 rather than YYYY-MM-DD; countTransactionsParams widens the days
-// to the boundary instants, so the caller never carries two date formats.)
+// To count any other span, set StartDate and EndDate in the SAME formats List
+// takes, from the same opts struct: a pure date (YYYY-MM-DD) or a date-time in
+// RFC3339 (with "Z" or an offset), YYYY-MM-DDTHH:MM:SS or YYYY-MM-DD HH:MM:SS,
+// where a value without a zone is read as UTC. The two bounds may use different
+// formats. A pure date names a WHOLE day and both bounds are inclusive:
+// 2026-01-01 to 2026-01-31 counts from the first instant of January 1st through
+// the last instant of January 31st. A date-time bound names that exact instant.
+// On Midaz v4.5.0 and later an end at 00:00:00 or 23:59:59 in its own offset is
+// read as the whole day, so Count agrees with List; a ledger before v4.5.0 reads
+// a date-time end on Count as that exact instant (its lists still widen it), so
+// on those ledgers use a pure-date end to count a whole day.
+// (countTransactionsParams sends every bound as RFC3339, because a Midaz ledger
+// before v4.5.0 accepts only RFC3339 on this endpoint: a pure date is widened to
+// the day boundaries, a zoneless date-time gets "Z" with the same clock, and an
+// RFC3339 value goes as written, never converted to UTC, so the server reads the
+// end's clock in its own offset.)
 func (f *transactionsV2Facade) Count(ctx context.Context, orgID, ledgerID string, opts models.TransactionsListOpts) (int, error) {
 	if err := requirePathIDs("V2.Transactions.Count", "orgID", orgID, "ledgerID", ledgerID); err != nil {
 		return 0, err

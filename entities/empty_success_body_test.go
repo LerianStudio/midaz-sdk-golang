@@ -112,6 +112,24 @@ func TestEmptySuccessBodyIsRefused(t *testing.T) {
 			},
 		},
 		{
+			name:   "V2.Transactions.CreateDirectCrossLedger",
+			status: http.StatusCreated,
+			call: func(_ *transactionsFacade, v2 *transactionsV2Facade) error {
+				_, err := v2.CreateDirectCrossLedger(ctx, sampleCrossLedgerV2Input())
+
+				return err
+			},
+		},
+		{
+			name:   "V2.Transactions.CreateHoldCrossLedger",
+			status: http.StatusCreated,
+			call: func(_ *transactionsFacade, v2 *transactionsV2Facade) error {
+				_, err := v2.CreateHoldCrossLedger(ctx, sampleCrossLedgerV2Input())
+
+				return err
+			},
+		},
+		{
 			name:   "V2.Transactions.Revert",
 			status: http.StatusCreated,
 			call: func(_ *transactionsFacade, v2 *transactionsV2Facade) error {
@@ -565,6 +583,291 @@ func TestCancelStillSynthesizesOnAnEmptyBody(t *testing.T) {
 
 			if v2.ID != txID || v2.Status.Code != string(models.TransactionStatusCanceled) {
 				t.Fatalf("V2 cancel = {%q,%q}, want {%q,CANCELED}", v2.ID, v2.Status.Code, txID)
+			}
+		})
+	}
+}
+
+// accountPlanObjectReads are the six account plan operations that answer with
+// one object. They reach decodeOne through readOne (the three reads) and
+// writeJSON (the three writes); the rows pin that each one refuses a 2xx with
+// no resource and hands back a nil result rather than a zero-valued model.
+var accountPlanObjectReads = []struct {
+	name   string
+	status int
+	call   func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name:   "V2.AccountPlans.Create",
+		status: http.StatusCreated,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).Create(context.Background(), txOrgID, txLedgerID,
+				models.NewCreateAccountPlanInput("plano", true, map[string]models.AccountPlanFeeInput{"pixOut": {
+					FeeLabel:         "Pix enviado",
+					Trigger:          models.AccountPlanTriggerInput{Type: models.AccountPlanTriggerTypeTransaction, Direction: models.AccountPlanTriggerDirectionSent},
+					CalculationModel: models.FeeCalculationModel{ApplicationRule: "flatFee", Calculations: []models.Calculation{{Type: "flat", Value: "1.00"}}},
+					CreditAccount:    "@fees",
+				}}))
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.AccountPlans.Get",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).Get(context.Background(), txOrgID, txLedgerID, txID)
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.AccountPlans.Update",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).Update(context.Background(), txOrgID, txLedgerID, txID,
+				models.NewUpdateAccountPlanInput().WithDescription("x"))
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.AccountPlans.Assign",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).Assign(context.Background(), txOrgID, txLedgerID, txID,
+				models.NewAssignAccountPlanInput("01a21da6-a6fa-7044-9058-c1f644284b5a"))
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.AccountPlans.GetAssignment",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).GetAssignment(context.Background(), txOrgID, txLedgerID, txID)
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.AccountPlans.GetUsage",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).GetUsage(context.Background(), txOrgID, txLedgerID, txID,
+				models.AccountPlanUsageOpts{})
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnAccountPlans runs every no-resource shape
+// against the six account plan operations that return an object.
+func TestEmptySuccessBodyIsRefusedOnAccountPlans(t *testing.T) {
+	for _, op := range accountPlanObjectReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
+			}
+		})
+	}
+}
+
+// assertAccountPlanEmptyBodyRefused runs one account plan object operation
+// against one no-resource body shape.
+func assertAccountPlanEmptyBodyRefused(t *testing.T, name string, status int, body string, call func(*testing.T, *httptest.Server) (bool, error)) {
+	t.Helper()
+
+	isNil, err := call(t, emptyBodyServer(t, status, body))
+	if err == nil {
+		t.Fatalf("a %d carrying %q must not read as a successful %s", status, body, name)
+	}
+
+	if !sdkerrors.IsResponseDecodeError(err) {
+		t.Fatalf("want a response-decode error (outcome unknown), got %v", err)
+	}
+
+	if !isNil {
+		t.Fatalf("%s must return a nil result with the error, never a zero model", name)
+	}
+}
+
+// feeDebtsReads are the three fee debt operations that answer with a body: the
+// listing through guardListBody, the read through readOne and the collection
+// through writeJSON. The rows pin that each one refuses a 2xx with no resource
+// and hands back a nil result rather than a zero model or an empty page.
+var feeDebtsReads = []struct {
+	name   string
+	status int
+	call   func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name:   "V2.FeeDebts.List",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newFeeDebtsFacade(newTestLedgerClient(t, srv), false).List(context.Background(), txOrgID, txLedgerID, models.FeeDebtsListOpts{})
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.FeeDebts.Get",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newFeeDebtsFacade(newTestLedgerClient(t, srv), false).Get(context.Background(), txOrgID, txLedgerID, txID)
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.FeeDebts.Collect",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newFeeDebtsFacade(newTestLedgerClient(t, srv), false).Collect(context.Background(), txOrgID, txLedgerID,
+				models.NewCollectFeeDebtsInput("@debtor"))
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnFeeDebts runs every no-resource shape against
+// the three fee debt operations that return a body.
+func TestEmptySuccessBodyIsRefusedOnFeeDebts(t *testing.T) {
+	for _, op := range feeDebtsReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
+			}
+		})
+	}
+}
+
+// feeChargesObjectReads are the three fee charge operations that answer with
+// one charge: Charge through writeJSON, Get and Cancel through readOne. The
+// rows pin that each one refuses a 2xx with no resource and hands back a nil
+// result rather than a zero model.
+var feeChargesObjectReads = []struct {
+	name   string
+	status int
+	call   func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name:   "V2.FeeCharges.Charge",
+		status: http.StatusCreated,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newFeeChargesFacade(newTestLedgerClient(t, srv), false).Charge(context.Background(), txOrgID, txLedgerID, txID,
+				models.NewChargeServiceFeesInput("EXTRATO").WithIdempotencyKey("k-1"))
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.FeeCharges.Get",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newFeeChargesFacade(newTestLedgerClient(t, srv), false).Get(context.Background(), txOrgID, txLedgerID, txID, txID)
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.FeeCharges.Cancel",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newFeeChargesFacade(newTestLedgerClient(t, srv), false).Cancel(context.Background(), txOrgID, txLedgerID, txID, txID)
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnFeeCharges runs every no-resource shape
+// against the three fee charge operations that return a charge.
+func TestEmptySuccessBodyIsRefusedOnFeeCharges(t *testing.T) {
+	for _, op := range feeChargesObjectReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
+			}
+		})
+	}
+}
+
+// billingChargesObjectReads are the two billing charge operations that answer
+// with one object: Charge through writeJSON and Cancel through readOne. The
+// rows pin that each one refuses a 2xx with no resource and hands back a nil
+// result rather than a zero model.
+var billingChargesObjectReads = []struct {
+	name   string
+	status int
+	call   func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name:   "V2.BillingCharges.Charge",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newBillingChargesFacade(newTestLedgerClient(t, srv)).Charge(context.Background(), txOrgID, txLedgerID,
+				models.NewChargeBillingInput("2026-11"))
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.BillingCharges.Cancel",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newBillingChargesFacade(newTestLedgerClient(t, srv)).Cancel(context.Background(), txOrgID, txLedgerID, txID)
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnBillingCharges runs every no-resource shape
+// against the two billing charge operations that return an object.
+func TestEmptySuccessBodyIsRefusedOnBillingCharges(t *testing.T) {
+	for _, op := range billingChargesObjectReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
 			}
 		})
 	}

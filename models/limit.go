@@ -82,6 +82,12 @@ type Limit struct {
 	// ResetAt is when the current accrual window next resets.
 	ResetAt *time.Time `json:"resetAt,omitempty"`
 
+	// ResetTime is the time of day the accrual window resets (e.g. 09:00), as
+	// Tracer 4.6.0 returns it. Nil when the server does not send it.
+	// Read-only here: it is immutable after create and UpdateLimitInput never
+	// carries it.
+	ResetTime *string `json:"resetTime,omitempty"`
+
 	// CreatedAt is the creation timestamp.
 	CreatedAt time.Time `json:"createdAt"`
 
@@ -432,8 +438,14 @@ type LimitsFilters struct {
 	SegmentID       string
 	PortfolioID     string
 	MerchantID      string
-	TransactionType string
+	TransactionType string // sent as transaction_type; the server reads it as the former name of Scheme, and when both are sent they must carry the same value
 	SubType         string
+
+	// Scheme narrows to a payment scheme (e.g. PIX), sent as the scheme query
+	// parameter verbatim; the server trims, upper-cases and validates it, and
+	// refuses a value out of its format. When TransactionType is also sent,
+	// both must carry the same value. Empty means no filter.
+	Scheme string
 }
 
 // Validate enforces the shared cursor-list preconditions (limit bounds, sort

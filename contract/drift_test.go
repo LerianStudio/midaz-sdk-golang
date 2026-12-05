@@ -56,12 +56,14 @@ func TestTransactionStatusMatchesServer(t *testing.T) {
 	}
 }
 
-// TestLifecycleErrorCodesMatchServer pins the SDK's typed lifecycle / revert API
-// codes to the server's error values (the server declares them as
-// errors.New("00NN"), so the code is the error string).
+// TestLifecycleErrorCodesMatchServer pins the SDK's typed API codes (lifecycle /
+// revert, catalog, the ledger codes from Midaz v4.2 to v4.6 in
+// pkg/errors/ledger_codes.go, and the refusal codes in
+// pkg/errors/refusal_codes.go) to the server's error values (the server
+// declares them as errors.New("00NN"), so the code is the error string).
 //
-// Same enumeration gap as above: a new server lifecycle error code is not
-// auto-detected; add it to both pkg/errors and this table.
+// Same enumeration gap as above: a new server error code is not auto-detected;
+// add it to both pkg/errors and this table.
 func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -75,6 +77,8 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"ambiguous-revert", sdkerrors.APICodeAmbiguousRevert, srvconst.ErrTransactionAmbiguous},
 		{"parent-id-same-id", sdkerrors.APICodeParentIDSameID, srvconst.ErrParentIDSameID},
 		{"status-precondition", sdkerrors.APICodeStatusPreconditionFailed, srvconst.ErrCommitTransactionNotPending},
+		{"pending-transaction-locked", sdkerrors.APICodePendingTransactionLocked, srvconst.ErrPendingTransactionLocked},
+		{"transaction-already-transitioned", sdkerrors.APICodeTransactionAlreadyTransitioned, srvconst.ErrTransactionAlreadyTransitioned},
 		{"revert-only-bidirectional", sdkerrors.APICodeRevertOnlyBidirectional, srvconst.ErrRevertOnlyBidirectional},
 		{"holder-not-found", sdkerrors.APICodeHolderNotFound, srvconst.ErrHolderNotFound},
 		{"holder-required", sdkerrors.APICodeHolderRequired, srvconst.ErrHolderRequired},
@@ -83,12 +87,38 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"reservation-review", sdkerrors.APICodeTransactionReservationReview, srvconst.ErrTransactionReservationReview},
 		{"reservation-rejected", sdkerrors.APICodeTransactionReservationRejected, srvconst.ErrTransactionReservationRejected},
 		{"reservation-rule-denied", sdkerrors.APICodeTransactionReservationRuleDenied, srvconst.ErrTransactionReservationRuleDenied},
+		{"balance-state-unavailable", sdkerrors.APICodeBalanceStateUnavailable, srvconst.ErrBalanceStateUnavailable},
+		{"dependency-unavailable", sdkerrors.APICodeDependencyUnavailable, srvconst.ErrDependencyUnavailable},
+		{"transaction-outcome-uncertain", sdkerrors.APICodeTransactionOutcomeUncertain, srvconst.ErrTransactionOutcomeUncertain},
+		{"batch-input-legs-limit-exceeded", sdkerrors.APICodeTransactionBatchInputLegsLimitExceeded, srvconst.ErrTransactionBatchInputLegsLimitExceeded},
+		{"account-administrative-operation-in-progress", sdkerrors.APICodeAccountAdministrativeOperationInProgress, srvconst.ErrAccountAdministrativeOperationInProgress},
+		{"fee-debt-record-pending", sdkerrors.APICodeFeeDebtRecordPending, srvconst.ErrFeeDebtRecordPending},
+		{"account-plan-fee-match-ambiguous", sdkerrors.APICodeAccountPlanFeeMatchAmbiguous, srvconst.ErrAccountPlanFeeMatchAmbiguous},
+		{"overdraft-limit-below-usage", sdkerrors.APICodeOverdraftLimitBelowUsage, srvconst.ErrOverdraftLimitBelowUsage},
+		{"account-status-transaction-restriction", sdkerrors.APICodeAccountStatusTransactionRestriction, srvconst.ErrAccountStatusTransactionRestriction},
+		{"account-blocked", sdkerrors.APICodeAccountBlocked, srvconst.ErrAccountBlocked},
+		{"account-closed", sdkerrors.APICodeAccountClosed, srvconst.ErrAccountClosed},
+		{"overdraft-route-not-configured", sdkerrors.APICodeOverdraftRouteNotConfigured, srvconst.ErrOverdraftRouteNotConfigured},
+		{"operation-route-not-found", sdkerrors.APICodeOperationRouteNotFound, srvconst.ErrOperationRouteNotFound},
+		{"no-operation-routes-found", sdkerrors.APICodeNoOperationRoutesFound, srvconst.ErrNoOperationRoutesFound},
+		{"invalid-operation-route-type", sdkerrors.APICodeInvalidOperationRouteType, srvconst.ErrInvalidOperationRouteType},
+		{"missing-operation-routes", sdkerrors.APICodeMissingOperationRoutes, srvconst.ErrMissingOperationRoutes},
+		{"transaction-route-not-found", sdkerrors.APICodeTransactionRouteNotFound, srvconst.ErrTransactionRouteNotFound},
+		{"no-transaction-routes-found", sdkerrors.APICodeNoTransactionRoutesFound, srvconst.ErrNoTransactionRoutesFound},
+		{"transaction-route-not-informed", sdkerrors.APICodeTransactionRouteNotInformed, srvconst.ErrTransactionRouteNotInformed},
+		{"invalid-transaction-route-id", sdkerrors.APICodeInvalidTransactionRouteID, srvconst.ErrInvalidTransactionRouteID},
+		{"accounting-route-count-mismatch", sdkerrors.APICodeAccountingRouteCountMismatch, srvconst.ErrAccountingRouteCountMismatch},
+		{"accounting-route-not-found", sdkerrors.APICodeAccountingRouteNotFound, srvconst.ErrAccountingRouteNotFound},
+		{"direction-route-mismatch", sdkerrors.APICodeDirectionRouteMismatch, srvconst.ErrDirectionRouteMismatch},
+		{"invalid-route-action", sdkerrors.APICodeInvalidRouteAction, srvconst.ErrInvalidRouteAction},
+		{"no-routes-for-action", sdkerrors.APICodeNoRoutesForAction, srvconst.ErrNoRoutesForAction},
+		{"too-many-operation-routes", sdkerrors.APICodeTooManyOperationRoutes, srvconst.ErrTooManyOperationRoutes},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			assert.Equal(t, c.server.Error(), c.sdk,
-				"SDK lifecycle API code %q drifted from server constant", c.name)
+				"SDK API code %q drifted from server constant", c.name)
 		})
 	}
 }

@@ -146,6 +146,51 @@ Common checkers include:
 - `IsAssetMismatchError(err)`
 - `IsUnprocessableError(err)`
 
+## Transport failures on the facade
+
+When a facade call (`c.V1.*`, `c.V2.*` and the Tracer services such as `c.Rules`) fails before any HTTP response arrives, the SDK reports the transport failure instead of an internal error:
+
+| Failure | Predicate | Synthetic status |
+| --- | --- | --- |
+| Connection refused or reset, DNS lookup failure | `IsNetworkError(err)` | `503` |
+| Client timeout (`midaz.WithTimeout`), a context deadline, or the response-header timeout of the HTTP transport | `IsTimeoutError(err)` | `504` |
+
+A client timeout or context deadline that expires while the SDK is still fetching the Access Manager token is also reported as `IsTimeoutError`, with `HTTPRequestSent` `true` even though the facade request had not been sent yet.
+
+Both errors carry `Source` `transport`, `HTTPRequestSent` `true`, `HTTPResponseReceived` `false` and the facade operation name in `Operation`. The original cause stays reachable through the standard library `errors.Is` and `errors.As`:
+
+```go
+import (
+    stderrors "errors"
+    "syscall"
+
+    sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+)
+
+_, err := c.V2.Ledgers.Get(ctx, orgID, ledgerID)
+switch {
+case sdkerrors.IsNetworkError(err):
+    if stderrors.Is(err, syscall.ECONNREFUSED) {
+        log.Printf("ledger refused the connection: %v", err)
+    }
+case sdkerrors.IsTimeoutError(err):
+    log.Printf("ledger did not answer in time: %v", err)
+}
+```
+
+These pre-response failures still come back as an internal error (`IsInternalError`, status `500`, `Source` `sdk`, `HTTPRequestSent` `false`):
+
+- The caller cancels the context. The facade does not report it as `IsCancellationError`.
+- A custom transport installed with `midaz.WithHTTPTransport` returns an error that is already an SDK `*errors.Error`.
+- The Access Manager token request fails because the connection is refused or the Access Manager gives a bad answer. The facade request never left the client. An expired deadline during the token request is the exception: it is reported as `IsTimeoutError`, as described above.
+- The server closes the connection cleanly without a response (`EOF`).
+
+Known limit: a TLS handshake timeout is not reported as `IsTimeoutError`; it comes back as `IsInternalError`.
+
+`Retryable()` returns `true` for network, timeout and internal errors, and the SDK retry engine makes the same attempts as before. `HTTPRequestSent` is now `true` on these errors, also on a refused connection where nothing reached the server: a write that fails after the request was sent may already have taken effect, so replay it only with a stable idempotency key (`sdkctx.WithIdempotencyKey`).
+
+If your code retries a facade call only when `IsInternalError(err)` is true, note that network and timeout failures on the facade no longer match it. Check `Retryable()` on the `*errors.Error`, or add `IsNetworkError(err)` and `IsTimeoutError(err)` to the condition.
+
 ## Domain-specific error predicates
 
 Beyond the category checkers above, `pkg/errors` exposes predicates that branch on specific server business conditions. They mirror the server error codes in `github.com/LerianStudio/midaz/v4/pkg/constant` and let callers react to a named condition instead of hardcoding raw `APICode` strings at call sites.
@@ -157,12 +202,116 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | `IsHolderRequired(err)` | `0491` | 422 | Account creation requires a holder (KYC). |
 | `IsHolderNotFound(err)` | `CRM-0006` | 404 | The referenced CRM holder does not exist. |
 | `IsFeeError(err)` | `0179`–`0233` | mixed | The fee/billing engine rejected the operation. Family predicate over the whole fee-code block. |
+| `IsPartnerRefusal(err)` | `AUT-1016`, `AUT-1017`, `AUT-1018`, `AUT-1019` | 403 (what lib-auth answers; not checked) | The server refused the partner the request was made on behalf of (the relayed partner), not the caller's own credential. `GetPartnerRefusalReason(err)` returns the reason. |
+| `IsBalanceStateUnavailable(err)` | `0542` | 503 | The current state of the balance is temporarily unavailable. Retry shortly. |
+| `IsDependencyUnavailable(err)` | `0567` | 503 | A required dependency refused the connection; nothing reached it. Retry shortly. |
+| `IsTransactionOutcomeUncertain(err)` | `0570` | 503 | The transaction was received, but its outcome could not be confirmed and it may have been applied. |
+| `IsTransactionBatchInputLegsLimitExceeded(err)` | `0515` | 400 | The transaction batch has more input debit and credit legs than the request-wide maximum. |
+| `IsAccountAdministrativeOperationInProgress(err)` | `0526` | 409 | Another operation on the account is in progress (not a closing). |
+| `IsFeeDebtRecordPending(err)` | `0529` | 409 | The pending fee debts the transaction touches have not finished being recorded. Nothing moved and nothing is reapplied. |
+| `IsAccountPlanFeeMatchAmbiguous(err)` | `0548` | 422 | More than one fee of the account plan matches the transaction. |
+| `IsOverdraftLimitBelowUsage(err)` | `0173` | 422 | The new overdraft limit is below the amount currently used. |
+| `IsAccountBlocked(err)` | `0502` | 422 | A source or destination account of the transaction is blocked. The code does not say which leg. |
+| `IsAccountTransactionRestricted(err)` | `0024` | 422 | The send or receive permission of a balance of the transaction refuses the movement. Not an account block. |
+| `IsAccountClosed(err)` | `0519` | 422 | An account of the operation is closed. Unblocking it does not reopen it. |
+| `IsAccountingRouteRefusal(err)` | `0101`–`0106`, `0114`–`0117`, `0152`, `0155`, `0157`, `0158`, `0492` | 400, 404 or 422 | An accounting route refused the transaction. Family predicate over a closed list of 15 codes. |
+| `IsPendingTransactionLocked(err)` | `0486` | 409 | The ledger answers a commit or cancel of a pending transaction with this code when a transition holds the transaction: the same transition still in progress, or the opposite transition that already won. The predicate decides by the code alone and does not tell the two apart. |
+| `IsTransactionAlreadyTransitioned(err)` | `0511` | 409 | Declared by the server for a commit or cancel that finds the opposite transition already applied. The current ledger does not emit this code. |
 
 `IsHolderNotFound` is distinct from the generic `IsNotFoundError`: it pins the CRM holder resource specifically, so a caller can tell "the holder you referenced is missing" apart from any other 404.
 
 `IsFeeError` is a family predicate — it returns `true` when the server code suffix falls in the fee/billing block `0179`–`0233`. Callers branch on "fee/billing problem" rather than each of the ~55 internal fee codes.
 
+`IsPartnerRefusal` covers a plugin that calls the Ledger on behalf of a partner and relays that partner's token. The four codes come from lib-auth (`auth/middleware/actor.go`), not from the Midaz constants, and mean the server refused the relayed partner. They are different from `AUT-1020`, which refuses the caller's own credential, and from `AUT-1009` / `AUT-1010`, which refuse a partner credential presented directly (401); none of those match. `GetPartnerRefusalReason(err)` returns a `PartnerRefusalReason` and `true`: `other_tenant` (`AUT-1016`), `suspended` (`AUT-1017`), `no_longer_valid` (`AUT-1018`) or `not_allowed` (`AUT-1019`, which lib-auth also answers for a refusal reason it does not recognize). For any other error it returns `""` and `false`. The codes are exported as `APICodePartnerOtherTenant`, `APICodePartnerSuspended`, `APICodePartnerNoLongerValid` and `APICodePartnerNotAllowed`. The match is on the whole code after trimming spaces and is case-sensitive, so `CRM-1016`, `1016` or `aut-1016` MUST NOT match, and the HTTP status does not take part. Unlike the other code predicates, which read only the outermost SDK error, these two visit every SDK error in the chain, outermost first, and use the first partner refusal code found: an SDK error with no code, or with another code, that wraps an SDK error carrying `AUT-1019` is still a partner refusal. In an `errors.Join` tree only the branch holding the first SDK error found is followed, so a refusal in a later branch is not seen. The error keeps its existing classification (`permission_error`, category `authorization`, `IsAuthorizationError` true), so code that already handles authorization errors is unaffected. A new refusal code in lib-auth would need a new SDK version.
+
+```go
+if reason, ok := sdkerrors.GetPartnerRefusalReason(err); ok {
+    // The Ledger refused the relayed partner, not this plugin's credential.
+    return fmt.Errorf("partner refused (%s): %w", reason, err)
+}
+```
+
+`APICodeSuffix(code)` returns the four-digit suffix of a raw API code, the same suffix the SDK reads for `IsFeeError`. It accepts `<SERVICE>-NNNN` (`"CRM-0006"` gives `"0006"`) and a bare `NNNN` (`"0084"` gives `"0084"`). It cuts at the last `-` and returns `""` when the rest is not exactly four digits. It does not trim spaces. Use it to compare a code regardless of its service prefix instead of keeping your own parser:
+
+```go
+var sdkErr *sdkerrors.Error
+if stderrors.As(err, &sdkErr) && sdkerrors.APICodeSuffix(sdkErr.APICode) == "0084" {
+    // Idempotency conflict, regardless of prefix.
+}
+```
+
 Retryability note: midaz emits `0177`, `0531`, `0532` and `0535` only as a 422 (`UnprocessableOperationError`), which the SDK's retry transport does not retry. The others need no retryability override either: `0490`/`0491` (422) and `CRM-0006` (404) are already classified non-retryable by the SDK's HTTP-status→category mapping. The predicates are ergonomic — they let callers branch on the specific business condition — not a money-path concern.
+
+The ledger codes from Midaz 4.2 to 4.6 have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. The SDK's retry transport resends a `POST`, `PUT`, `PATCH` or `DELETE` when the request carries `X-Idempotency`. The one exception is a keyless `POST` to a create the ledger dedupes by a hash of the body, which is resent without a key: the `/v1` transaction creates (`json`, `inflow`, `outflow`, `annotation`, `block`, `unblock`), the `/v2` transaction creates (`direct`, `hold`, `block`, `unblock`, `batch`), and the holder and instrument creates (`bodyDedupedCreate` in `entities/idempotency.go`, pinned by `TestKeylessRetryOnlyWhereLedgerDedupesByBody`). Every other write is sent once without `X-Idempotency`. With its default retry policy the SDK does not resend these 400, 409 and 422 codes.
+
+| Code | Predicate | HTTP status | Category | `Retryable()` | Resent by the SDK | What the caller does |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0542` | `IsBalanceStateUnavailable` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | Retry shortly. On a write the SDK retried, treat it as possibly applied (see below). |
+| `0567` | `IsDependencyUnavailable` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | Retry shortly. On a write the SDK retried, treat it as possibly applied (see below). |
+| `0570` | `IsTransactionOutcomeUncertain` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | The transaction may have been applied. Resend it with the same idempotency key and the same body within the key's retention (`X-TTL`, 300 seconds by default, at most 604800) to receive the recorded result; past that window the ledger decides the resend as a new transaction. While the original request is still being decided, the resend answers `0084` (409, `IsIdempotencyError`): that is not a second post, so wait and check the transaction state. Past the window, or without a key, check the transaction state before your application sends it again; on a create the ledger dedupes by body the SDK may already have resent it. |
+| `0515` | `IsTransactionBatchInputLegsLimitExceeded` | 400 | `validation` | `false` | No | Reduce the number of legs in the batch. |
+| `0526` | `IsAccountAdministrativeOperationInProgress` | 409 | `conflict` | `false` | No | The server says a retry is valid once the operation in progress concludes; the SDK does not resend it with its default retry policy. |
+| `0529` | `IsFeeDebtRecordPending` | 409 | `conflict` | `false` | No | The server says a retry is valid once the fee debt record catches up; the SDK does not resend it with its default retry policy. |
+| `0548` | `IsAccountPlanFeeMatchAmbiguous` | 422 | `unprocessable` | `false` | No | Review the routes and schemes of the account plan fees. |
+| `0173` | `IsOverdraftLimitBelowUsage` | 422 | `unprocessable` | `false` | No | Raise the limit above the current usage, or repay the outstanding amount before reducing it. |
+
+`0570` is the one to handle with care: `Retryable()` being `true` does not mean the write did not happen. A final `0542` or `0567` on a write does not prove it either. The SDK returns only the last attempt's answer, so when it retried a write (one with `X-Idempotency`, or a keyless create the ledger dedupes by body) and an earlier attempt of the same call answered `0570` or lost its response, the final error can be `0542` or `0567` although the write happened. Treat any final 503 on a write the SDK retried as possibly applied. For a read, or a write sent once, the server's meaning stands: `0542` means the balance state is temporarily unavailable, and `0567` means a store refused the connection and nothing reached it.
+
+To resend a write that may have been applied, reuse the same idempotency key (`sdkctx.WithIdempotencyKey`) and the same body within the key's retention: the ledger holds the key for `X-TTL` seconds (`sdkctx.WithIdempotencyTTL`), 300 seconds by default and at most 604800 seconds (7 days; a larger `X-TTL` is capped without an error), and answers a resend in that window with the recorded result. While the original request is still in flight, the resend answers `0084` (409, `IsIdempotencyError`) instead: nothing was posted twice, so wait and check the transaction state. Past that window the ledger decides the resend as a new transaction, so check the transaction state instead, as you would for a write sent without a key. A key the SDK generates (`midaz.WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`) stays inside the SDK, and a new call mints a new one: supply your own stable key with `sdkctx.WithIdempotencyKey` (or the input's `IdempotencyKey` field) when you may need to resend.
+
+The refusal codes, with which the ledger refuses a posting because of the account, the balance or the accounting route, have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. None of them is retryable, and the SDK does not resend them with its default retry policy. Sending the same request again gets the same refusal until the account, the balance or the route configuration changes. The four refusal predicates read only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and do not check the HTTP status; a caller that wants to set aside other statuses checks them on top.
+
+| Code | Constant | Predicate | HTTP status | Category | `Retryable()` | What the caller does |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0502` | `APICodeAccountBlocked` | `IsAccountBlocked` | 422 | `unprocessable` | `false` | Unblock the account, then send the transaction again. |
+| `0024` | `APICodeAccountStatusTransactionRestriction` | `IsAccountTransactionRestricted` | 422 | `unprocessable` | `false` | Enable the balance's `allowSending` or `allowReceiving` permission. Unblocking the account does not resolve it. |
+| `0519` | `APICodeAccountClosed` | `IsAccountClosed` | 422 | `unprocessable` | `false` | Do not send it again: a closed account accepts no further movements, and unblocking it does not reopen it. |
+| `0492` | `APICodeOverdraftRouteNotConfigured` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Configure an overdraft accounting entry on the operation route. |
+| `0101` | `APICodeOperationRouteNotFound` | `IsAccountingRouteRefusal` | 404 | `not_found` | `false` | Use an operation route that exists. Also answered by a read, update or delete of an operation route that does not exist. |
+| `0102` | `APICodeNoOperationRoutesFound` | `IsAccountingRouteRefusal` | 404 | `not_found` | `false` | Review the search criteria or create the operation routes. |
+| `0103` | `APICodeInvalidOperationRouteType` | `IsAccountingRouteRefusal` | 400 | `validation` | `false` | Use `source`, `destination` or `bidirectional` as the operation route type. |
+| `0104` | `APICodeMissingOperationRoutes` | `IsAccountingRouteRefusal` | 400 | `validation` | `false` | Include at least one operation route of each type (debit and credit). |
+| `0105` | `APICodeTransactionRouteNotFound` | `IsAccountingRouteRefusal` | 404 | `not_found` | `false` | Use a transaction route that exists. Also answered by a read, update or delete of a transaction route that does not exist, and by a fee configuration that names one. |
+| `0106` | `APICodeNoTransactionRoutesFound` | `IsAccountingRouteRefusal` | 404 | `not_found` | `false` | Review the search criteria or create the transaction routes. |
+| `0114` | `APICodeTransactionRouteNotInformed` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Inform the transaction route: route validation is enabled on the ledger. |
+| `0115` | `APICodeInvalidTransactionRouteID` | `IsAccountingRouteRefusal` | 400 | `validation` | `false` | Send the transaction route ID as a valid UUID. |
+| `0116` | `APICodeAccountingRouteCountMismatch` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Match the transaction's operations to the source and destination operation routes of the transaction route. |
+| `0117` | `APICodeAccountingRouteNotFound` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Use operation routes that belong to the transaction route. |
+| `0152` | `APICodeDirectionRouteMismatch` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Match each operation's direction to the operation type of its route. |
+| `0155` | `APICodeInvalidRouteAction` | `IsAccountingRouteRefusal` | 400 | `validation` | `false` | Send a valid route action. |
+| `0157` | `APICodeNoRoutesForAction` | `IsAccountingRouteRefusal` | 422 | `unprocessable` | `false` | Configure operation routes for the action on the transaction route. |
+| `0158` | `APICodeTooManyOperationRoutes` | `IsAccountingRouteRefusal` | 400 | `validation` | `false` | Reduce the number of operation routes. |
+
+`IsAccountBlocked` matches only `0502` and does not say which leg was refused: a blocked source and a blocked destination answer the same status and code. `0024` is not an account block. The server's message speaks of account status, but the server raises it only from the balance send and receive permission check, so unblocking the account does not resolve it, and `IsAccountBlocked` does not match it. A consumer that wants to treat both as a blocked movement combines the two predicates:
+
+```go
+if sdkerrors.IsAccountBlocked(err) || sdkerrors.IsAccountTransactionRestricted(err) {
+    // The account is blocked, or a balance does not permit the movement.
+}
+```
+
+`IsAccountingRouteRefusal` is a family predicate over a closed list of 15 codes: `0101`, `0102`, `0103`, `0104`, `0105`, `0106`, `0114`, `0115`, `0116`, `0117`, `0152`, `0155`, `0157`, `0158` and `0492`. Other route codes, such as `0150` and `0255`, do not match, and a route code the server adds later matches only once a new SDK version adds it to the list. The predicate decides by the code alone, and `0101` and `0105` are also answered by a read, update or delete of an operation or transaction route that does not exist (`0105` also by a fee configuration that names one), so it reports `true` on those calls too. The call made tells them apart, and `IsNotFoundError` stays `true` for both.
+
+The transition codes, with which the ledger answers a commit or cancel of a pending transaction, have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. Both are 409, so `IsConflictError` is `true`, `Retryable()` is `false`, and the SDK does not resend them with its default retry policy. The two predicates read only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and do not check the HTTP status.
+
+| Code | Constant | Predicate | HTTP status | Category | `Retryable()` | What the caller does |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0486` | `APICodePendingTransactionLocked` | `IsPendingTransactionLocked` | 409 | `conflict` | `false` | Do not resend the call because of it. Read the transaction to learn its status. |
+| `0511` | `APICodeTransactionAlreadyTransitioned` | `IsTransactionAlreadyTransitioned` | 409 | `conflict` | `false` | Read the transaction to learn its status. The current ledger does not emit this code. |
+
+`0486` has two meanings. Either the same transition is still in progress, for example two commits of the same pending transaction sent at once, and the ledger answers the one that lost with the `X-Idempotency-Held: true` response header; or the opposite transition already won, a cancel after a commit or a commit after a cancel, and the answer carries no such header. The SDK does not expose that header on the error, so `IsPendingTransactionLocked` reports `true` for both and cannot tell them apart. The second meaning lasts 300 seconds after the winning transition; past that window the same call answers `0099` (`IsStatusPreconditionError`). Repeating the transition that won is answered as a success (a replay of the recorded result), not with `0486`. The predicate decides by the code alone, so it also reports `true` if the ledger sends `0486` on a call other than commit or cancel.
+
+The server's message for `0486` says to retry shortly, but `Retryable()` is `false` and the SDK does not resend it with its default retry policy. Do not resend the call because of it: read the transaction instead. A `0486` that comes back after the SDK itself resent the call may answer the caller's own first attempt, still in flight, so it does not prove that the transition did not happen.
+
+`IsStatusPreconditionError` matches only `0099` and does not match `0486`. A caller that wants to cover the opposite transition both inside and past the 300-second window combines the two predicates, then reads the transaction. `0099` is not specific to the opposite transition: it is the status refusal for any commit or cancel of a transaction that is not `PENDING` (and for a revert of one that is not `APPROVED`), so the combined check also matches those:
+
+```go
+if sdkerrors.IsPendingTransactionLocked(err) || sdkerrors.IsStatusPreconditionError(err) {
+    // This answer does not confirm the transition: read the transaction to learn its status.
+}
+```
+
+`0511` is declared by the server for a commit or cancel that finds the opposite transition already applied. The current ledger does not emit it: it has had no production emitter since Midaz v4.1.0, although the server still declares the constant and maps it to 409. The constant and the predicate exist so that a caller does not compare the string by hand if a server version emits it again; against the current ledger, `IsTransactionAlreadyTransitioned` does not report `true`.
 
 ### Feature-availability sentinel
 

@@ -37,7 +37,9 @@ import (
 // type filter below); the caller's opts are never mutated.
 //
 // The generated ListInstrumentsV2Params exposes slots for holder_id/limit/
-// sort_order/include_deleted/document. The type filter has no slot, so the
+// sort_order/include_deleted/document. Since v4.6.0 the contract also declares
+// banking_details_*, related_party_* and regulatory_fields_participant_document
+// filters, which the facade does not expose. The type filter has no slot, so the
 // facade injects it as a query param via a request editor.
 //
 // Auto-idempotency IS wired: each write threads idempotencyEditors(ctx,
@@ -313,8 +315,10 @@ func (f *instrumentsFacade) ListAccountsByHolderAll(ctx context.Context, orgID, 
 
 // listInstrumentsParams renders the fields that have a slot in the generated
 // ListInstrumentsV2Params. holder_id is always set (the list is org-scoped and
-// scopes to a holder via this query param). The type filter has no slot and is
-// carried by listInstrumentsReqEditors instead.
+// scopes to a holder via this query param). The banking-details, regulatory and
+// related-party filters each have a slot and are sent as written, only when
+// set. The type filter has no slot and is carried by listInstrumentsReqEditors
+// instead.
 func listInstrumentsParams(holderID string, opts models.InstrumentsListOpts) *genledger.ListInstrumentsV2Params {
 	params := &genledger.ListInstrumentsV2Params{HolderId: strPtr(holderID)}
 
@@ -332,6 +336,30 @@ func listInstrumentsParams(holderID string, opts models.InstrumentsListOpts) *ge
 
 	if opts.Filters.IncludeDeleted {
 		params.IncludeDeleted = strPtr("true")
+	}
+
+	if opts.Filters.BankingDetailsAccount != "" {
+		params.BankingDetailsAccount = strPtr(opts.Filters.BankingDetailsAccount)
+	}
+
+	if opts.Filters.BankingDetailsBranch != "" {
+		params.BankingDetailsBranch = strPtr(opts.Filters.BankingDetailsBranch)
+	}
+
+	if opts.Filters.BankingDetailsIBAN != "" {
+		params.BankingDetailsIban = strPtr(opts.Filters.BankingDetailsIBAN)
+	}
+
+	if opts.Filters.RegulatoryFieldsParticipantDocument != "" {
+		params.RegulatoryFieldsParticipantDocument = strPtr(opts.Filters.RegulatoryFieldsParticipantDocument)
+	}
+
+	if opts.Filters.RelatedPartyDocument != "" {
+		params.RelatedPartyDocument = strPtr(opts.Filters.RelatedPartyDocument)
+	}
+
+	if opts.Filters.RelatedPartyRole != "" {
+		params.RelatedPartyRole = strPtr(opts.Filters.RelatedPartyRole)
 	}
 
 	return params
