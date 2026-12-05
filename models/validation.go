@@ -23,6 +23,12 @@ const (
 	DecisionReview = "REVIEW"
 )
 
+// Validation checks, the values of the checks field (Midaz 4.7.0 and later).
+const (
+	ValidationCheckRules  = "rules"
+	ValidationCheckLimits = "limits"
+)
+
 // ValidateTransactionInput is the SDK-native payload for evaluating a
 // transaction against the tracer's active rules and limits (POST /v1/validations).
 //
@@ -64,6 +70,15 @@ type ValidateTransactionInput struct {
 
 	// Metadata is optional free-form context attached to the request.
 	Metadata map[string]any `json:"metadata,omitempty"`
+
+	// Checks picks what is evaluated: ValidationCheckRules, ValidationCheckLimits
+	// or both (empty). A resend with the same RequestID must keep the same Checks,
+	// or the server answers 409 (code 0084). Midaz 4.7.0 and later.
+	Checks []string `json:"checks,omitempty"`
+
+	// LedgerID is the ledger the transaction belongs to (UUID); with published
+	// policies its bindings set each control's instruction. Midaz 4.7.0 and later.
+	LedgerID *string `json:"ledgerId,omitempty"`
 }
 
 // NewValidateTransactionInput builds a validation payload with the required
@@ -145,6 +160,28 @@ func (input *ValidateTransactionInput) WithMetadata(metadata map[string]any) *Va
 	return input
 }
 
+// WithChecks sets what is evaluated (ValidationCheckRules, ValidationCheckLimits or both).
+func (input *ValidateTransactionInput) WithChecks(checks ...string) *ValidateTransactionInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Checks = checks
+
+	return input
+}
+
+// WithLedgerID sets the ledger the transaction belongs to.
+func (input *ValidateTransactionInput) WithLedgerID(ledgerID string) *ValidateTransactionInput {
+	if input == nil {
+		return nil
+	}
+
+	input.LedgerID = &ledgerID
+
+	return input
+}
+
 // Validate enforces SDK-side preconditions before the round trip: RequestID
 // non-empty, Amount strictly positive, Asset exactly 3 chars,
 // TransactionTimestamp non-empty, and an Account present (non-empty AccountID).
@@ -215,6 +252,36 @@ type ValidationResponse struct {
 
 	// EvaluatedAt is when the evaluation ran.
 	EvaluatedAt time.Time `json:"evaluatedAt"`
+
+	// Conclusive is false when a rule was left out (see InconclusiveRuleIDs); nil
+	// (no rule evaluated, an old replay, or a repeat after 24 hours) does not mean
+	// conclusive. Midaz 4.7.0 and later.
+	Conclusive *bool `json:"conclusive,omitempty"`
+
+	// InconclusiveRuleIDs are the rules left out of the decision because they
+	// depended on a field the request lacks or named as unreadable (UUIDs).
+	// Midaz 4.7.0 and later.
+	InconclusiveRuleIDs []string `json:"inconclusiveRuleIds"`
+
+	// MissingFields are the projection paths the inconclusive rules depended on
+	// that the request does not carry. Midaz 4.7.0 and later.
+	MissingFields []string `json:"missingFields"`
+
+	// UnavailableFields are the projection paths the inconclusive rules depended
+	// on that the request named as unreadable. Midaz 4.7.0 and later.
+	UnavailableFields []string `json:"unavailableFields"`
+
+	// InstructionSource is BINDING or FALLBACK. Nil before any policy is
+	// published and for a partner request. Midaz 4.7.0 and later.
+	InstructionSource *string `json:"instructionSource,omitempty"`
+
+	// LedgerID echoes the ledger the request named. Nil when it named none and on
+	// a repeat answered from the stored record. Midaz 4.7.0 and later.
+	LedgerID *string `json:"ledgerId,omitempty"`
+
+	// Policies is every published policy evaluated, per control. Empty while no
+	// policy is published and for a request a partner made. Midaz 4.7.0 and later.
+	Policies []PolicyEvaluation `json:"policies,omitempty"`
 }
 
 // TransactionValidation is the full stored validation record returned by Get. It
@@ -469,7 +536,8 @@ type ControlEvaluation struct {
 	Verdict string `json:"verdict"`
 
 	// Instruction is what the caller does with the verdict: ENFORCE, ADVISORY,
-	// AUDIT or OFF.
+	// AUDIT or OFF. An OFF binding under the ENFORCE fallback is applied and
+	// reported as AUDIT.
 	Instruction string `json:"instruction"`
 
 	// Effect is this control's contribution: REFUSE when the instruction is
@@ -508,7 +576,8 @@ type ValidationSource struct {
 	// Decision is the optional verdict for this source (ALLOW, DENY, REVIEW).
 	Decision *string `json:"decision,omitempty"`
 
-	// MatchedRuleIDs are the rules that matched for this source (UUID strings).
+	// MatchedRuleIDs is the one rule behind the rules' verdict for this source
+	// (Midaz 4.7.0 and later); nil when no rule decided it.
 	MatchedRuleIDs []string `json:"matchedRuleIds,omitempty"`
 
 	// ExceededLimitIDs are the limits this source exceeded (UUID strings).
@@ -528,8 +597,9 @@ type ValidationSource struct {
 type ValidationsListOpts struct {
 	CursorListOpts
 
-	// SortBy names the sort field (created_at, processing_time_ms). Empty falls
-	// back to the server default. Passed through verbatim.
+	// SortBy names the sort field (created_at, processing_time_ms), verbatim; Midaz
+	// 4.7.0 and later refuses processing_time_ms when the dates reach an archived
+	// day (422, code 0588). Empty is the server default.
 	SortBy string
 
 	// Filters narrows the result set. Zero value means no narrowing.

@@ -172,10 +172,12 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 
 - `Client.Rules` (`Client.Entity.Rules` compatibility path)
 - `Client.Limits` (`Client.Entity.Limits` compatibility path)
+- `Client.Bindings` (`Client.Entity.Bindings` compatibility path)
 - `Client.Validations` (`Client.Entity.Validations` compatibility path)
 - `Client.Reservations` (`Client.Entity.Reservations` compatibility path) - **Deprecated**: the Tracer stopped serving the reservation routes in 4.2.0; kept unchanged for older Tracers, removal planned for the 7.0 major. Read the holds of a validation with `Validations.ListReservations`.
 - `Client.AuditEvents` (`Client.Entity.AuditEvents` compatibility path)
 - `Client.TracerDashboards` (`Client.Entity.TracerDashboards` compatibility path)
+- `Client.Policies` (`Client.Entity.Policies` compatibility path)
 
 `Client.Entity.Planes()` returns the raw generated Ledger and Tracer clients as an escape hatch; their methods and types follow the vendored Midaz spec and may change whenever it is re-vendored, so they are outside the SDK's compatibility promise.
 
@@ -650,7 +652,7 @@ The shared CRM value types the alias models used to carry — `BankingDetails`, 
 
 ### Plane-native accessors (v4 remodel)
 
-Concrete facades added in the v4 remodel over the typed generated plane clients (`internal/gentracer` for the Tracer plane, `internal/genledger` for the ledger-plane extensions). Their public surface is exactly `models.*` + `*errors.Error`; the generated types never leak. Tracer-plane accessors (`Rules`, `Limits`, `Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`) are flat — they are not scoped by organization/ledger path segments. The ledger-plane accessors carry organization (and where noted, ledger/holder) path scope.
+Concrete facades added in the v4 remodel over the typed generated plane clients (`internal/gentracer` for the Tracer plane, `internal/genledger` for the ledger-plane extensions). Their public surface is exactly `models.*` + `*errors.Error`; the generated types never leak. Tracer-plane accessors (`Rules`, `Limits`, `Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`, `Policies`) are flat — they are not scoped by organization/ledger path segments. The ledger-plane accessors carry organization (and where noted, ledger/holder) path scope.
 
 #### Rules
 
@@ -658,11 +660,13 @@ Tracer plane. Rule definitions and their lifecycle.
 
 - `Create(ctx, input)`
 - `Get(ctx, id)`
-- `Update(ctx, id, input)`
+- `Update(ctx, id, input)` - `input.AsDraft()` (`UpdateRuleInput.Draft`, Midaz 4.7.0 and later) sends `?draft=true`, so a change of expression, action or scopes is written as the rule's draft version instead of applying at once; without it the request is unchanged. A Tracer older than 4.7.0 ignores the flag and applies the change at once (a nil `DraftVersion` in the answer means nothing was drafted). The answer is the current content, not the drafted one: the draft shows in `ListVersions`. A content edit while a draft is pending is refused with code `0602`.
 - `Delete(ctx, id)`
 - `Activate(ctx, id)`
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
+- `Publish(ctx, id, opts)` - `POST /v1/rules/{rule_id}/publish` (Midaz 4.7.0 and later) makes the pending draft current and returns `*models.PublishedVersion` (`ID`, `Version`, and one `PolicyRevisions` entry per published policy that pins the rule). `opts` may be nil; `models.PublishVersionOpts.DraftVersion` sends `draftVersion`, and the server answers `409` with code `0603` when the pending draft is another one or there is none; without it, a rule with no draft answers `422` with code `0597`.
+- `ListVersions(ctx, id)` - `GET /v1/rules/{rule_id}/versions` (Midaz 4.7.0 and later) returns every `models.RuleVersion`, oldest first (`Version`, `Expression`, `Action`, `Scopes`, `CreatedBy`, `CreatedAt`).
 - `List(ctx, opts)` - `models.RulesFilters.Scheme` sends the `scheme` query parameter verbatim when not empty; the server normalizes it and refuses a value out of its format. The server reads `transaction_type` (`models.RulesFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
@@ -675,11 +679,13 @@ Tracer plane. Limit definitions, their lifecycle, and point-in-time usage.
 
 - `Create(ctx, input)`
 - `Get(ctx, id)`
-- `Update(ctx, id, input)`
+- `Update(ctx, id, input)` - `input.AsDraft()` (`UpdateLimitInput.Draft`, Midaz 4.7.0 and later) sends `?draft=true`, so a change of amount, scopes, time window or custom period is written as the limit's draft version instead of applying at once; without it the request is unchanged. A Tracer older than 4.7.0 ignores the flag and applies the change at once (a nil `DraftVersion` in the answer means nothing was drafted). The answer is the current content, not the drafted one: the draft shows in `ListVersions`. A content edit while a draft is pending is refused with code `0602`.
 - `Delete(ctx, id)`
 - `Activate(ctx, id)`
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
+- `Publish(ctx, id, opts)` - `POST /v1/limits/{limit_id}/publish` (Midaz 4.7.0 and later), same contract as `Rules.Publish`.
+- `ListVersions(ctx, id)` - `GET /v1/limits/{limit_id}/versions` (Midaz 4.7.0 and later) returns every `models.LimitVersion`, oldest first; `MaxAmount` is exact decimal money.
 - `GetUsage(ctx, id)`
 - `List(ctx, opts)` - `models.LimitsFilters.Scheme` sends the `scheme` query parameter verbatim when not empty. The server reads `transaction_type` (`models.LimitsFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
@@ -691,10 +697,11 @@ Tracer plane. Limit definitions, their lifecycle, and point-in-time usage.
 
 Tracer plane. Evaluate a transaction against the active rules/limits and read stored verdicts.
 
-- `Evaluate(ctx, input)`
-- `EvaluateRulesOnly(ctx, input)` - `POST /v1/validations/rules-only`: rules only, no limit checked or counted; gate it with `midaz.SupportsRulesOnly`.
+- `Evaluate(ctx, input)` - Midaz 4.7.0 and later: `models.ValidateTransactionInput.WithChecks(models.ValidationCheckRules, models.ValidationCheckLimits)` picks what is evaluated (empty evaluates both) and `WithLedgerID` names the ledger; both are omitted from the body when unset. A `504` (code `0422`, rule and limit work over 2 seconds) records nothing, and a resend with the same `requestId` is evaluated again. `models.ValidationResponse` adds `Conclusive` (nil when no rule was evaluated or a repeat is answered after 24 hours: nil does not mean conclusive), `InconclusiveRuleIDs`, `MissingFields`, `UnavailableFields`, `InstructionSource`, `LedgerID` and `Policies`.
+- `EvaluateProjection(ctx, input)` - same route with the full projection body (Midaz 4.7.0 and later): `models.ValidateProjectionInput` carries the `Transaction`, one `ValidationQueryOperation` per leg (at most 10000 and the whole body at most 100 KB, `413` beyond; the first source needs its account `ID`) and `UnavailableFields`. It is a separate shape from `ValidateTransactionInput` because the server refuses a body that mixes the draft and the projection (`400`, code `0047`).
+- `EvaluateRulesOnly(ctx, input)` - `POST /v1/validations/rules-only`: rules only, no limit checked or counted; gate it with `midaz.SupportsRulesOnly`. **Deprecated** since Midaz 4.7.0 (alias of `Evaluate` with `Checks` `[rules]`, answers `Deprecation: true`); kept working. A Tracer before 4.7 ignores `Checks` and evaluates rules and limits: keep `EvaluateRulesOnly` there.
 - `Get(ctx, id)`
-- `List(ctx, opts)` - `models.ValidationsFilters.Scheme` sends `scheme` verbatim and `models.ValidationsFilters.TransactionID` sends `transaction_id`, each only when not empty; `ValidationsListOpts.Validate` refuses a `TransactionID` that is not a UUID before the request. The server reads `transaction_type` (`models.ValidationsFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
+- `List(ctx, opts)` - `models.ValidationsFilters.Scheme` sends `scheme` verbatim and `models.ValidationsFilters.TransactionID` sends `transaction_id`, each only when not empty; `ValidationsListOpts.Validate` refuses a `TransactionID` that is not a UUID before the request. `SortBy` `processing_time_ms` is refused by Midaz 4.7.0 and later (`422`, code `0588`) when the dates reach an archived day. The server reads `transaction_type` (`models.ValidationsFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
 - `ListReservations(ctx, validationID)` - `GET /v1/validations/{validation_id}/reservations` (Tracer 4.6.0+). Returns `[]models.ValidationReservation`: `ReservationID`, `Status` (`RESERVED`, `CONFIRMED`, `RELEASED` or `EXPIRED`), `LimitID`, `TransactionID`, decimal `Amount`, `ScopeKey`, `PeriodKey`, `CreatedAt`, `ReservationExpiresAt`, and the optional `ConfirmedAt` and `ReleasedAt`. A validation with no holds returns an empty, non-nil slice. An unknown validation (`404`, code `0432`) and a Tracer that does not serve the route (`404`) both return `*errors.Error`.
@@ -722,6 +729,38 @@ Tracer plane. Read-only audit trail with a server-side hash-chain verdict (the S
 - `ListAll(ctx, opts)`
 - `Get(ctx, id)`
 - `Verify(ctx, id)`
+
+#### Policies
+
+Tracer plane. Midaz 4.7.0+. A policy is a named group of rules and limits. It is edited in a working set (the rules in evaluation order and the limits its next revision will hold) and evaluates nothing until `Publish` snapshots the working set into a revision that evaluation reads. Routes are under `/v1/policies` and none is paginated.
+
+- `Create(ctx, input)` - `POST /v1/policies` with `models.CreatePolicyInput` (`Name`, 1 to 255 characters and unique among the policies not deleted; optional `Description`). Returns `*models.Policy`: `ID`, `Name`, `Description`, `PublishedRevision` (nil until the first publication), `CreatedAt` and `UpdatedAt`.
+- `Get(ctx, id)` - `GET /v1/policies/{policy_id}`. Returns `*models.PolicyDetail`: the `Policy` fields plus `WorkingSet` (`PolicyID`, `RuleIDs` in evaluation order, `LimitIDs`).
+- `List(ctx)` - `GET /v1/policies`. Returns `[]models.Policy`, by name. An empty, `null` or `{}` 2xx body is a response-decode error.
+- `Update(ctx, id, input)` - `PATCH /v1/policies/{policy_id}` with `models.UpdatePolicyInput` (`Name` and `Description`, both `*string`; an empty update is refused locally). It applies at once and publishes nothing.
+- `Delete(ctx, id)` - `DELETE /v1/policies/{policy_id}`. A policy that bindings still attach to a ledger is refused with `409` and code `0600`.
+- `SetRules(ctx, id, ruleIDs)` - `PUT /v1/policies/{policy_id}/rules`. Replaces the rules of the next revision, in evaluation order; a matching ALLOW ends that source's walk, so a DENY or REVIEW rule placed after it never applies to the source it allows. An empty non-nil list removes all rules; a nil list is sent as `null` and refused by the server (`400`/`0009`). Returns `*models.PolicyWorkingSet`.
+- `SetLimits(ctx, id, limitIDs)` - `PUT /v1/policies/{policy_id}/limits`. Same for the limits.
+- `Publish(ctx, id)` - `POST /v1/policies/{policy_id}/publish`, no body. Pins each rule (at its position) and limit at its current version into the next revision and makes it the published one. Returns `*models.PolicyRevision` (`Revision`, `PublishedBy`, `PublishedAt`, `RevertedFrom`, `Rules` as `[]models.PinnedRule`, `Limits` as `[]models.PinnedLimit`). Refused with `422` and code `0593` when two bindings of the policy in a ledger cannot be ordered, and with `422` and code `0594` when published policies would hold different versions of one limit.
+- `Revert(ctx, id, revision)` - `POST /v1/policies/{policy_id}/revert` with `{"revision": n}`. Publishes a new revision that copies the pins of revision `n`; the published revision only moves forward. It never reactivates an inactive rule or limit, and is refused with `422` and code `0594` as `Publish` is.
+- `ListRevisions(ctx, id)` - `GET /v1/policies/{policy_id}/revisions`. Returns `[]models.PolicyRevisionSummary`, oldest first, without pins.
+- `GetRevision(ctx, id, revision)` - `GET /v1/policies/{policy_id}/revisions/{revision}`.
+
+**Idempotency.** `Update`, `SetRules` and `SetLimits` stamp `X-Idempotency` as the Rules writes do; they are idempotent by value. `Create`, `Delete`, `Publish` and `Revert` never send a key, not even from the context: the Tracer ignores it, so a resent create answers `409`/`0589`, a resent delete `404`/`0604`, and a resent publish or revert adds a revision. The retry layer sends each once; after a timeout, read the policy (`Get`, `ListRevisions`) before repeating.
+
+#### Bindings
+
+Tracer plane. Midaz 4.7.0+. A binding attaches a policy to a ledger with one instruction per control (`RulesAction`, `LimitsAction`): `ENFORCE`, `ADVISORY`, `AUDIT`, `OFF` or `INHERIT`. The bindings of one policy in one ledger are ordered by `Position`, 1 first; for each control the first matching binding that does not `INHERIT` decides, and with none the ledger's fallback mode applies. A binding has no draft and no history. The selector is empty (every transaction of the ledger) or names one `Scheme` (`*string`), compared without case. A create must choose: `WithScheme` or `WithSelector(models.BindingSelector{})`; without a selector the SDK sends `null` and the server refuses it, and a blank scheme is sent as given and refused (`0599`) rather than widened to every transaction.
+
+- `Create(ctx, input)` - Sends `POST /v1/bindings` and returns `*models.Binding`. `Position` 0 appends. A position another binding holds answers `409`/`0592`.
+- `Get(ctx, id)` - Sends `GET /v1/bindings/{id}`.
+- `Update(ctx, id, input)` - Sends `PATCH /v1/bindings/{id}`: only the fields set on `models.UpdateBindingInput` are sent, a set `Selector` replaces the whole selector, and an empty update is refused locally. The ledger and the policy never change.
+- `Delete(ctx, id)` - Sends `DELETE /v1/bindings/{id}`; the remaining positions keep their gaps.
+- `List(ctx, opts)` - Sends `GET /v1/bindings` with `ledger_id`, `policy_id` or both, and returns `[]models.Binding`. The server requires one of them. Not paginated.
+- `Reorder(ctx, input)` - Sends `PUT /v1/bindings/order`: every binding of the policy in the ledger, once each, take the positions 1..n in the order of `BindingIDs`, atomically. Returns the bindings in that order.
+- `GetEffective(ctx, query)` - Sends `GET /v1/bindings/effective` and returns `*models.EffectiveBindings`: for each published policy, the `EffectiveControl` of its rules and of its limits (`Action`, `Source` `BINDING` or `FALLBACK`, and the deciding `BindingID` and `BindingPosition`). `LedgerID` is required; `Scheme` selects the scenario; `FallbackMode` (`ENFORCE` or `ADVISORY`) is the ledger's fallback, which the Tracer does not read from the ledger, and without it a control no binding decides reports `LEDGER_FALLBACK`. Read only: nothing is evaluated.
+
+`Update` and `Reorder` send `X-Idempotency` when supplied through the context or generated by `MIDAZ_IDEMPOTENCY=true`, as the rule writes do; a resend of an applied request leaves the same state. `Create` and `Delete` never send a key, not even from the context: the Tracer ignores it, so a resent create adds a second binding (or answers `409`/`0592` when it names a position) and a resent delete answers `404`/`0591`. The retry layer sends each once; after a timeout, read the bindings (`List`) before repeating. The ledger and policy ids, a non-empty update and the effective view's ledger are checked before the request; the instructions and every other value go to the server, whose refusals keep their status and code.
 
 #### TracerDashboards
 

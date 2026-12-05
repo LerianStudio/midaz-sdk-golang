@@ -290,6 +290,22 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 			_, err := c.Limits.Activate(ctx, "")
 			return err
 		}},
+		{"rule publish", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.Rules.Publish(ctx, "", nil)
+			return err
+		}},
+		{"rule versions", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.Rules.ListVersions(ctx, "")
+			return err
+		}},
+		{"limit publish", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.Limits.Publish(ctx, "", nil)
+			return err
+		}},
+		{"limit versions", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.Limits.ListVersions(ctx, "")
+			return err
+		}},
 		{"reservation transition by transaction", "transactionID", func(ctx context.Context, c *Client) error {
 			_, err := c.Reservations.ConfirmByTransaction(ctx, "") //nolint:staticcheck // SA1019: this row proves the deprecated Reservations accessor still refuses an empty path id locally; it must keep calling it until the 7.0 removal.
 			return err
