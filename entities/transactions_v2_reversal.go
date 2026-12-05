@@ -9,11 +9,9 @@ import (
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 )
 
-// GetReversal reports whether a transaction has been reverted and, when it has,
-// the ID of the reversal. It answers as soon as the revert is applied, before
-// the transaction lists show it, so it is the read to use after a Revert whose
-// outcome is unknown. A source the ledger cannot read comes back as the API
-// error, never as Reverted false; read again. Requires Midaz 4.7.0 or later.
+// GetReversal reports whether a transaction has been reverted and the ID of the
+// reversal. An unreadable source returns the API error, never Reverted false.
+// Requires Midaz 4.7.0 or later.
 func (f *transactionsV2Facade) GetReversal(ctx context.Context, orgID, ledgerID, transactionID string) (*models.TransactionReversal, error) {
 	const operation = "V2.Transactions.GetReversal"
 

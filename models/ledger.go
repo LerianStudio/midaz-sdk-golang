@@ -88,10 +88,9 @@ type TracerSettings struct {
 	Mode        string `json:"mode"`
 	TimeoutMs   int64  `json:"timeoutMs"`
 
-	// Flow (Midaz 4.7.0 and later; empty is omitted, the server applies
-	// "reserve"): "reserve" holds limit capacity and Mode decides whether a deny
-	// blocks; "decide" has Tracer refuse or proceed per control, Mode being the
-	// fallback for controls no binding decides, and a refusal blocks.
+	// Flow (Midaz 4.7.0+; empty means "reserve"): "reserve" holds limit capacity
+	// and Mode decides whether a deny blocks; "decide" has Tracer decide per
+	// control, Mode covering controls no binding decides; its refusal blocks.
 	Flow string `json:"flow,omitempty"`
 }
 

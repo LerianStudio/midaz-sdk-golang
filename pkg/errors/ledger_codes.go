@@ -19,9 +19,10 @@ package errors
 // response, so treat any final 503 on such a write as possibly applied. A
 // same-key resend returns the recorded result only while the ledger holds the
 // key: X-TTL seconds, 300 by default and at most 604800 (a larger X-TTL is
-// capped without an error); past that window it is a new write. While the
-// original is still in flight the resend answers 0084 (IsIdempotencyError),
-// which is not a second post.
+// capped without an error); past that window it is a new write, except that
+// from Midaz 4.7.0 a single-ledger create that failed or timed out normally
+// keeps its key for 24h. While the original is still in flight the resend
+// answers 0084 (IsIdempotencyError), which is not a second post.
 const (
 	// APICodeBalanceStateUnavailable (0542, HTTP 503): the current state of the
 	// balance is temporarily unavailable (balance cache or operation trail could
@@ -41,7 +42,8 @@ const (
 	// APPLIED. A resend with the same idempotency key and body returns the
 	// recorded result while the ledger holds the key (X-TTL seconds, 300 by
 	// default, at most 604800); past that window the ledger decides it as a new
-	// transaction. While the original is still in flight the resend answers 0084
+	// transaction, except that from Midaz 4.7.0 a single-ledger create normally
+	// keeps its key for 24h after 0570. While the original is still in flight the resend answers 0084
 	// (IsIdempotencyError), not a second post: wait and check the state.
 	// Past the window, or without a key, check the transaction state before the
 	// application sends it again; on a create the ledger dedupes by body the SDK
@@ -99,8 +101,9 @@ func IsDependencyUnavailable(err error) bool {
 // code (HTTP 503, transaction outcome uncertain). The transaction may have been
 // applied: a resend with the same idempotency key and body returns the recorded
 // result while the ledger holds the key (X-TTL seconds, 300 by default, at most
-// 604800); while the original is still in flight it answers 0084
-// (IsIdempotencyError), which is not a second post. Past that window, or
+// 604800), or 24h after 0570 on a Midaz 4.7.0 single-ledger create; while the
+// original is still in flight it answers 0084 (IsIdempotencyError), which is
+// not a second post. Past that window, or
 // without a key, check the transaction state before the application sends it
 // again; on a create the ledger dedupes by body the SDK may already have resent
 // it.
