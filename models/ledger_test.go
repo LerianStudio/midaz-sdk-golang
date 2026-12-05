@@ -865,6 +865,18 @@ func TestUpdateLedgerSettingsInput_CrossLedger(t *testing.T) {
 	}
 }
 
+// TestUpdateLedgerSettingsInput_TracerFlow pins that a patch setting only the
+// tracer flow is a change, and goes out as exactly that field.
+func TestUpdateLedgerSettingsInput_TracerFlow(t *testing.T) {
+	input := NewUpdateLedgerSettingsInput().WithTracerFlow("decide")
+	require.NoError(t, input.Validate())
+
+	data, err := json.Marshal(input)
+	require.NoError(t, err)
+
+	assert.JSONEq(t, `{"tracer":{"flow":"decide"}}`, string(data))
+}
+
 func TestUpdateLedgerSettingsInput_WithCrossLedgerEnabledNilReceiver(t *testing.T) {
 	var input *UpdateLedgerSettingsInput
 
