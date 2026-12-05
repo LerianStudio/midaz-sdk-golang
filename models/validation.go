@@ -576,7 +576,8 @@ type ValidationSource struct {
 	// Decision is the optional verdict for this source (ALLOW, DENY, REVIEW).
 	Decision *string `json:"decision,omitempty"`
 
-	// MatchedRuleIDs are the rules that matched for this source (UUID strings).
+	// MatchedRuleIDs is the one rule behind the rules' verdict for this source
+	// (Midaz 4.7.0 and later); nil when no rule decided it.
 	MatchedRuleIDs []string `json:"matchedRuleIds,omitempty"`
 
 	// ExceededLimitIDs are the limits this source exceeded (UUID strings).

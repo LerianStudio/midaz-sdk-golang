@@ -92,13 +92,20 @@ type ValidationQueryOperation struct {
 // ValidationQueryAccount is the account of a projection leg; every field is
 // optional, but a source needs ID.
 type ValidationQueryAccount struct {
-	ID        string            `json:"id,omitempty"`
-	Alias     string            `json:"alias,omitempty"`
-	Status    string            `json:"status,omitempty"`
-	Type      string            `json:"type,omitempty"`
-	Segment   *SegmentContext   `json:"segment,omitempty"`
+	// ID is the account UUID.
+	ID string `json:"id,omitempty"`
+	// Alias is the ledger alias of the account.
+	Alias string `json:"alias,omitempty"`
+	// Status is the account status, at most 50 characters.
+	Status string `json:"status,omitempty"`
+	// Type is the account type, at most 256 characters.
+	Type string `json:"type,omitempty"`
+	// Segment is the optional segment of the account.
+	Segment *SegmentContext `json:"segment,omitempty"`
+	// Portfolio is the optional portfolio of the account.
 	Portfolio *PortfolioContext `json:"portfolio,omitempty"`
-	Metadata  map[string]any    `json:"metadata,omitempty"`
+	// Metadata is the optional account metadata.
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 // NewValidateProjectionInput builds a projection payload with the required fields.

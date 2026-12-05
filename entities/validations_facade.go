@@ -76,6 +76,8 @@ func (f *validationsFacade) EvaluateProjection(ctx context.Context, input *model
 // EvaluateRulesOnly is Evaluate on POST /v1/validations/rules-only: judged by rules alone, no limit
 // checked or counted. A Tracer without the route answers non-2xx, returned as *errors.Error.
 // A requestId stored through either route answers 409 (code 0084) on the other route.
+// Midaz 4.7.0 and later: the 504 of Evaluate applies, and Checks other than empty or
+// [rules] answers 400 (code 0047).
 //
 // Deprecated: since Midaz 4.7.0 the route aliases POST /v1/validations (header
 // Deprecation: true). Use Evaluate with models.ValidationCheckRules in Checks;
@@ -181,7 +183,8 @@ func (f *validationsFacade) List(ctx context.Context, opts models.ValidationsLis
 }
 
 // ListPages yields one cursor page per iteration, advancing by the response
-// nextCursor until it is empty.
+// nextCursor until it is empty. On Midaz 4.7.0 and later a page can hold fewer
+// rows than Limit, or none, and still carry NextCursor; only an empty one ends the list.
 func (f *validationsFacade) ListPages(ctx context.Context, opts models.ValidationsListOpts) iter.Seq2[*models.ListResponse[models.ValidationSummary], error] {
 	return func(yield func(*models.ListResponse[models.ValidationSummary], error) bool) {
 		current := opts
