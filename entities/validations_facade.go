@@ -42,8 +42,27 @@ func newValidationsFacade(tracer *gentracer.ClientWithResponses) *validationsFac
 // which decodes ANY 2xx (200 and 201 alike) into models.ValidationResponse
 // WITHOUT surfacing the replay/new distinction. The opaque openapi_types.File
 // body forces the WithBody variant regardless.
+//
+// When the rule and limit work outlasts 2 seconds the Tracer answers 504 (code
+// 0422, Midaz 4.7.0 and later) and records nothing: resending the same requestId
+// evaluates the request again. The SDK adds no retry of its own.
 func (f *validationsFacade) Evaluate(ctx context.Context, input *models.ValidateTransactionInput) (*models.ValidationResponse, error) {
 	const operation = "Validations.Evaluate"
+
+	if err := validationErr(operation, input.Validate()); err != nil {
+		return nil, err
+	}
+
+	return writeJSON[models.ValidationResponse](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.tracer.ValidateTransactionWithBody(ctx, jsonContentType, body))
+	})
+}
+
+// EvaluateProjection is Evaluate with the full projection body (the transaction
+// and every leg, Midaz 4.7.0 and later). A Tracer that predates the shape answers
+// non-2xx, returned as *errors.Error; the 504 of Evaluate applies here too.
+func (f *validationsFacade) EvaluateProjection(ctx context.Context, input *models.ValidateProjectionInput) (*models.ValidationResponse, error) {
+	const operation = "Validations.EvaluateProjection"
 
 	if err := validationErr(operation, input.Validate()); err != nil {
 		return nil, err
@@ -57,6 +76,10 @@ func (f *validationsFacade) Evaluate(ctx context.Context, input *models.Validate
 // EvaluateRulesOnly is Evaluate on POST /v1/validations/rules-only: judged by rules alone, no limit
 // checked or counted. A Tracer without the route answers non-2xx, returned as *errors.Error.
 // requestId shares one space with Evaluate: a reused id replays the stored verdict on either route.
+//
+// Deprecated: since Midaz 4.7.0 the route is an alias of POST /v1/validations
+// that answers with the header Deprecation: true. Use Evaluate with
+// models.ValidationCheckRules in the input's Checks.
 func (f *validationsFacade) EvaluateRulesOnly(ctx context.Context, input *models.ValidateTransactionInput) (*models.ValidationResponse, error) {
 	const operation = "Validations.EvaluateRulesOnly"
 
