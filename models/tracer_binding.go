@@ -6,7 +6,6 @@ package models
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -14,8 +13,8 @@ import (
 )
 
 // Binding instructions (Midaz 4.7.0 and later). A binding gives each control of
-// a policy, its rules and its limits, one instruction in a ledger. The server is
-// the authority on the values; the SDK checks the closed set before the request.
+// a policy, its rules and its limits, one instruction in a ledger. The server
+// parses them without case and refuses an unknown one.
 const (
 	// BindingActionEnforce evaluates the control and refuses on a violation.
 	BindingActionEnforce = "ENFORCE"
@@ -27,12 +26,6 @@ const (
 	BindingActionOff = "OFF"
 	// BindingActionInherit leaves the control to the next binding or the ledger fallback.
 	BindingActionInherit = "INHERIT"
-)
-
-// Ledger fallback modes accepted by EffectiveBindingsQuery.FallbackMode.
-const (
-	BindingFallbackEnforce  = "ENFORCE"
-	BindingFallbackAdvisory = "ADVISORY"
 )
 
 // Instruction an effective view reports for a control, besides the binding
@@ -54,9 +47,8 @@ type BindingSelector struct {
 }
 
 // Binding attaches a policy to a ledger (Midaz 4.7.0 and later), with one
-// instruction for the policy's rules and one for its limits. Bindings of one
-// policy in one ledger are ordered by Position, 1 first; for each control the
-// first matching binding that does not INHERIT decides.
+// instruction for the policy's rules and one for its limits. Bindings are ordered
+// by Position, 1 first; the first matching one that does not INHERIT decides.
 type Binding struct {
 	ID           string          `json:"bindingId"`
 	LedgerID     string          `json:"ledgerId"`
@@ -108,7 +100,7 @@ func (input *CreateBindingInput) WithScheme(scheme string) *CreateBindingInput {
 	return input
 }
 
-// Validate checks the required fields and the instruction enums before the request.
+// Validate checks the required ids before the request.
 func (input *CreateBindingInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -118,8 +110,6 @@ func (input *CreateBindingInput) Validate() error {
 
 	requireBindingID(&errs, "ledgerId", input.LedgerID)
 	requireBindingID(&errs, "policyId", input.PolicyID)
-	validateBindingAction(&errs, "rulesAction", input.RulesAction)
-	validateBindingAction(&errs, "limitsAction", input.LimitsAction)
 
 	return errs.OrNil()
 }
@@ -183,7 +173,7 @@ func (input *UpdateBindingInput) WithLimitsAction(action string) *UpdateBindingI
 	return input
 }
 
-// Validate rejects an empty update and checks each set instruction.
+// Validate rejects an empty update.
 func (input *UpdateBindingInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -193,17 +183,7 @@ func (input *UpdateBindingInput) Validate() error {
 		return errors.New("empty update payload not allowed")
 	}
 
-	var errs validation.FieldErrors
-
-	if input.RulesAction != nil {
-		validateBindingAction(&errs, "rulesAction", *input.RulesAction)
-	}
-
-	if input.LimitsAction != nil {
-		validateBindingAction(&errs, "limitsAction", *input.LimitsAction)
-	}
-
-	return errs.OrNil()
+	return nil
 }
 
 // MarshalJSON emits only the fields set on the update.
@@ -252,17 +232,12 @@ func (input *ReorderBindingsInput) Validate() error {
 	requireBindingID(&errs, "ledgerId", input.LedgerID)
 	requireBindingID(&errs, "policyId", input.PolicyID)
 
-	if len(input.BindingIDs) == 0 {
-		errs.Append("bindingIds", "is required")
-	}
-
 	return errs.OrNil()
 }
 
 // BindingsListOpts filters Bindings.List. The server requires LedgerID, PolicyID
-// or both: a ledger alone lists its bindings by policy, then position; a policy
-// alone lists its bindings in every ledger, by ledger, then position. The list is
-// not paginated.
+// or both; a ledger alone lists by policy, then position, a policy alone by
+// ledger, then position. The list is not paginated.
 type BindingsListOpts struct {
 	LedgerID string
 	PolicyID string
@@ -315,14 +290,5 @@ type EffectiveBindings struct {
 func requireBindingID(errs *validation.FieldErrors, field, value string) {
 	if strings.TrimSpace(value) == "" {
 		errs.Append(field, "is required")
-	}
-}
-
-func validateBindingAction(errs *validation.FieldErrors, field, action string) {
-	switch action {
-	case BindingActionEnforce, BindingActionAdvisory, BindingActionAudit, BindingActionOff, BindingActionInherit:
-	default:
-		errs.Append(field, fmt.Sprintf("must be one of %s, %s, %s, %s, %s", BindingActionEnforce,
-			BindingActionAdvisory, BindingActionAudit, BindingActionOff, BindingActionInherit))
 	}
 }

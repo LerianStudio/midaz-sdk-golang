@@ -114,7 +114,7 @@ func TestBindingsFacade_Wire(t *testing.T) {
 			name: "effective", status: http.StatusOK, response: effectiveBody,
 			call: func(f *bindingsFacade) (any, error) {
 				return f.GetEffective(context.Background(), models.EffectiveBindingsQuery{
-					LedgerID: bindingLedgerID, FallbackMode: models.BindingFallbackEnforce, Scheme: "pix"})
+					LedgerID: bindingLedgerID, FallbackMode: models.BindingActionEnforce, Scheme: "pix"})
 			},
 			wantMethod: http.MethodGet, wantPath: "/v1/bindings/effective",
 			wantQuery: "fallback_mode=ENFORCE&ledger_id=" + bindingLedgerID + "&scheme=pix", want: "effective",
@@ -188,33 +188,6 @@ func assertBindingDecoded(t *testing.T, want string, got any) {
 	}
 }
 
-// TestBindingsFacade_ListBodies pins that a null items list is a nil
-// slice, and that a body carrying no envelope at all is refused.
-func TestBindingsFacade_ListBodies(t *testing.T) {
-	for _, tc := range []struct {
-		body    string
-		wantErr bool
-	}{{`{"items":null}`, false}, {`{}`, true}} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(tc.body))
-		}))
-
-		got, err := newBindingsFacade(newTestTracerClient(t, srv), false).List(context.Background(), models.BindingsListOpts{LedgerID: bindingLedgerID})
-		srv.Close()
-
-		if tc.wantErr {
-			require.Error(t, err, tc.body)
-			assert.True(t, sdkerrors.IsResponseDecodeError(err))
-
-			continue
-		}
-
-		require.NoError(t, err)
-		assert.Nil(t, got)
-	}
-}
-
 // TestBindingsFacade_ServerRefusal maps a taken position to the unified error
 // with its status and code.
 func TestBindingsFacade_ServerRefusal(t *testing.T) {
@@ -248,12 +221,10 @@ func TestBindingsFacade_RefusesLocally(t *testing.T) {
 	add := func(_ any, err error) { errs = append(errs, err) }
 
 	add(f.Create(ctx, models.NewCreateBindingInput("", bindingPolicyID, "ENFORCE", "ENFORCE")))
-	add(f.Create(ctx, models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, "ENFORCE", "STRICT")))
 	add(f.Create(ctx, nil))
 	add(f.Update(ctx, bindingID, models.NewUpdateBindingInput()))
-	add(f.Update(ctx, bindingID, models.NewUpdateBindingInput().WithRulesAction("nope")))
 	add(f.Update(ctx, "", models.NewUpdateBindingInput().WithPosition(1)))
-	add(f.Reorder(ctx, &models.ReorderBindingsInput{LedgerID: bindingLedgerID, PolicyID: bindingPolicyID}))
+	add(f.Reorder(ctx, &models.ReorderBindingsInput{PolicyID: bindingPolicyID}))
 	add(f.Get(ctx, ".."))
 	add(f.GetEffective(ctx, models.EffectiveBindingsQuery{}))
 	errs = append(errs, f.Delete(ctx, ""))

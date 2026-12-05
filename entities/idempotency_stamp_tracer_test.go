@@ -46,6 +46,11 @@ func TestTracerWritesStampIdempotency(t *testing.T) {
 			_, _ = newBindingsFacade(newTestTracerClient(t, srv), gate).Update(context.Background(), stampID,
 				models.NewUpdateBindingInput().WithPosition(1))
 		}},
+		{"bindings.Reorder", func(t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newBindingsFacade(newTestTracerClient(t, srv), gate).Reorder(context.Background(),
+				&models.ReorderBindingsInput{LedgerID: bindingLedgerID, PolicyID: bindingPolicyID, BindingIDs: []string{stampID}})
+		}},
 		{"bindings.Delete", func(t *testing.T, srv *httptest.Server, gate bool) {
 			t.Helper()
 			_ = newBindingsFacade(newTestTracerClient(t, srv), gate).Delete(context.Background(), stampID)

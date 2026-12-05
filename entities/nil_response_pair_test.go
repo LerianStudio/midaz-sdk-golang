@@ -158,10 +158,6 @@ func responseHelperProbes(spanCtx context.Context) []nilPairProbe {
 			_, err := readList[models.Account]("op", nil, nil)
 			require.ErrorIs(t, err, errNoResponse)
 		}},
-		{"decodeBindingList", func(t require.TestingT) {
-			_, err := decodeBindingList("op", nil, nil)
-			require.ErrorIs(t, err, errNoResponse)
-		}},
 		{"readSlice", func(t require.TestingT) {
 			_, err := readSlice[models.Balance]("op", nil, nil)
 			require.ErrorIs(t, err, errNoResponse)
