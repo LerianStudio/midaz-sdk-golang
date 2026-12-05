@@ -68,6 +68,9 @@ var unstampedWrites = map[string]string{
 	"DeactivateLimit": "see ActivateLimit",
 	"DraftLimit":      "see ActivateLimit",
 
+	"PublishPolicy": "the Tracer does not read the key; each publish adds a revision, so a resent one would add a second and the retry layer sends it once",
+	"RevertPolicy":  "see PublishPolicy; each revert adds a revision",
+
 	"EstimateFeeCalculationV2": "fee estimation computes an answer and creates nothing",
 	"CalculateBillingV2":       "billing calculation computes an answer and creates nothing",
 

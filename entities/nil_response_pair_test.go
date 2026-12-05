@@ -154,6 +154,10 @@ func responseHelperProbes(spanCtx context.Context) []nilPairProbe {
 			_, err := readDashboard[models.LedgerDashboardMetrics]("op", nil, nil, dashboardMetricsRequired, dashboardMetricsLists)
 			require.ErrorIs(t, err, errNoResponse)
 		}},
+		{"listItems", func(t require.TestingT) {
+			_, err := listItems[models.Policy]("op", nil, nil)
+			require.ErrorIs(t, err, errNoResponse)
+		}},
 		{"readList", func(t require.TestingT) {
 			_, err := readList[models.Account]("op", nil, nil)
 			require.ErrorIs(t, err, errNoResponse)
