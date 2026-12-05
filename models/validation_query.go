@@ -18,9 +18,8 @@ const (
 )
 
 // ValidateProjectionInput is the full-projection body of POST /v1/validations
-// (Midaz 4.7.0 and later): the transaction as rules see it, with every leg. It is
-// a separate shape from ValidateTransactionInput; the server refuses a body that
-// mixes the two.
+// (Midaz 4.7.0 and later). It is a separate shape from ValidateTransactionInput;
+// the server refuses a body that mixes the two.
 type ValidateProjectionInput struct {
 	// RequestID is the caller-supplied idempotency key (UUID). Required.
 	RequestID string `json:"requestId"`
@@ -29,7 +28,7 @@ type ValidateProjectionInput struct {
 	Transaction ValidationQueryTransaction `json:"transaction"`
 
 	// Operations is one entry per leg, sources and destinations. Required, with at
-	// least one source whose account ID is set; at most 10000 entries.
+	// least one source (the first needs its account ID); at most 10000 entries.
 	Operations []ValidationQueryOperation `json:"operations"`
 
 	// UnavailableFields are the projection paths the caller tried to read and

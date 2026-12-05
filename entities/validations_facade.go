@@ -43,9 +43,9 @@ func newValidationsFacade(tracer *gentracer.ClientWithResponses) *validationsFac
 // WITHOUT surfacing the replay/new distinction. The opaque openapi_types.File
 // body forces the WithBody variant regardless.
 //
-// When the rule and limit work outlasts 2 seconds the Tracer answers 504 (code
-// 0422, Midaz 4.7.0 and later) and records nothing: resending the same requestId
-// evaluates the request again. The SDK adds no retry of its own.
+// On a 504 (code 0422 after 2 seconds, 0564 when the request budget ends first;
+// Midaz 4.7.0 and later) nothing is recorded: resending the same requestId
+// evaluates again. The SDK adds no retry of its own.
 func (f *validationsFacade) Evaluate(ctx context.Context, input *models.ValidateTransactionInput) (*models.ValidationResponse, error) {
 	const operation = "Validations.Evaluate"
 

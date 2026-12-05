@@ -138,7 +138,6 @@ The Tracer client also carries the five HTTP reservation operations (`createRese
 
 The Tracer list facades send `scheme` (rules, limits, validations and audit events) and `transaction_id` (validations) only when the filter is not empty, so a list without them sends the same query as before.
 
-
 The Tracer dashboards (`TracerDashboards`, Midaz v4.6.0+, read only) call `getDashboardMetrics`, `getDashboardVolume`, `getDashboardTopRules` and `getDashboardFraudTypes` at `/dashboard/metrics`, `/dashboard/volume`, `/dashboard/top-rules` and `/dashboard/fraud-types` under the Tracer base URL (so `/v1/dashboard/...` on the wire), each with the optional `period`, `start_date` and `end_date` query, sent only when the `models.DashboardWindow` field is not empty.
 
 Re-vendoring the specs onto a new Midaz tag:
