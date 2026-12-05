@@ -52,6 +52,8 @@ const HolderTypeNaturalPerson = "NATURAL_PERSON" ...
 const LimitTypeDaily = "DAILY" ...
 const RuleActionAllow = "ALLOW" ...
 const DecisionAllow = "ALLOW" ...
+const ValidationCheckRules = "rules" ...
+const ValidationDirectionSource = "source" ...
 const RelatedPartyRoleLegalRepresentative = "LEGAL_REPRESENTATIVE"
 const RelatedPartyRolePrimaryHolder = "PRIMARY_HOLDER"
 const RelatedPartyRoleResponsibleParty = "RESPONSIBLE_PARTY"
@@ -446,8 +448,13 @@ type UpdateTransactionRouteInput struct{ ... }
     func NewUpdateTransactionRouteInput() *UpdateTransactionRouteInput
 type UpdateTransactionV2Input struct{ ... }
 type UsageSnapshot struct{ ... }
+type ValidateProjectionInput struct{ ... }
+    func NewValidateProjectionInput(requestID string, transaction ValidationQueryTransaction, ...) *ValidateProjectionInput
 type ValidateTransactionInput struct{ ... }
     func NewValidateTransactionInput(requestID string, amount decimal.Decimal, asset, transactionTimestamp string, ...) *ValidateTransactionInput
+type ValidationQueryAccount struct{ ... }
+type ValidationQueryOperation struct{ ... }
+type ValidationQueryTransaction struct{ ... }
 type ValidationReservation struct{ ... }
 type ValidationResponse struct{ ... }
 type ValidationSource struct{ ... }

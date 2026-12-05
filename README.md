@@ -257,7 +257,10 @@ It is kept unchanged for older Tracers and is planned for removal in the 7.0
 major. To read the holds a validation placed, use
 `c.Validations.ListReservations(ctx, validationID)` (Tracer 4.6.0+). See the
 [mapping](docs/mapping/external_apis.md) for the Tracer 4.6.0 read fields and
-the `scheme` and `transaction_id` list filters.
+the `scheme` and `transaction_id` list filters. With Midaz 4.7.0 and later,
+`c.Validations.Evaluate` takes `Checks` and `LedgerID`,
+`c.Validations.EvaluateProjection` sends the full projection body, and
+`Validations.EvaluateRulesOnly` is deprecated in favor of `Checks` `[rules]`.
 
 ### Settlement waits
 

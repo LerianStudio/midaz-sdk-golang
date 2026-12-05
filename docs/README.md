@@ -169,7 +169,10 @@ surface and versions itself in its base URL — so they stay flat on the client:
 `c.Validations.ListReservations` (Tracer 4.6.0+). The Tracer 4.6.0 read fields
 (`TransactionValidation` and `ValidationSummary` decision fields,
 `Scope.Scheme`, `Limit.ResetTime`) and the `scheme` and `transaction_id` list
-filters are listed in the [mapping](./mapping/external_apis.md).
+filters are listed in the [mapping](./mapping/external_apis.md). With Midaz
+4.7.0 and later, `c.Validations.Evaluate` takes `Checks` and `LedgerID`,
+`c.Validations.EvaluateProjection` sends the full projection body, and
+`Validations.EvaluateRulesOnly` is deprecated in favor of `Checks` `[rules]`.
 
 ## Configuration baseline
 
