@@ -239,6 +239,11 @@ contract a `/v2` transaction also carries the fees the ledger evaluated for it,
 in `Fees`; `c.V2.Transactions.GetFees` reads only that list, and
 `sdkctx.WithoutTransactionFees(ctx)` reads a transaction without it — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#the-fee-list-of-a-v2-transaction).
+Midaz 4.7.0 adds `c.V2.Transactions.GetReversal`, which tells whether a
+transaction was reverted before the lists show it, the `AccountsFilters.IDs`
+account filter, and the ledger setting `Tracer.Flow` (`reserve` or `decide`).
+A transaction or account-operation list over archived days may answer a short
+or empty page with a cursor, and `Pages` and `All` follow it.
 `c.V2.Accounts` also does not re-expose the account-scoped balance and
 operation reads: `/v1` spells each on two accessors, `/v2` spells each once, on
 `c.V2.Balances` and `c.V2.Operations`.
