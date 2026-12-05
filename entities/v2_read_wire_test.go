@@ -252,9 +252,8 @@ func TestV2LedgerSettingsDecodeBalances(t *testing.T) {
 // TestV2LedgerSettingsDecodeRealMidazResponse decodes a settings body captured
 // verbatim from a Midaz server that reports crossLedger and balances.
 //
-// The body also carries a field the SDK does not model (tracer.flow); the
-// decode must ignore it rather than fail, and still hand back crossLedger and
-// balances with the values the server sent.
+// The decode must hand back tracer.flow, crossLedger and balances with the
+// values the server sent.
 func TestV2LedgerSettingsDecodeRealMidazResponse(t *testing.T) {
 	const body = `{"accounting":{"validateAccountType":false,"validateRoutes":false,"requireHolder":false},"tracer":{"mode":"off","failPosture":"closed","timeoutMs":250,"flow":"reserve"},"overrides":{"allowFeeSkip":false,"allowTracerSkip":false,"allowHolderSkip":false},"crossLedger":{"enabled":true},"balances":{"deletedRetentionDays":0}}`
 
@@ -272,8 +271,8 @@ func TestV2LedgerSettingsDecodeRealMidazResponse(t *testing.T) {
 		t.Fatalf("balances = %+v, want a block with deletedRetentionDays=0", settings.Balances)
 	}
 
-	if settings.Tracer.Mode != "off" || settings.Tracer.FailPosture != "closed" || settings.Tracer.TimeoutMs != 250 {
-		t.Fatalf("tracer = %+v, want off/closed/250", settings.Tracer)
+	if settings.Tracer.Mode != "off" || settings.Tracer.FailPosture != "closed" || settings.Tracer.TimeoutMs != 250 || settings.Tracer.Flow != "reserve" {
+		t.Fatalf("tracer = %+v, want off/closed/250/reserve", settings.Tracer)
 	}
 }
 

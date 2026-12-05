@@ -225,6 +225,8 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `BalancesAtTimestamp(ctx, organizationID, ledgerID, accountID, timestamp)` - Point-in-time balance snapshot.
 - `Count(ctx, organizationID, ledgerID)`
 
+`ListByIDs(ctx, organizationID, ledgerID, ids)` (Midaz 4.7.0+) reads 1 to 100 accounts in one response on both surfaces, sending only one comma-separated `ids` query value and no page or limit, since the server refuses `ids` together with `Page`, `Limit` or a metadata filter. It lists a repeated ID once, answers with a limit equal to the number of IDs and keeps its own list order rather than the order requested. An empty `ids` is refused before sending; the 1 to 100 bound is left to the server.
+
 Account balances are listed via `Accounts.ListBalances` (and its `All` / `Pages` variants); there is no single-balance convenience getter on the `Accounts` facade. For cross-account or external-account balance queries, use the legacy `Balances` accessor (`ListAccountBalances`, `ListBalancesByExternalCode`, etc.).
 
 **`Close` and `CreateBlockExceptions`: local checks and server refusals.** Both refuse an empty or unsafe organization or ledger id before sending, and `Close` also refuses an empty or unsafe account id. `CreateBlockExceptions` also runs `input.Validate()` and sends nothing when it fails: from 1 to 100 exceptions, each with a non-empty `accountAlias` of at most 100 characters, a positive decimal `amount`, and a `ttl` from 1 to 86400 seconds when set; the error names the item, as in `exceptions[1].amount`. Whether the alias exists, and its format, are left to the server. Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`) and have no typed helper. On `Close`: `409`/`0521` (already closed), `422`/`0523` (a balance is not zero), `422`/`0074` (external account) and `404`/`0007` (no such account); the contract names more (`0518`, `0520`, `0522`, `0524`, `0526`, `0527`, `0528`), listed in the method documentation. `Close` does not turn `0521` into success. On `CreateBlockExceptions`: `400`/`0504` (more than 100 exceptions), `400`/`0505` (amount), `400`/`0506` (ttl) and `404`/`0507` (alias not in the ledger). A `2xx` to `CreateBlockExceptions` without the result is a response-decode error with a nil result. Against a server without these routes the SDK passes the refusal on (not executed against an older server; the server version is not checked first).
@@ -319,6 +321,8 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 - `ListOperationsPages(ctx, orgID, ledgerID, accountID, opts)`
 - `GetOperation(ctx, orgID, ledgerID, accountID, operationID)`
 - `UpdateTransactionOperation(ctx, orgID, ledgerID, transactionID, operationID, input)`
+
+**Partial pages.** Since Midaz 4.7.0 a transaction list (`V1.Transactions`, `V2.Transactions`) or an account-operation list (`V1.Operations`, `V2.Operations`, `V1.Accounts`) that reaches archived days may answer fewer than `limit` rows, even none, together with `next_cursor`. Only a response without `next_cursor` ends the list: `Pages` and `All` keep going on a short or empty page that carries one. A read of the legs that does not fit the request timeout answers `504`, which the SDK treats like any other error response.
 
 `OperationsFilters` exposes the four predicates the server honors — `Type`, `Direction`, `RouteID`, `RouteCode`. On /v1 the account-scoped list is also reachable through `V1.Accounts.ListOperations`, and the transaction-scoped update through `V1.Transactions.UpdateOperation`; /v2 spells each once, here.
 
@@ -453,6 +457,7 @@ The one family whose two surfaces differ in **shape**, not only in path.
 - `Get` / `List` / `All` / `Pages` / `Count(ctx, orgID, ledgerID, ...)`
 - `Get` with a context tagged by `sdkctx.WithoutTransactionFees` reads the transaction without its fee list (see [The fee list of a V2 transaction](#the-fee-list-of-a-v2-transaction))
 - `GetFees(ctx, orgID, ledgerID, transactionID)` - reads only the fee list of a transaction from `GET /v2/organizations/{organizationID}/ledgers/{ledgerID}/transactions/{transactionID}/fees`; returns `*models.TransactionFees`
+- `GetReversal(ctx, orgID, ledgerID, transactionID)` - Midaz 4.7.0+. Reads `GET /v2/organizations/{organizationID}/ledgers/{ledgerID}/transactions/{transactionID}/reversal`; returns `*models.TransactionReversal` (`Reverted`, and `ReversalTransactionID` whenever `Reverted` is true). It answers as soon as a revert is applied, before the transaction lists show it. A source the ledger cannot read comes back as the API error, never as `Reverted` false; a transaction the ledger does not hold answers `404`. Path ids are checked locally.
 - `Update(ctx, orgID, ledgerID, transactionID, input)`
 - `Commit` / `Revert` / `Cancel(ctx, orgID, ledgerID, transactionID)`
 
@@ -990,7 +995,7 @@ Each per-entity opts struct exposes:
 - `models.NewUpdateOrganizationInput()`
 - `models.NewCreateLedgerInput(name)`
 - `models.NewUpdateLedgerInput()`
-- `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field), and `WithBalancesDeletedRetentionDays(days int64)` (Midaz v4.5.0+; an older server refuses the field). The server accepts 0 to 3650 whole days for the retention, and 0 keeps deleted balances forever and is sent explicitly; the SDK does not check the range, and the server refuses a value outside it with `400` and code `0176`.
+- `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, `WithTracerFlow` (`reserve` or `decide`, Midaz v4.7.0+; an older server refuses the field), `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field), and `WithBalancesDeletedRetentionDays(days int64)` (Midaz v4.5.0+; an older server refuses the field). The server accepts 0 to 3650 whole days for the retention, and 0 keeps deleted balances forever and is sent explicitly; the SDK does not check the range, and the server refuses a value outside it with `400` and code `0176`.
 - `models.NewCreateAccountInput(name, assetCode, accountType)`
 - `models.NewUpdateAccountInput()`
 - `models.NewCreateAccountTypeInput(name, keyValue)` with `WithDescription`, `WithDefaultDirection` ("credit" or "debit", Midaz v4.0.0+), and `WithMetadata`.
