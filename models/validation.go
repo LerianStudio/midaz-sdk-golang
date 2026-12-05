@@ -72,7 +72,9 @@ type ValidateTransactionInput struct {
 	Metadata map[string]any `json:"metadata,omitempty"`
 
 	// Checks picks what is evaluated: ValidationCheckRules, ValidationCheckLimits
-	// or both. Empty evaluates both. Midaz 4.7.0 and later.
+	// or both. Empty evaluates both. Midaz 4.7.0 and later. A resend with the same
+	// RequestID must keep the same Checks (empty and both are the same), or the
+	// server answers 409 (code 0084).
 	Checks []string `json:"checks,omitempty"`
 
 	// LedgerID is the ledger the transaction belongs to (UUID); with published
@@ -255,12 +257,14 @@ type ValidationResponse struct {
 
 	// Conclusive is true when every rule evaluated reached a result and false
 	// when a rule was left out of the decision (see InconclusiveRuleIDs). Nil when
-	// no rule was evaluated and on a replay that predates it: nil does not mean
-	// conclusive. Midaz 4.7.0 and later.
+	// no rule was evaluated, on a replay that predates it and on a repeat
+	// answered once the stored response is gone (after 24 hours): nil does not
+	// mean conclusive. Midaz 4.7.0 and later.
 	Conclusive *bool `json:"conclusive,omitempty"`
 
 	// InconclusiveRuleIDs are the rules left out of the decision because they
-	// depended on a field the request does not carry (UUID strings). Midaz 4.7.0
+	// depended on a field the request does not carry or named as unreadable (UUID
+	// strings). Midaz 4.7.0
 	// and later.
 	InconclusiveRuleIDs []string `json:"inconclusiveRuleIds"`
 
@@ -537,7 +541,8 @@ type ControlEvaluation struct {
 	Verdict string `json:"verdict"`
 
 	// Instruction is what the caller does with the verdict: ENFORCE, ADVISORY,
-	// AUDIT or OFF.
+	// AUDIT or OFF. An OFF binding under the ENFORCE fallback is applied and
+	// reported as AUDIT.
 	Instruction string `json:"instruction"`
 
 	// Effect is this control's contribution: REFUSE when the instruction is

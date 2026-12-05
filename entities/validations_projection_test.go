@@ -148,7 +148,7 @@ func TestValidationsFacade_EvaluateProjectionValidateBeforeWire(t *testing.T) {
 	mutations := map[string]func(*models.ValidateProjectionInput){
 		"empty requestId": func(in *models.ValidateProjectionInput) { in.RequestID = " " },
 		"zero amount":     func(in *models.ValidateProjectionInput) { in.Transaction.Amount = decimal.Zero },
-		"bad asset":       func(in *models.ValidateProjectionInput) { in.Transaction.Asset = "BR" },
+		"bad asset":       func(in *models.ValidateProjectionInput) { in.Transaction.Asset = "" },
 		"missing scheme":  func(in *models.ValidateProjectionInput) { in.Transaction.Scheme = "" },
 		"missing time":    func(in *models.ValidateProjectionInput) { in.Transaction.Timestamp = "" },
 		"no operations":   func(in *models.ValidateProjectionInput) { in.Operations = nil },

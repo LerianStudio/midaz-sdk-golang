@@ -5,7 +5,6 @@ package models
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
@@ -38,7 +37,9 @@ type ValidateProjectionInput struct {
 	UnavailableFields []string `json:"unavailableFields,omitempty"`
 
 	// Checks picks what is evaluated: ValidationCheckRules, ValidationCheckLimits
-	// or both. Empty evaluates both.
+	// or both. Empty evaluates both. A resend with the same RequestID must keep
+	// the same Checks (empty and both are the same), or the server answers 409
+	// (code 0084).
 	Checks []string `json:"checks,omitempty"`
 
 	// LedgerID is the ledger the transaction belongs to (UUID).
@@ -132,7 +133,7 @@ func (input *ValidateProjectionInput) WithLedgerID(ledgerID string) *ValidatePro
 }
 
 // Validate enforces the required fields before the round trip: RequestID, a
-// positive transaction Amount, a 3-character Asset, Scheme, Timestamp, and at
+// positive transaction Amount, an Asset, Scheme, Timestamp, and at
 // least one operation.
 func (input *ValidateProjectionInput) Validate() error {
 	if input == nil {
@@ -149,8 +150,8 @@ func (input *ValidateProjectionInput) Validate() error {
 		errs.Append("transaction.amount", "must be greater than zero")
 	}
 
-	if len(input.Transaction.Asset) != assetCodeLength {
-		errs.Append("transaction.asset", fmt.Sprintf("must be exactly %d characters", assetCodeLength))
+	if strings.TrimSpace(input.Transaction.Asset) == "" {
+		errs.Append("transaction.asset", "is required")
 	}
 
 	if strings.TrimSpace(input.Transaction.Scheme) == "" {
