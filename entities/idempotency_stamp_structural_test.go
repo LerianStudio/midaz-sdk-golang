@@ -70,6 +70,8 @@ var unstampedWrites = map[string]string{
 
 	"PublishPolicy": "the Tracer does not read the key; each publish adds a revision, so a resent one would add a second and the retry layer sends it once",
 	"RevertPolicy":  "see PublishPolicy; each revert adds a revision",
+	"CreatePolicy":  "the Tracer does not read the key; a resent create answers 409/0589 and hides the first one's success, so it is sent once",
+	"DeletePolicy":  "the Tracer does not read the key; a resent delete answers 404/0604 after the first one landed, so it is sent once",
 
 	"EstimateFeeCalculationV2": "fee estimation computes an answer and creates nothing",
 	"CalculateBillingV2":       "billing calculation computes an answer and creates nothing",

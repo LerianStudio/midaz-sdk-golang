@@ -725,17 +725,17 @@ Tracer plane. Midaz 4.7.0+. A policy is a named group of rules and limits. It is
 
 - `Create(ctx, input)` - `POST /v1/policies` with `models.CreatePolicyInput` (`Name`, 1 to 255 characters and unique among the policies not deleted; optional `Description`). Returns `*models.Policy`: `ID`, `Name`, `Description`, `PublishedRevision` (nil until the first publication), `CreatedAt` and `UpdatedAt`.
 - `Get(ctx, id)` - `GET /v1/policies/{policy_id}`. Returns `*models.PolicyDetail`: the `Policy` fields plus `WorkingSet` (`PolicyID`, `RuleIDs` in evaluation order, `LimitIDs`).
-- `List(ctx)` - `GET /v1/policies`. Returns `[]models.Policy`, by name. A 2xx without the `items` key is a response-decode error, never an empty list.
+- `List(ctx)` - `GET /v1/policies`. Returns `[]models.Policy`, by name. An empty, `null` or `{}` 2xx body is a response-decode error.
 - `Update(ctx, id, input)` - `PATCH /v1/policies/{policy_id}` with `models.UpdatePolicyInput` (`Name` and `Description`, both `*string`; an empty update is refused locally). It applies at once and publishes nothing.
 - `Delete(ctx, id)` - `DELETE /v1/policies/{policy_id}`. A policy that bindings still attach to a ledger is refused with `409` and code `0600`.
-- `SetRules(ctx, id, ruleIDs)` - `PUT /v1/policies/{policy_id}/rules`. Replaces the rules of the next revision, in evaluation order; a matching ALLOW ends that source's walk, so a DENY or REVIEW rule placed after it never applies to the source it allows. A nil or empty list removes all rules and is sent as `[]`. Returns `*models.PolicyWorkingSet`.
+- `SetRules(ctx, id, ruleIDs)` - `PUT /v1/policies/{policy_id}/rules`. Replaces the rules of the next revision, in evaluation order; a matching ALLOW ends that source's walk, so a DENY or REVIEW rule placed after it never applies to the source it allows. An empty non-nil list removes all rules; a nil list is sent as `null` and refused by the server (`400`/`0009`). Returns `*models.PolicyWorkingSet`.
 - `SetLimits(ctx, id, limitIDs)` - `PUT /v1/policies/{policy_id}/limits`. Same for the limits.
 - `Publish(ctx, id)` - `POST /v1/policies/{policy_id}/publish`, no body. Pins each rule (at its position) and limit at its current version into the next revision and makes it the published one. Returns `*models.PolicyRevision` (`Revision`, `PublishedBy`, `PublishedAt`, `RevertedFrom`, `Rules` as `[]models.PinnedRule`, `Limits` as `[]models.PinnedLimit`). Refused with `422` and code `0593` when two bindings of the policy in a ledger cannot be ordered, and with `422` and code `0594` when published policies would hold different versions of one limit.
 - `Revert(ctx, id, revision)` - `POST /v1/policies/{policy_id}/revert` with `{"revision": n}`. Publishes a new revision that copies the pins of revision `n`; the published revision only moves forward. It never reactivates an inactive rule or limit, and is refused with `422` and code `0594` as `Publish` is.
 - `ListRevisions(ctx, id)` - `GET /v1/policies/{policy_id}/revisions`. Returns `[]models.PolicyRevisionSummary`, oldest first, without pins.
-- `GetRevision(ctx, id, revision)` - `GET /v1/policies/{policy_id}/revisions/{revision}`. A revision below 1 is refused locally.
+- `GetRevision(ctx, id, revision)` - `GET /v1/policies/{policy_id}/revisions/{revision}`.
 
-**Idempotency.** `Create`, `Update`, `Delete`, `SetRules` and `SetLimits` stamp `X-Idempotency` as the Rules writes do. `Publish` and `Revert` never send a key, not even from the context: each adds a revision and the Tracer does not deduplicate them, so the retry layer sends each once and a caller that sees a timeout reads `ListRevisions` before repeating.
+**Idempotency.** `Update`, `SetRules` and `SetLimits` stamp `X-Idempotency` as the Rules writes do; they are idempotent by value. `Create`, `Delete`, `Publish` and `Revert` never send a key, not even from the context: the Tracer ignores it, so a resent create answers `409`/`0589`, a resent delete `404`/`0604`, and a resent publish or revert adds a revision. The retry layer sends each once; after a timeout, read the policy (`Get`, `ListRevisions`) before repeating.
 
 #### TracerDashboards
 

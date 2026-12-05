@@ -156,7 +156,7 @@ func validatePolicyName(errs *validation.FieldErrors, name string) {
 	switch {
 	case strings.TrimSpace(name) == "":
 		errs.Append("name", "is required")
-	case utf8.RuneCountInString(name) > maxPolicyNameLength:
+	case utf8.RuneCountInString(strings.TrimSpace(name)) > maxPolicyNameLength:
 		errs.Append("name", fmt.Sprintf("must be at most %d characters", maxPolicyNameLength))
 	}
 }

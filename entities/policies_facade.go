@@ -11,12 +11,12 @@ import (
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
-	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
-// policiesFacade is the Tracer policies facade (Midaz 4.7.0 and later). Publish
-// and Revert never send X-Idempotency, not even from the context: each adds a
-// revision, so the retry layer sends each once.
+// policiesFacade is the Tracer policies facade (Midaz 4.7.0 and later). Create,
+// Delete, Publish and Revert never send X-Idempotency, not even from the
+// context: the Tracer ignores it and a resend would hide the first success or
+// add a revision, so the retry layer sends each once.
 type policiesFacade struct {
 	tracer            *gentracer.ClientWithResponses
 	enableIdempotency bool
@@ -37,7 +37,7 @@ func (f *policiesFacade) Create(ctx context.Context, input *models.CreatePolicyI
 	}
 
 	return writeJSON[models.Policy](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.CreatePolicyWithBody(ctx, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.CreatePolicyWithBody(ctx, jsonContentType, body))
 	})
 }
 
@@ -102,13 +102,14 @@ func (f *policiesFacade) Delete(ctx context.Context, id string) error {
 	}
 
 	//nolint:bodyclose // deleteResource drains and closes the body via readRawResponse.
-	resp, err := f.tracer.DeletePolicy(ctx, id, idempotencyEditorsTracer(ctx, f.enableIdempotency)...)
+	resp, err := f.tracer.DeletePolicy(ctx, id)
 
 	return deleteResource(operation, resp, err)
 }
 
 // SetRules replaces the rules of the policy's next revision with ruleIDs, in
-// evaluation order; nil or empty clears them. Nothing changes until Publish.
+// evaluation order; an empty non-nil slice clears them and nil is refused by the
+// server (0009). Nothing changes until Publish.
 func (f *policiesFacade) SetRules(ctx context.Context, id string, ruleIDs []string) (*models.PolicyWorkingSet, error) {
 	const operation = "Policies.SetRules"
 
@@ -116,7 +117,7 @@ func (f *policiesFacade) SetRules(ctx context.Context, id string, ruleIDs []stri
 		return nil, err
 	}
 
-	body := gentracer.SetPolicyRulesRequest{RuleIds: nonNil(ruleIDs)}
+	body := gentracer.SetPolicyRulesRequest{RuleIds: ruleIDs}
 
 	return writeJSON[models.PolicyWorkingSet](ctx, operation, body, func(r io.Reader) (*http.Response, []byte, error) {
 		return readRawResponse(f.tracer.SetPolicyRulesWithBody(ctx, id, jsonContentType, r, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
@@ -124,7 +125,7 @@ func (f *policiesFacade) SetRules(ctx context.Context, id string, ruleIDs []stri
 }
 
 // SetLimits replaces the limits of the policy's next revision with limitIDs.
-// Each limit must exist and appear once; an empty list removes all limits.
+// Each limit must exist and appear once; an empty non-nil slice removes all limits.
 // Nothing is evaluated differently until the policy is published.
 func (f *policiesFacade) SetLimits(ctx context.Context, id string, limitIDs []string) (*models.PolicyWorkingSet, error) {
 	const operation = "Policies.SetLimits"
@@ -133,7 +134,7 @@ func (f *policiesFacade) SetLimits(ctx context.Context, id string, limitIDs []st
 		return nil, err
 	}
 
-	body := gentracer.SetPolicyLimitsRequest{LimitIds: nonNil(limitIDs)}
+	body := gentracer.SetPolicyLimitsRequest{LimitIds: limitIDs}
 
 	return writeJSON[models.PolicyWorkingSet](ctx, operation, body, func(r io.Reader) (*http.Response, []byte, error) {
 		return readRawResponse(f.tracer.SetPolicyLimitsWithBody(ctx, id, jsonContentType, r, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
@@ -161,10 +162,6 @@ func (f *policiesFacade) Revert(ctx context.Context, id string, revision int64) 
 	const operation = "Policies.Revert"
 
 	if err := requirePathIDs(operation, "id", id); err != nil {
-		return nil, err
-	}
-
-	if err := requireRevision(operation, revision); err != nil {
 		return nil, err
 	}
 
@@ -202,11 +199,8 @@ func (f *policiesFacade) GetRevision(ctx context.Context, id string, revision in
 
 	number := strconv.FormatInt(revision, 10)
 
+	// requirePathIDs on number satisfies the repo's path-guard structural test.
 	if err := requirePathIDs(operation, "id", id, "revision", number); err != nil {
-		return nil, err
-	}
-
-	if err := requireRevision(operation, revision); err != nil {
 		return nil, err
 	}
 
@@ -214,23 +208,4 @@ func (f *policiesFacade) GetRevision(ctx context.Context, id string, revision in
 	resp, err := f.tracer.GetPolicyRevision(ctx, id, number)
 
 	return readOne[models.PolicyRevision](operation, resp, err)
-}
-
-// requireRevision refuses a revision number below 1 before any request.
-func requireRevision(operation string, revision int64) error {
-	if revision < 1 {
-		return errors.NewValidationError(operation, "revision must be 1 or more", nil)
-	}
-
-	return nil
-}
-
-// nonNil turns a nil slice into an empty one: the server requires the list, and
-// a nil slice would be sent as null.
-func nonNil(ids []string) []string {
-	if ids == nil {
-		return []string{}
-	}
-
-	return ids
 }

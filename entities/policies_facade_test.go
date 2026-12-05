@@ -153,9 +153,9 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 			},
 		},
 		{
-			name: "set rules nil clears", status: 200, resp: workingSetBody,
+			name: "set rules empty clears", status: 200, resp: workingSetBody,
 			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/rules", "", `{"ruleIds":[]}`},
-			call: func(f *policiesFacade) (any, error) { return f.SetRules(ctx, policyID, nil) },
+			call: func(f *policiesFacade) (any, error) { return f.SetRules(ctx, policyID, []string{}) },
 		},
 		{
 			name: "set limits", status: 200, resp: workingSetBody,
@@ -163,9 +163,9 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 			call: func(f *policiesFacade) (any, error) { return f.SetLimits(ctx, policyID, []string{policyRule2}) },
 		},
 		{
-			name: "set limits nil clears", status: 200, resp: workingSetBody,
+			name: "set limits empty clears", status: 200, resp: workingSetBody,
 			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/limits", "", `{"limitIds":[]}`},
-			call: func(f *policiesFacade) (any, error) { return f.SetLimits(ctx, policyID, nil) },
+			call: func(f *policiesFacade) (any, error) { return f.SetLimits(ctx, policyID, []string{}) },
 		},
 		{
 			name: "publish", status: 201, resp: revisionBody,
@@ -250,8 +250,6 @@ func TestPoliciesFacade_LocalRefusals(t *testing.T) {
 		"get without id":        func(f *policiesFacade) error { _, err := f.Get(ctx, ""); return err },
 		"delete without id":     func(f *policiesFacade) error { return f.Delete(ctx, "") },
 		"publish without id":    func(f *policiesFacade) error { _, err := f.Publish(ctx, ""); return err },
-		"revert revision zero":  func(f *policiesFacade) error { _, err := f.Revert(ctx, policyID, 0); return err },
-		"get revision zero":     func(f *policiesFacade) error { _, err := f.GetRevision(ctx, policyID, 0); return err },
 		"set rules without id":  func(f *policiesFacade) error { _, err := f.SetRules(ctx, "", nil); return err },
 		"list revisions no id":  func(f *policiesFacade) error { _, err := f.ListRevisions(ctx, ""); return err },
 		"set limits without id": func(f *policiesFacade) error { _, err := f.SetLimits(ctx, "", nil); return err },
@@ -286,13 +284,19 @@ func TestPoliciesFacade_ServerRefusal(t *testing.T) {
 	require.True(t, sdkerrors.IsResponseDecodeError(err), "a list with no items key is not an empty list")
 }
 
-// TestPoliciesFacade_PublishRevertSentOnce proves a publish or revert is never
-// resent and never carries a key, even with the gate on and a key in the
-// context, because the Tracer would add one revision per attempt.
-func TestPoliciesFacade_PublishRevertSentOnce(t *testing.T) {
+// TestPoliciesFacade_WritesSentOnce proves create, delete, publish and revert
+// are never resent and never carry a key, even with the gate on and a key in
+// the context: the Tracer ignores it, so a resend hides the first success or
+// adds a revision.
+func TestPoliciesFacade_WritesSentOnce(t *testing.T) {
 	ctx := sdkctx.WithIdempotencyKey(context.Background(), "caller-key")
 
 	for name, call := range map[string]func(f *policiesFacade) error{
+		"create": func(f *policiesFacade) error {
+			_, err := f.Create(ctx, &models.CreatePolicyInput{Name: "antifraude"})
+			return err
+		},
+		"delete":  func(f *policiesFacade) error { return f.Delete(ctx, policyID) },
 		"publish": func(f *policiesFacade) error { _, err := f.Publish(ctx, policyID); return err },
 		"revert":  func(f *policiesFacade) error { _, err := f.Revert(ctx, policyID, 1); return err },
 	} {
