@@ -61,8 +61,13 @@ func (f *accountsFacade) List(ctx context.Context, orgID, ledgerID string, opts 
 }
 
 // Pages yields one full page per iteration, advancing page-by-page while the
-// response reports more results.
+// response reports more results. With Filters.IDs it yields the one response
+// the server gives and sends no page number, which that filter refuses.
 func (f *accountsFacade) Pages(ctx context.Context, orgID, ledgerID string, opts models.AccountsListOpts) iter.Seq2[*models.ListResponse[models.Account], error] {
+	if len(opts.Filters.IDs) > 0 {
+		return idsPage(ctx, opts, f.List, orgID, ledgerID)
+	}
+
 	return func(yield func(*models.ListResponse[models.Account], error) bool) {
 		current := opts
 		if current.Page == 0 {
@@ -381,6 +386,20 @@ func (f *accountsFacade) Count(ctx context.Context, orgID, ledgerID string) (int
 	return readCount(f.ledger.CountAccounts(ctx, orgID, ledgerID))
 }
 
+// idsPage yields the single response of a list narrowed by Filters.IDs. The
+// server refuses a page number with that filter and answers every ID at once,
+// so the iterators neither default Page to 1 nor advance.
+func idsPage(
+	ctx context.Context,
+	opts models.AccountsListOpts,
+	list func(context.Context, string, string, models.AccountsListOpts) (*models.ListResponse[models.Account], error),
+	orgID, ledgerID string,
+) iter.Seq2[*models.ListResponse[models.Account], error] {
+	return func(yield func(*models.ListResponse[models.Account], error) bool) {
+		yield(list(ctx, orgID, ledgerID, opts))
+	}
+}
+
 // listAccountsParams renders the pagination/sort/date fields plus every filter
 // that has a slot in the generated ListAccountsParams. holder_id and
 // include_deleted have no slot and are carried by listAccountsReqEditors.
@@ -447,6 +466,10 @@ func listAccountsParams(opts models.AccountsListOpts) *genledger.ListAccountsPar
 
 	if opts.Filters.Blocked {
 		params.Blocked = strPtr("true")
+	}
+
+	if len(opts.Filters.IDs) > 0 {
+		params.Ids = &opts.Filters.IDs
 	}
 
 	return params

@@ -3,6 +3,8 @@
 
 package models
 
+import "strings"
+
 // AccountsListOpts is the typed options struct for the account list surface:
 // V1.Accounts.List and the All / Pages iterators.
 //
@@ -60,6 +62,12 @@ type AccountsFilters struct {
 
 	// Blocked, when true, narrows to accounts in the BLOCKED state.
 	Blocked bool
+
+	// IDs narrows to the accounts with these IDs (Midaz 4.7.0 and later): 1 to
+	// 100 UUIDs, sent comma-separated, a repeated ID listed once. The server
+	// refuses it together with Page, Limit or a metadata filter, answers with
+	// a limit equal to the number of IDs and keeps its own list order.
+	IDs []string
 }
 
 // Validate enforces SDK-side preconditions on AccountsListOpts.
@@ -121,6 +129,10 @@ func (o AccountsListOpts) ToQueryParams() map[string]string {
 
 	if o.Filters.Blocked {
 		params["blocked"] = "true"
+	}
+
+	if len(o.Filters.IDs) > 0 {
+		params["ids"] = strings.Join(o.Filters.IDs, ",")
 	}
 
 	return params

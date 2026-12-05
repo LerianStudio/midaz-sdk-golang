@@ -452,6 +452,7 @@ func TestInstrumentsFacade_ListAccountsByHolderRefusesUnsendableOpts(t *testing.
 		{"a status filter", models.AccountsListOpts{Filters: models.AccountsFilters{Status: "ACTIVE"}}, "Filters.Status"},
 		{"an alias filter", models.AccountsListOpts{Filters: models.AccountsFilters{Alias: "@checking"}}, "Filters.Alias"},
 		{"a boolean filter", models.AccountsListOpts{Filters: models.AccountsFilters{Blocked: true}}, "Filters.Blocked"},
+		{"an ids filter", models.AccountsListOpts{Filters: models.AccountsFilters{IDs: []string{"a"}}}, "Filters.IDs"},
 	}
 
 	for _, tt := range refused {

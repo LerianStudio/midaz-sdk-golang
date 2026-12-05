@@ -1060,3 +1060,9 @@ func TestMetadataValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestAccountsListOpts_ToQueryParamsIDs(t *testing.T) {
+	opts := AccountsListOpts{Filters: AccountsFilters{IDs: []string{"a", "b"}}}
+	assert.Equal(t, "a,b", opts.ToQueryParams()["ids"])
+	assert.NotContains(t, AccountsListOpts{}.ToQueryParams(), "ids")
+}
