@@ -40,9 +40,8 @@ const (
 	// APPLIED. A resend with the same idempotency key and body returns the
 	// recorded result while the ledger holds the key (X-TTL seconds, 300 by
 	// default, at most 604800); past that window the ledger decides it as a new
-	// transaction. The PostgreSQL engine answers it; its keys last X-TTL. While
-	// the original is still in flight the resend answers 0084
-	// (IsIdempotencyError), not a second post: wait and check the state.
+	// transaction. While the original is still in flight the resend answers
+	// 0084 (IsIdempotencyError), not a second post: wait and check the state.
 	// Past the window, or without a key, check the transaction state before the
 	// application sends it again; on a create the ledger dedupes by body the SDK
 	// may already have resent it.
