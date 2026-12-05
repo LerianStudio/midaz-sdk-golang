@@ -49,6 +49,19 @@ func TestTracerWritesStampIdempotency(t *testing.T) {
 			t.Helper()
 			_ = newLimitsFacade(newTestTracerClient(t, srv), gate).Delete(context.Background(), stampID)
 		}},
+		{"policies.Update", func(t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			name := "renamed"
+			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), gate).Update(context.Background(), stampID, &models.UpdatePolicyInput{Name: &name})
+		}},
+		{"policies.SetRules", func(t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), gate).SetRules(context.Background(), stampID, nil)
+		}},
+		{"policies.SetLimits", func(t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), gate).SetLimits(context.Background(), stampID, nil)
+		}},
 	}
 
 	for _, tc := range cases {

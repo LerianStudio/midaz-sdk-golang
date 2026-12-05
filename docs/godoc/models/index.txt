@@ -207,6 +207,7 @@ type CreateOutflowInput struct{ ... }
     func NewCreateOutflowInput(asset string, value any, source *SourceInput) *CreateOutflowInput
 type CreatePackageInput struct{ ... }
     func NewCreatePackageInput(feeGroupLabel, minAmount, maxAmount string, fees map[string]Fee) *CreatePackageInput
+type CreatePolicyInput struct{ ... }
 type CreatePortfolioInput struct{ ... }
     func NewCreatePortfolioInput(entityID, name string) *CreatePortfolioInput
 type CreateRuleInput struct{ ... }
@@ -318,7 +319,14 @@ type PackagesFilters struct{ ... }
 type PackagesListOpts struct{ ... }
 type PageListOpts struct{ ... }
 type Pagination struct{ ... }
+type PinnedLimit struct{ ... }
+type PinnedRule struct{ ... }
+type Policy struct{ ... }
+type PolicyDetail struct{ ... }
 type PolicyEvaluation struct{ ... }
+type PolicyRevision struct{ ... }
+type PolicyRevisionSummary struct{ ... }
+type PolicyWorkingSet struct{ ... }
 type Portfolio struct{ ... }
 type PortfolioContext struct{ ... }
 type PortfoliosFilters struct{ ... }
@@ -425,6 +433,7 @@ type UpdateOrganizationInput struct{ ... }
     func NewUpdateOrganizationInput() *UpdateOrganizationInput
 type UpdatePackageInput struct{ ... }
     func NewUpdatePackageInput() *UpdatePackageInput
+type UpdatePolicyInput struct{ ... }
 type UpdatePortfolioInput struct{ ... }
     func NewUpdatePortfolioInput() *UpdatePortfolioInput
 type UpdateRuleInput struct{ ... }
