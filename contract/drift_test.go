@@ -59,7 +59,8 @@ func TestTransactionStatusMatchesServer(t *testing.T) {
 // TestLifecycleErrorCodesMatchServer pins the SDK's typed API codes (lifecycle /
 // revert, catalog, the ledger codes from Midaz v4.2 to v4.6 in
 // pkg/errors/ledger_codes.go, and the refusal codes in
-// pkg/errors/refusal_codes.go) to the server's error values (the server
+// pkg/errors/refusal_codes.go, and the Tracer codes from Midaz 4.7 in
+// pkg/errors/tracer_codes.go) to the server's error values (the server
 // declares them as errors.New("00NN"), so the code is the error string).
 //
 // Same enumeration gap as above: a new server error code is not auto-detected;
@@ -113,6 +114,23 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"invalid-route-action", sdkerrors.APICodeInvalidRouteAction, srvconst.ErrInvalidRouteAction},
 		{"no-routes-for-action", sdkerrors.APICodeNoRoutesForAction, srvconst.ErrNoRoutesForAction},
 		{"too-many-operation-routes", sdkerrors.APICodeTooManyOperationRoutes, srvconst.ErrTooManyOperationRoutes},
+		{"validation-sort-archived-days", sdkerrors.APICodeValidationSortArchivedDays, srvconst.ErrValidationSortArchivedDays},
+		{"policy-name-already-exists", sdkerrors.APICodePolicyNameAlreadyExists, srvconst.ErrPolicyNameAlreadyExists},
+		{"policy-revision-not-found", sdkerrors.APICodePolicyRevisionNotFound, srvconst.ErrPolicyRevisionNotFound},
+		{"binding-not-found", sdkerrors.APICodeBindingNotFound, srvconst.ErrBindingNotFound},
+		{"binding-position-taken", sdkerrors.APICodeBindingPositionTaken, srvconst.ErrBindingPositionTaken},
+		{"bindings-ambiguous", sdkerrors.APICodeBindingsAmbiguous, srvconst.ErrBindingsAmbiguous},
+		{"policy-limit-version-conflict", sdkerrors.APICodePolicyLimitVersionConflict, srvconst.ErrPolicyLimitVersionConflict},
+		{"rule-referenced-by-policy", sdkerrors.APICodeRuleReferencedByPolicy, srvconst.ErrRuleReferencedByPolicy},
+		{"limit-referenced-by-policy", sdkerrors.APICodeLimitReferencedByPolicy, srvconst.ErrLimitReferencedByPolicy},
+		{"no-draft-version", sdkerrors.APICodeNoDraftVersion, srvconst.ErrNoDraftVersion},
+		{"invalid-policy-order", sdkerrors.APICodeInvalidPolicyOrder, srvconst.ErrInvalidPolicyOrder},
+		{"invalid-policy", sdkerrors.APICodeInvalidPolicy, srvconst.ErrInvalidPolicy},
+		{"policy-has-bindings", sdkerrors.APICodePolicyHasBindings, srvconst.ErrPolicyHasBindings},
+		{"policy-write-conflict", sdkerrors.APICodePolicyWriteConflict, srvconst.ErrPolicyWriteConflict},
+		{"draft-version-pending", sdkerrors.APICodeDraftVersionPending, srvconst.ErrDraftVersionPending},
+		{"draft-version-mismatch", sdkerrors.APICodeDraftVersionMismatch, srvconst.ErrDraftVersionMismatch},
+		{"policy-not-found", sdkerrors.APICodePolicyNotFound, srvconst.ErrPolicyNotFound},
 	}
 
 	for _, c := range cases {
