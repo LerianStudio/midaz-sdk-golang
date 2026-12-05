@@ -31,24 +31,24 @@ const (
 	revisionSummary = `{"policyId":"` + policyID + `","revision":1,"publishedBy":"system","publishedAt":"2026-12-01T10:00:00Z"}`
 )
 
-type seenRequest struct {
+type policySeenRequest struct {
 	method, path, query, body string
 }
 
 // policyServer answers every request with status and body and records each one.
-func policyServer(t *testing.T, status int, body string) (*httptest.Server, func() []seenRequest) {
+func policyServer(t *testing.T, status int, body string) (*httptest.Server, func() []policySeenRequest) {
 	t.Helper()
 
 	var (
 		mu   sync.Mutex
-		seen []seenRequest
+		seen []policySeenRequest
 	)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 
 		mu.Lock()
-		seen = append(seen, seenRequest{r.Method, r.URL.Path, r.URL.RawQuery, string(raw)})
+		seen = append(seen, policySeenRequest{r.Method, r.URL.Path, r.URL.RawQuery, string(raw)})
 		mu.Unlock()
 
 		w.Header().Set("Content-Type", "application/json")
@@ -57,11 +57,11 @@ func policyServer(t *testing.T, status int, body string) (*httptest.Server, func
 	}))
 	t.Cleanup(srv.Close)
 
-	return srv, func() []seenRequest {
+	return srv, func() []policySeenRequest {
 		mu.Lock()
 		defer mu.Unlock()
 
-		return append([]seenRequest(nil), seen...)
+		return append([]policySeenRequest(nil), seen...)
 	}
 }
 
@@ -82,13 +82,13 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 		name   string
 		status int
 		resp   string
-		want   seenRequest
+		want   policySeenRequest
 		call   func(f *policiesFacade) (any, error)
 		check  func(t *testing.T, got any)
 	}{
 		{
 			name: "create", status: 201, resp: policyBody,
-			want: seenRequest{http.MethodPost, "/v1/policies", "", `{"name":"antifraude","description":"d"}`},
+			want: policySeenRequest{http.MethodPost, "/v1/policies", "", `{"name":"antifraude","description":"d"}`},
 			call: func(f *policiesFacade) (any, error) {
 				return f.Create(ctx, &models.CreatePolicyInput{Name: "antifraude", Description: "d"})
 			},
@@ -102,7 +102,7 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 		},
 		{
 			name: "create without description", status: 201, resp: policyBody,
-			want: seenRequest{http.MethodPost, "/v1/policies", "", `{"name":"antifraude"}`},
+			want: policySeenRequest{http.MethodPost, "/v1/policies", "", `{"name":"antifraude"}`},
 			call: func(f *policiesFacade) (any, error) {
 				return f.Create(ctx, &models.CreatePolicyInput{Name: "antifraude"})
 			},
@@ -110,7 +110,7 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 		{
 			name: "get", status: 200,
 			resp: `{"policyId":"` + policyID + `","name":"antifraude","createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-01T10:00:00Z","workingSet":` + workingSetBody + `}`,
-			want: seenRequest{http.MethodGet, "/v1/policies/" + policyID, "", ""},
+			want: policySeenRequest{http.MethodGet, "/v1/policies/" + policyID, "", ""},
 			call: func(f *policiesFacade) (any, error) { return f.Get(ctx, policyID) },
 			check: func(t *testing.T, got any) {
 				t.Helper()
@@ -123,7 +123,7 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 		},
 		{
 			name: "list", status: 200, resp: `{"items":[` + policyBody + `]}`,
-			want: seenRequest{http.MethodGet, "/v1/policies", "", ""},
+			want: policySeenRequest{http.MethodGet, "/v1/policies", "", ""},
 			call: func(f *policiesFacade) (any, error) { return f.List(ctx) },
 			check: func(t *testing.T, got any) {
 				t.Helper()
@@ -133,19 +133,19 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 		},
 		{
 			name: "update", status: 200, resp: policyBody,
-			want: seenRequest{http.MethodPatch, "/v1/policies/" + policyID, "", `{"name":"renamed","description":"new"}`},
+			want: policySeenRequest{http.MethodPatch, "/v1/policies/" + policyID, "", `{"name":"renamed","description":"new"}`},
 			call: func(f *policiesFacade) (any, error) {
 				return f.Update(ctx, policyID, &models.UpdatePolicyInput{Name: &name, Description: &desc})
 			},
 		},
 		{
 			name: "delete", status: 204, resp: "",
-			want: seenRequest{http.MethodDelete, "/v1/policies/" + policyID, "", ""},
+			want: policySeenRequest{http.MethodDelete, "/v1/policies/" + policyID, "", ""},
 			call: func(f *policiesFacade) (any, error) { return nil, f.Delete(ctx, policyID) },
 		},
 		{
 			name: "set rules", status: 200, resp: workingSetBody,
-			want: seenRequest{http.MethodPut, "/v1/policies/" + policyID + "/rules", "", `{"ruleIds":["` + ruleID + `","` + policyRule2 + `"]}`},
+			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/rules", "", `{"ruleIds":["` + ruleID + `","` + policyRule2 + `"]}`},
 			call: func(f *policiesFacade) (any, error) { return f.SetRules(ctx, policyID, []string{ruleID, policyRule2}) },
 			check: func(t *testing.T, got any) {
 				t.Helper()
@@ -154,22 +154,22 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 		},
 		{
 			name: "set rules nil clears", status: 200, resp: workingSetBody,
-			want: seenRequest{http.MethodPut, "/v1/policies/" + policyID + "/rules", "", `{"ruleIds":[]}`},
+			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/rules", "", `{"ruleIds":[]}`},
 			call: func(f *policiesFacade) (any, error) { return f.SetRules(ctx, policyID, nil) },
 		},
 		{
 			name: "set limits", status: 200, resp: workingSetBody,
-			want: seenRequest{http.MethodPut, "/v1/policies/" + policyID + "/limits", "", `{"limitIds":["` + policyRule2 + `"]}`},
+			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/limits", "", `{"limitIds":["` + policyRule2 + `"]}`},
 			call: func(f *policiesFacade) (any, error) { return f.SetLimits(ctx, policyID, []string{policyRule2}) },
 		},
 		{
 			name: "set limits nil clears", status: 200, resp: workingSetBody,
-			want: seenRequest{http.MethodPut, "/v1/policies/" + policyID + "/limits", "", `{"limitIds":[]}`},
+			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/limits", "", `{"limitIds":[]}`},
 			call: func(f *policiesFacade) (any, error) { return f.SetLimits(ctx, policyID, nil) },
 		},
 		{
 			name: "publish", status: 201, resp: revisionBody,
-			want: seenRequest{http.MethodPost, "/v1/policies/" + policyID + "/publish", "", ""},
+			want: policySeenRequest{http.MethodPost, "/v1/policies/" + policyID + "/publish", "", ""},
 			call: func(f *policiesFacade) (any, error) { return f.Publish(ctx, policyID) },
 			check: func(t *testing.T, got any) {
 				t.Helper()
@@ -183,12 +183,12 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 		},
 		{
 			name: "revert", status: 201, resp: revisionBody,
-			want: seenRequest{http.MethodPost, "/v1/policies/" + policyID + "/revert", "", `{"revision":1}`},
+			want: policySeenRequest{http.MethodPost, "/v1/policies/" + policyID + "/revert", "", `{"revision":1}`},
 			call: func(f *policiesFacade) (any, error) { return f.Revert(ctx, policyID, 1) },
 		},
 		{
 			name: "list revisions", status: 200, resp: `{"items":[` + revisionSummary + `]}`,
-			want: seenRequest{http.MethodGet, "/v1/policies/" + policyID + "/revisions", "", ""},
+			want: policySeenRequest{http.MethodGet, "/v1/policies/" + policyID + "/revisions", "", ""},
 			call: func(f *policiesFacade) (any, error) { return f.ListRevisions(ctx, policyID) },
 			check: func(t *testing.T, got any) {
 				t.Helper()
@@ -200,7 +200,7 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 		},
 		{
 			name: "get revision", status: 200, resp: revisionBody,
-			want: seenRequest{http.MethodGet, "/v1/policies/" + policyID + "/revisions/3", "", ""},
+			want: policySeenRequest{http.MethodGet, "/v1/policies/" + policyID + "/revisions/3", "", ""},
 			call: func(f *policiesFacade) (any, error) { return f.GetRevision(ctx, policyID, 3) },
 		},
 	}
@@ -218,7 +218,7 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 				require.Equal(t, tc.want.path, seen()[0].path)
 				require.Empty(t, seen()[0].body)
 			} else {
-				require.Equal(t, []seenRequest{tc.want}, seen())
+				require.Equal(t, []policySeenRequest{tc.want}, seen())
 			}
 
 			if tc.check != nil {

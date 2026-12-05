@@ -5,7 +5,6 @@ package entities
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
@@ -15,14 +14,9 @@ import (
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
-// policiesFacade is the tracer-plane policies facade (Midaz 4.7.0 and later): a
-// policy groups rules and limits, is edited in a working set and takes effect
-// when a revision is published. It exposes only models.* + *errors.Error.
-//
-// Create, Update, Delete, SetRules and SetLimits carry an X-Idempotency key like
-// the rules writes. Publish and Revert never send one, not even from the
-// context: each adds a revision and the Tracer does not deduplicate them, so
-// the retry layer sends each once.
+// policiesFacade is the Tracer policies facade (Midaz 4.7.0 and later). Publish
+// and Revert never send X-Idempotency, not even from the context: each adds a
+// revision, so the retry layer sends each once.
 type policiesFacade struct {
 	tracer            *gentracer.ClientWithResponses
 	enableIdempotency bool
@@ -66,10 +60,17 @@ func (f *policiesFacade) Get(ctx context.Context, id string) (*models.PolicyDeta
 // List returns the policies not deleted, by name, each with its published
 // revision. The route is not paginated.
 func (f *policiesFacade) List(ctx context.Context) ([]models.Policy, error) {
-	//nolint:bodyclose // listItems drains and closes the body via readRawResponse.
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
 	resp, err := f.tracer.ListPolicies(ctx)
 
-	return listItems[models.Policy]("Policies.List", resp, err)
+	env, err := readOne[struct {
+		Items []models.Policy `json:"items"`
+	}]("Policies.List", resp, err)
+	if err != nil {
+		return nil, err
+	}
+
+	return env.Items, nil
 }
 
 // Update changes a policy's name or description. Neither is part of a revision,
@@ -107,11 +108,7 @@ func (f *policiesFacade) Delete(ctx context.Context, id string) error {
 }
 
 // SetRules replaces the rules of the policy's next revision with ruleIDs, in
-// evaluation order: it adds, removes and reorders in one write. A matching
-// ALLOW ends that source's walk, so a DENY or REVIEW rule placed after it never
-// applies to the source it allows. Each rule must exist and appear once; an
-// empty list removes all rules. Nothing is evaluated differently until the
-// policy is published.
+// evaluation order; nil or empty clears them. Nothing changes until Publish.
 func (f *policiesFacade) SetRules(ctx context.Context, id string, ruleIDs []string) (*models.PolicyWorkingSet, error) {
 	const operation = "Policies.SetRules"
 
@@ -143,12 +140,8 @@ func (f *policiesFacade) SetLimits(ctx context.Context, id string, limitIDs []st
 	})
 }
 
-// Publish snapshots the working set into the policy's next revision, pinning
-// each rule (at its position) and limit at its current version, and makes it
-// the published revision, atomically. A rule or limit's status is read live,
-// never pinned. It is refused with 422 and code 0593 when two bindings of the
-// policy in a ledger cannot be ordered, and with 422 and code 0594 when
-// published policies would hold different versions of one limit.
+// Publish pins the working set as the next revision and makes it the published
+// one. Refused with 422 and code 0593 or 0594 (see docs/mapping/external_apis.md).
 func (f *policiesFacade) Publish(ctx context.Context, id string) (*models.PolicyRevision, error) {
 	const operation = "Policies.Publish"
 
@@ -162,10 +155,8 @@ func (f *policiesFacade) Publish(ctx context.Context, id string) (*models.Policy
 	return readOne[models.PolicyRevision](operation, resp, err)
 }
 
-// Revert publishes a new revision that copies the pins of an earlier one: the
-// published revision only moves forward and the reverted one stays readable. A
-// revert never reactivates an inactive rule or limit. It is refused with 422 and
-// code 0594 when published policies would hold different versions of one limit.
+// Revert publishes a new revision copying the pins of an earlier one; refused
+// with 422 and code 0594 when published policies would hold different limit versions.
 func (f *policiesFacade) Revert(ctx context.Context, id string, revision int64) (*models.PolicyRevision, error) {
 	const operation = "Policies.Revert"
 
@@ -191,10 +182,17 @@ func (f *policiesFacade) ListRevisions(ctx context.Context, id string) ([]models
 		return nil, err
 	}
 
-	//nolint:bodyclose // listItems drains and closes the body via readRawResponse.
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
 	resp, err := f.tracer.ListPolicyRevisions(ctx, id)
 
-	return listItems[models.PolicyRevisionSummary](operation, resp, err)
+	env, err := readOne[struct {
+		Items []models.PolicyRevisionSummary `json:"items"`
+	}](operation, resp, err)
+	if err != nil {
+		return nil, err
+	}
+
+	return env.Items, nil
 }
 
 // GetRevision reads one revision with the rules (version and position) and
@@ -235,26 +233,4 @@ func nonNil(ids []string) []string {
 	}
 
 	return ids
-}
-
-// listItems decodes the {"items":[...]} envelope of an unpaginated tracer list.
-func listItems[T any](operation string, resp *http.Response, err error) ([]T, error) {
-	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
-	httpResp, body, err := readRawResponse(resp, err)
-	if err != nil {
-		return nil, transportErr(operation, err)
-	}
-
-	if err := guardListBody(operation, httpResp.StatusCode, body, httpResp); err != nil {
-		return nil, err
-	}
-
-	var env struct {
-		Items []T `json:"items"`
-	}
-	if err := json.Unmarshal(body, &env); err != nil {
-		return nil, errors.NewResponseDecodeError(operation, httpResp.StatusCode, err)
-	}
-
-	return env.Items, nil
 }

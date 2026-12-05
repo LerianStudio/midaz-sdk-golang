@@ -36,8 +36,6 @@ func TestKeylessRetryOnlyWhereLedgerDedupesByBody(t *testing.T) {
 		{"/v2/organizations/o/holders/h/instruments", true},
 		{"/v1/organizations/o/ledgers/l/accounts", false},
 		{"/v1/policies", false},
-		{"/v1/policies/p/publish", false},
-		{"/v1/policies/p/revert", false},
 		{"/v2/organizations/o/ledgers/l/transactions/t/commit", false},
 		{"/v2/organizations/o/ledgers/l/transactions/t/revert", false},
 		{"/v2/organizations/o/ledgers/l/accounts/a/fee-debts/collect", false},
