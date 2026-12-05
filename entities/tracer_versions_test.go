@@ -1,0 +1,179 @@
+// Copyright 2025 Lerian Studio
+// SPDX-License-Identifier: Elastic-2.0
+
+package entities
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+)
+
+type seenRequest struct{ method, path, query, body string }
+
+func versionServer(t *testing.T, seen *seenRequest, status int, response string) *httptest.Server {
+	t.Helper()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		*seen = seenRequest{r.Method, r.URL.Path, r.URL.RawQuery, string(b)}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(response))
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv
+}
+
+const publishedBody = `{"id":"x","version":3,"policyRevisions":[{"policyId":"p-1","revision":7}]}`
+
+func TestRulesFacade_Publish(t *testing.T) {
+	tests := []struct {
+		name      string
+		opts      *models.PublishVersionOpts
+		wantQuery string
+	}{
+		{"unconditional", nil, ""},
+		{"zero draft version sends nothing", &models.PublishVersionOpts{}, ""},
+		{"reviewed draft version", &models.PublishVersionOpts{DraftVersion: 3}, "draftVersion=3"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var seen seenRequest
+			f := newTestRulesFacade(t, versionServer(t, &seen, http.StatusOK, publishedBody))
+
+			got, err := f.Publish(context.Background(), ruleID, tt.opts)
+			require.NoError(t, err)
+
+			assert.Equal(t, seenRequest{http.MethodPost, "/v1/rules/" + ruleID + "/publish", tt.wantQuery, ""}, seen)
+			assert.Equal(t, &models.PublishedVersion{
+				ID: "x", Version: 3,
+				PolicyRevisions: []models.PolicyRevisionRef{{PolicyID: "p-1", Revision: 7}},
+			}, got)
+		})
+	}
+}
+
+func TestRulesFacade_PublishConflict(t *testing.T) {
+	var seen seenRequest
+	f := newTestRulesFacade(t, versionServer(t, &seen, http.StatusConflict,
+		`{"code":"0603","title":"Conflict","status":409,"detail":"draft changed"}`))
+
+	_, err := f.Publish(context.Background(), ruleID, &models.PublishVersionOpts{DraftVersion: 2})
+	require.Error(t, err)
+	assert.Equal(t, http.StatusConflict, sdkerrors.GetStatusCode(err))
+
+	var apiErr *sdkerrors.Error
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, "0603", apiErr.APICode)
+}
+
+func TestRulesFacade_ListVersions(t *testing.T) {
+	var seen seenRequest
+	f := newTestRulesFacade(t, versionServer(t, &seen, http.StatusOK, `{"items":[
+		{"ruleId":"`+ruleID+`","version":2,"expression":"transaction.amount > 5","action":"REVIEW",
+		 "scopes":[{"scheme":"PIX"}],"createdBy":"user:abc","createdAt":"2026-01-02T00:00:00Z"},
+		{"ruleId":"`+ruleID+`","version":1,"expression":"true","action":"ALLOW","scopes":null,
+		 "createdBy":"system","createdAt":"2026-01-01T00:00:00Z"}]}`))
+
+	got, err := f.ListVersions(context.Background(), ruleID)
+	require.NoError(t, err)
+
+	assert.Equal(t, seenRequest{http.MethodGet, "/v1/rules/" + ruleID + "/versions", "", ""}, seen)
+	require.Len(t, got, 2)
+	assert.Equal(t, int64(2), got[0].Version)
+	assert.Equal(t, "REVIEW", got[0].Action)
+	assert.Equal(t, "user:abc", got[0].CreatedBy)
+	require.Len(t, got[0].Scopes, 1)
+	assert.Equal(t, "PIX", *got[0].Scopes[0].Scheme)
+	assert.Empty(t, got[1].Scopes)
+}
+
+func TestRulesFacade_UpdateDraft(t *testing.T) {
+	tests := []struct {
+		name      string
+		input     *models.UpdateRuleInput
+		wantQuery string
+	}{
+		{"applies at once by default", models.NewUpdateRuleInput().WithAction("DENY"), ""},
+		{"draft", models.NewUpdateRuleInput().WithAction("DENY").AsDraft(), "draft=true"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var seen seenRequest
+			f := newTestRulesFacade(t, versionServer(t, &seen, http.StatusOK,
+				`{"ruleId":"`+ruleID+`","name":"r","expression":"true","action":"DENY","status":"ACTIVE","currentVersion":1,"draftVersion":2,`+
+					`"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}`))
+
+			rule, err := f.Update(context.Background(), ruleID, tt.input)
+			require.NoError(t, err)
+
+			assert.Equal(t, seenRequest{http.MethodPatch, "/v1/rules/" + ruleID, tt.wantQuery, `{"action":"DENY"}`}, seen)
+			assert.Equal(t, int64(1), *rule.CurrentVersion)
+			assert.Equal(t, int64(2), *rule.DraftVersion)
+		})
+	}
+}
+
+func TestLimitsFacade_Publish(t *testing.T) {
+	var seen seenRequest
+	f := newTestLimitsFacade(t, versionServer(t, &seen, http.StatusOK, publishedBody))
+
+	got, err := f.Publish(context.Background(), limitID, &models.PublishVersionOpts{DraftVersion: 5})
+	require.NoError(t, err)
+
+	assert.Equal(t, seenRequest{http.MethodPost, "/v1/limits/" + limitID + "/publish", "draftVersion=5", ""}, seen)
+	assert.Equal(t, int64(3), got.Version)
+	assert.Equal(t, []models.PolicyRevisionRef{{PolicyID: "p-1", Revision: 7}}, got.PolicyRevisions)
+}
+
+func TestLimitsFacade_ListVersions(t *testing.T) {
+	var seen seenRequest
+	f := newTestLimitsFacade(t, versionServer(t, &seen, http.StatusOK, `{"items":[
+		{"limitId":"`+limitID+`","version":2,"limitType":"DAILY","maxAmount":"`+moneyPrecise+`","asset":"USD",
+		 "scopes":[{"scheme":"PIX"}],"activeTimeStart":"08:00","activeTimeEnd":"18:00","resetTime":"09:00",
+		 "createdBy":"api_key:ops","createdAt":"2026-01-02T00:00:00Z"}]}`))
+
+	got, err := f.ListVersions(context.Background(), limitID)
+	require.NoError(t, err)
+
+	assert.Equal(t, seenRequest{http.MethodGet, "/v1/limits/" + limitID + "/versions", "", ""}, seen)
+	require.Len(t, got, 1)
+	assert.Equal(t, moneyPrecise, got[0].MaxAmount.String())
+	assert.Equal(t, "08:00", *got[0].ActiveTimeStart)
+	assert.Equal(t, "09:00", *got[0].ResetTime)
+	assert.Nil(t, got[0].CustomStartDate)
+}
+
+func TestLimitsFacade_UpdateDraft(t *testing.T) {
+	var seen seenRequest
+	f := newTestLimitsFacade(t, versionServer(t, &seen, http.StatusOK, limitJSON(limitID, "ACTIVE", "10")))
+
+	_, err := f.Update(context.Background(), limitID, models.NewUpdateLimitInput().WithName("n").AsDraft())
+	require.NoError(t, err)
+	assert.Equal(t, seenRequest{http.MethodPatch, "/v1/limits/" + limitID, "draft=true", `{"name":"n"}`}, seen)
+}
+
+func TestVersionCalls_RequireID(t *testing.T) {
+	var seen seenRequest
+	srv := versionServer(t, &seen, http.StatusOK, `{}`)
+	rules, limits := newTestRulesFacade(t, srv), newTestLimitsFacade(t, srv)
+
+	_, err := rules.Publish(context.Background(), "", nil)
+	require.Error(t, err)
+	_, err = limits.ListVersions(context.Background(), " ")
+	require.Error(t, err)
+	assert.Empty(t, seen.path)
+}

@@ -65,6 +65,13 @@ type Rule struct {
 	// DeletedAt is set when the rule was soft-deleted.
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 
+	// CurrentVersion is the version evaluation reads (Midaz 4.7.0 and later).
+	CurrentVersion *int64 `json:"currentVersion,omitempty"`
+
+	// DraftVersion is the pending unpublished version, when there is one (Midaz
+	// 4.7.0 and later).
+	DraftVersion *int64 `json:"draftVersion,omitempty"`
+
 	// CreatedAt is the creation timestamp.
 	CreatedAt time.Time `json:"createdAt"`
 
@@ -169,6 +176,11 @@ type UpdateRuleInput struct {
 	Expression  *string  `json:"-"`
 	Action      *string  `json:"-"`
 	Scopes      *[]Scope `json:"-"`
+
+	// Draft writes a change of Expression, Action or Scopes as the rule's draft
+	// version instead of applying it at once (Midaz 4.7.0 and later). It is sent
+	// as the draft query parameter, never in the body.
+	Draft bool `json:"-"`
 }
 
 // NewUpdateRuleInput builds an empty rule update payload.
@@ -227,6 +239,17 @@ func (input *UpdateRuleInput) WithScopes(scopes []Scope) *UpdateRuleInput {
 	}
 
 	input.Scopes = &scopes
+
+	return input
+}
+
+// AsDraft writes the content change as a draft version (Midaz 4.7.0 and later).
+func (input *UpdateRuleInput) AsDraft() *UpdateRuleInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Draft = true
 
 	return input
 }
