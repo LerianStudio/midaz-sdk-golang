@@ -1,5 +1,47 @@
 # Midaz-sdk-golang Changelog
 
+## [6.6.0](https://github.com/LerianStudio/midaz-sdk-golang/releases/tag/v6.6.0)
+
+✨ Features:
+- Ledger list and count date ranges now accept date-time values (RFC3339, `YYYY-MM-DDTHH:MM:SS` and `YYYY-MM-DD HH:MM:SS`) in `StartDate` and `EndDate`, not only `YYYY-MM-DD`. Zoneless values are read as UTC, and transactions `Count` sends a zoneless date-time as RFC3339 with `Z`. (#385, @Ygohr)
+- `pkg/errors` names the ledger codes `0486` and `0511` for pending-transaction lock and already-transitioned errors, with the predicates `IsPendingTransactionLocked` and `IsTransactionAlreadyTransitioned`. (#386, @Ygohr)
+- `pkg/errors` names 18 ledger refusal codes and adds `IsAccountBlocked`, `IsAccountTransactionRestricted`, `IsAccountClosed` and `IsAccountingRouteRefusal`. (#384, @Ygohr)
+- `pkg/errors` names eight more ledger error codes from Midaz `4.2` to `4.6` (for example `0542`, `0567`, `0570`) with one `Is*` predicate each. The `contract/` module now pins `midaz/v4` `v4.6.0`. (#379, @Ygohr)
+- Ledger settings expose the balances retention block (`deletedRetentionDays`) on read, update and create, with the setter `WithBalancesDeletedRetentionDays`. A patch that changes only the retention is no longer refused as empty. (#383, @Ygohr)
+- Ledger settings expose the `crossLedger` block on read, with the setter `WithCrossLedgerEnabled` on update. A patch that sets only this flag is no longer refused as empty. (#339, @Ygohr)
+- Transaction routes on `/v2` accept operation route links as objects with `id`, `alias` and `optional`, through `TransactionRouteLink` and `WithOperationRouteLinks`, and return the alias of each link. (#382, @Ygohr)
+- Transaction routes on `/v2` support `alias` and `optionalOperationRoutes` on read, create and update, plus an `alias` list filter. `/v1` refuses these items locally with an error pointing at the `/v2` method. (#371, @Ygohr)
+- Operation routes expose the `block`, `unblock` and `crossLedger` accounting actions on read, create and update, on `/v1` and `/v2`. (#340, @Ygohr)
+- The Tracer facade is aligned with Tracer `4.6.0`:
+  - Validation records expose the new decision fields.
+  - `Scope.Scheme` and `Limit.ResetTime` are read.
+  - Rules, limits, validations and audit events can be filtered by `Scheme`, and validations by `TransactionID`.
+  - `Validations.ListReservations` is new, and `Reservations` is marked deprecated with no behavior change.
+
+  (#380, @Ygohr)
+- Fee packages expose `rounding` on read, create and update. Billing packages expose `timezone` and `accounting`, and billing calculation results expose `timezone`. The fee package and billing package listings now send `SortDirection` as `sort_order`. (#378, @Ygohr)
+- Account operation lists accept a `SortBy` key (`id` or `created_at`), validated locally. Instrument lists accept six new filters: banking details account, branch and IBAN, regulatory participant document, and related party document and role. (#377, @Ygohr)
+- `V1` and `V2` gain ledger dashboard reads for assets, metrics and volume, with a `DashboardWindow` option for the period. (#374, @Ygohr)
+- `V1` and `V2` balances gain `GetBalanceTotals`, which returns the available and on-hold totals and the count for a balance key and asset code. (#370, @Ygohr)
+- `V2.Accounts` gains `Close` and `CreateBlockExceptions`, so an account can be closed and block exception identifiers can be obtained. (#367, @Ygohr)
+- `/v2` transactions now return the list of evaluated fees in `Fees`, including for fee estimates, instead of dropping it. (#363, @Ygohr)
+- New public models for service fee charges, maintenance billing charges and fee debts. They are not yet called by any facade. (#358, @Ygohr)
+- `/v2` transaction create accepts `Scheme`, `SubType`, `RouteAlias`, `OperationRouteAlias` and `AccountBlockExceptionID`, with matching read fields and local validation. The parent-transaction filter is now sent on the `/v2` list. (#357, @Ygohr)
+- `V2.Transactions` can create cross-ledger direct and hold transactions with `CreateDirectCrossLedger` and `CreateHoldCrossLedger`, which return the atomic group. (#341, @Ygohr)
+- A new actor relay option (`midaz.WithActorRelay`, `config.WithActorRelay`) sends the partner's bearer token in `X-Lerian-Actor` on Ledger requests. A new classifier tells a partner refusal apart from a refusal of the plugin's own credential. (#343, @Ygohr)
+- `AccessManager` accepts an optional `CredentialSource` that resolves the credential from each request's context, so one client can serve many credential sets. With a source set, no token exchange happens at construction, and a concurrent 401 burst from two credentials no longer mixes their tokens. (#336, @fredcamaral)
+
+🔄 Behavior changes:
+- Facade calls that cannot reach Midaz now return a network error (`IsNetworkError`, status 503) or a timeout error (`IsTimeoutError`, status 504) instead of an internal error. Callers that checked `IsInternalError` for these failures should switch to the new classification. The cause stays reachable through `errors.Is`, and `Retryable()` and the number of attempts are unchanged. (#342, @Ygohr)
+- Every facade request now carries the caller's W3C trace context (`traceparent`, `tracestate`, `baggage`) through the OpenTelemetry global propagator. Nothing is added when no propagator is installed. (#338, @fredcamaral)
+
+🧰 Maintenance:
+- Maintenance covers the vendored ledger spec and generated client, which now take their schemas from Midaz `v4.6.0`, and the account plan assignment contract slice. It also adds a docs/godoc drift check to `make verify-sdk`, moves CI jobs onto the organization runner variables (including `PUBLIC_RUNNERS` for this public repository), and promotes `develop` to `main` for Midaz `4.6.0`. (#349, #344, #381, #334, #335, @Ygohr, @bedatty, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/midaz-sdk-golang/compare/v6.5.4...v6.6.0)
+
+---
+
 ## [6.5.4](https://github.com/LerianStudio/midaz-sdk-golang/releases/tag/v6.5.4)
 
 Features:
