@@ -2856,6 +2856,7 @@ type StatusRequestCode string
 // TracerSettings defines model for TracerSettings.
 type TracerSettings struct {
 	FailPosture string `json:"failPosture"`
+	Flow        string `json:"flow"`
 	Mode        string `json:"mode"`
 	TimeoutMs   int64  `json:"timeoutMs"`
 }
@@ -2863,6 +2864,7 @@ type TracerSettings struct {
 // TracerSettingsInput defines model for TracerSettingsInput.
 type TracerSettingsInput struct {
 	FailPosture *string `json:"failPosture,omitempty"`
+	Flow        *string `json:"flow,omitempty"`
 	Mode        *string `json:"mode,omitempty"`
 	TimeoutMs   *int64  `json:"timeoutMs,omitempty"`
 }
@@ -2916,6 +2918,15 @@ type TransactionInput struct {
 	RouteId                  *openapi_types.UUID     `json:"routeId,omitempty"`
 	Send                     Send                    `json:"send"`
 	TransactionDate          *time.Time              `json:"transactionDate,omitempty"`
+}
+
+// TransactionReversalV2 defines model for TransactionReversalV2.
+type TransactionReversalV2 struct {
+	// ReversalTransactionId The reversal's transaction ID. Present whenever reverted is true.
+	ReversalTransactionId *openapi_types.UUID `json:"reversalTransactionId,omitempty"`
+
+	// Reverted Whether a reversal of the transaction exists, whether or not the transaction lists have caught up with it. True exactly when reverting it again would be refused as already reverted.
+	Reverted bool `json:"reverted"`
 }
 
 // TransactionRoute defines model for TransactionRoute.
@@ -3291,6 +3302,9 @@ type ListAccountTypesParams struct {
 
 // ListAccountsParams defines parameters for ListAccounts.
 type ListAccountsParams struct {
+	// Ids Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+	Ids *[]string `form:"ids,omitempty" json:"ids,omitempty"`
+
 	// Metadata Filter accounts by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
 	Metadata *string `form:"metadata,omitempty" json:"metadata,omitempty"`
 
@@ -3645,7 +3659,7 @@ type CreateTransactionBlockParams struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -3654,7 +3668,7 @@ type CreateTransactionInflowParams struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -3663,7 +3677,7 @@ type CreateTransactionJSONParams struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -3687,7 +3701,7 @@ type CreateTransactionOutflowParams struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -3696,7 +3710,7 @@ type CreateTransactionUnblockParams struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -3969,6 +3983,9 @@ type ListAccountTypesV2Params struct {
 
 // ListAccountsV2Params defines parameters for ListAccountsV2.
 type ListAccountsV2Params struct {
+	// Ids Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+	Ids *[]string `form:"ids,omitempty" json:"ids,omitempty"`
+
 	// Metadata Filter accounts by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
 	Metadata *string `form:"metadata,omitempty" json:"metadata,omitempty"`
 
@@ -4533,7 +4550,7 @@ type CreateTransactionBlockV2Params struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -4542,7 +4559,7 @@ type CreateTransactionDirectV2Params struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -4556,7 +4573,7 @@ type CreateTransactionHoldV2Params struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -4570,7 +4587,7 @@ type CreateTransactionUnblockV2Params struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -6316,6 +6333,9 @@ type ClientInterface interface {
 	UpdateOperationV2WithBody(ctx context.Context, organizationId string, ledgerId string, transactionId string, operationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateOperationV2(ctx context.Context, organizationId string, ledgerId string, transactionId string, operationId string, body UpdateOperationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTransactionReversalV2 request
+	GetTransactionReversalV2(ctx context.Context, organizationId string, ledgerId string, transactionId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RevertTransactionV2WithBody request with any body
 	RevertTransactionV2WithBody(ctx context.Context, organizationId string, ledgerId string, transactionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -9928,6 +9948,18 @@ func (c *Client) UpdateOperationV2(ctx context.Context, organizationId string, l
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetTransactionReversalV2(ctx context.Context, organizationId string, ledgerId string, transactionId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTransactionReversalV2Request(c.Server, organizationId, ledgerId, transactionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) RevertTransactionV2WithBody(ctx context.Context, organizationId string, ledgerId string, transactionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevertTransactionV2RequestWithBody(c.Server, organizationId, ledgerId, transactionId, contentType, body)
 	if err != nil {
@@ -11410,6 +11442,18 @@ func NewListAccountsRequest(server string, organizationId string, ledgerId strin
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Ids != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "ids", *params.Ids, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.Metadata != nil {
 
@@ -19403,6 +19447,18 @@ func NewListAccountsV2Request(server string, organizationId string, ledgerId str
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Ids != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "ids", *params.Ids, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Metadata != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "metadata", *params.Metadata, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -25741,6 +25797,54 @@ func NewUpdateOperationV2RequestWithBody(server string, organizationId string, l
 	return req, nil
 }
 
+// NewGetTransactionReversalV2Request generates requests for GetTransactionReversalV2
+func NewGetTransactionReversalV2Request(server string, organizationId string, ledgerId string, transactionId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ledger_id", ledgerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "transaction_id", transactionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/ledgers/%s/transactions/%s/reversal", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRevertTransactionV2Request calls the generic RevertTransactionV2 builder with application/json body
 func NewRevertTransactionV2Request(server string, organizationId string, ledgerId string, transactionId string, body RevertTransactionV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -27880,6 +27984,9 @@ type ClientWithResponsesInterface interface {
 	UpdateOperationV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, transactionId string, operationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOperationV2Resp, error)
 
 	UpdateOperationV2WithResponse(ctx context.Context, organizationId string, ledgerId string, transactionId string, operationId string, body UpdateOperationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOperationV2Resp, error)
+
+	// GetTransactionReversalV2WithResponse request
+	GetTransactionReversalV2WithResponse(ctx context.Context, organizationId string, ledgerId string, transactionId string, reqEditors ...RequestEditorFn) (*GetTransactionReversalV2Resp, error)
 
 	// RevertTransactionV2WithBodyWithResponse request with any body
 	RevertTransactionV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, transactionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevertTransactionV2Resp, error)
@@ -35147,6 +35254,39 @@ func (r UpdateOperationV2Resp) ContentType() string {
 	return ""
 }
 
+type GetTransactionReversalV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *TransactionReversalV2
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTransactionReversalV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTransactionReversalV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTransactionReversalV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RevertTransactionV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -38379,6 +38519,15 @@ func (c *ClientWithResponses) UpdateOperationV2WithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseUpdateOperationV2Resp(rsp)
+}
+
+// GetTransactionReversalV2WithResponse request returning *GetTransactionReversalV2Resp
+func (c *ClientWithResponses) GetTransactionReversalV2WithResponse(ctx context.Context, organizationId string, ledgerId string, transactionId string, reqEditors ...RequestEditorFn) (*GetTransactionReversalV2Resp, error) {
+	rsp, err := c.GetTransactionReversalV2(ctx, organizationId, ledgerId, transactionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTransactionReversalV2Resp(rsp)
 }
 
 // RevertTransactionV2WithBodyWithResponse request with arbitrary body returning *RevertTransactionV2Resp
@@ -48377,6 +48526,53 @@ func ParseUpdateOperationV2Resp(rsp *http.Response) (*UpdateOperationV2Resp, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Operation
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTransactionReversalV2Resp parses an HTTP response from a GetTransactionReversalV2WithResponse call
+func ParseGetTransactionReversalV2Resp(rsp *http.Response) (*GetTransactionReversalV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTransactionReversalV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionReversalV2
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

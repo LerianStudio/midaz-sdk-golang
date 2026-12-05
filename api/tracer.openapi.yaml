@@ -127,6 +127,71 @@ components:
         - resourceType
         - actor
       type: object
+    BindingListResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/BindingResponse"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    BindingResponse:
+      additionalProperties: false
+      properties:
+        bindingId:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        ledgerId:
+          type: string
+        limitsAction:
+          enum:
+            - ENFORCE
+            - ADVISORY
+            - AUDIT
+            - "OFF"
+            - INHERIT
+          type: string
+        policyId:
+          type: string
+        position:
+          format: int64
+          type: integer
+        rulesAction:
+          enum:
+            - ENFORCE
+            - ADVISORY
+            - AUDIT
+            - "OFF"
+            - INHERIT
+          type: string
+        selector:
+          $ref: "#/components/schemas/BindingSelector"
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - bindingId
+        - ledgerId
+        - policyId
+        - position
+        - selector
+        - rulesAction
+        - limitsAction
+        - createdAt
+        - updatedAt
+      type: object
+    BindingSelector:
+      additionalProperties: false
+      properties:
+        scheme:
+          type: string
+      type: object
     ControlEvaluation:
       additionalProperties: false
       properties:
@@ -152,7 +217,7 @@ components:
             - REFUSE
           type: string
         instruction:
-          description: "What the caller does with the verdict: ENFORCE, ADVISORY, AUDIT or OFF."
+          description: "What the caller does with the verdict: ENFORCE, ADVISORY, AUDIT or OFF. An OFF binding under the ENFORCE fallback is applied and reported as AUDIT."
           examples:
             - ENFORCE
           type: string
@@ -167,6 +232,47 @@ components:
         - instruction
         - decidedBy
         - effect
+      type: object
+    CreateBindingRequest:
+      additionalProperties: false
+      properties:
+        ledgerId:
+          description: Ledger whose transactions the binding applies to.
+          type: string
+        limitsAction:
+          description: Instruction for the policy's limits; INHERIT leaves it to the next binding or the fallback.
+          enum:
+            - ENFORCE
+            - ADVISORY
+            - AUDIT
+            - "OFF"
+            - INHERIT
+          type: string
+        policyId:
+          description: Policy the binding instructs.
+          type: string
+        position:
+          description: Order among the policy's bindings in the ledger, 1 first; omitted or 0 appends.
+          format: int64
+          type: integer
+        rulesAction:
+          description: Instruction for the policy's rules; INHERIT leaves it to the next binding or the fallback.
+          enum:
+            - ENFORCE
+            - ADVISORY
+            - AUDIT
+            - "OFF"
+            - INHERIT
+          type: string
+        selector:
+          $ref: "#/components/schemas/BindingSelector"
+          description: Scheme the binding matches, compared without case; {} matches every transaction of the ledger. Any key other than scheme is refused.
+      required:
+        - ledgerId
+        - policyId
+        - selector
+        - rulesAction
+        - limitsAction
       type: object
     CreateLimitInput:
       additionalProperties: true
@@ -233,6 +339,20 @@ components:
         - asset
         - scopes
       type: object
+    CreatePolicyRequest:
+      additionalProperties: false
+      properties:
+        description:
+          description: Free text.
+          type: string
+        name:
+          description: Unique among the policies not deleted; 1..255 characters.
+          examples:
+            - antifraude
+          type: string
+      required:
+        - name
+      type: object
     CreateRuleInput:
       additionalProperties: true
       properties:
@@ -249,7 +369,7 @@ components:
           maxLength: 1000
           type: string
         expression:
-          description: CEL expression, 1 to 5000 characters.
+          description: CEL expression, 1 to 5000 characters, written on the transaction projection (transaction, operations, source, destinations).
           maxLength: 5000
           minLength: 1
           type: string
@@ -439,6 +559,75 @@ components:
         - windowEnd
         - updatedAt
       type: object
+    EffectiveBindingsResponse:
+      additionalProperties: false
+      properties:
+        fallbackMode:
+          enum:
+            - ENFORCE
+            - ADVISORY
+          type: string
+        ledgerId:
+          type: string
+        policies:
+          items:
+            $ref: "#/components/schemas/EffectivePolicyResponse"
+          type:
+            - array
+            - "null"
+      required:
+        - ledgerId
+        - policies
+      type: object
+    EffectiveControl:
+      additionalProperties: false
+      properties:
+        action:
+          description: Instruction; LEDGER_FALLBACK when no binding decides the control and no fallback_mode was given. An OFF binding shows AUDIT with fallback_mode=ENFORCE; without fallback_mode it shows OFF, which an enforce ledger runs as AUDIT.
+          enum:
+            - ENFORCE
+            - ADVISORY
+            - AUDIT
+            - "OFF"
+            - LEDGER_FALLBACK
+          type: string
+        bindingId:
+          description: Binding that decided the control.
+          type: string
+        bindingPosition:
+          format: int64
+          type: integer
+        source:
+          description: BINDING when a binding decided the control, FALLBACK otherwise.
+          enum:
+            - BINDING
+            - FALLBACK
+          type: string
+      required:
+        - action
+        - source
+      type: object
+    EffectivePolicyResponse:
+      additionalProperties: false
+      properties:
+        limits:
+          $ref: "#/components/schemas/EffectiveControl"
+        policyId:
+          type: string
+        policyName:
+          type: string
+        publishedRevision:
+          format: int64
+          type: integer
+        rules:
+          $ref: "#/components/schemas/EffectiveControl"
+      required:
+        - policyId
+        - policyName
+        - publishedRevision
+        - rules
+        - limits
+      type: object
     Error:
       additionalProperties: true
       properties:
@@ -572,6 +761,11 @@ components:
             - "2021-01-01T00:00:00Z"
           format: date-time
           type: string
+        currentVersion:
+          examples:
+            - 1
+          format: int64
+          type: integer
         customEndDate:
           examples:
             - "2021-12-31T23:59:59Z"
@@ -591,6 +785,11 @@ components:
           examples:
             - Caps daily USD outflows for retail accounts
           type: string
+        draftVersion:
+          examples:
+            - 2
+          format: int64
+          type: integer
         limitId:
           examples:
             - 00000000-0000-0000-0000-000000000000
@@ -689,6 +888,66 @@ components:
         - attemptedAmount
         - exceeded
       type: object
+    LimitVersionResponse:
+      additionalProperties: false
+      properties:
+        activeTimeEnd:
+          type: string
+        activeTimeStart:
+          type: string
+        asset:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          description: "Who wrote the version: user:<sub>, api_key:<label>, or system."
+          type: string
+        customEndDate:
+          format: date-time
+          type: string
+        customStartDate:
+          format: date-time
+          type: string
+        limitId:
+          type: string
+        limitType:
+          type: string
+        maxAmount:
+          type: string
+        resetTime:
+          type: string
+        scopes:
+          items:
+            $ref: "#/components/schemas/Scope"
+          type:
+            - array
+            - "null"
+        version:
+          format: int64
+          type: integer
+      required:
+        - limitId
+        - version
+        - limitType
+        - maxAmount
+        - asset
+        - scopes
+        - createdBy
+        - createdAt
+      type: object
+    LimitVersionsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/LimitVersionResponse"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
     ListAuditEventsResponse:
       additionalProperties: false
       properties:
@@ -757,10 +1016,12 @@ components:
       additionalProperties: false
       properties:
         hasMore:
+          description: True exactly when nextCursor is present.
           examples:
             - true
           type: boolean
         nextCursor:
+          description: Cursor of the next page. Absent only at the end of the list; a page with fewer rows than limit, or none, can carry it.
           examples:
             - eyJpZCI6IjAxOTI4In0=
           type: string
@@ -800,6 +1061,63 @@ components:
       required:
         - merchantId
       type: object
+    PinnedLimitResponse:
+      additionalProperties: false
+      properties:
+        limitId:
+          type: string
+        version:
+          format: int64
+          type: integer
+      required:
+        - limitId
+        - version
+      type: object
+    PinnedRuleResponse:
+      additionalProperties: false
+      properties:
+        position:
+          format: int64
+          type: integer
+        ruleId:
+          type: string
+        version:
+          format: int64
+          type: integer
+      required:
+        - ruleId
+        - version
+        - position
+      type: object
+    PolicyDetailResponse:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        description:
+          type: string
+        name:
+          type: string
+        policyId:
+          type: string
+        publishedRevision:
+          description: Revision evaluation reads; omitted until the first publication.
+          format: int64
+          type: integer
+        updatedAt:
+          format: date-time
+          type: string
+        workingSet:
+          $ref: "#/components/schemas/WorkingSetResponse"
+          description: "Unpublished edit: publishing pins each item at its current version."
+      required:
+        - workingSet
+        - policyId
+        - name
+        - createdAt
+        - updatedAt
+      type: object
     PolicyEvaluation:
       additionalProperties: false
       properties:
@@ -822,6 +1140,129 @@ components:
         - revision
         - controls
       type: object
+    PolicyListResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PolicyResponse"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    PolicyResponse:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        description:
+          type: string
+        name:
+          type: string
+        policyId:
+          type: string
+        publishedRevision:
+          description: Revision evaluation reads; omitted until the first publication.
+          format: int64
+          type: integer
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - policyId
+        - name
+        - createdAt
+        - updatedAt
+      type: object
+    PolicyRevisionListResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PolicyRevisionSummary"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    PolicyRevisionRef:
+      additionalProperties: false
+      properties:
+        policyId:
+          description: Policy that got the revision.
+          type: string
+        revision:
+          description: Revision number, now the policy's published revision.
+          format: int64
+          type: integer
+      required:
+        - policyId
+        - revision
+      type: object
+    PolicyRevisionResponse:
+      additionalProperties: false
+      properties:
+        limits:
+          items:
+            $ref: "#/components/schemas/PinnedLimitResponse"
+          type:
+            - array
+            - "null"
+        policyId:
+          type: string
+        publishedAt:
+          format: date-time
+          type: string
+        publishedBy:
+          description: user:<sub> under Access Manager, api_key:<label> with the API key, or system.
+          type: string
+        revertedFrom:
+          description: Revision a revert copied the pins from.
+          format: int64
+          type: integer
+        revision:
+          format: int64
+          type: integer
+        rules:
+          items:
+            $ref: "#/components/schemas/PinnedRuleResponse"
+          type:
+            - array
+            - "null"
+      required:
+        - policyId
+        - revision
+        - publishedBy
+        - publishedAt
+        - rules
+        - limits
+      type: object
+    PolicyRevisionSummary:
+      additionalProperties: false
+      properties:
+        policyId:
+          type: string
+        publishedAt:
+          format: date-time
+          type: string
+        publishedBy:
+          type: string
+        revertedFrom:
+          format: int64
+          type: integer
+        revision:
+          format: int64
+          type: integer
+      required:
+        - policyId
+        - revision
+        - publishedBy
+        - publishedAt
+      type: object
     PortfolioContext:
       additionalProperties: false
       properties:
@@ -839,6 +1280,47 @@ components:
           type: string
       required:
         - portfolioId
+      type: object
+    PublishedVersionResponse:
+      additionalProperties: false
+      properties:
+        id:
+          description: Rule or limit whose draft was published.
+          type: string
+        policyRevisions:
+          description: One new revision per published policy that contains the rule or limit, pinning the new version.
+          items:
+            $ref: "#/components/schemas/PolicyRevisionRef"
+          type:
+            - array
+            - "null"
+        version:
+          description: Version now current.
+          format: int64
+          type: integer
+      required:
+        - id
+        - version
+        - policyRevisions
+      type: object
+    ReorderBindingsRequest:
+      additionalProperties: false
+      properties:
+        bindingIds:
+          description: Every binding of the policy in the ledger, once each; they take positions 1..n in this order.
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        ledgerId:
+          type: string
+        policyId:
+          type: string
+      required:
+        - ledgerId
+        - policyId
+        - bindingIds
       type: object
     Reservation:
       additionalProperties: false
@@ -898,6 +1380,18 @@ components:
         - reservationExpiresAt
         - createdAt
       type: object
+    RevertPolicyRequest:
+      additionalProperties: false
+      properties:
+        revision:
+          description: Earlier revision whose pins the new revision copies.
+          examples:
+            - 2
+          format: int64
+          type: integer
+      required:
+        - revision
+      type: object
     Rule:
       additionalProperties: false
       properties:
@@ -915,6 +1409,11 @@ components:
             - "2021-01-01T00:00:00Z"
           format: date-time
           type: string
+        currentVersion:
+          examples:
+            - 1
+          format: int64
+          type: integer
         deactivatedAt:
           examples:
             - "2021-01-01T00:00:00Z"
@@ -929,9 +1428,14 @@ components:
           examples:
             - Denies transactions over $1000 from checking accounts
           type: string
+        draftVersion:
+          examples:
+            - 2
+          format: int64
+          type: integer
         expression:
           examples:
-            - transaction.amount > 1000 && account.type == 'checking'
+            - transaction.amount > 1000 && source.account.type == 'checking'
           type: string
         name:
           examples:
@@ -967,6 +1471,55 @@ components:
         - status
         - createdAt
         - updatedAt
+      type: object
+    RuleVersionResponse:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - ALLOW
+            - DENY
+            - REVIEW
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        createdBy:
+          description: "Who wrote the version: user:<sub>, api_key:<label>, or system."
+          type: string
+        expression:
+          type: string
+        ruleId:
+          type: string
+        scopes:
+          items:
+            $ref: "#/components/schemas/Scope"
+          type:
+            - array
+            - "null"
+        version:
+          format: int64
+          type: integer
+      required:
+        - ruleId
+        - version
+        - expression
+        - action
+        - scopes
+        - createdBy
+        - createdAt
+      type: object
+    RuleVersionsResponse:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/RuleVersionResponse"
+          type:
+            - array
+            - "null"
+      required:
+        - items
       type: object
     Scope:
       additionalProperties: false
@@ -1025,6 +1578,28 @@ components:
           type: string
       required:
         - segmentId
+      type: object
+    SetPolicyLimitsRequest:
+      additionalProperties: false
+      properties:
+        limitIds:
+          description: Every limit of the policy's next revision. An empty list removes all limits.
+          items:
+            type: string
+          type: array
+      required:
+        - limitIds
+      type: object
+    SetPolicyRulesRequest:
+      additionalProperties: false
+      properties:
+        ruleIds:
+          description: Every rule of the policy's next revision, in evaluation order (each source's walk ends at the first rule that matches it). An empty list removes all rules.
+          items:
+            type: string
+          type: array
+      required:
+        - ruleIds
       type: object
     TopRule:
       additionalProperties: false
@@ -1237,6 +1812,33 @@ components:
         - title
         - message
       type: object
+    UpdateBindingRequest:
+      additionalProperties: false
+      properties:
+        limitsAction:
+          enum:
+            - ENFORCE
+            - ADVISORY
+            - AUDIT
+            - "OFF"
+            - INHERIT
+          type: string
+        position:
+          description: New position; a position another binding holds is refused (use PUT /bindings/order to swap).
+          format: int64
+          type: integer
+        rulesAction:
+          enum:
+            - ENFORCE
+            - ADVISORY
+            - AUDIT
+            - "OFF"
+            - INHERIT
+          type: string
+        selector:
+          $ref: "#/components/schemas/BindingSelector"
+          description: "Replaces the whole selector: {\"scheme\": ...} or {} for every transaction of the ledger. Any key other than scheme is refused."
+      type: object
     UpdateLimitInput:
       additionalProperties: true
       properties:
@@ -1282,6 +1884,16 @@ components:
             $ref: "#/components/schemas/Scope"
           type: array
       type: object
+    UpdatePolicyRequest:
+      additionalProperties: false
+      properties:
+        description:
+          description: New description; omitted keeps it.
+          type: string
+        name:
+          description: New name; omitted keeps it.
+          type: string
+      type: object
     UpdateRuleInput:
       additionalProperties: true
       properties:
@@ -1298,7 +1910,7 @@ components:
           maxLength: 1000
           type: string
         expression:
-          description: CEL expression, 1 to 5000 characters. Editable only while the rule is in DRAFT status.
+          description: CEL expression, 1 to 5000 characters, written on the transaction projection (transaction, operations, source, destinations). Editable only while the rule is in DRAFT status.
           maxLength: 5000
           minLength: 1
           type: string
@@ -1359,63 +1971,180 @@ components:
         - utilizationPercent
         - nearLimit
       type: object
-    ValidationRequest:
-      additionalProperties: true
+    ValidationQueryAccount:
+      additionalProperties: false
       properties:
-        account:
-          $ref: "#/components/schemas/AccountContext"
-        amount:
-          examples:
-            - "100.00"
+        alias:
           type: string
-        asset:
-          examples:
-            - USD
+        id:
+          format: uuid
           type: string
-        merchant:
-          $ref: "#/components/schemas/MerchantContext"
         metadata:
           additionalProperties: {}
           type: object
         portfolio:
           $ref: "#/components/schemas/PortfolioContext"
+        segment:
+          $ref: "#/components/schemas/SegmentContext"
+        status:
+          maxLength: 50
+          type: string
+        type:
+          maxLength: 256
+          type: string
+      type: object
+    ValidationQueryBody:
+      additionalProperties: false
+      properties:
+        account:
+          $ref: "#/components/schemas/AccountContext"
+          description: "Draft shape. Required in it: the source account."
+        amount:
+          description: Draft shape. Required in it.
+          type: string
+        asset:
+          description: Draft shape. Required in it.
+          type: string
+        checks:
+          description: "What to evaluate: rules, limits or both. Absent evaluates both; the deprecated rules-only route accepts only [rules]."
+          items:
+            enum:
+              - rules
+              - limits
+            type: string
+          type:
+            - array
+            - "null"
+        ledgerId:
+          description: The ledger the transaction belongs to. With published policies, the ledger's bindings set each control's instruction (ENFORCE when no binding decides); without it, every published policy runs at ENFORCE. Before any policy is published it is only recorded and echoed, and every active rule and limit applies.
+          format: uuid
+          type: string
+        merchant:
+          $ref: "#/components/schemas/MerchantContext"
+          description: Draft shape.
+        metadata:
+          additionalProperties: {}
+          description: Draft shape.
+          type: object
+        operations:
+          description: "Full projection shape: one entry per leg, sources and destinations. Required in it, with at least one source whose account id is set; at most 10000 entries."
+          items:
+            $ref: "#/components/schemas/ValidationQueryOperation"
+          type:
+            - array
+            - "null"
+        portfolio:
+          $ref: "#/components/schemas/PortfolioContext"
+          description: Draft shape.
         requestId:
-          examples:
-            - 00000000-0000-0000-0000-000000000000
+          description: Idempotency key of the consultation. Required in both shapes.
           format: uuid
           type: string
         scheme:
-          description: "Payment scheme, required unless the deprecated transactionType is sent: 1 to 50 characters of A-Z, 0-9, _ or - after trimming and upper-casing."
+          description: Draft shape.
           examples:
             - PIX
           maxLength: 50
           type: string
         segment:
           $ref: "#/components/schemas/SegmentContext"
+          description: Draft shape.
         subType:
-          description: Sub type, at most 50 bytes after trimming; stored lower-cased and matched case-insensitively.
-          examples:
-            - purchase
+          description: Draft shape.
           maxLength: 50
           type: string
+        transaction:
+          $ref: "#/components/schemas/ValidationQueryTransaction"
+          description: Full projection shape. Required in it.
         transactionTimestamp:
-          examples:
-            - "2021-01-01T00:00:00Z"
+          description: Draft shape. Required in it.
           format: date-time
           type: string
         transactionType:
-          deprecated: true
-          description: "Deprecated: use scheme. Same value under its former name; when both are sent they must match."
+          description: Draft shape. Deprecated name of scheme.
           examples:
             - PIX
           maxLength: 50
           type: string
+        unavailableFields:
+          description: "Full projection shape: projection paths the caller tried to read and could not (transaction.description, operations[N].account.segment, ...). A named path must not also be set."
+          items:
+            type: string
+          type:
+            - array
+            - "null"
       required:
         - requestId
+      type: object
+    ValidationQueryOperation:
+      additionalProperties: false
+      properties:
+        account:
+          $ref: "#/components/schemas/ValidationQueryAccount"
+        amount:
+          description: The amount moving on this leg, not negative. Optional for a single source; required on every source when there are several.
+          type: string
+        direction:
+          description: source debits the account, destination credits it. Required.
+          enum:
+            - source
+            - destination
+          type: string
+      required:
+        - direction
+        - account
+      type: object
+    ValidationQueryTransaction:
+      additionalProperties: false
+      properties:
+        amount:
+          description: The whole transaction's amount, positive. Required.
+          examples:
+            - "100.00"
+          type: string
+        asset:
+          description: Upper-case asset code. Required.
+          examples:
+            - BRL
+          type: string
+        description:
+          description: Optional. Read by rules; never recorded in the validation trail.
+          type: string
+        id:
+          description: The transaction id, when the caller has one. Optional.
+          format: uuid
+          type: string
+        merchant:
+          $ref: "#/components/schemas/MerchantContext"
+          description: Optional.
+        metadata:
+          additionalProperties: {}
+          description: "Flat metadata: string, boolean or number values. Optional."
+          type: object
+        route:
+          description: Optional.
+          type: string
+        scheme:
+          description: "The payment scheme: 1 to 50 characters of A-Z, 0-9, _ or - after trimming and upper-casing. Required."
+          examples:
+            - PIX
+          maxLength: 50
+          type: string
+        subType:
+          description: Trimmed and lower-cased. Optional.
+          examples:
+            - p2p
+          maxLength: 50
+          type: string
+        timestamp:
+          description: When the transaction happened, within the same window transactionTimestamp accepts. Required.
+          format: date-time
+          type: string
+      required:
+        - scheme
         - amount
         - asset
-        - transactionTimestamp
-        - account
+        - timestamp
       type: object
     ValidationReservations:
       additionalProperties: false
@@ -1431,6 +2160,9 @@ components:
     ValidationResponse:
       additionalProperties: false
       properties:
+        conclusive:
+          description: "True when every rule evaluated reached a result; false when at least one rule depended on a field the request does not carry and was left out of the decision (see inconclusiveRuleIds). Absent when no rule was evaluated (checks: [limits]), on a replay of a verdict stored before this field existed, and on a repeat of the requestId answered from the stored record once the stored response is gone, 24 hours after the first answer: that record keeps the decision and the matched and evaluated rules, not this field, inconclusiveRuleIds, missingFields, unavailableFields or ledgerId. Absent therefore does not mean conclusive."
+          type: boolean
         decision:
           examples:
             - ALLOW
@@ -1447,6 +2179,23 @@ components:
           type:
             - array
             - "null"
+        inconclusiveRuleIds:
+          description: Rules left out of the decision because they depended on a field the request does not carry or the caller could not read. decision and matchedRuleIds reflect only the conclusive rules. Empty when conclusive is absent.
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        instructionSource:
+          description: BINDING when every control's instruction came from a binding of the request's ledgerId, FALLBACK when any control took ENFORCE because no binding decided it (always without a ledgerId). Absent before any policy is published.
+          enum:
+            - BINDING
+            - FALLBACK
+          type: string
+        ledgerId:
+          description: The ledgerId the request named, echoed. Absent when the request named none, and on a repeat answered from the stored record (see conclusive).
+          format: uuid
+          type: string
         limitUsageDetails:
           description: Usage of every limit checked. Empty for a request a partner made.
           items:
@@ -1458,6 +2207,20 @@ components:
           items:
             format: uuid
             type: string
+          type:
+            - array
+            - "null"
+        missingFields:
+          description: Projection paths the inconclusive rules depended on that the request does not carry, for example operations[0].account.segment or destinations. Empty when conclusive is absent.
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        policies:
+          description: Every published policy evaluated, with the verdict, instruction, binding and effect of its RULES and LIMITS controls. Absent while no policy is published, and for a request a partner made.
+          items:
+            $ref: "#/components/schemas/PolicyEvaluation"
           type:
             - array
             - "null"
@@ -1484,6 +2247,13 @@ components:
           examples:
             - false
           type: boolean
+        unavailableFields:
+          description: "Projection paths the inconclusive rules depended on that the request named in unavailableFields: the caller tried to read them and could not. Empty when conclusive is absent."
+          items:
+            type: string
+          type:
+            - array
+            - "null"
         validationId:
           examples:
             - 00000000-0000-0000-0000-000000000000
@@ -1495,6 +2265,9 @@ components:
         - limitUsageDetails
         - processingTimeMs
         - evaluatedAt
+        - inconclusiveRuleIds
+        - missingFields
+        - unavailableFields
         - decision
         - matchedRuleIds
         - evaluatedRuleIds
@@ -1530,6 +2303,7 @@ components:
             - array
             - "null"
         matchedRuleIds:
+          description: The one rule behind the rules' verdict for this source; an exceeded limit is in exceededLimitIds; absent when no rule decided it.
           items:
             format: uuid
             type: string
@@ -1680,6 +2454,29 @@ components:
         - date
         - volume
       type: object
+    WorkingSetResponse:
+      additionalProperties: false
+      properties:
+        limitIds:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        policyId:
+          type: string
+        ruleIds:
+          description: Rules in evaluation order.
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - policyId
+        - ruleIds
+        - limitIds
+      type: object
   securitySchemes:
     ApiKeyAuth:
       description: Static API key presented in the X-API-Key header.
@@ -1722,12 +2519,12 @@ paths:
           schema:
             description: End date (RFC3339, or yyyy-mm-dd / yyyy-mm-dd hh:mm:ss in UTC; a date-only end covers the whole day)
             type: string
-        - description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED)
+        - description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED)
           explode: false
           in: query
           name: event_type
           schema:
-            description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED)
+            description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED)
             type: string
         - description: Filter by action (VALIDATE, CREATE, UPDATE, DELETE, ACTIVATE, DEACTIVATE, DRAFT, RESERVE, CONFIRM, RELEASE, EXPIRE, SKIP)
           explode: false
@@ -1743,12 +2540,12 @@ paths:
           schema:
             description: Filter by result (SUCCESS, FAILED, ALLOW, DENY, REVIEW)
             type: string
-        - description: Filter by resource type (transaction, rule, limit, reservation)
+        - description: Filter by resource type (transaction, rule, limit, reservation, binding, policy)
           explode: false
           in: query
           name: resource_type
           schema:
-            description: Filter by resource type (transaction, rule, limit, reservation)
+            description: Filter by resource type (transaction, rule, limit, reservation, binding, policy)
             type: string
         - description: Filter by resource ID (UUID)
           explode: false
@@ -1986,6 +2783,387 @@ paths:
       summary: Verify audit event hash chain integrity
       tags:
         - Audit
+  /bindings:
+    get:
+      description: Use this endpoint to list the bindings of a ledger (by policy, then position), of a policy in every ledger (by ledger, then position), or of a policy in a ledger. ledger_id or policy_id is required.
+      operationId: listBindings
+      parameters:
+        - description: Bindings of this ledger (UUID). ledger_id, policy_id or both are required; with ledger_id alone the bindings come by policy, then position.
+          explode: false
+          in: query
+          name: ledger_id
+          schema:
+            description: Bindings of this ledger (UUID). ledger_id, policy_id or both are required; with ledger_id alone the bindings come by policy, then position.
+            type: string
+        - description: Bindings of this policy (UUID). Alone, it lists the policy's bindings in every ledger, by ledger, then position.
+          explode: false
+          in: query
+          name: policy_id
+          schema:
+            description: Bindings of this policy (UUID). Alone, it lists the policy's bindings in every ledger, by ledger, then position.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingListResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: List bindings
+      tags:
+        - Bindings
+    post:
+      description: "Use this endpoint to attach a policy to the transactions of a ledger its selector matches, with one instruction per control (rules, limits): ENFORCE, ADVISORY, AUDIT, OFF or INHERIT. Bindings of one policy in one ledger are ordered by position; for each control the first binding that matches and does not INHERIT is the one that decides, and with none the ledger's fallback mode applies (GET /bindings/effective shows the resolution). A binding has no draft and no history. A taken position answers 409 (0592). OFF evaluates nothing on an advisory fallback; on an enforce fallback it runs as AUDIT (evaluated and recorded, never refuses). The ledger's decide resolves each control of every published policy this way."
+      operationId: createBinding
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBindingRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingResponse"
+          description: Created
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Bind a policy to a ledger scenario
+      tags:
+        - Bindings
+  /bindings/effective:
+    get:
+      description: "Use this endpoint to see, for a ledger and a transaction scenario, the instruction each control (rules, limits) of every published policy gets and which binding decided it. The scenario is the transaction's scheme: a binding matches when its selector is empty or names that scheme, compared without case; without scheme, only empty selectors match. The Tracer does not read ledger settings: pass the ledger's fallback mode as fallback_mode; without it, controls no binding decides answer LEDGER_FALLBACK (they follow the ledger's fallback, whatever it is). Read-only: nothing is evaluated and no limit moves; the ledger's decide resolves its controls the same way; with fallback_mode=ENFORCE an OFF binding shows AUDIT, and without fallback_mode it shows OFF, which a ledger in enforce mode runs as AUDIT."
+      operationId: getEffectiveBindings
+      parameters:
+        - description: Ledger (UUID). Required.
+          explode: false
+          in: query
+          name: ledger_id
+          required: true
+          schema:
+            description: Ledger (UUID). Required.
+            type: string
+        - description: "ENFORCE or ADVISORY: the ledger's fallback mode, read from its settings by the caller. Omitted, controls no binding decides answer LEDGER_FALLBACK."
+          explode: false
+          in: query
+          name: fallback_mode
+          schema:
+            description: "ENFORCE or ADVISORY: the ledger's fallback mode, read from its settings by the caller. Omitted, controls no binding decides answer LEDGER_FALLBACK."
+            type: string
+        - description: Transaction scheme, compared without case. Omitted, only bindings with an empty selector match.
+          explode: false
+          in: query
+          name: scheme
+          schema:
+            description: Transaction scheme, compared without case. Omitted, only bindings with an empty selector match.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EffectiveBindingsResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Resolve the effective instruction per policy for a ledger scenario
+      tags:
+        - Bindings
+  /bindings/order:
+    put:
+      description: "Use this endpoint to set the order of a policy's bindings in a ledger: list each of them once, and they take positions 1..n in that order, atomically."
+      operationId: reorderBindings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderBindingsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingListResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Reorder a policy's bindings in a ledger
+      tags:
+        - Bindings
+  /bindings/{binding_id}:
+    delete:
+      description: Use this endpoint to remove a binding; the remaining positions keep their gaps and still order the bindings.
+      operationId: deleteBinding
+      parameters:
+        - description: Binding ID (UUID)
+          in: path
+          name: binding_id
+          required: true
+          schema:
+            description: Binding ID (UUID)
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Delete a binding
+      tags:
+        - Bindings
+    get:
+      description: Use this endpoint to read a binding.
+      operationId: getBinding
+      parameters:
+        - description: Binding ID (UUID)
+          in: path
+          name: binding_id
+          required: true
+          schema:
+            description: Binding ID (UUID)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Get a binding
+      tags:
+        - Bindings
+    patch:
+      description: Use this endpoint to change a binding's position, selector (replaced whole) or actions. Its ledger and policy never change. A position another binding holds answers 409 (0592); swap positions with PUT /bindings/order.
+      operationId: updateBinding
+      parameters:
+        - description: Binding ID (UUID)
+          in: path
+          name: binding_id
+          required: true
+          schema:
+            description: Binding ID (UUID)
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBindingRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BindingResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Change a binding
+      tags:
+        - Bindings
   /dashboard/fraud-types:
     get:
       description: "Returns DENY + REVIEW decisions broken down by payment scheme, with each scheme's share of the flagged traffic: the ten schemes that flag most, plus one OTHER slice summing the rest."
@@ -2559,7 +3737,7 @@ paths:
       tags:
         - Limits
     patch:
-      description: Use this endpoint to partially update a spending limit. Only provided fields are updated. limitType, asset and resetTime are immutable and cannot be changed. Send activeTimeStart and activeTimeEnd both as null to remove the time window; the limit then applies all day.
+      description: "Use this endpoint to edit a spending limit. Only provided fields change, in one transaction. What the limit enforces (maxAmount, scopes, time window, custom period) is versioned. By default a change of any of them applies at once: it becomes the limit's new current version and every published policy that pins the limit gets a new revision pinning it, as a publish does; while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, built on the pending draft if there is one; evaluation and reservations keep reading the current version until POST /limits/{limit_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. limitType, asset and resetTime are immutable. Send activeTimeStart and activeTimeEnd both as null to remove the time window. The response is the current limit with its currentVersion and draftVersion."
       operationId: updateLimit
       parameters:
         - description: Limit ID (UUID)
@@ -2568,6 +3746,13 @@ paths:
           required: true
           schema:
             description: Limit ID (UUID)
+            type: string
+        - description: true writes a change of what the limit enforces as its draft version instead of applying it at once. Default false.
+          explode: false
+          in: query
+          name: draft
+          schema:
+            description: true writes a change of what the limit enforces as its draft version instead of applying it at once. Default false.
             type: string
       requestBody:
         content:
@@ -2612,7 +3797,7 @@ paths:
       security:
         - BearerAuth: []
         - ApiKeyAuth: []
-      summary: Partially update an existing spending limit
+      summary: Edit a spending limit
       tags:
         - Limits
   /limits/{limit_id}/activate:
@@ -2771,6 +3956,65 @@ paths:
       summary: Transition a limit back to draft
       tags:
         - Limits
+  /limits/{limit_id}/publish:
+    post:
+      description: "Use this endpoint to make the limit's draft version (written by PATCH with draft=true) its current version. In the same transaction every published policy that contains the limit gets a new revision pinning the new version, so published policies never hold two versions of one limit; limit.updated is emitted after commit. Open holds of the limit are kept. Pass draftVersion to publish only the draft you reviewed: another pending draft, or none, answers 409 (0603) and nothing is published. Without draftVersion, a limit without a draft answers 422 (0597)."
+      operationId: publishLimitVersion
+      parameters:
+        - description: Limit ID (UUID)
+          in: path
+          name: limit_id
+          required: true
+          schema:
+            description: Limit ID (UUID)
+            type: string
+        - description: The draft version the caller reviewed. When given and the pending draft is another one, or there is none, nothing is published (409, 0603).
+          explode: false
+          in: query
+          name: draftVersion
+          schema:
+            description: The draft version the caller reviewed. When given and the pending draft is another one, or there is none, nothing is published (409, 0603).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishedVersionResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Publish a limit's draft version
+      tags:
+        - Limits
   /limits/{limit_id}/usage:
     get:
       description: "Use this endpoint to retrieve the current usage snapshot for a spending limit. A request a partner made answers 404, as for an unknown limit: a limit's usage spans other accounts."
@@ -2823,6 +4067,638 @@ paths:
       summary: Get usage snapshot for a limit
       tags:
         - Limits
+  /limits/{limit_id}/versions:
+    get:
+      description: Use this endpoint to list every version of what the limit enforces (type, ceiling, asset, scopes, window, period), oldest first, with who wrote each one.
+      operationId: listLimitVersions
+      parameters:
+        - description: Limit ID (UUID)
+          in: path
+          name: limit_id
+          required: true
+          schema:
+            description: Limit ID (UUID)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LimitVersionsResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: List a limit's versions
+      tags:
+        - Limits
+  /policies:
+    get:
+      description: Use this endpoint to list the policies not deleted, by name, with their published revision.
+      operationId: listPolicies
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyListResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: List policies
+      tags:
+        - Policies
+    post:
+      description: "Use this endpoint to create a policy: a named group of rules and limits. It starts unpublished, with an empty working set, and evaluates nothing until published."
+      operationId: createPolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePolicyRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyResponse"
+          description: Created
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Create a policy
+      tags:
+        - Policies
+  /policies/{policy_id}:
+    delete:
+      description: "Use this endpoint to soft-delete a policy, which then has no published revision. A policy that bindings still attach to a ledger is refused (409, 0600): delete its bindings first. Its revisions stay readable as history."
+      operationId: deletePolicy
+      parameters:
+        - description: Policy ID (UUID)
+          in: path
+          name: policy_id
+          required: true
+          schema:
+            description: Policy ID (UUID)
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Delete a policy
+      tags:
+        - Policies
+    get:
+      description: "Use this endpoint to read a policy with its working set: the rules (in evaluation order) and limits its next revision will hold. The published revision (GET .../revisions/{revision}) is what evaluating the policy reads. The ledger's decide evaluates the latest published revision of every published policy; while a tenant has none published, every active rule and limit applies by its scope."
+      operationId: getPolicy
+      parameters:
+        - description: Policy ID (UUID)
+          in: path
+          name: policy_id
+          required: true
+          schema:
+            description: Policy ID (UUID)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyDetailResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Get a policy
+      tags:
+        - Policies
+    patch:
+      description: Use this endpoint to change a policy's name or description. Neither is part of a revision, so the change applies at once and publishes nothing.
+      operationId: updatePolicy
+      parameters:
+        - description: Policy ID (UUID)
+          in: path
+          name: policy_id
+          required: true
+          schema:
+            description: Policy ID (UUID)
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePolicyRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Rename or describe a policy
+      tags:
+        - Policies
+  /policies/{policy_id}/limits:
+    put:
+      description: Use this endpoint to replace the limits of the policy's next revision with the given list. Each limit must exist and appear once. Nothing is evaluated differently until the policy is published.
+      operationId: setPolicyLimits
+      parameters:
+        - description: Policy ID (UUID)
+          in: path
+          name: policy_id
+          required: true
+          schema:
+            description: Policy ID (UUID)
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetPolicyLimitsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkingSetResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Set the limits of a policy's working set
+      tags:
+        - Policies
+  /policies/{policy_id}/publish:
+    post:
+      description: Use this endpoint to snapshot the working set into the policy's next revision, pinning each rule (at its position) and limit at its current version, and make it the published revision, atomically. The revision records who published it (user:<sub> under Access Manager, api_key:<label> with the API key) and when. Refused when two bindings of the policy in a ledger cannot be ordered (422, 0593) or when published policies would hold different versions of one limit (422, 0594). Rule and limit status is read live, never pinned.
+      operationId: publishPolicy
+      parameters:
+        - description: Policy ID (UUID)
+          in: path
+          name: policy_id
+          required: true
+          schema:
+            description: Policy ID (UUID)
+            type: string
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyRevisionResponse"
+          description: Created
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Publish a policy
+      tags:
+        - Policies
+  /policies/{policy_id}/revert:
+    post:
+      description: Use this endpoint to publish a new revision that copies the pins of an earlier one; the published revision only moves forward and the reverted one stays readable. A revert never reactivates an inactive rule or limit (status is live). Refused when published policies would hold different versions of one limit (422, 0594).
+      operationId: revertPolicy
+      parameters:
+        - description: Policy ID (UUID)
+          in: path
+          name: policy_id
+          required: true
+          schema:
+            description: Policy ID (UUID)
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevertPolicyRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyRevisionResponse"
+          description: Created
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Revert a policy to an earlier revision
+      tags:
+        - Policies
+  /policies/{policy_id}/revisions:
+    get:
+      description: Use this endpoint to list the revisions of a policy, oldest first, with who published each one and when, without their pins.
+      operationId: listPolicyRevisions
+      parameters:
+        - description: Policy ID (UUID)
+          in: path
+          name: policy_id
+          required: true
+          schema:
+            description: Policy ID (UUID)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyRevisionListResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: List a policy's revisions
+      tags:
+        - Policies
+  /policies/{policy_id}/revisions/{revision}:
+    get:
+      description: Use this endpoint to read one revision with the rules (version and position) and limits (version) it pins.
+      operationId: getPolicyRevision
+      parameters:
+        - description: Policy ID (UUID)
+          in: path
+          name: policy_id
+          required: true
+          schema:
+            description: Policy ID (UUID)
+            type: string
+        - description: Revision number (1 or more)
+          in: path
+          name: revision
+          required: true
+          schema:
+            description: Revision number (1 or more)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyRevisionResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Get a policy revision
+      tags:
+        - Policies
+  /policies/{policy_id}/rules:
+    put:
+      description: "Use this endpoint to replace the rules of the policy's next revision with the given list, in evaluation order: it adds, removes and reorders in one write. The order decides: a matching ALLOW ends that source's walk, so a DENY or REVIEW rule placed after it never applies to the source it allows. Each rule must exist and appear once. Nothing is evaluated differently until the policy is published."
+      operationId: setPolicyRules
+      parameters:
+        - description: Policy ID (UUID)
+          in: path
+          name: policy_id
+          required: true
+          schema:
+            description: Policy ID (UUID)
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetPolicyRulesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkingSetResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Set the rules of a policy's working set
+      tags:
+        - Policies
   /rules:
     get:
       description: Use this endpoint to list fraud rules with cursor-based pagination and optional filters. DELETED rules are not returned in listings.
@@ -3116,7 +4992,7 @@ paths:
       tags:
         - Rules
     patch:
-      description: Use this endpoint to partially update a fraud rule. Only provided fields are updated. Expression can only be modified when rule is in DRAFT status.
+      description: "Use this endpoint to edit a fraud rule. Only provided fields change, in one transaction. What the rule decides (expression, action, scopes) is versioned. By default a change of any of them applies at once: it becomes the rule's new current version and every published policy that pins the rule gets a new revision pinning it, as a publish does; the expression changes this way only while the rule is DRAFT (422, 0351), and while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, in any status, built on the pending draft if there is one; evaluation keeps reading the current version until POST /rules/{rule_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. A name already used in the rule's context answers 409 (0441) and nothing is written. The response is the current rule with its currentVersion and draftVersion."
       operationId: updateRule
       parameters:
         - description: Rule ID (UUID)
@@ -3125,6 +5001,13 @@ paths:
           required: true
           schema:
             description: Rule ID (UUID)
+            type: string
+        - description: true writes a change of expression, action or scopes as the rule's draft version instead of applying it at once. Default false.
+          explode: false
+          in: query
+          name: draft
+          schema:
+            description: true writes a change of expression, action or scopes as the rule's draft version instead of applying it at once. Default false.
             type: string
       requestBody:
         content:
@@ -3169,7 +5052,7 @@ paths:
       security:
         - BearerAuth: []
         - ApiKeyAuth: []
-      summary: Partially update an existing fraud rule
+      summary: Edit a fraud rule
       tags:
         - Rules
   /rules/{rule_id}/activate:
@@ -3328,9 +5211,120 @@ paths:
       summary: Transition a rule back to draft
       tags:
         - Rules
+  /rules/{rule_id}/publish:
+    post:
+      description: "Use this endpoint to make the rule's draft version (written by PATCH with draft=true) its current version. In the same transaction every published policy that contains the rule gets a new revision pinning the new version; the response lists those revisions, and rule.updated is emitted after commit. Status (ACTIVE, INACTIVE) is not versioned and does not change. Pass draftVersion to publish only the draft you reviewed: another pending draft, or none, answers 409 (0603) and nothing is published. Without draftVersion, a rule without a draft answers 422 (0597)."
+      operationId: publishRuleVersion
+      parameters:
+        - description: Rule ID (UUID)
+          in: path
+          name: rule_id
+          required: true
+          schema:
+            description: Rule ID (UUID)
+            type: string
+        - description: The draft version the caller reviewed. When given and the pending draft is another one, or there is none, nothing is published (409, 0603).
+          explode: false
+          in: query
+          name: draftVersion
+          schema:
+            description: The draft version the caller reviewed. When given and the pending draft is another one, or there is none, nothing is published (409, 0603).
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishedVersionResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Publish a rule's draft version
+      tags:
+        - Rules
+  /rules/{rule_id}/versions:
+    get:
+      description: Use this endpoint to list every version of what the rule decides (expression, action, scopes), oldest first, with who wrote each one. The rule's currentVersion and draftVersion name two of them.
+      operationId: listRuleVersions
+      parameters:
+        - description: Rule ID (UUID)
+          in: path
+          name: rule_id
+          required: true
+          schema:
+            description: Rule ID (UUID)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuleVersionsResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: List a rule's versions
+      tags:
+        - Rules
   /validations:
     get:
-      description: Use this endpoint to list transaction validation records with cursor-based pagination and filters. Useful for compliance reporting and trend analysis.
+      description: "Use this endpoint to list transaction validation records with cursor-based pagination and filters. Useful for compliance reporting and trend analysis. Days the history archive holds are listed with the same rows, in the same order, as days still in the database. When a page reaches archived days and the request runs short of time, it answers the rows found so far, fewer than limit or none, with nextCursor and hasMore true; the next request with that cursor continues without skipping or repeating a row. Only a response without nextCursor ends the list. A list sorted by processing_time_ms whose date window reaches an archived day is refused with 422 (code 0588): sort by created_at, which covers archived days."
       operationId: listValidations
       parameters:
         - description: "Max items per page (1-1000, default: 100)"
@@ -3347,12 +5341,12 @@ paths:
           schema:
             description: Pagination cursor from previous response
             type: string
-        - description: "Field to sort by (created_at, processing_time_ms; default: created_at)"
+        - description: "Field to sort by (created_at, processing_time_ms; default: created_at). processing_time_ms is refused (422, code 0588) when the date window reaches an archived day."
           explode: false
           in: query
           name: sort_by
           schema:
-            description: "Field to sort by (created_at, processing_time_ms; default: created_at)"
+            description: "Field to sort by (created_at, processing_time_ms; default: created_at). processing_time_ms is refused (422, code 0588) when the date window reaches an archived day."
             type: string
         - description: "Sort direction (ASC, DESC; default: DESC)"
           explode: false
@@ -3480,13 +5474,13 @@ paths:
       tags:
         - Validations
     post:
-      description: "Use this endpoint to check a transaction against the active rules and the applicable spending limits in real time. Returns a decision (ALLOW, DENY, or REVIEW) along with details about which rules matched and the usage each limit would reach. A request a partner made, with its own credential or relayed as an application's actor, receives the same answer with an empty limitUsageDetails: a limit's scope and shared counters span other accounts. A DENY or REVIEW by the rules decides; an ALLOW is checked against each applicable limit, and an amount that would take a limit past its maximum answers DENY with reason limit_exceeded. It is a check: no limit counter moves and nothing is reserved; only the ledger's transaction reserve consumes a limit. A requestId already stored returns that stored verdict with 200 when the request body is the same (key order and whitespace do not matter), and 409 (code 0084) when the body differs in any field other than transactionTimestamp, which is ignored: use a new requestId for a different request. A requestId first stored through POST /v1/validations/rules-only also answers 409 (code 0084); a requestId stored before request fingerprints existed replays whatever the body."
+      description: "Use this endpoint to check a transaction against the active rules, the applicable spending limits, or both, in real time. Returns a decision (ALLOW, DENY, or REVIEW) along with details about which rules matched and the usage each limit would reach. checks picks what is evaluated: [rules], [limits] or both; absent evaluates both. With both, a DENY or REVIEW by the rules decides and an ALLOW is checked against each applicable limit: an amount that would take a limit past its maximum answers DENY with reason limit_exceeded. With [limits], no rule is evaluated and the limit check decides. It is a check: no limit counter moves and nothing is reserved; only the ledger's transaction reserve consumes a limit. The body is either the draft (account, amount, asset, transactionTimestamp, segment, portfolio, merchant, metadata, the account being the transaction's source) or the full projection (transaction, operations and unavailableFields, the transaction as rules see it, with every leg); a body mixing the two shapes answers 400 (code 0047). In the full projection, the record and the limit check use the transaction's fields and the first source operation's account, and each source operation is scoped and checked against its own limits. While no policy is published, every active rule and limit applies and ledgerId is only recorded and echoed. Once policies are published they replace the active rules and limits: with ledgerId each policy's controls follow that ledger's bindings (ENFORCE when no binding decides them) and the decision follows their effect, so a DENY under an ADVISORY or AUDIT binding answers ALLOW and is listed in policies; without ledgerId every published policy evaluates at ENFORCE and the decision is their combined verdict. Rules of a policy evaluate in its order, once per source, and a match ends that source's walk; limits are only compared, never held. The response then lists policies and instructionSource. A rule that depends on a field the request does not carry is inconclusive: it is left out of the decision, which reflects only the conclusive rules, and the response lists it in inconclusiveRuleIds, with the fields it depended on in missingFields and unavailableFields, and conclusive false. When no rule matches, the decision is the configured default. A request a partner made, with its own credential or relayed as an application's actor, receives the same answer with an empty limitUsageDetails and without policies or instructionSource: a limit's scope and shared counters span other accounts. A requestId already stored returns that stored verdict with 200 when the request body and checks are the same (key order and whitespace do not matter; an absent checks and [rules, limits] are the same), and 409 (code 0084) when the body differs in any field other than transactionTimestamp, which is ignored, or asks for other checks: use a new requestId for a different request. A requestId first stored through POST /v1/validations/rules-only also answers 409 (code 0084); a requestId stored before request fingerprints existed replays whatever the body. A repeated requestId answers the stored verdict for 24 hours and, after that, while the day of its validation is still in PostgreSQL; once that day is archived the request is evaluated again."
       operationId: validateTransaction
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ValidationRequest"
+              $ref: "#/components/schemas/ValidationQueryBody"
         required: true
       responses:
         "200":
@@ -3511,7 +5505,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
-          description: The requestId is already stored for a request that differs in a field other than transactionTimestamp (a body differing only in transactionTimestamp replays; a requestId first stored through the other validate route also answers 409; a requestId stored before request fingerprints existed replays whatever the body)
+          description: The requestId is already stored for a request that differs in a field other than the transaction timestamp or in checks (a body differing only in the transaction timestamp replays; a requestId first stored through the other validate route also answers 409; a requestId stored before request fingerprints existed replays whatever the body)
         "422":
           content:
             application/problem+json:
@@ -3530,6 +5524,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: The tenant's rule cache is not hydrated yet (code 0437); retry shortly
+        "504":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: "The rule and limit work outlasted 2 seconds (code 0422): no verdict was given and nothing was recorded; a resend with the same requestId is evaluated again; code 0564 instead when the request's budget (REQUEST_TIMEOUT_SEC) ends first"
       security:
         - BearerAuth: []
         - ApiKeyAuth: []
@@ -3538,13 +5538,14 @@ paths:
         - Validations
   /validations/rules-only:
     post:
-      description: "Use this endpoint to validate a transaction against the active rules in real time. Returns a decision (ALLOW, DENY, or REVIEW) along with details about which rules matched. The verdict is judged by rules alone: no limit is read, reserved or counted. A requestId already stored returns that stored verdict with 200 when the request body is the same (key order and whitespace do not matter), and 409 (code 0084) when the body differs in any field other than transactionTimestamp, which is ignored: use a new requestId for a different request. A requestId first stored through POST /v1/validations also answers 409 (code 0084); a requestId stored before request fingerprints existed replays whatever the body."
+      deprecated: true
+      description: "Deprecated: use POST /v1/validations with checks [rules]. This route is an alias of it and answers with the header Deprecation: true. Use this endpoint to validate a transaction against the active rules in real time. Returns a decision (ALLOW, DENY, or REVIEW) along with details about which rules matched. The verdict is judged by rules alone: no limit is read, reserved or counted. checks may be omitted or [rules]; any other value answers 400 (code 0047). The body, ledgerId and the inconclusive fields of the response follow POST /v1/validations. A requestId already stored returns that stored verdict with 200 when the request body is the same (key order and whitespace do not matter), and 409 (code 0084) when the body differs in any field other than transactionTimestamp, which is ignored: use a new requestId for a different request. A requestId first stored through POST /v1/validations, with any checks, also answers 409 (code 0084); a requestId stored before request fingerprints existed replays whatever the body. A repeated requestId answers the stored verdict for 24 hours and, after that, while the day of its validation is still in PostgreSQL; once that day is archived the request is evaluated again."
       operationId: validateTransactionRulesOnly
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ValidationRequest"
+              $ref: "#/components/schemas/ValidationQueryBody"
         required: true
       responses:
         "200":
@@ -3553,8 +5554,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/ValidationResponse"
           description: OK
+          headers:
+            Deprecation:
+              schema:
+                description: "Always true: this route is a deprecated alias of POST /v1/validations with checks [rules]."
+                type: string
         "201":
           description: New validation created
+          headers:
+            Deprecation:
+              description: "Always true: this route is a deprecated alias of POST /v1/validations with checks [rules]."
+              schema:
+                type: string
         "401":
           content:
             application/json:
@@ -3569,7 +5580,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
-          description: The requestId is already stored for a request that differs in a field other than transactionTimestamp (a body differing only in transactionTimestamp replays; a requestId first stored through the other validate route also answers 409; a requestId stored before request fingerprints existed replays whatever the body)
+          description: The requestId is already stored for a request that differs in a field other than the transaction timestamp or in checks (a body differing only in the transaction timestamp replays; a requestId first stored through the other validate route also answers 409; a requestId stored before request fingerprints existed replays whatever the body)
         "422":
           content:
             application/problem+json:
@@ -3588,10 +5599,16 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: The tenant's rule cache is not hydrated yet (code 0437); retry shortly
+        "504":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: "The rule and limit work outlasted 2 seconds (code 0422): no verdict was given and nothing was recorded; a resend with the same requestId is evaluated again; code 0564 instead when the request's budget (REQUEST_TIMEOUT_SEC) ends first"
       security:
         - BearerAuth: []
         - ApiKeyAuth: []
-      summary: Validate a transaction by rules only
+      summary: Validate a transaction by rules only (deprecated)
       tags:
         - Validations
   /validations/{validation_id}:
@@ -3711,3 +5728,7 @@ tags:
     name: Audit
   - description: "Read aggregate metrics over a time window: flagged traffic, headline metrics, busiest rules and validation volume."
     name: Dashboard
+  - description: Group rules and limits into policies, edit their working set, and publish or revert immutable revisions.
+    name: Policies
+  - description: Attach published policies to ledger scenarios with an instruction per control, and resolve the effective instruction for a scenario.
+    name: Bindings

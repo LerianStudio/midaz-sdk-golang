@@ -6796,6 +6796,10 @@ components:
           examples:
             - closed
           type: string
+        flow:
+          examples:
+            - reserve
+          type: string
         mode:
           examples:
             - "off"
@@ -6809,6 +6813,7 @@ components:
         - mode
         - failPosture
         - timeoutMs
+        - flow
       type: object
     TracerSettingsInput:
       additionalProperties: false
@@ -6816,6 +6821,10 @@ components:
         failPosture:
           examples:
             - closed
+          type: string
+        flow:
+          examples:
+            - reserve
           type: string
         mode:
           examples:
@@ -7019,6 +7028,23 @@ components:
           type: string
       required:
         - send
+      type: object
+    TransactionReversalV2:
+      additionalProperties: false
+      properties:
+        reversalTransactionId:
+          description: The reversal's transaction ID. Present whenever reverted is true.
+          examples:
+            - 0199a700-0000-7000-8000-0000000000e1
+          format: uuid
+          type: string
+        reverted:
+          description: Whether a reversal of the transaction exists, whether or not the transaction lists have caught up with it. True exactly when reverting it again would be refused as already reverted.
+          examples:
+            - true
+          type: boolean
+      required:
+        - reverted
       type: object
     TransactionRoute:
       additionalProperties: false
@@ -8800,6 +8826,17 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+          explode: false
+          in: query
+          name: ids
+          schema:
+            description: Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+            items:
+              type: string
+            type:
+              - array
+              - "null"
         - description: Filter accounts by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
           explode: false
           in: query
@@ -9669,6 +9706,7 @@ paths:
   /v1/organizations/{organization_id}/ledgers/{ledger_id}/accounts/{account_id}/operations:
     get:
       deprecated: true
+      description: Days the history archive holds are listed with the same rows, in the same order, as days still in the database. When a page reaches archived days and the request runs short of time, it answers the rows found so far, fewer than limit or none, with next_cursor (prev_cursor when the request sent a previous-page cursor); the next request with that cursor continues from where the page stopped. Only a response without that cursor ends the list. A transactions page that holds limit rows, or whose walk reached the end of the list, reads the legs of its rows in one read that runs to the request timeout and answers 504 when it does not fit; that read opens up to 16 archive units at once.
       operationId: getAllOperationsByAccount
       parameters:
         - description: Organization ID (UUID)
@@ -12468,6 +12506,7 @@ paths:
   /v1/organizations/{organization_id}/ledgers/{ledger_id}/transactions:
     get:
       deprecated: true
+      description: Days the history archive holds are listed with the same rows, in the same order, as days still in the database. When a page reaches archived days and the request runs short of time, it answers the rows found so far, fewer than limit or none, with next_cursor (prev_cursor when the request sent a previous-page cursor); the next request with that cursor continues from where the page stopped. Only a response without that cursor ends the list. A transactions page that holds limit rows, or whose walk reached the end of the list, reads the legs of its rows in one read that runs to the request timeout and answers 504 when it does not fit; that read opens up to 16 archive units at once.
       operationId: getAllTransactions
       parameters:
         - description: Organization ID (UUID)
@@ -12668,11 +12707,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
             type: string
       requestBody:
         content:
@@ -12740,11 +12779,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
             type: string
       requestBody:
         content:
@@ -12812,11 +12851,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
             type: string
       requestBody:
         content:
@@ -12953,11 +12992,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
             type: string
       requestBody:
         content:
@@ -13025,11 +13064,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
             type: string
       requestBody:
         content:
@@ -15907,6 +15946,17 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+          explode: false
+          in: query
+          name: ids
+          schema:
+            description: Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+            items:
+              type: string
+            type:
+              - array
+              - "null"
         - description: Filter accounts by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
           explode: false
           in: query
@@ -17398,6 +17448,7 @@ paths:
         - Fee Charges (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/accounts/{account_id}/operations:
     get:
+      description: Days the history archive holds are listed with the same rows, in the same order, as days still in the database. When a page reaches archived days and the request runs short of time, it answers the rows found so far, fewer than limit or none, with next_cursor (prev_cursor when the request sent a previous-page cursor); the next request with that cursor continues from where the page stopped. Only a response without that cursor ends the list. A transactions page that holds limit rows, or whose walk reached the end of the list, reads the legs of its rows in one read that runs to the request timeout and answers 504 when it does not fit; that read opens up to 16 archive units at once.
       operationId: getAllOperationsByAccountV2
       parameters:
         - description: Organization ID (UUID)
@@ -21185,6 +21236,7 @@ paths:
         - Transaction Routes (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/transactions:
     get:
+      description: Days the history archive holds are listed with the same rows, in the same order, as days still in the database. When a page reaches archived days and the request runs short of time, it answers the rows found so far, fewer than limit or none, with next_cursor (prev_cursor when the request sent a previous-page cursor); the next request with that cursor continues from where the page stopped. Only a response without that cursor ends the list. A transactions page that holds limit rows, or whose walk reached the end of the list, reads the legs of its rows in one read that runs to the request timeout and answers 504 when it does not fit; that read opens up to 16 archive units at once.
       operationId: getAllTransactionsV2
       parameters:
         - description: Organization ID (UUID)
@@ -21728,6 +21780,62 @@ paths:
       summary: Update an Operation
       tags:
         - Operations (v2)
+  /v2/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/reversal:
+    get:
+      description: "Answers reverted true, with the reversal's transaction ID, as soon as a revert of the transaction is applied, before the transaction lists show it: exactly when reverting it again would be refused as already reverted. Answers reverted false when nothing reverts it. A transaction the ledger does not hold answers not found, as its retrieve does. On the PostgreSQL engine a tenant not yet drained to it answers 503 (0542). When a source cannot be read it answers an error, never reverted false; retry the read. Requires the transactions:get permission."
+      operationId: getTransactionReversalV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Ledger ID (UUID)
+          in: path
+          name: ledger_id
+          required: true
+          schema:
+            description: Ledger ID (UUID)
+            type: string
+        - description: Transaction ID (UUID)
+          in: path
+          name: transaction_id
+          required: true
+          schema:
+            description: Transaction ID (UUID)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionReversalV2"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Get whether a Transaction has been reverted
+      tags:
+        - Transactions (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/revert:
     post:
       description: "A revert whose pending fees have not finished being recorded is refused with 409 (0529); nothing moves, and a later retry may succeed. A revert of a transaction dated before the start of the archive window is refused with 422 (0562). The archive window exists only where the history archive is enabled. In a cross-ledger group, one member dated before the window start refuses the whole group. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
@@ -22653,11 +22761,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
             type: string
       requestBody:
         content:
@@ -22716,11 +22824,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
             type: string
       requestBody:
         content:
@@ -22781,11 +22889,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
             type: string
       requestBody:
         content:
@@ -22846,11 +22954,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
             type: string
       requestBody:
         content:
