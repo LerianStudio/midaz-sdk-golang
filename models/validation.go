@@ -272,7 +272,7 @@ type ValidationResponse struct {
 	UnavailableFields []string `json:"unavailableFields"`
 
 	// InstructionSource is BINDING or FALLBACK. Nil before any policy is
-	// published. Midaz 4.7.0 and later.
+	// published and for a partner request. Midaz 4.7.0 and later.
 	InstructionSource *string `json:"instructionSource,omitempty"`
 
 	// LedgerID echoes the ledger the request named. Nil when it named none and on

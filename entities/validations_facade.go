@@ -76,12 +76,10 @@ func (f *validationsFacade) EvaluateProjection(ctx context.Context, input *model
 // EvaluateRulesOnly is Evaluate on POST /v1/validations/rules-only: judged by rules alone, no limit
 // checked or counted. A Tracer without the route answers non-2xx, returned as *errors.Error.
 // A requestId stored through either route answers 409 (code 0084) on the other route.
-// Midaz 4.7.0 and later: the 504 of Evaluate applies, and Checks other than empty or
-// [rules] answers 400 (code 0047).
 //
-// Deprecated: since Midaz 4.7.0 the route aliases POST /v1/validations (header
-// Deprecation: true). Use Evaluate with models.ValidationCheckRules in Checks;
-// a Tracer before 4.7 ignores Checks, so keep EvaluateRulesOnly there.
+// Deprecated: since Midaz 4.7.0 the route aliases POST /v1/validations (Deprecation: true), the
+// 504 of Evaluate applies and Checks other than empty or [rules] answers 400 (code 0047). Use
+// Evaluate with models.ValidationCheckRules; a Tracer before 4.7 ignores Checks.
 func (f *validationsFacade) EvaluateRulesOnly(ctx context.Context, input *models.ValidateTransactionInput) (*models.ValidationResponse, error) {
 	const operation = "Validations.EvaluateRulesOnly"
 

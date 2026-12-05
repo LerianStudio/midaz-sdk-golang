@@ -28,7 +28,8 @@ type ValidateProjectionInput struct {
 	Transaction ValidationQueryTransaction `json:"transaction"`
 
 	// Operations is one entry per leg, sources and destinations. Required, with at
-	// least one source (the first needs its account ID); at most 10000 entries.
+	// least one source (the first needs its account ID); at most 10000 entries, and
+	// the whole body at most 100 KB (413 beyond).
 	Operations []ValidationQueryOperation `json:"operations"`
 
 	// UnavailableFields are the projection paths the caller tried to read and
