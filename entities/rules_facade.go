@@ -78,7 +78,7 @@ func (f *rulesFacade) Update(ctx context.Context, id string, input *models.Updat
 	}
 
 	return writeJSON[models.Rule](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.UpdateRuleWithBody(ctx, id, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.UpdateRuleWithBody(ctx, id, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 
