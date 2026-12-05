@@ -288,6 +288,7 @@ type LedgersListOpts struct{ ... }
 type LegalPerson struct{ ... }
 type Limit struct{ ... }
 type LimitUsageDetail struct{ ... }
+type LimitVersion struct{ ... }
 type LimitsFilters struct{ ... }
 type LimitsListOpts struct{ ... }
 type ListResponse[T any] struct{ ... }
@@ -329,6 +330,7 @@ type PolicyEvaluation struct{ ... }
 type PolicyRevision struct{ ... }
 type PolicyRevisionSummary struct{ ... }
 type PolicyWorkingSet struct{ ... }
+type PolicyRevisionRef struct{ ... }
 type Portfolio struct{ ... }
 type PortfolioContext struct{ ... }
 type PortfoliosFilters struct{ ... }
@@ -337,6 +339,8 @@ type ProvisionEncryptionInput struct{ ... }
     func NewProvisionEncryptionInput(actor, reason string) *ProvisionEncryptionInput
 type ProvisionEncryptionResponse struct{ ... }
 type ProvisioningStatusResponse struct{ ... }
+type PublishVersionOpts struct{ ... }
+type PublishedVersion struct{ ... }
 type QuotaUsagePeriod struct{ ... }
 type Rate struct{ ... }
 type RegulatoryFields struct{ ... }
@@ -347,6 +351,7 @@ type ReserveInput struct{ ... }
     func NewReserveInput(transactionID, requestID string, amount decimal.Decimal, ...) *ReserveInput
 type ReserveResponse struct{ ... }
 type Rule struct{ ... }
+type RuleVersion struct{ ... }
 type RulesFilters struct{ ... }
 type RulesListOpts struct{ ... }
 type Scope struct{ ... }

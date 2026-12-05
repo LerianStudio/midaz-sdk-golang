@@ -321,8 +321,8 @@ Two categories of facade sit on the plane clients:
 
 **Tracer plane (flat — not organization/ledger-scoped):**
 
-- `Rules` — rule definitions and lifecycle (create/get/update/delete, activate/deactivate/draft, list trio).
-- `Limits` — limit definitions, lifecycle, and point-in-time usage (`GetUsage`).
+- `Rules` — rule definitions and lifecycle (create/get/update/delete, activate/deactivate/draft, publish and version history, list trio).
+- `Limits` — limit definitions, lifecycle, publish and version history, and point-in-time usage (`GetUsage`).
 - `Validations` — evaluate a transaction against active rules/limits, read stored verdicts (with the Tracer 4.6.0 decision fields), and read the holds of a validation (`ListReservations`, Tracer 4.6.0+). Midaz 4.7.0 and later adds `Checks`/`LedgerID` on `Evaluate`, the full-projection `EvaluateProjection` and the inconclusive-rule and policy fields of the verdict; `EvaluateRulesOnly` is deprecated.
 - `Reservations` — two-phase capacity reservations, by reservation id or by transaction. **Deprecated**: the Tracer stopped serving these routes in 4.2.0; kept unchanged for older Tracers, removal planned for the 7.0 major. Use `Validations.ListReservations` to read holds.
 - `AuditEvents` — read-only audit trail with a server-side hash-chain verdict (`Verify`); the SDK performs no crypto.
