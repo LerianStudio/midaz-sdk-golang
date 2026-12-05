@@ -44,7 +44,9 @@ type Rule struct {
 	// Description is an optional free-form description.
 	Description *string `json:"description,omitempty"`
 
-	// Expression is the CEL predicate evaluated against a transaction.
+	// Expression is the CEL predicate evaluated against a transaction. Midaz 4.7.0
+	// and later: variables are transaction, operations, source, destinations
+	// (source.account.type == "checking"); a 4.6-style flat expression is rejected.
 	Expression string `json:"expression"`
 
 	// Action is the outcome when Expression matches (ALLOW, DENY, REVIEW).
@@ -84,9 +86,12 @@ type Rule struct {
 type CreateRuleInput struct {
 	Name        string  `json:"name"`
 	Description *string `json:"description,omitempty"`
-	Expression  string  `json:"expression"`
-	Action      string  `json:"action"`
-	Scopes      []Scope `json:"scopes,omitempty"`
+	// Expression is the CEL predicate. Midaz 4.7.0 and later: it reads the
+	// transaction projection (transaction, operations, source, destinations);
+	// a 4.6-style expression on the flat variables is rejected.
+	Expression string  `json:"expression"`
+	Action     string  `json:"action"`
+	Scopes     []Scope `json:"scopes,omitempty"`
 }
 
 // NewCreateRuleInput builds a rule creation payload with the required fields.
@@ -210,7 +215,9 @@ func (input *UpdateRuleInput) WithDescription(description string) *UpdateRuleInp
 	return input
 }
 
-// WithExpression sets the CEL expression for update.
+// WithExpression sets the CEL expression for update. Midaz 4.7.0 and later: it
+// reads the transaction projection (transaction, operations, source,
+// destinations); a 4.6-style expression on the flat variables is rejected.
 func (input *UpdateRuleInput) WithExpression(expression string) *UpdateRuleInput {
 	if input == nil {
 		return nil
