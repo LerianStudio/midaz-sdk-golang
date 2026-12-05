@@ -138,7 +138,7 @@ The Tracer client also carries the five HTTP reservation operations (`createRese
 
 The Tracer list facades send `scheme` (rules, limits, validations and audit events) and `transaction_id` (validations) only when the filter is not empty, so a list without them sends the same query as before.
 
-Rule and limit versions (Midaz 4.7.0 and later) call `publishRuleVersion`, `listRuleVersions`, `publishLimitVersion` and `listLimitVersions` at `POST /v1/{rules|limits}/{id}/publish` and `GET /v1/{rules|limits}/{id}/versions`; `Update` sends the `draft` query only when `UpdateRuleInput.Draft` or `UpdateLimitInput.Draft` is set, and `Publish` sends `draftVersion` only when `PublishVersionOpts.DraftVersion` is above zero.
+Rule and limit versions (Midaz 4.7.0 and later) call `publishRuleVersion`, `listRuleVersions`, `publishLimitVersion` and `listLimitVersions` at `POST /v1/{rules|limits}/{id}/publish` and `GET /v1/{rules|limits}/{id}/versions`; `Update` sends the `draft` query only when `UpdateRuleInput.Draft` or `UpdateLimitInput.Draft` is set, and `Publish` sends `draftVersion` only when `PublishVersionOpts.DraftVersion` is not zero (the server refuses a negative value with `400`); `Publish` is sent once and never with `X-Idempotency`.
 
 The Tracer dashboards (`TracerDashboards`, Midaz v4.6.0+, read only) call `getDashboardMetrics`, `getDashboardVolume`, `getDashboardTopRules` and `getDashboardFraudTypes` at `/dashboard/metrics`, `/dashboard/volume`, `/dashboard/top-rules` and `/dashboard/fraud-types` under the Tracer base URL (so `/v1/dashboard/...` on the wire), each with the optional `period`, `start_date` and `end_date` query, sent only when the `models.DashboardWindow` field is not empty.
 

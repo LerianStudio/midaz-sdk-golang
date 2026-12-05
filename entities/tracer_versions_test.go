@@ -16,6 +16,7 @@ import (
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
 
 type seenRequest struct{ method, path, query, body string }
@@ -66,17 +67,22 @@ func TestRulesFacade_Publish(t *testing.T) {
 	}
 }
 
-func TestPublish_SendsNoAutoIdempotencyKey(t *testing.T) {
+func TestPublish_SendsOnceAndNeverWithIdempotencyKey(t *testing.T) {
+	var calls int
 	var key string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
 		key = r.Header.Get("X-Idempotency")
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(publishedBody))
+		w.WriteHeader(http.StatusBadGateway)
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := newTestRulesFacade(t, srv).Publish(context.Background(), ruleID, nil)
-	require.NoError(t, err)
+	f := newRulesFacade(newRetryingTestTracerClient(t, srv), true)
+	ctx := sdkctx.WithIdempotencyKey(context.Background(), "ctx-key")
+
+	_, err := f.Publish(ctx, ruleID, nil)
+	require.Error(t, err)
+	assert.Equal(t, 1, calls)
 	assert.Empty(t, key)
 }
 
@@ -99,7 +105,7 @@ func TestRulesFacade_ListVersions(t *testing.T) {
 	f := newTestRulesFacade(t, versionServer(t, &seen, http.StatusOK, `{"items":[
 		{"ruleId":"`+ruleID+`","version":2,"expression":"transaction.amount > 5","action":"REVIEW",
 		 "scopes":[{"scheme":"PIX"}],"createdBy":"user:abc","createdAt":"2026-01-02T00:00:00Z"},
-		{"ruleId":"`+ruleID+`","version":1,"expression":"true","action":"ALLOW","scopes":null,
+		{"ruleId":"`+ruleID+`","version":1,"expression":"true","action":"ALLOW","scopes":[],
 		 "createdBy":"system","createdAt":"2026-01-01T00:00:00Z"}]}`))
 
 	got, err := f.ListVersions(context.Background(), ruleID)
@@ -186,6 +192,15 @@ func TestLimitsFacade_UpdateDraft(t *testing.T) {
 	assert.Equal(t, seenRequest{http.MethodPatch, "/v1/limits/" + limitID, "draft=true", `{"name":"n"}`}, seen)
 }
 
+func TestLimitsFacade_PublishNilOpts(t *testing.T) {
+	var seen seenRequest
+	f := newTestLimitsFacade(t, versionServer(t, &seen, http.StatusOK, publishedBody))
+
+	_, err := f.Publish(context.Background(), limitID, nil)
+	require.NoError(t, err)
+	assert.Equal(t, seenRequest{http.MethodPost, "/v1/limits/" + limitID + "/publish", "", ""}, seen)
+}
+
 func TestVersionCalls_RequireID(t *testing.T) {
 	var seen seenRequest
 	srv := versionServer(t, &seen, http.StatusOK, `{}`)
@@ -194,6 +209,10 @@ func TestVersionCalls_RequireID(t *testing.T) {
 	_, err := rules.Publish(context.Background(), "", nil)
 	require.Error(t, err)
 	_, err = limits.ListVersions(context.Background(), " ")
+	require.Error(t, err)
+	_, err = rules.ListVersions(context.Background(), "")
+	require.Error(t, err)
+	_, err = limits.Publish(context.Background(), "", nil)
 	require.Error(t, err)
 	assert.Empty(t, seen.path)
 }

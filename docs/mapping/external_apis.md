@@ -653,7 +653,7 @@ Tracer plane. Rule definitions and their lifecycle.
 
 - `Create(ctx, input)`
 - `Get(ctx, id)`
-- `Update(ctx, id, input)` - `input.AsDraft()` (`UpdateRuleInput.Draft`, Midaz 4.7.0 and later) sends `?draft=true`, so a change of expression, action or scopes is written as the rule's draft version instead of applying at once; without it the request is unchanged. A Tracer older than 4.7.0 ignores the flag and applies the change at once (a nil `DraftVersion` in the answer means nothing was drafted). A content edit while a draft is pending is refused with code `0602`.
+- `Update(ctx, id, input)` - `input.AsDraft()` (`UpdateRuleInput.Draft`, Midaz 4.7.0 and later) sends `?draft=true`, so a change of expression, action or scopes is written as the rule's draft version instead of applying at once; without it the request is unchanged. A Tracer older than 4.7.0 ignores the flag and applies the change at once (a nil `DraftVersion` in the answer means nothing was drafted). The answer is the current content, not the drafted one: the draft shows in `ListVersions`. A content edit while a draft is pending is refused with code `0602`.
 - `Delete(ctx, id)`
 - `Activate(ctx, id)`
 - `Deactivate(ctx, id)`
@@ -672,7 +672,7 @@ Tracer plane. Limit definitions, their lifecycle, and point-in-time usage.
 
 - `Create(ctx, input)`
 - `Get(ctx, id)`
-- `Update(ctx, id, input)` - `input.AsDraft()` (`UpdateLimitInput.Draft`, Midaz 4.7.0 and later) sends `?draft=true`, so a change of amount, scopes, time window or custom period is written as the limit's draft version instead of applying at once; without it the request is unchanged. A Tracer older than 4.7.0 ignores the flag and applies the change at once (a nil `DraftVersion` in the answer means nothing was drafted). A content edit while a draft is pending is refused with code `0602`.
+- `Update(ctx, id, input)` - `input.AsDraft()` (`UpdateLimitInput.Draft`, Midaz 4.7.0 and later) sends `?draft=true`, so a change of amount, scopes, time window or custom period is written as the limit's draft version instead of applying at once; without it the request is unchanged. A Tracer older than 4.7.0 ignores the flag and applies the change at once (a nil `DraftVersion` in the answer means nothing was drafted). The answer is the current content, not the drafted one: the draft shows in `ListVersions`. A content edit while a draft is pending is refused with code `0602`.
 - `Delete(ctx, id)`
 - `Activate(ctx, id)`
 - `Deactivate(ctx, id)`

@@ -177,11 +177,9 @@ type UpdateRuleInput struct {
 	Action      *string  `json:"-"`
 	Scopes      *[]Scope `json:"-"`
 
-	// Draft writes a change of Expression, Action or Scopes as the rule's draft
-	// version instead of applying it at once (Midaz 4.7.0 and later). It is sent
-	// as the draft query parameter, never in the body. A Tracer older than 4.7.0
-	// ignores it and applies the change at once: a nil DraftVersion in the answer
-	// means nothing was drafted.
+	// Draft writes the change as the draft version instead of applying it at once
+	// (Midaz 4.7.0 and later), sent as the draft query parameter. A Tracer older
+	// than 4.7.0 applies it at once: a nil DraftVersion in the answer means so.
 	Draft bool `json:"-"`
 }
 

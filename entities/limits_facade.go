@@ -87,7 +87,7 @@ func (f *limitsFacade) Update(ctx context.Context, id string, input *models.Upda
 
 // Publish makes the pending draft version current (Midaz 4.7.0 and later) and
 // reports the new revision of every published policy that pins the limit.
-// Like the lifecycle transitions it is an action: no auto-generated key.
+// Each publish adds a revision, so it is sent once and never with X-Idempotency.
 func (f *limitsFacade) Publish(ctx context.Context, id string, opts *models.PublishVersionOpts) (*models.PublishedVersion, error) {
 	const operation = "Limits.Publish"
 
@@ -98,7 +98,7 @@ func (f *limitsFacade) Publish(ctx context.Context, id string, opts *models.Publ
 	params := &gentracer.PublishLimitVersionParams{DraftVersion: draftVersionQuery(opts)}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.tracer.PublishLimitVersion(ctx, id, params, idempotencyEditorsTracer(ctx, false)...)
+	resp, err := f.tracer.PublishLimitVersion(ctx, id, params)
 
 	return readOne[models.PublishedVersion](operation, resp, err)
 }

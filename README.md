@@ -250,6 +250,8 @@ Tracer-plane services are **not** version-grouped — the Tracer serves one
 surface and carries its version in the base URL — so they stay flat on the
 client: `c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`,
 `c.AuditEvents`, `c.TracerDashboards`.
+Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
+`Publish` and `ListVersions` on `c.Rules` and `c.Limits`.
 
 `c.Reservations` is **deprecated**: the Tracer stopped serving its routes in
 4.2.0, so against a Tracer from 4.2.0 on every call returns the server's 404.

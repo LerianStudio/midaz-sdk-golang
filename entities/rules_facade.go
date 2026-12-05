@@ -85,7 +85,7 @@ func (f *rulesFacade) Update(ctx context.Context, id string, input *models.Updat
 
 // Publish makes the pending draft version current (Midaz 4.7.0 and later) and
 // reports the new revision of every published policy that pins the rule.
-// Like the lifecycle transitions it is an action: no auto-generated key.
+// Each publish adds a revision, so it is sent once and never with X-Idempotency.
 func (f *rulesFacade) Publish(ctx context.Context, id string, opts *models.PublishVersionOpts) (*models.PublishedVersion, error) {
 	const operation = "Rules.Publish"
 
@@ -96,7 +96,7 @@ func (f *rulesFacade) Publish(ctx context.Context, id string, opts *models.Publi
 	params := &gentracer.PublishRuleVersionParams{DraftVersion: draftVersionQuery(opts)}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.tracer.PublishRuleVersion(ctx, id, params, idempotencyEditorsTracer(ctx, false)...)
+	resp, err := f.tracer.PublishRuleVersion(ctx, id, params)
 
 	return readOne[models.PublishedVersion](operation, resp, err)
 }

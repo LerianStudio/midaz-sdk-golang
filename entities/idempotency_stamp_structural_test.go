@@ -68,6 +68,9 @@ var unstampedWrites = map[string]string{
 	"DeactivateLimit": "see ActivateLimit",
 	"DraftLimit":      "see ActivateLimit",
 
+	"PublishRuleVersion":  "the server has no X-Idempotency handling; each publish adds a revision to every pinning policy, so it is sent once and the caller reads 422/0597 as already published",
+	"PublishLimitVersion": "see PublishRuleVersion",
+
 	"EstimateFeeCalculationV2": "fee estimation computes an answer and creates nothing",
 	"CalculateBillingV2":       "billing calculation computes an answer and creates nothing",
 
