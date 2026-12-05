@@ -61,10 +61,9 @@ type Binding struct {
 	UpdatedAt    time.Time       `json:"updatedAt"`
 }
 
-// CreateBindingInput is the payload of Bindings.Create. LedgerID, PolicyID and
-// both actions are required, and the server refuses a create without a selector: WithScheme restricts the
-// binding, WithSelector(BindingSelector{}) matches every transaction of the
-// ledger. A Position of 0 appends after the policy's other bindings.
+// CreateBindingInput is the payload of Bindings.Create. LedgerID, PolicyID and both
+// actions are required; the server refuses a missing selector (WithSelector(BindingSelector{})
+// matches every transaction). A Position of 0 appends after the other bindings.
 type CreateBindingInput struct {
 	LedgerID     string           `json:"ledgerId"`
 	PolicyID     string           `json:"policyId"`

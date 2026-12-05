@@ -16,10 +16,9 @@ import (
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
-// bindingsFacade is the tracer-plane bindings facade (Midaz 4.7.0 and later):
-// generated types never leak. Create and Delete never send X-Idempotency, not
-// even from the context: the Tracer ignores it and a resend would add a second
-// binding or hide the first delete's success, so the retry layer sends each once.
+// bindingsFacade is the Tracer bindings facade (Midaz 4.7.0 and later). Create
+// and Delete never send X-Idempotency, not even from the context: the Tracer
+// ignores it, so a resent create adds a binding (or answers 409/0592 with a Position).
 type bindingsFacade struct {
 	tracer            *gentracer.ClientWithResponses
 	enableIdempotency bool

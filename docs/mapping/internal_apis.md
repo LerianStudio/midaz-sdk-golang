@@ -140,7 +140,7 @@ The Tracer list facades send `scheme` (rules, limits, validations and audit even
 
 The Tracer dashboards (`TracerDashboards`, Midaz v4.6.0+, read only) call `getDashboardMetrics`, `getDashboardVolume`, `getDashboardTopRules` and `getDashboardFraudTypes` at `/dashboard/metrics`, `/dashboard/volume`, `/dashboard/top-rules` and `/dashboard/fraud-types` under the Tracer base URL (so `/v1/dashboard/...` on the wire), each with the optional `period`, `start_date` and `end_date` query, sent only when the `models.DashboardWindow` field is not empty.
 
-The Tracer bindings (`Bindings`, Midaz v4.7.0+) call `listBindings`, `createBinding`, `getEffectiveBindings`, `reorderBindings`, `getBinding`, `updateBinding` and `deleteBinding` at `/bindings`, `/bindings/effective`, `/bindings/order` and `/bindings/{binding_id}` under the Tracer base URL. The writes go through the raw `...WithBody` calls with the `X-Idempotency` editors of the rule and limit writes; the list and the reorder decode the `{items}` envelope into a slice.
+The Tracer bindings (`Bindings`, Midaz v4.7.0+) call `listBindings`, `createBinding`, `getEffectiveBindings`, `reorderBindings`, `getBinding`, `updateBinding` and `deleteBinding` at `/bindings`, `/bindings/effective`, `/bindings/order` and `/bindings/{binding_id}` under the Tracer base URL. Update and Reorder go through the raw `...WithBody` calls with the `X-Idempotency` editors of the rule writes; Create and Delete send no key and are sent once; the list and the reorder decode the `{items}` envelope into a slice.
 
 Re-vendoring the specs onto a new Midaz tag:
 
