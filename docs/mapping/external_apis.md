@@ -653,11 +653,13 @@ Tracer plane. Rule definitions and their lifecycle.
 
 - `Create(ctx, input)`
 - `Get(ctx, id)`
-- `Update(ctx, id, input)`
+- `Update(ctx, id, input)` - `input.AsDraft()` (`UpdateRuleInput.Draft`, Midaz 4.7.0 and later) sends `?draft=true`, so a change of expression, action or scopes is written as the rule's draft version instead of applying at once; without it the request is unchanged. A content edit while a draft is pending is refused with code `0602`.
 - `Delete(ctx, id)`
 - `Activate(ctx, id)`
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
+- `Publish(ctx, id, opts)` - `POST /v1/rules/{rule_id}/publish` (Midaz 4.7.0 and later) makes the pending draft current and returns `*models.PublishedVersion` (`ID`, `Version`, and one `PolicyRevisions` entry per published policy that pins the rule). `opts` may be nil; `models.PublishVersionOpts.DraftVersion` sends `draftVersion`, and the server answers `409` with code `0603` when the pending draft is another one.
+- `ListVersions(ctx, id)` - `GET /v1/rules/{rule_id}/versions` (Midaz 4.7.0 and later) returns every `models.RuleVersion` (`Version`, `Expression`, `Action`, `Scopes`, `CreatedBy`, `CreatedAt`).
 - `List(ctx, opts)` - `models.RulesFilters.Scheme` sends the `scheme` query parameter verbatim when not empty; the server normalizes it and refuses a value out of its format. The server reads `transaction_type` (`models.RulesFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
@@ -670,11 +672,13 @@ Tracer plane. Limit definitions, their lifecycle, and point-in-time usage.
 
 - `Create(ctx, input)`
 - `Get(ctx, id)`
-- `Update(ctx, id, input)`
+- `Update(ctx, id, input)` - `input.AsDraft()` (`UpdateLimitInput.Draft`, Midaz 4.7.0 and later) sends `?draft=true`, so a change of amount, scopes or time window is written as the limit's draft version instead of applying at once; without it the request is unchanged. A content edit while a draft is pending is refused with code `0602`.
 - `Delete(ctx, id)`
 - `Activate(ctx, id)`
 - `Deactivate(ctx, id)`
 - `Draft(ctx, id)`
+- `Publish(ctx, id, opts)` - `POST /v1/limits/{limit_id}/publish` (Midaz 4.7.0 and later), same contract as `Rules.Publish`.
+- `ListVersions(ctx, id)` - `GET /v1/limits/{limit_id}/versions` (Midaz 4.7.0 and later) returns every `models.LimitVersion`; `MaxAmount` is exact decimal money.
 - `GetUsage(ctx, id)`
 - `List(ctx, opts)` - `models.LimitsFilters.Scheme` sends the `scheme` query parameter verbatim when not empty. The server reads `transaction_type` (`models.LimitsFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
