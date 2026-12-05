@@ -202,6 +202,7 @@ type Entity struct {
 	// stay flat. Nil when the Entity was built without plane clients.
 	Rules       *rulesFacade
 	Limits      *limitsFacade
+	Bindings    *bindingsFacade
 	Validations *validationsFacade
 
 	// Policies groups rules and limits into revisions that evaluation reads
@@ -337,6 +338,7 @@ func (e *Entity) initServices() {
 		e.Rules = newRulesFacade(e.planes.Tracer, e.enableIdempotency)
 		e.Limits = newLimitsFacade(e.planes.Tracer, e.enableIdempotency)
 		e.Policies = newPoliciesFacade(e.planes.Tracer, e.enableIdempotency)
+		e.Bindings = newBindingsFacade(e.planes.Tracer, e.enableIdempotency)
 		e.Validations = newValidationsFacade(e.planes.Tracer)
 		e.Reservations = newReservationsFacade(e.planes.Tracer)
 		e.AuditEvents = newAuditEventsFacade(e.planes.Tracer)

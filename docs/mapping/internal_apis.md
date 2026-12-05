@@ -19,7 +19,7 @@ The SDK does not currently use the older `apiClient`, `httpClient`, or per-resou
 
 Ledger-plane accessors are grouped by the server version that serves them: `V1Services` (15 members) and `V2Services` (29). Both groups are held on `Entity` **by value**, not by pointer — a hand-rolled zero-value `&Entity{}` is legal, and with a value group its members are simply nil there, so the idiomatic `e != nil && e.V1.Accounts != nil` guard holds. A pointer group would panic one level below what that check can see.
 
-Every accessor is a concrete facade struct (`*accountsFacade`, `*accountsV2Facade`, ...) over the generated ledger plane client (`internal/genledger.ClientWithResponses`). Tracer-plane accessors (`Rules`, `Limits`, `Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`, `Policies`) stay flat on `Entity` over `internal/gentracer` — the Tracer serves one surface and versions itself in its base URL.
+Every accessor is a concrete facade struct (`*accountsFacade`, `*accountsV2Facade`, ...) over the generated ledger plane client (`internal/genledger.ClientWithResponses`). Tracer-plane accessors (`Rules`, `Limits`, `Bindings`, `Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`, `Policies`) stay flat on `Entity` over `internal/gentracer` — the Tracer serves one surface and versions itself in its base URL.
 
 Facades are **unexported concrete types**, and the generated mocks are gone (`entities/mocks/` no longer exists). A consumer that needs to substitute an accessor declares a narrow consumer-side interface naming only the methods it calls — the pattern `pkg/integrity` uses for its `balancesGetter` / `accountsGetter`.
 
@@ -143,6 +143,7 @@ Rule and limit versions (Midaz 4.7.0 and later) call `publishRuleVersion`, `list
 The Tracer dashboards (`TracerDashboards`, Midaz v4.6.0+, read only) call `getDashboardMetrics`, `getDashboardVolume`, `getDashboardTopRules` and `getDashboardFraudTypes` at `/dashboard/metrics`, `/dashboard/volume`, `/dashboard/top-rules` and `/dashboard/fraud-types` under the Tracer base URL (so `/v1/dashboard/...` on the wire), each with the optional `period`, `start_date` and `end_date` query, sent only when the `models.DashboardWindow` field is not empty.
 
 The Tracer policies (`Policies`, Midaz v4.7.0+) call `listPolicies`, `createPolicy`, `getPolicy`, `updatePolicy`, `deletePolicy`, `setPolicyRules`, `setPolicyLimits`, `publishPolicy`, `revertPolicy`, `listPolicyRevisions` and `getPolicyRevision` under `/policies` of the Tracer base URL (so `/v1/policies` on the wire). The writes other than publish and revert go through the `...WithBody` calls with `idempotencyEditorsTracer`; `PublishPolicy` and `RevertPolicy` are called with no request editor, are listed in `unstampedWrites`, and are sent once.
+The Tracer bindings (`Bindings`, Midaz v4.7.0+) call `listBindings`, `createBinding`, `getEffectiveBindings`, `reorderBindings`, `getBinding`, `updateBinding` and `deleteBinding` at `/bindings`, `/bindings/effective`, `/bindings/order` and `/bindings/{binding_id}` under the Tracer base URL. Update and Reorder go through the raw `...WithBody` calls with the `X-Idempotency` editors of the rule writes; Create and Delete send no key and are sent once; the list and the reorder decode the `{items}` envelope into a slice.
 
 Re-vendoring the specs onto a new Midaz tag:
 

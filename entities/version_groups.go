@@ -29,7 +29,7 @@ import "github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 //
 // The Tracer plane is NOT grouped: it versions itself in its base URL, serves one
 // surface, and its accessors stay flat on [Entity] (Rules, Limits, Validations,
-// Reservations, AuditEvents, TracerDashboards, Policies).
+// Bindings, Reservations, AuditEvents, TracerDashboards, Policies).
 
 // V1Services is the Midaz /v1 ledger surface: deprecated server-side but alive,
 // and still the only version that serves asset rates and the legacy transaction

@@ -161,7 +161,7 @@ one included, is refused before the request; see
 
 Tracer-plane accessors are **not** version-grouped — the Tracer serves one
 surface and versions itself in its base URL — so they stay flat on the client:
-`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
+`c.Rules`, `c.Limits`, `c.Bindings`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
 `c.TracerDashboards`, `c.Policies`.
 Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
 `Publish` and `ListVersions` on `c.Rules` and `c.Limits`; see the [mapping](./mapping/external_apis.md).

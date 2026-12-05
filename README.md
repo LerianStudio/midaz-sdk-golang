@@ -248,7 +248,7 @@ base URL is bare, and a `/v1` or `/v2` suffix on it is rejected at construction.
 
 Tracer-plane services are **not** version-grouped — the Tracer serves one
 surface and carries its version in the base URL — so they stay flat on the
-client: `c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`,
+client: `c.Rules`, `c.Limits`, `c.Bindings`, `c.Validations`, `c.Reservations`,
 `c.AuditEvents`, `c.TracerDashboards`, `c.Policies`.
 Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
 `Publish` and `ListVersions` on `c.Rules` and `c.Limits`.

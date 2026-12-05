@@ -30,7 +30,7 @@
 //
 // Tracer accessors are not version-grouped — the Tracer serves one surface and
 // versions itself in its base URL — so they stay flat: c.Rules, c.Limits,
-// c.Validations, c.Reservations, c.AuditEvents, c.TracerDashboards, c.Policies.
+// c.Bindings, c.Validations, c.Reservations, c.AuditEvents, c.TracerDashboards, c.Policies.
 // c.Reservations is deprecated: the Tracer stopped serving its routes in 4.2.0
 // and the accessor is planned for removal in the 7.0 major; read the holds of a
 // validation with c.Validations.ListReservations (Tracer 4.6.0+).
@@ -141,7 +141,7 @@ const Version = version.Version
 // is a fact about Midaz, which keeps both ledger surfaces alive and does not
 // mirror every resource across them — see [entities.V1Services] and
 // [entities.V2Services]. The Tracer serves a single surface and stays flat:
-// c.Rules, c.Limits, c.Validations, c.Reservations (deprecated; see
+// c.Rules, c.Limits, c.Bindings, c.Validations, c.Reservations (deprecated; see
 // c.Validations.ListReservations), c.AuditEvents, c.TracerDashboards, c.Policies. The
 // embedded pointer is also reachable as c.Entity.
 //

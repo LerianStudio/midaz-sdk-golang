@@ -272,7 +272,7 @@ operation path, not in the base URL.
 | `BillingCalculations` | — | yes | Same move. Money-adjacent: the ledger travels only in the path — the request body carries no `ledgerId`. |
 
 That is 14 members on `V1` and 22 on `V2`. Tracer accessors (`Rules`, `Limits`,
-`Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`, `Policies`) are **not**
+`Bindings`, `Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`, `Policies`) are **not**
 version-grouped: the Tracer serves one surface and carries its version in its
 base URL, so they stay flat on the client, backed by the `tracer` URL key.
 
@@ -323,6 +323,7 @@ Two categories of facade sit on the plane clients:
 
 - `Rules` — rule definitions and lifecycle (create/get/update/delete, activate/deactivate/draft, publish and version history, list trio).
 - `Limits` — limit definitions, lifecycle, publish and version history, and point-in-time usage (`GetUsage`).
+- `Bindings` — attach a policy to a ledger with one instruction per control (Midaz 4.7.0+): create/get/update/delete, list, reorder, and the effective view per ledger scenario.
 - `Validations` — evaluate a transaction against active rules/limits, read stored verdicts (with the Tracer 4.6.0 decision fields), and read the holds of a validation (`ListReservations`, Tracer 4.6.0+). Midaz 4.7.0 and later adds `Checks`/`LedgerID` on `Evaluate`, the full-projection `EvaluateProjection` and the inconclusive-rule and policy fields of the verdict; `EvaluateRulesOnly` is deprecated.
 - `Reservations` — two-phase capacity reservations, by reservation id or by transaction. **Deprecated**: the Tracer stopped serving these routes in 4.2.0; kept unchanged for older Tracers, removal planned for the 7.0 major. Use `Validations.ListReservations` to read holds.
 - `AuditEvents` — read-only audit trail with a server-side hash-chain verdict (`Verify`); the SDK performs no crypto.

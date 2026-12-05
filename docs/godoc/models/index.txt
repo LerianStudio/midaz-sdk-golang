@@ -51,6 +51,8 @@ const QueryParamLimit = "limit" ...
 const HolderTypeNaturalPerson = "NATURAL_PERSON" ...
 const LimitTypeDaily = "DAILY" ...
 const RuleActionAllow = "ALLOW" ...
+const BindingActionEnforce = "ENFORCE" ...
+const EffectiveActionLedgerFallback = "LEDGER_FALLBACK" ...
 const DecisionAllow = "ALLOW" ...
 const ValidationCheckRules = "rules" ...
 const ValidationDirectionSource = "source" ...
@@ -158,6 +160,9 @@ type BillingPackage struct{ ... }
 type BillingPackagesFilters struct{ ... }
 type BillingPackagesListOpts struct{ ... }
 type BillingPricingTier struct{ ... }
+type Binding struct{ ... }
+type BindingSelector struct{ ... }
+type BindingsListOpts struct{ ... }
 type Calculation struct{ ... }
 type ChargeBillingInput struct{ ... }
     func NewChargeBillingInput(period string) *ChargeBillingInput
@@ -187,6 +192,8 @@ type CreateBalanceInput struct{ ... }
 type CreateBillingPackageInput struct{ ... }
     func NewCreateMaintenanceBillingPackageInput(label, assetCode, feeAmount, maintenanceCreditAccount string) *CreateBillingPackageInput
     func NewCreateVolumeBillingPackageInput(label, assetCode, debitAlias, creditAlias string) *CreateBillingPackageInput
+type CreateBindingInput struct{ ... }
+    func NewCreateBindingInput(ledgerID, policyID, rulesAction, limitsAction string) *CreateBindingInput
 type CreateHolderAccountInput struct{ ... }
     func NewCreateHolderAccountInput(assetCode, accountType string) *CreateHolderAccountInput
 type CreateHolderInput struct{ ... }
@@ -227,6 +234,10 @@ type CursorListOpts struct{ ... }
 type DashboardWindow struct{ ... }
 type Destination struct{ ... }
 type DistributeInput struct{ ... }
+type EffectiveBindings struct{ ... }
+type EffectiveBindingsQuery struct{ ... }
+type EffectiveControl struct{ ... }
+type EffectivePolicy struct{ ... }
 type Fee struct{ ... }
 type FeeAdjustedAmount struct{ ... }
 type FeeAdjustedDistribute struct{ ... }
@@ -328,9 +339,9 @@ type Policy struct{ ... }
 type PolicyDetail struct{ ... }
 type PolicyEvaluation struct{ ... }
 type PolicyRevision struct{ ... }
+type PolicyRevisionRef struct{ ... }
 type PolicyRevisionSummary struct{ ... }
 type PolicyWorkingSet struct{ ... }
-type PolicyRevisionRef struct{ ... }
 type Portfolio struct{ ... }
 type PortfolioContext struct{ ... }
 type PortfoliosFilters struct{ ... }
@@ -345,6 +356,7 @@ type QuotaUsagePeriod struct{ ... }
 type Rate struct{ ... }
 type RegulatoryFields struct{ ... }
 type RelatedParty struct{ ... }
+type ReorderBindingsInput struct{ ... }
 type Representative struct{ ... }
 type ReservationActionResponse struct{ ... }
 type ReserveInput struct{ ... }
@@ -417,6 +429,8 @@ type UpdateBalanceInput struct{ ... }
     func NewUpdateBalanceInput() *UpdateBalanceInput
 type UpdateBillingPackageInput struct{ ... }
     func NewUpdateBillingPackageInput() *UpdateBillingPackageInput
+type UpdateBindingInput struct{ ... }
+    func NewUpdateBindingInput() *UpdateBindingInput
 type UpdateHolderInput struct{ ... }
     func NewUpdateHolderInput() *UpdateHolderInput
 type UpdateInstrumentInput struct{ ... }

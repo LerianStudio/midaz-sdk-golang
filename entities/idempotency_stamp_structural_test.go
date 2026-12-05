@@ -74,6 +74,8 @@ var unstampedWrites = map[string]string{
 	"DeletePolicy":        "the Tracer does not read the key; a resent delete answers 404/0604 after the first one landed, so it is sent once",
 	"PublishRuleVersion":  "the server has no X-Idempotency handling; each publish adds a revision to every pinning policy, so it is sent once and the caller reads 422/0597 as already published",
 	"PublishLimitVersion": "see PublishRuleVersion",
+	"CreateBinding":       "the Tracer does not read the key; a resent create adds a binding or answers 409/0592, so it is sent once",
+	"DeleteBinding":       "the Tracer does not read the key; a resent delete answers 0591 after the first one landed, so it is sent once",
 
 	"EstimateFeeCalculationV2": "fee estimation computes an answer and creates nothing",
 	"CalculateBillingV2":       "billing calculation computes an answer and creates nothing",
