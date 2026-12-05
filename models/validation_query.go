@@ -72,8 +72,9 @@ type ValidationQueryTransaction struct {
 	// Merchant is the optional merchant party.
 	Merchant *MerchantContext `json:"merchant,omitempty"`
 
-	// Metadata is flat context: string, boolean or number values.
-	Metadata map[string]any `json:"metadata,omitempty"`
+	// Metadata is flat context: string, boolean or number values. Nil omits it
+	// (unknown to the rules); an empty non-nil map is sent as {} (no keys).
+	Metadata map[string]any `json:"metadata,omitzero"`
 }
 
 // ValidationQueryOperation is one leg of a projection body.
@@ -105,8 +106,9 @@ type ValidationQueryAccount struct {
 	Segment *SegmentContext `json:"segment,omitempty"`
 	// Portfolio is the optional portfolio of the account.
 	Portfolio *PortfolioContext `json:"portfolio,omitempty"`
-	// Metadata is the optional account metadata.
-	Metadata map[string]any `json:"metadata,omitempty"`
+	// Metadata is the optional account metadata. Nil omits it (unknown to the
+	// rules); an empty non-nil map is sent as {} (no keys).
+	Metadata map[string]any `json:"metadata,omitzero"`
 }
 
 // NewValidateProjectionInput builds a projection payload with the required fields.

@@ -135,6 +135,30 @@ func assertV47Response(t *testing.T, r *models.ValidationResponse) {
 	}
 }
 
+// TestValidationsFacade_EvaluateProjectionSendsEmptyMetadata pins that an empty
+// metadata map reaches the Tracer as {}: an absent one is unknown to the rules.
+func TestValidationsFacade_EvaluateProjectionSendsEmptyMetadata(t *testing.T) {
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(withV47Block(validationResponseJSON("ALLOW"))))
+	}))
+	defer srv.Close()
+
+	in := projectionInput()
+	in.Transaction.Metadata = map[string]any{}
+	in.Operations[0].Account.Metadata = map[string]any{}
+
+	if _, err := newTestValidationsFacade(t, srv).EvaluateProjection(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if n := bytes.Count(body, []byte(`"metadata":{}`)); n != 2 {
+		t.Fatalf("empty metadata sent %d times, want 2: %s", n, body)
+	}
+}
+
 // TestValidationsFacade_EvaluateProjectionValidateBeforeWire pins that a projection
 // missing a required field never reaches the server.
 func TestValidationsFacade_EvaluateProjectionValidateBeforeWire(t *testing.T) {
