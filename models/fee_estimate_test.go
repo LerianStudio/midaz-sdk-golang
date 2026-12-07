@@ -165,6 +165,61 @@ func TestFeeEstimateResponse(t *testing.T) {
 		assert.Nil(t, out.Fees)
 	})
 
+	// The captured legs carry "chartOfAccounts":"". The lido body is DERIVED
+	// from it: only that value is switched to "1000" on every leg.
+	const servedChartOfAccounts = `"chartOfAccounts":""`
+
+	require.Equal(t, 4, strings.Count(capturedFeeEstimateWithFee, servedChartOfAccounts))
+
+	chartOfAccounts := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "estimativa-plano-de-contas-lido (derived fixture)",
+			body: strings.ReplaceAll(capturedFeeEstimateWithFee, servedChartOfAccounts, `"chartOfAccounts":"1000"`),
+			want: "1000",
+		},
+		{
+			name: "estimativa-plano-de-contas-vazio",
+			body: capturedFeeEstimateWithFee,
+			want: "",
+		},
+	}
+
+	for _, tt := range chartOfAccounts {
+		t.Run(tt.name, func(t *testing.T) {
+			out := decode(t, tt.body)
+
+			requireAppliedProjection(t, out)
+
+			send := out.FeesApplied.Transaction.Send
+			wantLegs := []struct {
+				leg            FeeAdjustedFromTo
+				alias, value   string
+				feeLegMetadata bool
+			}{
+				{send.Source.From[0], "@alice-1796149124", "100", false},
+				{send.Source.From[1], "@alice-1796149124", "2", true},
+				{send.Distribute.To[0], "@bob-1796149124", "100", false},
+				{send.Distribute.To[1], "@fees-1796149124", "2", true},
+			}
+
+			for i, w := range wantLegs {
+				assert.Equal(t, tt.want, w.leg.ChartOfAccounts, "leg %d chartOfAccounts", i)
+				assert.Equal(t, w.alias, w.leg.AccountAlias, "leg %d accountAlias", i)
+				assert.Equal(t, w.value, w.leg.Amount.Value, "leg %d amount", i)
+
+				if w.feeLegMetadata {
+					assert.Equal(t, "true", w.leg.Metadata["feeLeg"], "leg %d metadata", i)
+				} else {
+					assert.Nil(t, w.leg.Metadata, "leg %d metadata", i)
+				}
+			}
+		})
+	}
+
 	t.Run("estimate with no fee evaluated: list present and empty", func(t *testing.T) {
 		out := decode(t, capturedFeeEstimateOutOfBand)
 
