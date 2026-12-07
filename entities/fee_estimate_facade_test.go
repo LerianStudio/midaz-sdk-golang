@@ -116,14 +116,23 @@ func TestFeeEstimateFacade_Applied(t *testing.T) {
 	if len(tx.Send.Distribute.To) != 1 || tx.Send.Distribute.To[0].Amount.Value != precise {
 		t.Fatalf("distribute amount = %+v, want %q", tx.Send.Distribute, precise)
 	}
-	if got := tx.Send.Source.From[0].ChartOfAccounts; got != "1000" {
-		t.Fatalf("source leg chartOfAccounts = %q, want %q", got, "1000")
-	}
-	if got := tx.Send.Distribute.To[0].ChartOfAccounts; got != "2000" {
-		t.Fatalf("distribute leg chartOfAccounts = %q, want %q", got, "2000")
-	}
+	assertLegChartOfAccounts(t, tx.Send, "1000", "2000")
 	if tx.RouteID == nil || *tx.RouteID != "55555555-5555-5555-5555-555555555555" {
 		t.Fatalf("routeId = %v", tx.RouteID)
+	}
+}
+
+// assertLegChartOfAccounts checks the chartOfAccounts the first source and the
+// first destination leg of the fee-adjusted send decoded.
+func assertLegChartOfAccounts(t *testing.T, send *models.FeeAdjustedSend, wantSource, wantDestination string) {
+	t.Helper()
+
+	if got := send.Source.From[0].ChartOfAccounts; got != wantSource {
+		t.Fatalf("source leg chartOfAccounts = %q, want %q", got, wantSource)
+	}
+
+	if got := send.Distribute.To[0].ChartOfAccounts; got != wantDestination {
+		t.Fatalf("distribute leg chartOfAccounts = %q, want %q", got, wantDestination)
 	}
 }
 
