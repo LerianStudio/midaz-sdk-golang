@@ -567,13 +567,16 @@ func (amount MonetaryAmount) MarshalJSON() ([]byte, error) {
 	var value json.RawMessage
 
 	if amount.Value != nil {
-		text := amount.Value.String()
-		// StringFixed rounds to the given places, and the places equal the scale, so it
-		// only pads the trailing zeros String() trims; Round returns the decimal unchanged
-		// when the exponent already matches, including the wraparound of math.MinInt32.
+		// StringFixed at the decimal's own scale never rounds and, unlike String(), never
+		// writes scientific notation or trims zeros, whatever the decimal package's options
+		// say. A negative exponent is kept as is (math.MinInt32 negates to itself, which
+		// still matches); a zero or positive one is rescaled exactly to an integer.
+		places := int32(0)
 		if exponent := amount.Value.Exponent(); exponent < 0 {
-			text = amount.Value.StringFixed(-exponent)
+			places = -exponent
 		}
+
+		text := amount.Value.StringFixed(places)
 
 		// Follow the decimal package's own JSON switch, as the default encoding did.
 		if !decimal.MarshalJSONWithoutQuotes {

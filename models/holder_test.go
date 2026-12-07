@@ -152,6 +152,7 @@ func TestMonetaryAmountMarshalJSONKeepsDecimalScale(t *testing.T) {
 		{name: "fracao-sem-zeros-sai-igual/text", value: ptr(dec("1500.1")), want: `"1500.1"`},
 		{name: "fracao-sem-zeros-sai-igual/float", value: ptr(decimal.NewFromFloat(1500.10)), want: `"1500.1"`},
 		{name: "expoente-positivo-sai-como-inteiro", value: ptr(decimal.New(15, 2)), want: `"1500"`},
+		{name: "expoente-positivo-sai-como-inteiro/20 digits", value: ptr(decimal.New(1, 19)), want: `"10000000000000000000"`},
 		{name: "inteiro-arredondado-para-duas-casas", value: ptr(decimal.NewFromInt(1500).Round(2)), want: `"1500.00"`},
 		{name: "produto-mantem-a-escala-dos-fatores", value: ptr(dec("750.05").Mul(decimal.NewFromInt(2))), want: `"1500.10"`},
 		{name: "zero with two places", value: ptr(dec("0.00")), want: `"0.00"`},
