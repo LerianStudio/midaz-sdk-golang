@@ -749,6 +749,12 @@ func TestTransactionsV2Facade_CreateBatch_PostsOneOrderedRequestUnderOneKey(t *t
 	if len(got) != 2 || got[0].ID != "tx-direct" || got[1].ID != "tx-hold" || got[1].Status.Code != "PENDING" {
 		t.Fatalf("decoded = %+v, want tx-direct then tx-hold in order", got)
 	}
+
+	for i, wantOrder := range []int{1, 2} {
+		if got[i].Order != wantOrder || got[i].GroupID != "" {
+			t.Fatalf("decoded[%d] order=%d groupId=%q, want the served order %d and no group", i, got[i].Order, got[i].GroupID, wantOrder)
+		}
+	}
 }
 
 // TestTransactionsV2Facade_CreateBatch_RefusesABadItemLocallyNamingIt pins that a
@@ -906,8 +912,8 @@ func TestTransactionsV2Facade_CreateCrossLedgerReturnsTheServedGroup(t *testing.
 			response: crossLedgerDirectGroupJSON,
 			groupID:  "01a2193f-9540-799f-8c22-3a988eef1aff",
 			want: []crossLedgerTransactionWant{
-				{id: "01a2193f-9542-7ebb-94b2-4193580ca9c3", ledgerID: crossLedgerLedgerA, status: "CREATED"},
-				{id: "01a2193f-9543-703d-8df0-70a1341b5fab", ledgerID: crossLedgerLedgerB, status: "CREATED"},
+				{id: "01a2193f-9542-7ebb-94b2-4193580ca9c3", ledgerID: crossLedgerLedgerA, status: "CREATED", order: 1},
+				{id: "01a2193f-9543-703d-8df0-70a1341b5fab", ledgerID: crossLedgerLedgerB, status: "CREATED", order: 2},
 			},
 		},
 		{
@@ -916,7 +922,7 @@ func TestTransactionsV2Facade_CreateCrossLedgerReturnsTheServedGroup(t *testing.
 			response: crossLedgerHoldGroupJSON,
 			groupID:  "01a2193f-95db-7225-ae05-ec34be8f8cec",
 			want: []crossLedgerTransactionWant{
-				{id: "01a2193f-95e3-7bd4-8e69-bfd96d929c35", ledgerID: crossLedgerLedgerA, status: "PENDING"},
+				{id: "01a2193f-95e3-7bd4-8e69-bfd96d929c35", ledgerID: crossLedgerLedgerA, status: "PENDING", order: 1},
 			},
 		},
 	}
@@ -944,10 +950,12 @@ func TestTransactionsV2Facade_CreateCrossLedgerReturnsTheServedGroup(t *testing.
 // decode to.
 type crossLedgerTransactionWant struct {
 	id, ledgerID, status string
+	order                int
 }
 
 // assertCrossLedgerGroup checks that group carries groupID and exactly the
-// wanted transactions, in the served order.
+// wanted transactions, in the served order, each with its served order and
+// the group's id.
 func assertCrossLedgerGroup(t *testing.T, group *models.CrossLedgerTransactionGroupV2, groupID string, want []crossLedgerTransactionWant) {
 	t.Helper()
 
@@ -964,6 +972,11 @@ func assertCrossLedgerGroup(t *testing.T, group *models.CrossLedgerTransactionGr
 		if tx.ID != w.id || tx.LedgerID != w.ledgerID || tx.Status.Code != w.status {
 			t.Fatalf("transactions[%d] = {%s %s %s}, want {%s %s %s} in served order",
 				i, tx.ID, tx.LedgerID, tx.Status.Code, w.id, w.ledgerID, w.status)
+		}
+
+		if tx.Order != w.order || tx.GroupID != groupID {
+			t.Fatalf("transactions[%d] order=%d groupId=%q, want order %d in group %q",
+				i, tx.Order, tx.GroupID, w.order, groupID)
 		}
 	}
 }
