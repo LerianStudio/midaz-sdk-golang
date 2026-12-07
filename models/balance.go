@@ -31,6 +31,16 @@ type Balance struct {
 	UpdatedAt      time.Time        `json:"updatedAt" example:"2021-01-01T00:00:00Z" format:"date-time"`
 	DeletedAt      *time.Time       `json:"deletedAt" example:"2021-01-01T00:00:00Z" format:"date-time"`
 	Metadata       map[string]any   `json:"metadata,omitempty"`
+
+	// OverdraftUsed is the overdraft amount the balance currently draws on,
+	// decoded without floating point. The server always sends it; zero is
+	// also what a server that does not send it leaves here.
+	OverdraftUsed decimal.Decimal `json:"overdraftUsed" example:"0"`
+
+	// Position is the position the server computes from the balance and its
+	// overdraft. Nil means the response did not carry the block, as with a
+	// server that does not send it.
+	Position *BalancePosition `json:"position,omitempty"`
 }
 
 // BalanceHistory is the SDK-native balance history response type.
@@ -54,6 +64,36 @@ type BalanceHistory struct {
 	UpdatedAt      time.Time        `json:"updatedAt" example:"2021-01-01T00:00:00Z" format:"date-time"`
 	DeletedAt      *time.Time       `json:"deletedAt" example:"2021-01-01T00:00:00Z" format:"date-time"`
 	Metadata       map[string]any   `json:"metadata,omitempty"`
+
+	// OverdraftUsed is the overdraft amount the balance drew on at the
+	// requested instant, decoded without floating point. The server always
+	// sends it; zero is also what a server that does not send it leaves here.
+	OverdraftUsed decimal.Decimal `json:"overdraftUsed" example:"0"`
+
+	// Position is the position the server computes from the balance and its
+	// overdraft at the requested instant. Nil means the response did not
+	// carry the block, as with a server that does not send it.
+	Position *BalancePosition `json:"position,omitempty"`
+}
+
+// BalancePosition is the position the server computes for a balance from its
+// amounts and its overdraft settings. It is read-only: the server sends it on
+// balance and balance history responses and the SDK never sends it.
+type BalancePosition struct {
+	// Available is the available amount minus the overdraft in use, decoded
+	// without floating point. It may be negative: the SDK applies no minimum
+	// and no validation to it.
+	Available decimal.Decimal `json:"available"`
+
+	// OnHold is the amount on hold, decoded without floating point.
+	OnHold decimal.Decimal `json:"onHold"`
+
+	// OverdraftLimitAvailable is the overdraft still available under the
+	// limit, decoded without floating point. Nil means either an unlimited
+	// overdraft or a server that does not send it in the block; read the
+	// balance Settings (OverdraftLimitEnabled and OverdraftLimit) to tell the
+	// two apart. A non-nil zero means the limit is used up.
+	OverdraftLimitAvailable *decimal.Decimal `json:"overdraftLimitAvailable,omitempty"`
 }
 
 // BalanceTotals is the SDK-native response type of the balance totals read: the
