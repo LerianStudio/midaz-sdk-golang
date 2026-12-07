@@ -358,9 +358,8 @@ func TestCreateTransactionV2Input_ContractFieldsJSON(t *testing.T) {
 
 // crossLedgerDirectGroupJSON is the 201 the Midaz ledger served to a direct create
 // whose debit and credit legs named two ledgers of one organization. It is kept
-// byte for byte, the fee lists and the fields the SDK does not model (order,
-// per-transaction groupId) included, so the decode is pinned against what the
-// server really sends.
+// byte for byte, the fee lists, order and the per-transaction groupId included,
+// so the decode is pinned against what the server really sends.
 const crossLedgerDirectGroupJSON = `{"groupId":"01a2193f-9540-799f-8c22-3a988eef1aff","transactions":[{"id":"01a2193f-9542-7ebb-94b2-4193580ca9c3","groupId":"01a2193f-9540-799f-8c22-3a988eef1aff","description":"probe 9271","status":{"code":"CREATED","description":"CREATED"},"amount":"10","assetCode":"BRL","debit":["@alice"],"credit":["@external/BRL"],"ledgerId":"01a2193f-4d0c-7ba5-bb53-42d79cf1701d","organizationId":"01a2193f-4ce6-753d-8673-2712abdbfe5b","feesSkipped":false,"tracerSkipped":false,"createdAt":"2026-11-26T19:05:27.107013548Z","updatedAt":"2026-11-26T19:05:27.107013686Z","deletedAt":null,"operations":[{"id":"01a2193f-9566-7c10-b8d5-3db52aeecc29","transactionId":"01a2193f-9542-7ebb-94b2-4193580ca9c3","description":"probe 9271","type":"DEBIT","assetCode":"BRL","amount":{"value":"10"},"balance":{"available":"100","onHold":"0","version":1,"overdraftUsed":"0"},"balanceAfter":{"available":"90","onHold":"0","version":2,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a2193f-6e84-70ee-92e6-fe2ec819a38b","accountAlias":"@alice","balanceKey":"default","balanceId":"01a2193f-6e93-79a1-a512-80e5f0d1d841","organizationId":"01a2193f-4ce6-753d-8673-2712abdbfe5b","ledgerId":"01a2193f-4d0c-7ba5-bb53-42d79cf1701d","balanceAffected":true,"direction":"debit","createdAt":"2026-11-26T19:05:27.107013548Z","updatedAt":"2026-11-26T19:05:27.107013839Z","deletedAt":null,"metadata":null},{"id":"01a2193f-9566-7c13-aa31-dcd5afed82a8","transactionId":"01a2193f-9542-7ebb-94b2-4193580ca9c3","description":"probe 9271","type":"CREDIT","assetCode":"BRL","amount":{"value":"10"},"balance":{"available":"100","onHold":"0","version":1,"overdraftUsed":"0"},"balanceAfter":{"available":"90","onHold":"0","version":2,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a2193f-6e34-7a8c-9235-fc2988f68047","accountAlias":"@external/BRL","balanceKey":"default","balanceId":"01a2193f-6e4a-73e4-b01b-768e60623f63","organizationId":"01a2193f-4ce6-753d-8673-2712abdbfe5b","ledgerId":"01a2193f-4d0c-7ba5-bb53-42d79cf1701d","balanceAffected":true,"direction":"credit","createdAt":"2026-11-26T19:05:27.107013548Z","updatedAt":"2026-11-26T19:05:27.107013839Z","deletedAt":null,"metadata":null}],"order":1,"fees":{"transactionId":"01a2193f-9542-7ebb-94b2-4193580ca9c3","recorded":false,"available":true,"items":[]}},{"id":"01a2193f-9543-703d-8df0-70a1341b5fab","groupId":"01a2193f-9540-799f-8c22-3a988eef1aff","description":"probe 9271","status":{"code":"CREATED","description":"CREATED"},"amount":"10","assetCode":"BRL","debit":["@external/BRL"],"credit":["@bob"],"ledgerId":"01a2193f-4d26-721b-b604-464fa60c7e43","organizationId":"01a2193f-4ce6-753d-8673-2712abdbfe5b","feesSkipped":false,"tracerSkipped":false,"createdAt":"2026-11-26T19:05:27.107066874Z","updatedAt":"2026-11-26T19:05:27.107066968Z","deletedAt":null,"operations":[{"id":"01a2193f-9566-7c2a-8a84-caba3300971f","transactionId":"01a2193f-9543-703d-8df0-70a1341b5fab","description":"probe 9271","type":"DEBIT","assetCode":"BRL","amount":{"value":"10"},"balance":{"available":"0","onHold":"0","version":0,"overdraftUsed":"0"},"balanceAfter":{"available":"10","onHold":"0","version":1,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a2193f-6e67-7d00-896e-5f34df0b065b","accountAlias":"@external/BRL","balanceKey":"default","balanceId":"01a2193f-6e6b-7e0e-9a77-f732a31ae9bb","organizationId":"01a2193f-4ce6-753d-8673-2712abdbfe5b","ledgerId":"01a2193f-4d26-721b-b604-464fa60c7e43","balanceAffected":true,"direction":"debit","createdAt":"2026-11-26T19:05:27.107066874Z","updatedAt":"2026-11-26T19:05:27.107067063Z","deletedAt":null,"metadata":null},{"id":"01a2193f-9566-7c2e-a923-01a83bd89040","transactionId":"01a2193f-9543-703d-8df0-70a1341b5fab","description":"probe 9271","type":"CREDIT","assetCode":"BRL","amount":{"value":"10"},"balance":{"available":"0","onHold":"0","version":0,"overdraftUsed":"0"},"balanceAfter":{"available":"10","onHold":"0","version":1,"overdraftUsed":"0"},"status":{"code":"","description":null},"accountId":"01a2193f-6eab-7b0e-9920-f573ee27b927","accountAlias":"@bob","balanceKey":"default","balanceId":"01a2193f-6eb6-7226-8565-513257b19816","organizationId":"01a2193f-4ce6-753d-8673-2712abdbfe5b","ledgerId":"01a2193f-4d26-721b-b604-464fa60c7e43","balanceAffected":true,"direction":"credit","createdAt":"2026-11-26T19:05:27.107066874Z","updatedAt":"2026-11-26T19:05:27.107067063Z","deletedAt":null,"metadata":null}],"order":2,"fees":{"transactionId":"01a2193f-9543-703d-8df0-70a1341b5fab","recorded":false,"available":true,"items":[]}}]}`
 
 // crossLedgerHoldGroupJSON is the 201 the same server served to a hold create
@@ -372,6 +371,10 @@ const crossLedgerHoldGroupJSON = `{"groupId":"01a2193f-95db-7225-ae05-ec34be8f8c
 // CREATED transaction per ledger, and a hold group with only the PENDING part.
 // Every expectation is read off the served JSON, so a field that stops decoding
 // fails here instead of surfacing as an empty value in a caller.
+//
+// It also covers grupo-ordem-lida and grupo-id-nos-membros: each transaction
+// carries the order it was served with and the same groupId as the envelope,
+// whose GroupID stays as before.
 func TestCrossLedgerTransactionGroupV2_DecodesServedGroups(t *testing.T) {
 	const (
 		ledgerA = "01a2193f-4d0c-7ba5-bb53-42d79cf1701d"
@@ -389,8 +392,8 @@ func TestCrossLedgerTransactionGroupV2_DecodesServedGroups(t *testing.T) {
 			body:    crossLedgerDirectGroupJSON,
 			groupID: "01a2193f-9540-799f-8c22-3a988eef1aff",
 			want: []servedTransaction{
-				{id: "01a2193f-9542-7ebb-94b2-4193580ca9c3", ledgerID: ledgerA, status: "CREATED"},
-				{id: "01a2193f-9543-703d-8df0-70a1341b5fab", ledgerID: ledgerB, status: "CREATED"},
+				{id: "01a2193f-9542-7ebb-94b2-4193580ca9c3", ledgerID: ledgerA, status: "CREATED", order: 1},
+				{id: "01a2193f-9543-703d-8df0-70a1341b5fab", ledgerID: ledgerB, status: "CREATED", order: 2},
 			},
 		},
 		{
@@ -398,7 +401,7 @@ func TestCrossLedgerTransactionGroupV2_DecodesServedGroups(t *testing.T) {
 			body:    crossLedgerHoldGroupJSON,
 			groupID: "01a2193f-95db-7225-ae05-ec34be8f8cec",
 			want: []servedTransaction{
-				{id: "01a2193f-95e3-7bd4-8e69-bfd96d929c35", ledgerID: ledgerA, status: "PENDING"},
+				{id: "01a2193f-95e3-7bd4-8e69-bfd96d929c35", ledgerID: ledgerA, status: "PENDING", order: 1},
 			},
 		},
 	}
@@ -419,7 +422,7 @@ func TestCrossLedgerTransactionGroupV2_DecodesServedGroups(t *testing.T) {
 			}
 
 			for i, want := range tt.want {
-				checkServedTransaction(t, i, group.Transactions[i], want)
+				checkServedTransaction(t, i, group.Transactions[i], want, tt.groupID)
 			}
 		})
 	}
@@ -430,11 +433,12 @@ type servedTransaction struct {
 	id       string
 	ledgerID string
 	status   string
+	order    int
 }
 
 // checkServedTransaction reports every field of the transaction at index i
-// that differs from the served one.
-func checkServedTransaction(t *testing.T, i int, got TransactionV2, want servedTransaction) {
+// that differs from the served one, groupID being the envelope's group.
+func checkServedTransaction(t *testing.T, i int, got TransactionV2, want servedTransaction, groupID string) {
 	t.Helper()
 
 	if got.ID != want.id {
@@ -447,6 +451,14 @@ func checkServedTransaction(t *testing.T, i int, got TransactionV2, want servedT
 
 	if got.Status.Code != want.status {
 		t.Errorf("Transactions[%d].Status.Code = %q, want %q", i, got.Status.Code, want.status)
+	}
+
+	if got.Order != want.order {
+		t.Errorf("Transactions[%d].Order = %d, want %d", i, got.Order, want.order)
+	}
+
+	if got.GroupID != groupID {
+		t.Errorf("Transactions[%d].GroupID = %q, want the envelope's %q", i, got.GroupID, groupID)
 	}
 }
 
@@ -955,5 +967,104 @@ func TestTransactionV2_FeesKeepExistingFields(t *testing.T) {
 		assert.True(t, tx.Fees.Available)
 		require.Len(t, tx.Fees.Items, 1)
 		assert.Equal(t, TransactionFeeOutcomeCharged, tx.Fees.Items[0].Outcome)
+	})
+}
+
+// v2BatchResponseJSON is NOT captured: it is written by hand in the shape the
+// atomic batch answers, each transaction with its one-based order.
+const v2BatchResponseJSON = `{"transactions":[` +
+	`{"id":"01a22d8c-33ec-7828-9b9b-85b4684bd764","order":1,"amount":"100","assetCode":"BRL","status":{"code":"APPROVED"}},` +
+	`{"id":"01a22d8c-3465-7137-857d-1735e457a978","order":2,"amount":"40","assetCode":"BRL","status":{"code":"PENDING"}}]}`
+
+// TestTransactionV2_DecodesOrderAndGroupID pins the decode of order and
+// groupId, and that a response without them reads as zero and empty.
+func TestTransactionV2_DecodesOrderAndGroupID(t *testing.T) {
+	t.Run("lote-ordem-lida", func(t *testing.T) {
+		var batch struct {
+			Transactions []TransactionV2 `json:"transactions"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(v2BatchResponseJSON), &batch))
+
+		require.Len(t, batch.Transactions, 2)
+		assert.Equal(t, "01a22d8c-33ec-7828-9b9b-85b4684bd764", batch.Transactions[0].ID)
+		assert.Equal(t, 1, batch.Transactions[0].Order)
+		assert.Equal(t, "01a22d8c-3465-7137-857d-1735e457a978", batch.Transactions[1].ID)
+		assert.Equal(t, 2, batch.Transactions[1].Order)
+	})
+
+	// The body is DERIVED from capturedV2GetWithClassificationJSON: only the
+	// groupId of a cross-ledger group is added, as the read of a group member
+	// carries it.
+	t.Run("grupo-id-na-leitura-do-membro (derived)", func(t *testing.T) {
+		const (
+			served  = `{"id":"01a22d8c-33ec-7828-9b9b-85b4684bd764",`
+			groupID = "01a2193f-9540-799f-8c22-3a988eef1aff"
+		)
+
+		require.True(t, strings.HasPrefix(capturedV2GetWithClassificationJSON, served))
+
+		derived := served + `"groupId":"` + groupID + `",` + strings.TrimPrefix(capturedV2GetWithClassificationJSON, served)
+
+		tx := decodeTransactionV2(t, derived)
+
+		assert.Equal(t, groupID, tx.GroupID)
+		assert.Equal(t, "01a22d8c-33ec-7828-9b9b-85b4684bd764", tx.ID)
+	})
+
+	// A batch member carries order but no groupId: the two fields are read
+	// independently.
+	t.Run("transacao-fora-de-grupo: batch member", func(t *testing.T) {
+		var batch struct {
+			Transactions []TransactionV2 `json:"transactions"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(v2BatchResponseJSON), &batch))
+
+		require.Len(t, batch.Transactions, 2)
+		assert.Equal(t, 2, batch.Transactions[1].Order)
+		assert.Empty(t, batch.Transactions[1].GroupID)
+	})
+
+	absent := []struct {
+		name string
+		body string
+	}{
+		{"transacao-sem-ordem-na-resposta: create response", capturedV2DirectWithClassificationJSON},
+		{"transacao-sem-ordem-na-resposta: read response", capturedV2GetWithClassificationJSON},
+	}
+
+	for _, tt := range absent {
+		t.Run(tt.name, func(t *testing.T) {
+			tx := decodeTransactionV2(t, tt.body)
+
+			assert.Zero(t, tx.Order)
+			assert.Empty(t, tx.GroupID)
+		})
+	}
+}
+
+// TestTransactionV2_IgnoresAccountPlanFees pins
+// preservacao-accountplanfees-nao-exposto: a create response carrying
+// accountPlanFees decodes without error to the same transaction as without
+// it, and the SDK still has no field for it.
+func TestTransactionV2_IgnoresAccountPlanFees(t *testing.T) {
+	t.Run("preservacao-accountplanfees-nao-exposto", func(t *testing.T) {
+		// The body is DERIVED from capturedV2DirectWithFeeListJSON: only an
+		// accountPlanFees list in the shape the server serves is added.
+		const served = `"feesSkipped":false,"tracerSkipped":false`
+
+		require.Equal(t, 1, strings.Count(capturedV2DirectWithFeeListJSON, served))
+
+		derived := strings.Replace(capturedV2DirectWithFeeListJSON, served, served+
+			`,"accountPlanFees":[{"accountId":"01a232d4-9d6a-7d4e-8a3b-3c1f2e4d5a6b","accountAlias":"@alice-1796149124",`+
+			`"accountPlanId":"01a232d4-9e1a-7b2c-9d3e-4f5a6b7c8d9e","accountPlanVersion":1,"feeKey":"tarifaFixa",`+
+			`"outcome":"charged","unit":11,"freeQuota":10,"amount":"2","trigger":"transaction","period":"2026-12"}]`, 1)
+
+		var tx TransactionV2
+		require.NoError(t, json.Unmarshal([]byte(derived), &tx))
+
+		assert.Equal(t, decodeTransactionV2(t, capturedV2DirectWithFeeListJSON), tx)
+
+		_, exposed := reflect.TypeOf(TransactionV2{}).FieldByName("AccountPlanFees")
+		assert.False(t, exposed, "TransactionV2 must not expose accountPlanFees: Fees answers the same per fee")
 	})
 }
