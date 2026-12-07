@@ -183,6 +183,7 @@ func TestMonetaryAmountMarshalJSONHonorsUnquotedDecimals(t *testing.T) {
 
 	data, err := json.Marshal(amount)
 	require.NoError(t, err)
+	//nolint:testifylint // the number's text is under test; JSONEq compares numbers by value and would accept the trimmed 1500.1.
 	assert.Equal(t, `{"value":1500.10,"currency":"BRL","referenceDate":"2026-06-30"}`, string(data))
 }
 
