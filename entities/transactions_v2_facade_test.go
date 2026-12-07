@@ -750,7 +750,15 @@ func TestTransactionsV2Facade_CreateBatch_PostsOneOrderedRequestUnderOneKey(t *t
 		t.Fatalf("decoded = %+v, want tx-direct then tx-hold in order", got)
 	}
 
-	for i, wantOrder := range []int{1, 2} {
+	assertBatchOrders(t, got, 1, 2)
+}
+
+// assertBatchOrders checks that each transaction of a batch decoded its served
+// order and no group.
+func assertBatchOrders(t *testing.T, got []*models.TransactionV2, wantOrders ...int) {
+	t.Helper()
+
+	for i, wantOrder := range wantOrders {
 		if got[i].Order != wantOrder || got[i].GroupID != "" {
 			t.Fatalf("decoded[%d] order=%d groupId=%q, want the served order %d and no group", i, got[i].Order, got[i].GroupID, wantOrder)
 		}
