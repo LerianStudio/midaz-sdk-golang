@@ -160,6 +160,19 @@ type TransactionV2 struct {
 	// The server still writes and returns them, and the SDK does not expose
 	// accountPlanFees.
 	Fees *TransactionFees `json:"fees,omitempty"`
+
+	// Order is the one-based position of the transaction in the request that
+	// created it. The server sends it on each transaction of an atomic batch
+	// and of a cross-ledger group. Zero means the response did not carry it:
+	// the single-ledger direct and hold creates, the read by id, the listing
+	// and the other operations answer without it.
+	Order int `json:"order,omitempty"`
+
+	// GroupID is the cross-ledger group the transaction belongs to. The server
+	// sends it on each transaction of a cross-ledger group, when the group is
+	// created and on later reads of each member. Empty means the transaction
+	// is not in a group or the response did not carry the id.
+	GroupID string `json:"groupId,omitempty"`
 }
 
 // OperationV2 is one accounting entry of a /v2 transaction.
