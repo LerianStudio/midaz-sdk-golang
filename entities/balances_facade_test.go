@@ -45,7 +45,8 @@ func TestBalancesFacade_ListBalances(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotQuery = r.URL.Path, r.URL.Query()
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"items":[{"id":"b-1","assetCode":"USD","available":"1500.00000001","onHold":"0.5"}],"limit":7}`))
+		_, _ = w.Write([]byte(`{"items":[{"id":"b-1","assetCode":"USD","available":"1500.00000001","onHold":"0.5",` +
+			`"overdraftUsed":"37.50","position":{"available":"1462.50000001","onHold":"0.5","overdraftLimitAvailable":"62.50"}}],"limit":7}`))
 	}))
 	defer srv.Close()
 
@@ -89,6 +90,42 @@ func TestBalancesFacade_ListBalances(t *testing.T) {
 
 	if !page.Items[0].OnHold.Equal(decimal.RequireFromString("0.5")) {
 		t.Fatalf("onHold = %s, want 0.5", page.Items[0].OnHold)
+	}
+
+	assertBalanceReadFields(t, page.Items[0].OverdraftUsed, page.Items[0].Position, "37.50", "1462.50000001", "0.5", "62.50")
+}
+
+// assertBalanceReadFields checks the overdraft in use and the position block a
+// balance read decoded, comparing decimals by value. An empty wantLimit expects
+// overdraftLimitAvailable to stay nil.
+func assertBalanceReadFields(t *testing.T, overdraftUsed decimal.Decimal, position *models.BalancePosition,
+	wantUsed, wantAvailable, wantOnHold, wantLimit string,
+) {
+	t.Helper()
+
+	if !overdraftUsed.Equal(decimal.RequireFromString(wantUsed)) {
+		t.Fatalf("overdraftUsed = %s, want %s", overdraftUsed, wantUsed)
+	}
+
+	if position == nil {
+		t.Fatal("position = nil, want the block the server sent")
+	}
+
+	if !position.Available.Equal(decimal.RequireFromString(wantAvailable)) {
+		t.Fatalf("position.available = %s, want %s", position.Available, wantAvailable)
+	}
+
+	if !position.OnHold.Equal(decimal.RequireFromString(wantOnHold)) {
+		t.Fatalf("position.onHold = %s, want %s", position.OnHold, wantOnHold)
+	}
+
+	switch {
+	case wantLimit == "" && position.OverdraftLimitAvailable != nil:
+		t.Fatalf("position.overdraftLimitAvailable = %s, want nil", position.OverdraftLimitAvailable)
+	case wantLimit != "" && position.OverdraftLimitAvailable == nil:
+		t.Fatalf("position.overdraftLimitAvailable = nil, want %s", wantLimit)
+	case wantLimit != "" && !position.OverdraftLimitAvailable.Equal(decimal.RequireFromString(wantLimit)):
+		t.Fatalf("position.overdraftLimitAvailable = %s, want %s", position.OverdraftLimitAvailable, wantLimit)
 	}
 }
 
@@ -288,7 +325,8 @@ func TestBalancesFacade_PointInTime(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p, date = r.URL.Path, r.URL.Query().Get("date")
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"id":"` + balancesBalanceID + `","accountId":"` + balancesAcctID + `","assetCode":"USD","available":"12.34"}`))
+			_, _ = w.Write([]byte(`{"id":"` + balancesBalanceID + `","accountId":"` + balancesAcctID + `","assetCode":"USD","available":"12.34",` +
+				`"overdraftUsed":"12","position":{"available":"0.34","onHold":"3","overdraftLimitAvailable":"88"}}`))
 		}))
 		defer srv.Close()
 
@@ -305,6 +343,7 @@ func TestBalancesFacade_PointInTime(t *testing.T) {
 		if !got.Available.Equal(decimal.RequireFromString("12.34")) {
 			t.Fatalf("available = %s, want 12.34", got.Available)
 		}
+		assertBalanceReadFields(t, got.OverdraftUsed, got.Position, "12", "0.34", "3", "88")
 	})
 
 	t.Run("every account balance", func(t *testing.T) {
@@ -312,7 +351,8 @@ func TestBalancesFacade_PointInTime(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p, date = r.URL.Path, r.URL.Query().Get("date")
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`[{"id":"` + balancesBalanceID + `","accountId":"` + balancesAcctID + `","assetCode":"USD","available":"5"}]`))
+			_, _ = w.Write([]byte(`[{"id":"` + balancesBalanceID + `","accountId":"` + balancesAcctID + `","assetCode":"USD","available":"5",` +
+				`"overdraftUsed":"12","position":{"available":"-7","onHold":"1"}}]`))
 		}))
 		defer srv.Close()
 
@@ -329,6 +369,7 @@ func TestBalancesFacade_PointInTime(t *testing.T) {
 		if len(got) != 1 || !got[0].Available.Equal(decimal.NewFromInt(5)) {
 			t.Fatalf("GetAccountBalancesHistory = %+v", got)
 		}
+		assertBalanceReadFields(t, got[0].OverdraftUsed, got[0].Position, "12", "-7", "1", "")
 	})
 
 	t.Run("date contract", func(t *testing.T) {

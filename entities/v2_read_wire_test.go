@@ -331,7 +331,8 @@ func TestV2BalanceHistoryKeepsMoneyExact(t *testing.T) {
 	)
 
 	entry := `{"id":"bh-1","accountId":"` + v2Account + `","assetCode":"USD","available":"` +
-		available + `","onHold":"` + onHold + `","version":7}`
+		available + `","onHold":"` + onHold + `","version":7,` +
+		`"overdraftUsed":"12","position":{"available":"1488.00000001","onHold":"0.00000002","overdraftLimitAvailable":"88"}}`
 
 	t.Run("single balance history", func(t *testing.T) {
 		history, err := newBalancesV2Facade(newTestLedgerClient(t, emptyBodyServer(t, http.StatusOK, entry)), true).
@@ -373,13 +374,16 @@ func assertHistoryExact(t *testing.T, entry models.BalanceHistory, available, on
 	if entry.Version != 7 {
 		t.Fatalf("version = %d, want 7 — the optimistic-lock version a writer needs", entry.Version)
 	}
+
+	assertBalanceReadFields(t, entry.OverdraftUsed, entry.Position, "12", "1488.00000001", "0.00000002", "88")
 }
 
 // TestV2BalanceLookupListsDecodeTheirItems covers the two balance lists reached
 // by alias and external code. They answer with a paginated envelope like the
 // other lists but take no opts, so nothing else in this package exercises them.
 func TestV2BalanceLookupListsDecodeTheirItems(t *testing.T) {
-	const body = `{"items":[{"id":"bal-x","assetCode":"USD","available":"42.5","key":"default"}],"limit":10}`
+	const body = `{"items":[{"id":"bal-x","assetCode":"USD","available":"42.5","key":"default",` +
+		`"overdraftUsed":"37.50","position":{"available":"5","onHold":"1.5","overdraftLimitAvailable":"62.50"}}],"limit":10}`
 
 	lists := []struct {
 		name string
@@ -423,6 +427,8 @@ func TestV2BalanceLookupListsDecodeTheirItems(t *testing.T) {
 			if page.Items[0].ID != "bal-x" {
 				t.Fatalf("id = %q, want bal-x", page.Items[0].ID)
 			}
+
+			assertBalanceReadFields(t, page.Items[0].OverdraftUsed, page.Items[0].Position, "37.50", "5", "1.5", "62.50")
 		})
 	}
 }
