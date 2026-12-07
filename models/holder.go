@@ -545,13 +545,53 @@ type LegalPerson struct {
 // reference date. The period it covers lives in the name of the field carrying it.
 type MonetaryAmount struct {
 	// Value is the non-negative amount, at most 20 integer and 10 fraction digits; Midaz
-	// carries it as a decimal string. Round to at most 10 decimal places before setting;
-	// trailing zeros count.
+	// carries it as a decimal string. Round to at most 10 decimal places before setting.
+	//
+	// The scale of the decimal is sent as is, trailing zeros included: a value built from
+	// "1500.10", or rounded to 2 places, is sent as "1500.10", and a value read from Midaz
+	// is sent back with the scale it was received with. Value.String() omits trailing
+	// zeros ("1500.1"); use Value.StringFixed(-Value.Exponent()) when the exponent is
+	// negative to get the text with its scale. Leading zeros ("0015.10") are not preserved.
 	Value *decimal.Decimal `json:"value"`
 	// Currency is the ISO 4217 code of the amount.
 	Currency string `json:"currency"`
 	// ReferenceDate is the date the amount refers to, formatted as YYYY-MM-DD.
 	ReferenceDate string `json:"referenceDate"`
+}
+
+// MarshalJSON emits the amount with the scale its decimal carries: value has as many
+// fraction digits as the negative exponent says, and none when the exponent is zero or
+// positive, so "1500.10" is sent as "1500.10" and not "1500.1". A nil Value is emitted
+// as null. The receiver is a value so a MonetaryAmount marshals like a pointer to it.
+func (amount MonetaryAmount) MarshalJSON() ([]byte, error) {
+	var value json.RawMessage
+
+	if amount.Value != nil {
+		text := amount.Value.String()
+		// StringFixed rounds to the given places, and the places equal the scale, so it
+		// only pads the trailing zeros String() trims; Round returns the decimal unchanged
+		// when the exponent already matches, including the wraparound of math.MinInt32.
+		if exponent := amount.Value.Exponent(); exponent < 0 {
+			text = amount.Value.StringFixed(-exponent)
+		}
+
+		// Follow the decimal package's own JSON switch, as the default encoding did.
+		if !decimal.MarshalJSONWithoutQuotes {
+			text = `"` + text + `"`
+		}
+
+		value = json.RawMessage(text)
+	}
+
+	return json.Marshal(struct {
+		Value         json.RawMessage `json:"value"`
+		Currency      string          `json:"currency"`
+		ReferenceDate string          `json:"referenceDate"`
+	}{
+		Value:         value,
+		Currency:      amount.Currency,
+		ReferenceDate: amount.ReferenceDate,
+	})
 }
 
 func validateHolderFigures(errs *validation.FieldErrors, naturalPerson *NaturalPerson, legalPerson *LegalPerson) {
