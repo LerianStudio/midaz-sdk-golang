@@ -133,6 +133,7 @@ type AuditEventRecordsListOpts struct{ ... }
 type AuditEventsListOpts struct{ ... }
 type Balance struct{ ... }
 type BalanceHistory struct{ ... }
+type BalancePosition struct{ ... }
 type BalanceRetentionSettings struct{ ... }
 type BalanceSettings struct{ ... }
     func NewDefaultBalanceSettings() *BalanceSettings
