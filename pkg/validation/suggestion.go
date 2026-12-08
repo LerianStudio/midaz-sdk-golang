@@ -242,8 +242,8 @@ func getEnumerationSuggestions(field string, value any) []string {
 	if match(fieldLower, "account.*type") {
 		return []string{
 			"Use a deployment-defined account type up to 256 characters",
-			"The reserved value 'external' is not allowed for user-created accounts",
-			fmt.Sprintf("The value '%v' may contain a reserved or unsupported account type", value),
+			"Account types are case-sensitive: use one of the values the error lists",
+			fmt.Sprintf("The value '%v' may be an unsupported account type", value),
 		}
 	}
 

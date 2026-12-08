@@ -371,7 +371,8 @@ func ValidateDateRange(start, end time.Time) error {
 // (expense, revenue, equity, liability) that the SDK has historically
 // surfaced even though the backend's own ValidateAccountType is narrower —
 // rejecting them here would break SDK consumers that explicitly model
-// chart-of-accounts categories.
+// chart-of-accounts categories. "external" is on the list because the server
+// accepts creating an account of that type.
 var allowedAccountTypes = map[string]struct{}{
 	"deposit":     {},
 	"savings":     {},
@@ -382,6 +383,7 @@ var allowedAccountTypes = map[string]struct{}{
 	"revenue":     {},
 	"equity":      {},
 	"liability":   {},
+	"external":    {},
 }
 
 // ValidateAccountType validates that the account type is one of the supported
@@ -390,7 +392,7 @@ var allowedAccountTypes = map[string]struct{}{
 // the SDK boundary instead of having the backend reject the request later.
 //
 // Allowed values: deposit, savings, loans, marketplace, creditCard, expense,
-// revenue, equity, liability.
+// revenue, equity, liability, external.
 func ValidateAccountType(accountType string) error {
 	if accountType == "" {
 		return errors.New("account type is required")
@@ -398,7 +400,7 @@ func ValidateAccountType(accountType string) error {
 
 	if _, ok := allowedAccountTypes[accountType]; !ok {
 		return fmt.Errorf(
-			"account type must be one of: deposit, savings, loans, marketplace, creditCard, expense, revenue, equity, liability (got %q)",
+			"account type must be one of: deposit, savings, loans, marketplace, creditCard, expense, revenue, equity, liability, external (got %q)",
 			accountType,
 		)
 	}

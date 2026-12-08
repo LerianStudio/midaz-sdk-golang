@@ -70,6 +70,7 @@ type ISOOption func(*ISO) error
     func WithNAOnZero(enabled bool) ISOOption
 type TransactionOption func(*TransactionOptions) error
     func WithCustomStatusMapping(mapping map[string]string) TransactionOption
+    func WithExternalAliases(aliases ...string) TransactionOption
     func WithTransactionID(include bool) TransactionOption
     func WithTransactionTimestamp(include bool) TransactionOption
     func WithVerboseAccountInfo(verbose bool) TransactionOption

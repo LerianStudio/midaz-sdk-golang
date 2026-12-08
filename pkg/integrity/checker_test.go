@@ -481,6 +481,50 @@ func TestGenerateLedgerReport_ExternalAccount(t *testing.T) {
 	assert.Contains(t, usdTotals.Overdrawn, "@external/bank")
 }
 
+func TestGenerateLedgerReport_ExternalTypeWithOwnAlias(t *testing.T) {
+	external := createTestBalance("pi-1", "USD", -1000, -100)
+	external.AccountType = "external"
+
+	balances := []models.Balance{
+		createTestBalance("account-1", "USD", 1000, 100),
+		external,
+	}
+
+	mockBalances := &testBalancesService{
+		listBalancesFn: func(_ context.Context, _, _ string, _ models.BalancesListOpts) (*models.ListResponse[models.Balance], error) {
+			return &models.ListResponse[models.Balance]{
+				Items:      balances,
+				Pagination: models.Pagination{NextCursor: ""},
+			}, nil
+		},
+	}
+
+	accountAliases := map[string]string{
+		"account-1": "@user/internal",
+		"pi-1":      "@pi_12345678",
+	}
+	mockAccounts := &testAccountsService{
+		getAccountFn: func(_ context.Context, _, _, id string) (*models.Account, error) {
+			alias := accountAliases[id]
+			return createTestAccount(id, ptr(alias)), nil
+		},
+	}
+
+	checker := newTestChecker(mockAccounts, mockBalances)
+
+	report, err := checker.GenerateLedgerReport(context.Background(), "org-1", "ledger-1")
+
+	require.NoError(t, err)
+	require.NotNil(t, report)
+
+	usdTotals := report.TotalsByAsset["USD"]
+	require.NotNil(t, usdTotals)
+	assert.Equal(t, 2, usdTotals.Accounts)
+	// The external-type account is left out of the internal net total by its
+	// type, even though its alias has no "@external/" prefix.
+	assert.True(t, usdTotals.InternalNetTotal.Equal(decimal.NewFromInt(1100)))
+}
+
 func TestGenerateLedgerReport_OverdrawnAccount(t *testing.T) {
 	balances := []models.Balance{
 		createTestBalance("account-1", "USD", -500, 0), // Overdrawn
@@ -1235,6 +1279,35 @@ func TestUpdateInternalNetTotal_ExternalAccount(t *testing.T) {
 
 	// External accounts should NOT be included
 	assert.True(t, totals.InternalNetTotal.Equal(decimal.NewFromInt(1000)))
+}
+
+func TestUpdateInternalNetTotal_ExternalTypeWithOwnAlias(t *testing.T) {
+	checker := &Checker{}
+	totals := &BalanceTotals{InternalNetTotal: decimal.NewFromInt(1000)}
+	balance := models.Balance{
+		AccountType: "external",
+		Available:   decimal.NewFromInt(500),
+		OnHold:      decimal.NewFromInt(50),
+	}
+
+	checker.updateInternalNetTotal(totals, balance, "@pi_12345678")
+
+	// An external account is left out by its type, whatever its alias.
+	assert.True(t, totals.InternalNetTotal.Equal(decimal.NewFromInt(1000)))
+}
+
+func TestUpdateInternalNetTotal_OwnAliasWithoutExternalType(t *testing.T) {
+	checker := &Checker{}
+	totals := &BalanceTotals{InternalNetTotal: decimal.NewFromInt(1000)}
+	balance := models.Balance{
+		AccountType: "deposit",
+		Available:   decimal.NewFromInt(500),
+		OnHold:      decimal.NewFromInt(50),
+	}
+
+	checker.updateInternalNetTotal(totals, balance, "@pi_12345678")
+
+	assert.True(t, totals.InternalNetTotal.Equal(decimal.NewFromInt(1550)))
 }
 
 func TestUpdateInternalNetTotal_EmptyAlias(t *testing.T) {

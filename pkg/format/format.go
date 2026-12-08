@@ -6,6 +6,7 @@ package format
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -246,6 +247,9 @@ type TransactionOptions struct {
 	VerboseAccountInfo bool
 	// CustomStatusMapping maps status codes to display strings
 	CustomStatusMapping map[string]string
+	// ExternalAliases lists the aliases of accounts of type "external" that
+	// do not use the "@external/" prefix, so they are labeled as external too.
+	ExternalAliases []string
 }
 
 // DefaultTransactionOptions returns the default options for transaction formatting
@@ -280,6 +284,22 @@ func WithTransactionTimestamp(include bool) TransactionOption {
 func WithVerboseAccountInfo(verbose bool) TransactionOption {
 	return func(o *TransactionOptions) error {
 		o.VerboseAccountInfo = verbose
+
+		return nil
+	}
+}
+
+// WithExternalAliases names the aliases of external accounts that do not use
+// the "@external/" prefix (for example "@pi_12345678", an account of type
+// "external" with its own alias). An operation does not carry its account's
+// type, so the formatter cannot tell such an account is external unless the
+// caller names it. Named aliases count as external when labeling the
+// transaction (Deposit or Withdrawal) and are left out of the account list.
+// The "@external/" prefix keeps counting either way. Aliases match exactly
+// (case-sensitive), and a later call replaces the list instead of adding to it.
+func WithExternalAliases(aliases ...string) TransactionOption {
+	return func(o *TransactionOptions) error {
+		o.ExternalAliases = aliases
 
 		return nil
 	}
@@ -662,7 +682,7 @@ func TransactionWithOptions(tx *models.Transaction, opts ...TransactionOption) (
 	}
 
 	// Determine transaction type based on operations
-	txType := determineTransactionType(tx)
+	txType := determineTransactionType(tx, options.ExternalAliases)
 
 	amountStr := tx.Amount
 
@@ -687,7 +707,7 @@ func TransactionWithOptions(tx *models.Transaction, opts ...TransactionOption) (
 
 	// Add accounts information if available
 	if len(tx.Operations) > 0 {
-		accountInfo := extractAccountsFromOperations(tx.Operations)
+		accountInfo := extractAccountsFromOperations(tx.Operations, options.ExternalAliases)
 
 		if accountInfo != "" {
 			summary += " " + accountInfo
@@ -723,20 +743,20 @@ func capitalizeStatusCode(code string) string {
 }
 
 // determineTransactionType analyzes a transaction to determine its type.
-func determineTransactionType(tx *models.Transaction) string {
+func determineTransactionType(tx *models.Transaction, externalAliases []string) string {
 	if len(tx.Operations) == 0 {
 		return "Transaction"
 	}
 
-	hasExternal, hasInternal := analyzeOperationPatterns(tx.Operations)
+	hasExternal, hasInternal := analyzeOperationPatterns(tx.Operations, externalAliases)
 
-	return resolveTransactionType(hasExternal, hasInternal, tx.Operations[0])
+	return resolveTransactionType(hasExternal, hasInternal, tx.Operations[0], externalAliases)
 }
 
 // analyzeOperationPatterns checks operations for external and internal account patterns.
-func analyzeOperationPatterns(operations []models.Operation) (hasExternal, hasInternal bool) {
+func analyzeOperationPatterns(operations []models.Operation, externalAliases []string) (hasExternal, hasInternal bool) {
 	for _, op := range operations {
-		if isExternalAccount(op) {
+		if isExternalAccount(op, externalAliases) {
 			hasExternal = true
 		} else {
 			hasInternal = true
@@ -747,9 +767,9 @@ func analyzeOperationPatterns(operations []models.Operation) (hasExternal, hasIn
 }
 
 // resolveTransactionType determines the transaction type based on operation patterns.
-func resolveTransactionType(hasExternal, hasInternal bool, firstOp models.Operation) string {
+func resolveTransactionType(hasExternal, hasInternal bool, firstOp models.Operation, externalAliases []string) string {
 	if hasExternal && hasInternal {
-		if isExternalAccount(firstOp) {
+		if isExternalAccount(firstOp, externalAliases) {
 			return "Deposit"
 		}
 
@@ -764,22 +784,22 @@ func resolveTransactionType(hasExternal, hasInternal bool, firstOp models.Operat
 }
 
 // extractAccountsFromOperations extracts a summary of the accounts involved in a transaction.
-func extractAccountsFromOperations(operations []models.Operation) string {
+func extractAccountsFromOperations(operations []models.Operation, externalAliases []string) string {
 	if len(operations) == 0 {
 		return ""
 	}
 
-	fromAccounts, toAccounts := categorizeOperationAccounts(operations)
+	fromAccounts, toAccounts := categorizeOperationAccounts(operations, externalAliases)
 
 	return formatAccountsSummary(fromAccounts, toAccounts)
 }
 
-func categorizeOperationAccounts(operations []models.Operation) (fromAccounts, toAccounts []string) {
+func categorizeOperationAccounts(operations []models.Operation, externalAliases []string) (fromAccounts, toAccounts []string) {
 	fromAccounts = []string{}
 	toAccounts = []string{}
 
 	for _, op := range operations {
-		if isExternalAccount(op) {
+		if isExternalAccount(op, externalAliases) {
 			continue
 		}
 
@@ -796,8 +816,14 @@ func categorizeOperationAccounts(operations []models.Operation) (fromAccounts, t
 	return fromAccounts, toAccounts
 }
 
-func isExternalAccount(op models.Operation) bool {
-	return op.AccountAlias != "" && strings.HasPrefix(op.AccountAlias, "@external/")
+// isExternalAccount reports whether the operation's account is external: its
+// alias starts with "@external/" or is one of the caller's externalAliases.
+func isExternalAccount(op models.Operation, externalAliases []string) bool {
+	if op.AccountAlias == "" {
+		return false
+	}
+
+	return strings.HasPrefix(op.AccountAlias, "@external/") || slices.Contains(externalAliases, op.AccountAlias)
 }
 
 func getAccountReference(op models.Operation) string {

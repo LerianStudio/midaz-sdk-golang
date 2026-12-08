@@ -145,8 +145,9 @@ type CreateAccountInput struct {
 	// Max length: 100 characters.
 	Alias *string `json:"alias,omitempty"`
 
-	// Type defines the account type (e.g., "deposit", "savings").
-	// Required.
+	// Type defines the account type (e.g., "deposit", "savings", "external").
+	// Required. For "external" the server requires an alias, and the alias
+	// cannot start with "@external/".
 	Type string `json:"type"`
 
 	// Metadata contains additional custom data associated with the account.
@@ -165,7 +166,8 @@ type CreateAccountInput struct {
 //   - AssetCode is required and is loosely validated as a currency code;
 //     custom (non-ISO-4217) codes are accepted because the backend owns
 //     the canonical asset registry.
-//   - Type is required.
+//   - Type is required. "external" is accepted; the server owns its rules
+//     (alias required, no "@external/" prefix).
 func (input *CreateAccountInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -214,7 +216,7 @@ func (input *CreateAccountInput) Validate() error {
 // Parameters:
 //   - name: Optional human-readable name for the account
 //   - assetCode: Code identifying the type of asset for this account
-//   - accountType: Type of the account (e.g., "deposit", "savings")
+//   - accountType: Type of the account (e.g., "deposit", "savings", "external")
 //
 // Returns:
 //   - A pointer to the newly created CreateAccountInput. Status is left
@@ -509,9 +511,9 @@ func appendOptionalUUID(errs *validation.FieldErrors, field string, value *strin
 }
 
 // appendAccountTypeContract records the account-type-specific contract
-// violations onto errs. Required, length-bounded, and the "external"
-// type is forbidden client-side because that name is reserved for
-// system-managed accounts (see audit 7E).
+// violations onto errs: the type is required and length-bounded. The
+// "external" type is not refused here: the server accepts more than one
+// external account per asset and owns that type's rules.
 func appendAccountTypeContract(errs *validation.FieldErrors, accountType string) {
 	if accountType == "" {
 		errs.Append("type", "account type is required")
@@ -520,10 +522,6 @@ func appendAccountTypeContract(errs *validation.FieldErrors, accountType string)
 
 	if len(accountType) > maxAccountFieldLength {
 		errs.Append("type", fmt.Sprintf("must be at most %d characters", maxAccountFieldLength))
-	}
-
-	if accountType == "external" {
-		errs.Append("type", "cannot be external")
 	}
 }
 
