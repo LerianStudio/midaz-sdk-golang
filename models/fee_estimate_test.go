@@ -166,25 +166,32 @@ func TestFeeEstimateResponse(t *testing.T) {
 	})
 
 	// The captured legs carry "chartOfAccounts":"". The lido body is DERIVED
-	// from it: only that value is switched to "1000" on every leg.
-	const servedChartOfAccounts = `"chartOfAccounts":""`
+	// from it in the shape the server produces: the fee engine copies the
+	// caller's legs and builds the fee legs without a chart of accounts, so
+	// only the two caller legs (no metadata) get a value, "1000" on the source
+	// and "2000" on the destination, in that order in the body.
+	const callerLeg = `"chartOfAccounts":"","metadata":null`
 
-	require.Equal(t, 4, strings.Count(capturedFeeEstimateWithFee, servedChartOfAccounts))
+	require.Equal(t, 4, strings.Count(capturedFeeEstimateWithFee, `"chartOfAccounts":""`))
+	require.Equal(t, 2, strings.Count(capturedFeeEstimateWithFee, callerLeg))
+
+	derivedChartOfAccounts := strings.Replace(capturedFeeEstimateWithFee, callerLeg, `"chartOfAccounts":"1000","metadata":null`, 1)
+	derivedChartOfAccounts = strings.Replace(derivedChartOfAccounts, callerLeg, `"chartOfAccounts":"2000","metadata":null`, 1)
 
 	chartOfAccounts := []struct {
 		name string
 		body string
-		want string
+		want []string // source[0], source[1] (fee), destination[0], destination[1] (fee)
 	}{
 		{
 			name: "estimativa-plano-de-contas-lido (derived fixture)",
-			body: strings.ReplaceAll(capturedFeeEstimateWithFee, servedChartOfAccounts, `"chartOfAccounts":"1000"`),
-			want: "1000",
+			body: derivedChartOfAccounts,
+			want: []string{"1000", "", "2000", ""},
 		},
 		{
 			name: "estimativa-plano-de-contas-vazio",
 			body: capturedFeeEstimateWithFee,
-			want: "",
+			want: []string{"", "", "", ""},
 		},
 	}
 
@@ -207,7 +214,7 @@ func TestFeeEstimateResponse(t *testing.T) {
 			}
 
 			for i, w := range wantLegs {
-				assert.Equal(t, tt.want, w.leg.ChartOfAccounts, "leg %d chartOfAccounts", i)
+				assert.Equal(t, tt.want[i], w.leg.ChartOfAccounts, "leg %d chartOfAccounts", i)
 				assert.Equal(t, w.alias, w.leg.AccountAlias, "leg %d accountAlias", i)
 				assert.Equal(t, w.value, w.leg.Amount.Value, "leg %d amount", i)
 
