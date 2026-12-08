@@ -27,12 +27,13 @@ import (
 // response next_cursor back into the request as a query param and stops on an
 // empty cursor — never HasMore(), whose page-based heuristic can loop forever on
 // a full terminal page that carries no cursor. The generated ListHoldersV2Params
-// has no cursor slot, so the cursor is injected via a request editor (like the
-// name/status filters below); the caller's opts are never mutated.
+// has no cursor slot, so the cursor is injected via a request editor; the
+// caller's opts are never mutated.
 //
 // The generated ListHoldersV2Params exposes slots for limit/sort_order/
-// include_deleted/external_id/document. The name and status filters have no
-// slot, so the facade injects each as a query param via a request editor.
+// include_deleted/external_id/document. Filters.Name and Filters.Status are not
+// sent at all: the ledger ignores them, and HoldersListOpts.Validate refuses a
+// set value before any request.
 //
 // Auto-idempotency IS wired: each write threads idempotencyEditors(ctx,
 // f.enableIdempotency), which stamps X-Idempotency (and X-TTL when set) on the
