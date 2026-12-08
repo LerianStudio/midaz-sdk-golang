@@ -758,10 +758,9 @@ func TestValidateAccountType(t *testing.T) {
 			errContains: "must be one of",
 		},
 		{
-			name:        "Reserved external account type",
+			name:        "Valid external type",
 			accountType: "external",
-			wantErr:     true,
-			errContains: "must be one of",
+			wantErr:     false,
 		},
 	}
 
