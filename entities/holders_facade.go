@@ -23,14 +23,14 @@ import (
 // the superseded legacy entities/holders.go wire ({crm}/holders, org-in-header);
 // that legacy file is a model/method-set reference only.
 //
-// Holders are treated as CURSOR-paginated: Pages advances by echoing the
-// response next_cursor back into the request as a query param and stops on an
-// empty cursor — never HasMore(), whose page-based heuristic can loop forever on
-// a full terminal page that carries no cursor. The generated ListHoldersV2Params
-// has no cursor slot, so the cursor is injected via a request editor (like the
-// name/status filters below); the caller's opts are never mutated.
+// Holders are PAGE-paginated by the server: the response carries no
+// next_cursor and no total. Pages delegates to pageSeq, which sends page=1, 2,
+// ... and stops on the first page that comes back with fewer items than the
+// limit. opts.Cursor is still sent as a query param via a request editor (the
+// generated ListHoldersV2Params has no cursor slot), as before, but the server
+// does not use it on this route; the caller's opts are never mutated.
 //
-// The generated ListHoldersV2Params exposes slots for limit/sort_order/
+// The generated ListHoldersV2Params exposes slots for limit/page/sort_order/
 // include_deleted/external_id/document. The name and status filters have no
 // slot, so the facade injects each as a query param via a request editor.
 //
@@ -52,11 +52,11 @@ func newHoldersFacade(ledger *genledger.ClientWithResponses, enableIdempotency b
 	return &holdersFacade{ledger: ledger, enableIdempotency: enableIdempotency}
 }
 
-// List retrieves one cursor page of holders under an organization. The cursor is
-// seeded from opts.Cursor (empty means the first page); Pages advances it by
-// echoing the response next_cursor. The generated ListHoldersV2Params has no cursor
-// slot, so the cursor is injected as a query param via listHoldersReqEditors; the
-// caller's opts are never mutated.
+// List retrieves one page of holders under an organization. opts.Page selects
+// the page (zero means the first page and is not sent). opts.Cursor, when set,
+// is still injected as a query param via listHoldersReqEditors, as before, but
+// the server does not use it on this route. The caller's opts are never
+// mutated.
 func (f *holdersFacade) List(ctx context.Context, orgID string, opts models.HoldersListOpts) (*models.ListResponse[models.Holder], error) {
 	const operation = "Holders.List"
 
@@ -74,44 +74,18 @@ func (f *holdersFacade) List(ctx context.Context, orgID string, opts models.Hold
 	return readList[models.Holder](operation, resp, err)
 }
 
-// Pages yields one cursor page per iteration, advancing by the response
-// next_cursor until it is empty. current is a value copy seeded from opts, so the
-// caller's opts is never mutated.
+// Pages yields one page per iteration, starting at opts.Page (page 1 when
+// zero) and advancing the page number while the response reports more results.
+// pageSeq works on a value copy, so the caller's opts is never mutated.
 func (f *holdersFacade) Pages(ctx context.Context, orgID string, opts models.HoldersListOpts) iter.Seq2[*models.ListResponse[models.Holder], error] {
-	return func(yield func(*models.ListResponse[models.Holder], error) bool) {
-		current := opts
-
-		for {
-			if ctx.Err() != nil {
-				yield(nil, ctx.Err())
-				return
-			}
-
-			page, err := f.List(ctx, orgID, current)
-			if err != nil {
-				yield(nil, err)
-				return
-			}
-
-			if !yield(page, nil) {
-				return
-			}
-
-			// Cursor-pure stop: paginate by next_cursor, so the only sound
-			// terminal signal is an empty cursor. HasMore()'s page-based
-			// heuristic would loop forever on a full terminal page that carries
-			// no next_cursor.
-			if page.Pagination.NextCursor == "" {
-				return
-			}
-
-			current.Cursor = page.Pagination.NextCursor
-		}
-	}
+	return pageSeq(ctx, opts,
+		func(o *models.HoldersListOpts) *int { return &o.Page },
+		func(current models.HoldersListOpts) (*models.ListResponse[models.Holder], error) {
+			return f.List(ctx, orgID, current)
+		})
 }
 
-// All yields every holder across cursor pages, transparently advancing
-// pagination.
+// All yields every holder across pages, transparently advancing pagination.
 func (f *holdersFacade) All(ctx context.Context, orgID string, opts models.HoldersListOpts) iter.Seq2[models.Holder, error] {
 	return flattenPages(f.Pages(ctx, orgID, opts))
 }
@@ -197,13 +171,18 @@ func (f *holdersFacade) Delete(ctx context.Context, orgID, id string) error {
 }
 
 // listHoldersParams renders the fields that have a slot in the generated
-// ListHoldersV2Params. The name/status filters have no slot and are carried by
-// listHoldersReqEditors instead.
+// ListHoldersV2Params, page included (sent only when Page > 0). The cursor and
+// the name/status filters have no slot and are carried by listHoldersReqEditors
+// instead.
 func listHoldersParams(opts models.HoldersListOpts) *genledger.ListHoldersV2Params {
 	params := &genledger.ListHoldersV2Params{}
 
 	if opts.Limit > 0 {
 		params.Limit = strPtr(strconv.Itoa(opts.Limit))
+	}
+
+	if opts.Page > 0 {
+		params.Page = strPtr(strconv.Itoa(opts.Page))
 	}
 
 	if opts.SortDirection != "" {
@@ -225,7 +204,8 @@ func listHoldersParams(opts models.HoldersListOpts) *genledger.ListHoldersV2Para
 	return params
 }
 
-// listHoldersReqEditors carries the cursor pagination token and the name/status
+// listHoldersReqEditors carries opts.Cursor (sent as before, though the server
+// paginates this route by page and does not use it) and the name/status
 // filters — none of which the generated ListHoldersV2Params has a slot for. The
 // ledger OAS omits cursor, name, and status from the holders list endpoint, so
 // the SDK injects each as a query param rather than dropping it silently. Dates

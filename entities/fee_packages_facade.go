@@ -20,7 +20,7 @@ import (
 // models.FeePackage + *errors.Error + the List/Pages/All trinaldo + full CRUD.
 //
 // Fee packages are organization-scoped (no ledger path segment) and PAGE-mode
-// paginated: unlike the cursor facades (holders/transactions/routes) that stop on
+// paginated: unlike the cursor facades (transactions/routes) that stop on
 // an empty NextCursor, Pages advances Page++ and stops on the first short page.
 // The page-mode envelope emits no cursor, so an empty-cursor stop would drop page 2.
 //
