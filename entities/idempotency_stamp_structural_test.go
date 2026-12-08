@@ -68,30 +68,30 @@ var unstampedWrites = map[string]string{
 	"DeactivateLimit": "see ActivateLimit",
 	"DraftLimit":      "see ActivateLimit",
 
-	"PublishPolicy":       "the Tracer does not read the key; each publish adds a revision, so a resent one would add a second and the retry layer sends it once",
+	"PublishPolicy":       "each publish adds a revision, so a resent one could add a second; the SDK sends it once",
 	"RevertPolicy":        "see PublishPolicy; each revert adds a revision",
-	"CreatePolicy":        "the Tracer does not read the key; a resent create answers 409/0589 and hides the first one's success, so it is sent once",
-	"DeletePolicy":        "the Tracer does not read the key; a resent delete answers 404/0604 after the first one landed, so it is sent once",
-	"PublishRuleVersion":  "the server has no X-Idempotency handling; each publish adds a revision to every pinning policy, so it is sent once and the caller reads 422/0597 as already published",
+	"CreatePolicy":        "a resent create answers 409/0589 and hides the first one's success, so the SDK sends it once",
+	"DeletePolicy":        "a resent delete answers 404/0604 after the first one landed, so the SDK sends it once",
+	"PublishRuleVersion":  "each publish adds a revision to every pinning policy, so it is sent once; a second publish of a stale draftVersion answers 409/0603",
 	"PublishLimitVersion": "see PublishRuleVersion",
-	"CreateBinding":       "the Tracer does not read the key; a resent create adds a binding or answers 409/0592, so it is sent once",
-	"DeleteBinding":       "the Tracer does not read the key; a resent delete answers 0591 after the first one landed, so it is sent once",
+	"CreateBinding":       "a resent create adds a binding or answers 409/0592, so the SDK sends it once",
+	"DeleteBinding":       "a resent delete answers 0591 after the first one landed, so the SDK sends it once",
 
 	"EstimateFeeCalculationV2": "fee estimation computes an answer and creates nothing",
 	"CalculateBillingV2":       "billing calculation computes an answer and creates nothing",
 
-	"CreateAccountPlanV2":   "the server ignores the key on account plans; a resent create answers 409/0543 and hides the first one's success, so it is sent once",
-	"UpdateAccountPlanV2":   "the server ignores the key on account plans; a resent update that sets fees or rounding creates one more plan version, so it is sent once",
-	"DeleteAccountPlanV2":   "the server ignores the key on account plans; a resent delete answers 404/0007 after the first one landed, so it is sent once",
-	"AssignAccountPlanV2":   "the server ignores the key on account plans; assigning the active plan again changes nothing, so the caller may repeat it",
-	"UnassignAccountPlanV2": "the server ignores the key on account plans; a resent unassign answers 404/0554 after the first one landed, so it is sent once",
+	"CreateAccountPlanV2":   "the SDK sends no key on account plans; a resent create answers 409/0543 and hides the first one's success, so it is sent once",
+	"UpdateAccountPlanV2":   "the SDK sends no key on account plans; a resent update that sets fees or rounding creates one more plan version, so it is sent once",
+	"DeleteAccountPlanV2":   "the SDK sends no key on account plans; a resent delete answers 404/0007 after the first one landed, so it is sent once",
+	"AssignAccountPlanV2":   "the SDK sends no key on account plans; assigning the active plan again changes nothing, so the caller may repeat it",
+	"UnassignAccountPlanV2": "the SDK sends no key on account plans; a resent unassign answers 404/0554 after the first one landed, so it is sent once",
 
 	"ChargeBillingV2":       "the handler does not read the key; measured once: one call sent with a key on an already-charged period answered as the keyless call did; measured too: a repeated period answers replayed for an account already charged; the contract records each charge durably before it posts and charges each package, account and period at most once, so the retry layer does not resend it and the caller may repeat it",
 	"CancelBillingChargeV2": "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
 	"CancelFeeChargeV2":     "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
 
 	"CloseAccountV2":                 "the server ignores the key on the close; measured: the same key twice answered 204 and then 409/0521, so a key would buy nothing; closing is permanent and a resent close could only report 0521 for a close that landed, so it is sent once and the caller reads 0521 as already closed",
-	"CreateAccountBlockExceptionsV2": "the server ignores the key on block exceptions; measured: the same key and body twice answered two 201s with different exception identifiers, so a resent batch creates duplicate single-use debit authorizations; it is sent once and the caller decides whether to repeat",
+	"CreateAccountBlockExceptionsV2": "measured before the spec declared the key: the same key and body twice answered two 201s with different exception identifiers, so a resent batch creates duplicate single-use debit authorizations; it is sent once and the caller decides whether to repeat",
 }
 
 // idempotencyHelpers are the calls that put a key on the wire. A facade that

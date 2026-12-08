@@ -316,7 +316,7 @@ if sdkerrors.IsPendingTransactionLocked(err) || sdkerrors.IsStatusPreconditionEr
 
 ### Tracer policy and validation codes (Midaz 4.7.0 and later)
 
-Midaz 4.7.0 adds the Tracer policy, binding and version codes `0589` to `0604` and the validation list code `0588`. Each has a constant (`APICode...`) and a predicate, and each predicate reads only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and does not check the HTTP status. The SDK classifies them by HTTP status alone, so none is retryable and the SDK does not resend them with its default retry policy. That includes `0601` (`IsPolicyWriteConflict`): the Tracer wrote nothing, so the same call can be sent again; the SDK never resends it, so the caller decides when.
+Midaz 4.7.0 adds the Tracer policy, binding and version codes `0589` to `0604`, the validation list code `0588` and `0605`, the create-idempotency code that the ledger and the Tracer both answer. Each has a constant (`APICode...`) and a predicate, and each predicate reads only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and does not check the HTTP status. The SDK classifies them by HTTP status alone, so none is retryable and the SDK does not resend them with its default retry policy. That includes `0601` (`IsPolicyWriteConflict`): the Tracer wrote nothing, so the same call can be sent again; the SDK never resends it, so the caller decides when.
 
 | Code | Predicate | HTTP status | Category | What the caller does |
 | --- | --- | --- | --- | --- |

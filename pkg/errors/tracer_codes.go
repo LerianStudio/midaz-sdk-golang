@@ -77,8 +77,8 @@ const (
 	// or it was deleted.
 	APICodePolicyNotFound = "0604"
 
-	// APICodeWriteOutcomeUnknown (0605, HTTP 409): an earlier request under the
-	// same idempotency key may have been applied. Check the resource before
+	// APICodeWriteOutcomeUnknown (0605, HTTP 409, ledger and Tracer creates): an
+	// earlier request under the same idempotency key may have been applied. Check the resource before
 	// sending again, and never under a new key.
 	APICodeWriteOutcomeUnknown = "0605"
 )

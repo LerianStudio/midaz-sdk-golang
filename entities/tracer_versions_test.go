@@ -40,29 +40,17 @@ func versionServer(t *testing.T, seen *seenRequest, status int, response string)
 const publishedBody = `{"id":"x","version":3,"policyRevisions":[{"policyId":"p-1","revision":7}]}`
 
 func TestRulesFacade_Publish(t *testing.T) {
-	tests := []struct {
-		name      string
-		opts      *models.PublishVersionOpts
-		wantQuery string
-	}{
-		{"reviewed draft version", &models.PublishVersionOpts{DraftVersion: 3}, "draftVersion=3"},
-	}
+	var seen seenRequest
+	f := newTestRulesFacade(t, versionServer(t, &seen, http.StatusOK, publishedBody))
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var seen seenRequest
-			f := newTestRulesFacade(t, versionServer(t, &seen, http.StatusOK, publishedBody))
+	got, err := f.Publish(context.Background(), ruleID, &models.PublishVersionOpts{DraftVersion: 3})
+	require.NoError(t, err)
 
-			got, err := f.Publish(context.Background(), ruleID, tt.opts)
-			require.NoError(t, err)
-
-			assert.Equal(t, seenRequest{http.MethodPost, "/v1/rules/" + ruleID + "/publish", tt.wantQuery, ""}, seen)
-			assert.Equal(t, &models.PublishedVersion{
-				ID: "x", Version: 3,
-				PolicyRevisions: []models.PolicyRevisionRef{{PolicyID: "p-1", Revision: 7}},
-			}, got)
-		})
-	}
+	assert.Equal(t, seenRequest{http.MethodPost, "/v1/rules/" + ruleID + "/publish", "draftVersion=3", ""}, seen)
+	assert.Equal(t, &models.PublishedVersion{
+		ID: "x", Version: 3,
+		PolicyRevisions: []models.PolicyRevisionRef{{PolicyID: "p-1", Revision: 7}},
+	}, got)
 }
 
 func TestPublish_SendsOnceAndNeverWithIdempotencyKey(t *testing.T) {
@@ -191,6 +179,18 @@ func TestLimitsFacade_UpdateDraft(t *testing.T) {
 	assert.Equal(t, seenRequest{http.MethodPatch, "/v1/limits/" + limitID, "draft=true", `{"name":"n"}`}, seen)
 }
 
+func TestLimitsFacade_UpdateDraftBuiltOnVersion(t *testing.T) {
+	var seen seenRequest
+	f := newTestLimitsFacade(t, versionServer(t, &seen, http.StatusOK, limitJSON(limitID, "ACTIVE", "10")))
+
+	in := models.NewUpdateLimitInput().WithName("n").AsDraft()
+	in.DraftVersion = 2
+
+	_, err := f.Update(context.Background(), limitID, in)
+	require.NoError(t, err)
+	assert.Equal(t, "draft=true&draftVersion=2", seen.query)
+}
+
 func TestPublish_RequiresDraftVersion(t *testing.T) {
 	var seen seenRequest
 	srv := versionServer(t, &seen, http.StatusOK, publishedBody)
@@ -199,9 +199,9 @@ func TestPublish_RequiresDraftVersion(t *testing.T) {
 	for name, opts := range map[string]*models.PublishVersionOpts{"nil": nil, "zero": {}, "negative": {DraftVersion: -1}} {
 		t.Run(name, func(t *testing.T) {
 			_, err := rules.Publish(context.Background(), ruleID, opts)
-			require.Error(t, err)
+			require.True(t, sdkerrors.IsValidationError(err))
 			_, err = limits.Publish(context.Background(), limitID, opts)
-			require.Error(t, err)
+			require.True(t, sdkerrors.IsValidationError(err))
 			assert.Equal(t, seenRequest{}, seen)
 		})
 	}
@@ -212,13 +212,9 @@ func TestVersionCalls_RequireID(t *testing.T) {
 	srv := versionServer(t, &seen, http.StatusOK, `{}`)
 	rules, limits := newTestRulesFacade(t, srv), newTestLimitsFacade(t, srv)
 
-	_, err := rules.Publish(context.Background(), "", nil)
-	require.Error(t, err)
-	_, err = limits.ListVersions(context.Background(), " ")
+	_, err := limits.ListVersions(context.Background(), " ")
 	require.Error(t, err)
 	_, err = rules.ListVersions(context.Background(), "")
-	require.Error(t, err)
-	_, err = limits.Publish(context.Background(), "", nil)
 	require.Error(t, err)
 	assert.Empty(t, seen.path)
 }

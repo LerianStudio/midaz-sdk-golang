@@ -2,7 +2,6 @@ github.com/LerianStudio/lib-auth/v5 v5.23.0 h1:O9pufMtBhXeKhx0x8pEhlFl6w2tPfsu9h
 github.com/LerianStudio/lib-auth/v5 v5.23.0/go.mod h1:sWVP1z1c3SzKPSR5asYfiXRpBfXDlLAjuA+LW54lhSM=
 github.com/LerianStudio/lib-commons/v5 v5.10.0 h1:Z/91NMWfdYCb1B5xwChIlTC7f7aIr2YsNWdUpl2icyw=
 github.com/LerianStudio/lib-commons/v5 v5.10.0/go.mod h1:UuSDee6DZ1n2yMAsYgZyOjhBY0zGqMFNAQpZxLQLzVc=
-github.com/LerianStudio/lib-commons/v7 v7.44.1 h1:rHu63rKsL4+d8zQFslJpQXOO2/fjXnqV62mv7kGkAhg=
 github.com/LerianStudio/lib-commons/v7 v7.44.1/go.mod h1:S8kcVDDPGNTdC54c2RcbeZaOzUauvt/OyG2mCfTcuHA=
 github.com/LerianStudio/lib-commons/v7 v7.45.0-beta.2 h1:NJUxTt8cLEruZ2Cd6J9swSbfHMVU+k27xtEQtwR+12I=
 github.com/LerianStudio/lib-commons/v7 v7.45.0-beta.2/go.mod h1:S8kcVDDPGNTdC54c2RcbeZaOzUauvt/OyG2mCfTcuHA=
@@ -14,7 +13,6 @@ github.com/LerianStudio/lib-observability/v4 v4.13.1 h1:cMrhn0EhiDDGOI+GYOIGZ0NB
 github.com/LerianStudio/lib-observability/v4 v4.13.1/go.mod h1:pdoEpErC+XqBC8LDD8SfgYg7rTVeN9Okv1flNi3fmZY=
 github.com/LerianStudio/midaz/v3 v3.8.5 h1:hatXA+WufkJa0NFRS429zNfMXT6N0Kno+5U9XJarIEY=
 github.com/LerianStudio/midaz/v3 v3.8.5/go.mod h1:+EgLQUIymB7uZEXsG5597xO+s/gXIpJ9Jr/Pfxuj81s=
-github.com/LerianStudio/midaz/v4 v4.7.0-beta.88 h1:m4tdu8MRjyLW2ys7xbbsotqp1cb47K5CA7/FznQcXQk=
 github.com/LerianStudio/midaz/v4 v4.7.0-beta.88/go.mod h1:LFbJZugmJSevzFRKTmOUcis8poZibH79P48EgUmDpGs=
 github.com/LerianStudio/midaz/v4 v4.7.0-beta.124 h1:VWA8rZKEBuXi0jaIA7oe/XrzEBSxLkQ9ihytEUjetzk=
 github.com/LerianStudio/midaz/v4 v4.7.0-beta.124/go.mod h1:31H1Kk0Diwa77/LCJUX1MEYXTDny6hfTKsreNNvbwq0=
