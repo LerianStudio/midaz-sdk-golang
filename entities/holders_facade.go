@@ -197,7 +197,7 @@ func (f *holdersFacade) Delete(ctx context.Context, orgID, id string) error {
 }
 
 // listHoldersParams renders the fields that have a slot in the generated
-// ListHoldersV2Params. The name/status filters have no slot and are carried by
+// ListHoldersV2Params. The cursor has no slot and is carried by
 // listHoldersReqEditors instead.
 func listHoldersParams(opts models.HoldersListOpts) *genledger.ListHoldersV2Params {
 	params := &genledger.ListHoldersV2Params{}
@@ -225,28 +225,21 @@ func listHoldersParams(opts models.HoldersListOpts) *genledger.ListHoldersV2Para
 	return params
 }
 
-// listHoldersReqEditors carries the cursor pagination token and the name/status
-// filters — none of which the generated ListHoldersV2Params has a slot for. The
-// ledger OAS omits cursor, name, and status from the holders list endpoint, so
-// the SDK injects each as a query param rather than dropping it silently. Dates
-// are intentionally NOT emitted: the endpoint declares no start_date/end_date
-// and there is no evidence the server honors them, so HoldersListOpts.Validate
-// (ValidateCursorListOptsNoDates) rejects a set date rather than sending a
-// silently-ignored filter. Returns nil when none is set so the common path adds
-// zero overhead.
+// listHoldersReqEditors carries the cursor pagination token, which the generated
+// ListHoldersV2Params has no slot for: the ledger OAS omits cursor from the
+// holders list endpoint, so the SDK injects it as a query param rather than
+// dropping it silently. Dates are intentionally NOT emitted: the endpoint
+// declares no start_date/end_date and there is no evidence the server honors
+// them, so HoldersListOpts.Validate (ValidateCursorListOptsNoDates) rejects a set
+// date rather than sending a silently-ignored filter. Filters.Name and
+// Filters.Status are not emitted either: the ledger does not apply them, and
+// HoldersListOpts.Validate refuses a set value before any request. Returns nil
+// when no cursor is set so the common path adds zero overhead.
 func listHoldersReqEditors(opts models.HoldersListOpts) []genledger.RequestEditorFn {
 	var editors []genledger.RequestEditorFn
 
 	if opts.Cursor != "" {
 		editors = append(editors, setQueryParam("cursor", opts.Cursor))
-	}
-
-	if opts.Filters.Name != "" {
-		editors = append(editors, setQueryParam("name", opts.Filters.Name))
-	}
-
-	if opts.Filters.Status != "" {
-		editors = append(editors, setQueryParam("status", opts.Filters.Status))
 	}
 
 	return editors
