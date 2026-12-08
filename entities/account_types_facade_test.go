@@ -373,3 +373,182 @@ func TestAccountTypesFacade_ListQuery(t *testing.T) {
 		}
 	}
 }
+
+// Three account types split into pages of two, the way the server answers the
+// account-types list: by cursor, ignoring page.
+const (
+	accountTypesPage1     = `[{"id":"33333333-3333-3333-3333-333333333333","keyValue":"CASH"},{"id":"44444444-4444-4444-4444-444444444444","keyValue":"AR"}]`
+	accountTypesPage2     = `[{"id":"55555555-5555-5555-5555-555555555555","keyValue":"AP"}]`
+	accountTypesNextAfter = "c2"
+)
+
+// accountTypesCursorHandler answers like the real account-types list: with no
+// cursor it returns the first page and next_cursor, whatever page was asked
+// for (page is ignored, only echoed back in the envelope); with that cursor it
+// returns the last page and no next_cursor; any other cursor is a 400. It
+// records the query and path of every request and refuses past four requests,
+// so an iterator that never stops fails fast instead of hanging.
+func accountTypesCursorHandler(t *testing.T, queries *[]url.Values, paths *[]string) http.Handler {
+	t.Helper()
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*queries = append(*queries, r.URL.Query())
+		*paths = append(*paths, r.URL.Path)
+
+		if len(*queries) > 4 {
+			t.Errorf("infinite loop: iterator did not terminate, queries=%v", *queries)
+			http.Error(w, "too many requests", http.StatusInternalServerError)
+
+			return
+		}
+
+		page := r.URL.Query().Get("page")
+		if page == "" {
+			page = "1"
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+
+		switch r.URL.Query().Get("cursor") {
+		case "":
+			_, _ = w.Write([]byte(`{"items":` + accountTypesPage1 + `,"limit":2,"page":` + page + `,"next_cursor":"` + accountTypesNextAfter + `"}`))
+		case accountTypesNextAfter:
+			_, _ = w.Write([]byte(`{"items":` + accountTypesPage2 + `,"limit":2,"page":` + page + `,"prev_cursor":"p1"}`))
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"code":"0099","title":"Bad Request","message":"unknown cursor"}`))
+		}
+	})
+}
+
+// TestAccountTypesFacade_PaginateByCursor drives Pages/All against a fake
+// server that paginates account types by cursor and ignores page, as the real
+// one does. The iterator must follow next_cursor and stop when it is absent,
+// and must no longer force page=1 (D6): page reaches the wire only when the
+// caller set it, and then on every request.
+func TestAccountTypesFacade_PaginateByCursor(t *testing.T) {
+	for _, v := range accountTypesVersions(t) {
+		if !accountTypesCursorVersions[v.name] {
+			continue
+		}
+
+		t.Run(v.name+"/all-entrega-todas-as-paginas", func(t *testing.T) {
+			var (
+				queries []url.Values
+				paths   []string
+			)
+
+			srv := httptest.NewServer(accountTypesCursorHandler(t, &queries, &paths))
+			defer srv.Close()
+
+			all, err := CollectAll(v.all(srv, context.Background(), models.AccountTypesListOpts{PageListOpts: models.PageListOpts{Limit: 2}}))
+			if err != nil {
+				t.Fatalf("CollectAll: %v", err)
+			}
+
+			var keys []string
+			for _, at := range all {
+				keys = append(keys, at.KeyValue)
+			}
+
+			if strings.Join(keys, ",") != "CASH,AR,AP" {
+				t.Fatalf("All keys = %v, want [CASH AR AP]", keys)
+			}
+
+			if len(queries) != 2 {
+				t.Fatalf("requests = %d, want exactly 2 (queries %v)", len(queries), queries)
+			}
+
+			assertExactQuery(t, queries[0], map[string]string{"limit": "2"})
+			assertExactQuery(t, queries[1], map[string]string{"limit": "2", "cursor": accountTypesNextAfter})
+
+			for i, p := range paths {
+				if p != v.path {
+					t.Fatalf("request %d path = %q, want %q", i+1, p, v.path)
+				}
+			}
+		})
+
+		t.Run(v.name+"/pages-retoma-do-cursor", func(t *testing.T) {
+			var (
+				queries []url.Values
+				paths   []string
+			)
+
+			srv := httptest.NewServer(accountTypesCursorHandler(t, &queries, &paths))
+			defer srv.Close()
+
+			var pages int
+			for page, err := range v.pages(srv, context.Background(), models.AccountTypesListOpts{
+				PageListOpts: models.PageListOpts{Limit: 2},
+				Cursor:       accountTypesNextAfter,
+			}) {
+				if err != nil {
+					t.Fatalf("Pages: %v", err)
+				}
+
+				pages++
+
+				if len(page.Items) != 1 || page.Items[0].KeyValue != "AP" {
+					t.Fatalf("page %d = %+v, want only AP", pages, page.Items)
+				}
+			}
+
+			if pages != 1 || len(queries) != 1 {
+				t.Fatalf("pages = %d, requests = %d, want 1 and 1", pages, len(queries))
+			}
+
+			assertExactQuery(t, queries[0], map[string]string{"limit": "2", "cursor": accountTypesNextAfter})
+		})
+
+		t.Run(v.name+"/mantem-filtros-entre-paginas", func(t *testing.T) {
+			var (
+				queries []url.Values
+				paths   []string
+			)
+
+			srv := httptest.NewServer(accountTypesCursorHandler(t, &queries, &paths))
+			defer srv.Close()
+
+			if err := drainSeq(v.all(srv, context.Background(), models.AccountTypesListOpts{
+				PageListOpts: models.PageListOpts{Limit: 2},
+				Filters:      models.AccountTypesFilters{Name: "Cash"},
+			})); err != nil {
+				t.Fatalf("All: %v", err)
+			}
+
+			if len(queries) != 2 {
+				t.Fatalf("requests = %d, want 2 (queries %v)", len(queries), queries)
+			}
+
+			assertExactQuery(t, queries[0], map[string]string{"limit": "2", "name": "Cash"})
+			assertExactQuery(t, queries[1], map[string]string{"limit": "2", "name": "Cash", "cursor": accountTypesNextAfter})
+		})
+
+		t.Run(v.name+"/page-do-chamador-mantido-enquanto-o-cursor-avanca", func(t *testing.T) {
+			var (
+				queries []url.Values
+				paths   []string
+			)
+
+			srv := httptest.NewServer(accountTypesCursorHandler(t, &queries, &paths))
+			defer srv.Close()
+
+			all, err := CollectAll(v.all(srv, context.Background(), models.AccountTypesListOpts{PageListOpts: models.PageListOpts{Limit: 2, Page: 2}}))
+			if err != nil {
+				t.Fatalf("CollectAll: %v", err)
+			}
+
+			if len(all) != 3 || len(queries) != 2 {
+				t.Fatalf("items = %d, requests = %d, want 3 and 2", len(all), len(queries))
+			}
+
+			assertExactQuery(t, queries[0], map[string]string{"limit": "2", "page": "2"})
+			assertExactQuery(t, queries[1], map[string]string{"limit": "2", "page": "2", "cursor": accountTypesNextAfter})
+		})
+	}
+}
+
+// accountTypesCursorVersions lists the facades whose iterators already follow
+// the cursor.
+var accountTypesCursorVersions = map[string]bool{"v2": true}
