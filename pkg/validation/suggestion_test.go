@@ -586,6 +586,12 @@ func TestGetEnumerationSuggestions(t *testing.T) {
 		}
 
 		assert.True(t, found, "Should explain custom account type rules")
+
+		for _, s := range suggestions {
+			assert.NotContains(t, s, "reserved")
+		}
+
+		assert.Contains(t, suggestions, "The type 'external' requires an alias, and the alias cannot start with '@external/'")
 	})
 }
 
