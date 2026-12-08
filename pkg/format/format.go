@@ -295,7 +295,8 @@ func WithVerboseAccountInfo(verbose bool) TransactionOption {
 // type, so the formatter cannot tell such an account is external unless the
 // caller names it. Named aliases count as external when labeling the
 // transaction (Deposit or Withdrawal) and are left out of the account list.
-// The "@external/" prefix keeps counting either way.
+// The "@external/" prefix keeps counting either way. Aliases match exactly
+// (case-sensitive), and a later call replaces the list instead of adding to it.
 func WithExternalAliases(aliases ...string) TransactionOption {
 	return func(o *TransactionOptions) error {
 		o.ExternalAliases = aliases
