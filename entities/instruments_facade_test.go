@@ -525,19 +525,18 @@ func TestInstrumentsFacade_DeleteRelatedParty(t *testing.T) {
 // refusal on the opts fields the holder-accounts route cannot express.
 //
 // The method takes AccountsListOpts because it answers with models.Account, but
-// only Limit and SortDirection have a wire slot and the route advances by cursor
-// rather than by Page. Every other field used to be accepted and dropped, so a
-// caller setting Page=3 or Filters.Status="ACTIVE" got the unnarrowed first page
-// with a nil error and read it as the narrowed one. The assertion is that
-// NOTHING WAS SENT: an error alone would also come back from a server that
-// rejected the request.
+// only Limit, Page and SortDirection have a wire slot
+// (contas-por-holder-recusa-filtros-nao-declarados). Every other field used to
+// be accepted and dropped, so a caller setting Filters.Status="ACTIVE" got the
+// unnarrowed page with a nil error and read it as the narrowed one. The
+// assertion is that NOTHING WAS SENT: an error alone would also come back from
+// a server that rejected the request.
 func TestInstrumentsFacade_ListAccountsByHolderRefusesUnsendableOpts(t *testing.T) {
 	refused := []struct {
 		name  string
 		opts  models.AccountsListOpts
 		named string
 	}{
-		{"a page number", models.AccountsListOpts{PageListOpts: models.PageListOpts{Page: 3}}, "Page"},
 		{"a start date", models.AccountsListOpts{PageListOpts: models.PageListOpts{StartDate: "2026-01-01"}}, "StartDate"},
 		{"an end date", models.AccountsListOpts{PageListOpts: models.PageListOpts{EndDate: "2026-01-31"}}, "EndDate"},
 		{"a status filter", models.AccountsListOpts{Filters: models.AccountsFilters{Status: "ACTIVE"}}, "Filters.Status"},
@@ -590,6 +589,42 @@ func TestInstrumentsFacade_ListAccountsByHolderRefusesUnsendableOpts(t *testing.
 		models.AccountsListOpts{PageListOpts: models.PageListOpts{Limit: 5, SortDirection: models.SortDescending}}); err != nil {
 		t.Fatalf("Limit and SortDirection have wire slots and must be accepted: %v", err)
 	}
+}
+
+// TestInstrumentsFacade_ListAccountsByHolderSendsPage pins Page on the
+// holder-accounts route, which the server paginates by page number:
+//   - contas-por-holder-list-envia-page: Page 2 is accepted (no validation
+//     error) and sent as page=2 through the generated slot, next to ledger_id;
+//   - list-sem-campos-novos-preserva-a-query: with Page unset the query is
+//     exactly the one sent before, with no page key.
+func TestInstrumentsFacade_ListAccountsByHolderSendsPage(t *testing.T) {
+	var q url.Values
+
+	srv := queryCapturingServer(t, &q, `{"items":[{"id":"77777777-7777-7777-7777-777777777777","name":"Checking","assetCode":"USD"}],"limit":2,"page":2}`)
+	facade := newTestInstrumentsFacade(t, srv)
+
+	t.Run("contas-por-holder-list-envia-page", func(t *testing.T) {
+		page, err := facade.ListAccountsByHolder(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID,
+			models.AccountsListOpts{PageListOpts: models.PageListOpts{Limit: 2, Page: 2}})
+		if err != nil {
+			t.Fatalf("ListAccountsByHolder with Page 2: %v", err)
+		}
+
+		assertExactQuery(t, q, map[string]string{"ledger_id": instrumentsFacadeLedgerID, "limit": "2", "page": "2"})
+
+		if len(page.Items) != 1 || page.Pagination.Page != 2 {
+			t.Fatalf("decoded page = %+v (pagination %+v)", page.Items, page.Pagination)
+		}
+	})
+
+	t.Run("list-sem-campos-novos-preserva-a-query", func(t *testing.T) {
+		if _, err := facade.ListAccountsByHolder(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID,
+			models.AccountsListOpts{PageListOpts: models.PageListOpts{Limit: 2, SortDirection: models.SortDescending}}); err != nil {
+			t.Fatalf("ListAccountsByHolder: %v", err)
+		}
+
+		assertExactQuery(t, q, map[string]string{"ledger_id": instrumentsFacadeLedgerID, "limit": "2", "sort_order": "desc"})
+	})
 }
 
 // TestInstrumentsFacade_ListAccountsByHolder exercises cursor pagination over the

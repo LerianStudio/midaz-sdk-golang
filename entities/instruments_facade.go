@@ -237,9 +237,9 @@ func (f *instrumentsFacade) listAccountsCursor(ctx context.Context, orgID, ledge
 		return nil, err
 	}
 
-	// The cursor has no slot in the generated params (the contract declares
-	// page-based paging on this route, which it does not honour), so it is
-	// injected as a query param rather than dropped silently.
+	// The route paginates by page number: Page travels in the generated page
+	// slot (listAccountsByHolderParams). The cursor below is only the loop state
+	// of ListAccountsByHolderPages; the server does not use it on this route.
 	var editors []genledger.RequestEditorFn
 	if cursor != "" {
 		editors = append(editors, setQueryParam("cursor", cursor))
@@ -374,11 +374,10 @@ func listInstrumentsReqEditors(opts models.InstrumentsListOpts) []genledger.Requ
 // them.
 //
 // This endpoint reuses AccountsListOpts because it answers with
-// models.Account, but it honours almost none of it: only limit and sort_order
-// reach the wire, and the cursor is injected by hand. Page cannot work at all —
-// the route is driven by next_cursor, so a caller setting Page=3 got page one
-// with a nil error. The date range has no declared parameter, and none of the
-// twelve AccountsFilters fields does either.
+// models.Account, but it honours little of it: only limit, page and sort_order
+// reach the wire, each through its generated parameter slot (the route
+// paginates by page number). The date range has no declared parameter, and none
+// of the twelve AccountsFilters fields does either.
 //
 // Refusing is the position the instruments list already takes for its own dates
 // (ValidateCursorListOptsNoDates): a filter with no wire slot is worse than an
@@ -390,7 +389,6 @@ func refuseUndeclaredHolderAccountFilters(operation string, opts models.Accounts
 		field string
 		set   bool
 	}{
-		{"Page", opts.Page > 0},
 		{"StartDate", opts.StartDate != ""},
 		{"EndDate", opts.EndDate != ""},
 		{"Filters.Type", opts.Filters.Type != ""},
@@ -420,16 +418,16 @@ func refuseUndeclaredHolderAccountFilters(operation string, opts models.Accounts
 	}
 
 	return errors.NewValidationError(operation, fmt.Sprintf(
-		"the holder-accounts listing does not narrow by %s; it honours only Limit and "+
-			"SortDirection, and advances by cursor rather than by Page, so sending these would "+
-			"return every account the holder owns as if it had been narrowed. Narrow client-side, "+
-			"or use V2.Accounts.List with Filters.HolderID",
+		"the holder-accounts listing does not narrow by %s; it honours only Limit, Page and "+
+			"SortDirection, so sending these would return every account the holder owns as if it "+
+			"had been narrowed. Narrow client-side, or use V2.Accounts.List with Filters.HolderID",
 		strings.Join(named, ", ")), nil)
 }
 
 // listAccountsByHolderParams renders the fields that have a slot in the generated
-// ListAccountsByHolderV2Params (ledger_id/limit/sort_order). Cursor pagination has
-// no slot and is injected separately via a request editor.
+// ListAccountsByHolderV2Params (ledger_id/limit/page/sort_order); page is sent
+// only when Page > 0. Cursor pagination has no slot and is injected separately
+// via a request editor.
 //
 // ledger_id narrows the org-wide listing to one ledger. The SDK always sends it:
 // the facade requires a ledger from the caller, so the unnarrowed org-wide listing
@@ -439,6 +437,10 @@ func listAccountsByHolderParams(ledgerID string, opts models.AccountsListOpts) *
 
 	if opts.Limit > 0 {
 		params.Limit = strPtr(strconv.Itoa(opts.Limit))
+	}
+
+	if opts.Page > 0 {
+		params.Page = strPtr(strconv.Itoa(opts.Page))
 	}
 
 	if opts.SortDirection != "" {
