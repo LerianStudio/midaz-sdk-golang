@@ -1450,6 +1450,9 @@ type WorkingSetResponse struct {
 
 	// RuleIds Rules in evaluation order.
 	RuleIds *[]string `json:"ruleIds"`
+
+	// WorkingRevision Revision of this working set, from 1; every edit advances it. Send it as the workingRevision query parameter of PUT .../rules, PUT .../limits and POST .../publish.
+	WorkingRevision int64 `json:"workingRevision"`
 }
 
 // apiKeyAuthContextKey is the context key for ApiKeyAuth security scheme
@@ -1466,7 +1469,7 @@ type ListAuditEventsParams struct {
 	// EndDate End date (RFC3339, or yyyy-mm-dd / yyyy-mm-dd hh:mm:ss in UTC; a date-only end covers the whole day)
 	EndDate *string `form:"end_date,omitempty" json:"end_date,omitempty"`
 
-	// EventType Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED)
+	// EventType Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED)
 	EventType *string `form:"event_type,omitempty" json:"event_type,omitempty"`
 
 	// Action Filter by action (VALIDATE, CREATE, UPDATE, DELETE, ACTIVATE, DEACTIVATE, DRAFT, RESERVE, CONFIRM, RELEASE, EXPIRE, SKIP)
@@ -1668,8 +1671,17 @@ type CreatePolicyParams struct {
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
+// SetPolicyLimitsParams defines parameters for SetPolicyLimits.
+type SetPolicyLimitsParams struct {
+	// WorkingRevision Required. The workingRevision the caller read (GET /policies/{policy_id}); 409 (0603) if the set changed since.
+	WorkingRevision string `form:"workingRevision" json:"workingRevision"`
+}
+
 // PublishPolicyParams defines parameters for PublishPolicy.
 type PublishPolicyParams struct {
+	// WorkingRevision Required. The workingRevision the caller reviewed (GET /policies/{policy_id}); 409 (0603) if the set changed since.
+	WorkingRevision string `form:"workingRevision" json:"workingRevision"`
+
 	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
@@ -1678,6 +1690,12 @@ type PublishPolicyParams struct {
 type RevertPolicyParams struct {
 	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// SetPolicyRulesParams defines parameters for SetPolicyRules.
+type SetPolicyRulesParams struct {
+	// WorkingRevision Required. The workingRevision the caller read (GET /policies/{policy_id}); 409 (0603) if the set changed since.
+	WorkingRevision string `form:"workingRevision" json:"workingRevision"`
 }
 
 // CreateReservationJSONBody defines parameters for CreateReservation.
@@ -2829,9 +2847,9 @@ type ClientInterface interface {
 	UpdatePolicy(ctx context.Context, policyId string, body UpdatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetPolicyLimitsWithBody request with any body
-	SetPolicyLimitsWithBody(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SetPolicyLimitsWithBody(ctx context.Context, policyId string, params *SetPolicyLimitsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	SetPolicyLimits(ctx context.Context, policyId string, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SetPolicyLimits(ctx context.Context, policyId string, params *SetPolicyLimitsParams, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PublishPolicy request
 	PublishPolicy(ctx context.Context, policyId string, params *PublishPolicyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2848,9 +2866,9 @@ type ClientInterface interface {
 	GetPolicyRevision(ctx context.Context, policyId string, revision string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetPolicyRulesWithBody request with any body
-	SetPolicyRulesWithBody(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SetPolicyRulesWithBody(ctx context.Context, policyId string, params *SetPolicyRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	SetPolicyRules(ctx context.Context, policyId string, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SetPolicyRules(ctx context.Context, policyId string, params *SetPolicyRulesParams, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateReservationWithBody request with any body
 	CreateReservationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3367,8 +3385,8 @@ func (c *Client) UpdatePolicy(ctx context.Context, policyId string, body UpdateP
 	return c.Client.Do(req)
 }
 
-func (c *Client) SetPolicyLimitsWithBody(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSetPolicyLimitsRequestWithBody(c.Server, policyId, contentType, body)
+func (c *Client) SetPolicyLimitsWithBody(ctx context.Context, policyId string, params *SetPolicyLimitsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPolicyLimitsRequestWithBody(c.Server, policyId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3379,8 +3397,8 @@ func (c *Client) SetPolicyLimitsWithBody(ctx context.Context, policyId string, c
 	return c.Client.Do(req)
 }
 
-func (c *Client) SetPolicyLimits(ctx context.Context, policyId string, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSetPolicyLimitsRequest(c.Server, policyId, body)
+func (c *Client) SetPolicyLimits(ctx context.Context, policyId string, params *SetPolicyLimitsParams, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPolicyLimitsRequest(c.Server, policyId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3451,8 +3469,8 @@ func (c *Client) GetPolicyRevision(ctx context.Context, policyId string, revisio
 	return c.Client.Do(req)
 }
 
-func (c *Client) SetPolicyRulesWithBody(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSetPolicyRulesRequestWithBody(c.Server, policyId, contentType, body)
+func (c *Client) SetPolicyRulesWithBody(ctx context.Context, policyId string, params *SetPolicyRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPolicyRulesRequestWithBody(c.Server, policyId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3463,8 +3481,8 @@ func (c *Client) SetPolicyRulesWithBody(ctx context.Context, policyId string, co
 	return c.Client.Do(req)
 }
 
-func (c *Client) SetPolicyRules(ctx context.Context, policyId string, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSetPolicyRulesRequest(c.Server, policyId, body)
+func (c *Client) SetPolicyRules(ctx context.Context, policyId string, params *SetPolicyRulesParams, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPolicyRulesRequest(c.Server, policyId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5634,18 +5652,18 @@ func NewUpdatePolicyRequestWithBody(server string, policyId string, contentType 
 }
 
 // NewSetPolicyLimitsRequest calls the generic SetPolicyLimits builder with application/json body
-func NewSetPolicyLimitsRequest(server string, policyId string, body SetPolicyLimitsJSONRequestBody) (*http.Request, error) {
+func NewSetPolicyLimitsRequest(server string, policyId string, params *SetPolicyLimitsParams, body SetPolicyLimitsJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewSetPolicyLimitsRequestWithBody(server, policyId, "application/json", bodyReader)
+	return NewSetPolicyLimitsRequestWithBody(server, policyId, params, "application/json", bodyReader)
 }
 
 // NewSetPolicyLimitsRequestWithBody generates requests for SetPolicyLimits with any type of body
-func NewSetPolicyLimitsRequestWithBody(server string, policyId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewSetPolicyLimitsRequestWithBody(server string, policyId string, params *SetPolicyLimitsParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5668,6 +5686,29 @@ func NewSetPolicyLimitsRequestWithBody(server string, policyId string, contentTy
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "workingRevision", params.WorkingRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
@@ -5704,6 +5745,29 @@ func NewPublishPolicyRequest(server string, policyId string, params *PublishPoli
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "workingRevision", params.WorkingRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
@@ -5867,18 +5931,18 @@ func NewGetPolicyRevisionRequest(server string, policyId string, revision string
 }
 
 // NewSetPolicyRulesRequest calls the generic SetPolicyRules builder with application/json body
-func NewSetPolicyRulesRequest(server string, policyId string, body SetPolicyRulesJSONRequestBody) (*http.Request, error) {
+func NewSetPolicyRulesRequest(server string, policyId string, params *SetPolicyRulesParams, body SetPolicyRulesJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewSetPolicyRulesRequestWithBody(server, policyId, "application/json", bodyReader)
+	return NewSetPolicyRulesRequestWithBody(server, policyId, params, "application/json", bodyReader)
 }
 
 // NewSetPolicyRulesRequestWithBody generates requests for SetPolicyRules with any type of body
-func NewSetPolicyRulesRequestWithBody(server string, policyId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewSetPolicyRulesRequestWithBody(server string, policyId string, params *SetPolicyRulesParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5901,6 +5965,29 @@ func NewSetPolicyRulesRequestWithBody(server string, policyId string, contentTyp
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "workingRevision", params.WorkingRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
@@ -7234,9 +7321,9 @@ type ClientWithResponsesInterface interface {
 	UpdatePolicyWithResponse(ctx context.Context, policyId string, body UpdatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePolicyResp, error)
 
 	// SetPolicyLimitsWithBodyWithResponse request with any body
-	SetPolicyLimitsWithBodyWithResponse(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error)
+	SetPolicyLimitsWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicyLimitsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error)
 
-	SetPolicyLimitsWithResponse(ctx context.Context, policyId string, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error)
+	SetPolicyLimitsWithResponse(ctx context.Context, policyId string, params *SetPolicyLimitsParams, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error)
 
 	// PublishPolicyWithResponse request
 	PublishPolicyWithResponse(ctx context.Context, policyId string, params *PublishPolicyParams, reqEditors ...RequestEditorFn) (*PublishPolicyResp, error)
@@ -7253,9 +7340,9 @@ type ClientWithResponsesInterface interface {
 	GetPolicyRevisionWithResponse(ctx context.Context, policyId string, revision string, reqEditors ...RequestEditorFn) (*GetPolicyRevisionResp, error)
 
 	// SetPolicyRulesWithBodyWithResponse request with any body
-	SetPolicyRulesWithBodyWithResponse(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error)
+	SetPolicyRulesWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicyRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error)
 
-	SetPolicyRulesWithResponse(ctx context.Context, policyId string, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error)
+	SetPolicyRulesWithResponse(ctx context.Context, policyId string, params *SetPolicyRulesParams, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error)
 
 	// CreateReservationWithBodyWithResponse request with any body
 	CreateReservationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateReservationResp, error)
@@ -9604,16 +9691,16 @@ func (c *ClientWithResponses) UpdatePolicyWithResponse(ctx context.Context, poli
 }
 
 // SetPolicyLimitsWithBodyWithResponse request with arbitrary body returning *SetPolicyLimitsResp
-func (c *ClientWithResponses) SetPolicyLimitsWithBodyWithResponse(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error) {
-	rsp, err := c.SetPolicyLimitsWithBody(ctx, policyId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) SetPolicyLimitsWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicyLimitsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error) {
+	rsp, err := c.SetPolicyLimitsWithBody(ctx, policyId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseSetPolicyLimitsResp(rsp)
 }
 
-func (c *ClientWithResponses) SetPolicyLimitsWithResponse(ctx context.Context, policyId string, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error) {
-	rsp, err := c.SetPolicyLimits(ctx, policyId, body, reqEditors...)
+func (c *ClientWithResponses) SetPolicyLimitsWithResponse(ctx context.Context, policyId string, params *SetPolicyLimitsParams, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error) {
+	rsp, err := c.SetPolicyLimits(ctx, policyId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -9665,16 +9752,16 @@ func (c *ClientWithResponses) GetPolicyRevisionWithResponse(ctx context.Context,
 }
 
 // SetPolicyRulesWithBodyWithResponse request with arbitrary body returning *SetPolicyRulesResp
-func (c *ClientWithResponses) SetPolicyRulesWithBodyWithResponse(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error) {
-	rsp, err := c.SetPolicyRulesWithBody(ctx, policyId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) SetPolicyRulesWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicyRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error) {
+	rsp, err := c.SetPolicyRulesWithBody(ctx, policyId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseSetPolicyRulesResp(rsp)
 }
 
-func (c *ClientWithResponses) SetPolicyRulesWithResponse(ctx context.Context, policyId string, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error) {
-	rsp, err := c.SetPolicyRules(ctx, policyId, body, reqEditors...)
+func (c *ClientWithResponses) SetPolicyRulesWithResponse(ctx context.Context, policyId string, params *SetPolicyRulesParams, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error) {
+	rsp, err := c.SetPolicyRules(ctx, policyId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

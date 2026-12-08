@@ -32,7 +32,7 @@ func TestPoliciesReachTheTracerPlane(t *testing.T) {
 		method, path, key, body = r.Method, r.URL.Path, r.Header.Get("X-API-Key"), string(raw)
 
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"policyId":"p-1","ruleIds":["r-1"],"limitIds":[]}`))
+		_, _ = w.Write([]byte(`{"policyId":"p-1","workingRevision":7,"ruleIds":["r-1"],"limitIds":[]}`))
 	}))
 	defer tracer.Close()
 
@@ -44,9 +44,10 @@ func TestPoliciesReachTheTracerPlane(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	got, err := c.Policies.SetRules(context.Background(), "p-1", []string{"r-1"})
+	got, err := c.Policies.SetRules(context.Background(), "p-1", 7, []string{"r-1"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"r-1"}, got.RuleIDs)
+	require.Equal(t, int64(7), got.WorkingRevision)
 
 	require.Equal(t, http.MethodPut, method)
 	require.Equal(t, "/v1/policies/p-1/rules", path)

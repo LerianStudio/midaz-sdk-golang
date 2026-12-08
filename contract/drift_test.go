@@ -123,7 +123,6 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"policy-limit-version-conflict", sdkerrors.APICodePolicyLimitVersionConflict, srvconst.ErrPolicyLimitVersionConflict},
 		{"rule-referenced-by-policy", sdkerrors.APICodeRuleReferencedByPolicy, srvconst.ErrRuleReferencedByPolicy},
 		{"limit-referenced-by-policy", sdkerrors.APICodeLimitReferencedByPolicy, srvconst.ErrLimitReferencedByPolicy},
-		{"no-draft-version", sdkerrors.APICodeNoDraftVersion, srvconst.ErrNoDraftVersion},
 		{"invalid-policy-order", sdkerrors.APICodeInvalidPolicyOrder, srvconst.ErrInvalidPolicyOrder},
 		{"invalid-policy", sdkerrors.APICodeInvalidPolicy, srvconst.ErrInvalidPolicy},
 		{"policy-has-bindings", sdkerrors.APICodePolicyHasBindings, srvconst.ErrPolicyHasBindings},

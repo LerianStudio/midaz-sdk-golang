@@ -64,14 +64,6 @@ func TestTracerWritesStampIdempotency(t *testing.T) {
 			name := "renamed"
 			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), gate).Update(context.Background(), stampID, &models.UpdatePolicyInput{Name: &name})
 		}},
-		{"policies.SetRules", func(t *testing.T, srv *httptest.Server, gate bool) {
-			t.Helper()
-			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), gate).SetRules(context.Background(), stampID, nil)
-		}},
-		{"policies.SetLimits", func(t *testing.T, srv *httptest.Server, gate bool) {
-			t.Helper()
-			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), gate).SetLimits(context.Background(), stampID, nil)
-		}},
 	}
 
 	for _, tc := range cases {
@@ -114,6 +106,16 @@ func TestTracerExcludedWritesHeaderless(t *testing.T) {
 		{"validations.EvaluateRulesOnly", func(t *testing.T, srv *httptest.Server) {
 			t.Helper()
 			_, _ = newTestValidationsFacade(t, srv).EvaluateRulesOnly(context.Background(), validInput())
+		}},
+		// A policy edit names the working revision it was built on, so it is sent once:
+		// a resend of an edit that landed would answer 0603 for a write that happened.
+		{"policies.SetRules", func(t *testing.T, srv *httptest.Server) {
+			t.Helper()
+			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), true).SetRules(context.Background(), stampID, 1, nil)
+		}},
+		{"policies.SetLimits", func(t *testing.T, srv *httptest.Server) {
+			t.Helper()
+			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), true).SetLimits(context.Background(), stampID, 1, nil)
 		}},
 		{"reservations.Reserve", func(t *testing.T, srv *httptest.Server) {
 			t.Helper()

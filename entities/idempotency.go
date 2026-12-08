@@ -195,12 +195,12 @@ func ledgerDedupesByBody(req *http.Request) bool {
 	return req.Method == http.MethodPost && bodyDedupedCreate.MatchString(req.URL.Path)
 }
 
-// idempotencyEditorsTracerEdit is idempotencyEditorsTracer for a rule or limit
-// edit. An edit that carries a DraftVersion sends no key, so the retry layer
+// idempotencyEditorsTracerEdit is idempotencyEditorsTracer for a rule, limit or
+// policy edit. An edit that carries a DraftVersion or a working revision sends no key, so the retry layer
 // never resends it: the resend of an edit that already landed would answer 0603
 // for a write that happened.
-func idempotencyEditorsTracerEdit(ctx context.Context, autoGen bool, draftVersion int64) []gentracer.RequestEditorFn {
-	if draftVersion != 0 {
+func idempotencyEditorsTracerEdit(ctx context.Context, autoGen bool, base int64) []gentracer.RequestEditorFn {
+	if base != 0 {
 		return nil
 	}
 

@@ -218,7 +218,6 @@ func IsInvalidPolicyOrder(err error) bool
 func IsLimitReferencedByPolicy(err error) bool
 func IsNetworkError(err error) bool
 func IsNilInterfaceValue(value any) bool
-func IsNoDraftVersion(err error) bool
 func IsNotFoundError(err error) bool
 func IsOverdraftLimitBelowUsage(err error) bool
 func IsPartnerRefusal(err error) bool
