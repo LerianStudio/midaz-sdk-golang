@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"testing"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
@@ -596,6 +597,52 @@ func twoPageServer(t *testing.T, firstPage, lastPage, nextCursor string) (*httpt
 		}
 
 		_, _ = w.Write([]byte(firstPage))
+	}))
+
+	t.Cleanup(srv.Close)
+
+	return srv, &queries
+}
+
+// pageNumberServer answers the way the page-numbered CRM listings (holders,
+// instruments, accounts by holder) do: the page query param selects
+// pageItems[page-1] (page 1 when absent), a page past the last answers an empty
+// page, and cursor is ignored. Every envelope carries limit and page and never
+// next_cursor or total. Each entry of pageItems is the JSON array of that
+// page's items. It records the query of every request and fails the test past
+// four requests, so an iterator that never stops fails fast instead of hanging.
+func pageNumberServer(t *testing.T, limit int, pageItems ...string) (*httptest.Server, *[]url.Values) {
+	t.Helper()
+
+	var queries []url.Values
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		if len(queries) > 4 {
+			t.Errorf("infinite loop: iterator did not terminate, queries=%v", queries)
+			http.Error(w, "too many requests", http.StatusInternalServerError)
+
+			return
+		}
+
+		page := 1
+		if raw := r.URL.Query().Get("page"); raw != "" {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 1 {
+				http.Error(w, "invalid page", http.StatusBadRequest)
+				return
+			}
+
+			page = n
+		}
+
+		items := "[]"
+		if page <= len(pageItems) {
+			items = pageItems[page-1]
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":` + items + `,"limit":` + strconv.Itoa(limit) + `,"page":` + strconv.Itoa(page) + `}`))
 	}))
 
 	t.Cleanup(srv.Close)

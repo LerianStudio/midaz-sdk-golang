@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -29,40 +30,116 @@ func holdersFacadeBase() string {
 	return "/v2/organizations/" + holdersFacadeOrgID + "/holders"
 }
 
-// TestHoldersFacade_ListAndPaginate exercises cursor List/Pages/All end-to-end
-// over the generated ledger-plane client: two cursor pages chained by echoing
-// next_cursor, stopping on the terminal page's empty cursor. A HasMore()-based
-// stop would loop forever on a full terminal page carrying no cursor.
+// Three holders split into pages of two, the way the server answers holders:
+// by page number, with no next_cursor and no total.
+const (
+	holdersPage1 = `[{"id":"33333333-3333-3333-3333-333333333333","name":"Alice"},{"id":"44444444-4444-4444-4444-444444444444","name":"Bob"}]`
+	holdersPage2 = `[{"id":"55555555-5555-5555-5555-555555555555","name":"Carol"}]`
+)
+
+// TestHoldersFacade_ListAndPaginate drives Pages/All against a fake server that
+// paginates holders by page number, as the real one does: the iterator must
+// send page=1, 2, ... and stop on the first short page, since the server never
+// returns next_cursor.
 func TestHoldersFacade_ListAndPaginate(t *testing.T) {
-	page1 := `{"items":[{"id":"33333333-3333-3333-3333-333333333333","name":"Alice"}],"limit":1,"next_cursor":"c2"}`
-	page2 := `{"items":[{"id":"44444444-4444-4444-4444-444444444444","name":"Bob"}],"limit":1}`
+	t.Run("holders-all-entrega-todas-as-paginas", func(t *testing.T) {
+		srv, queries := pageNumberServer(t, 2, holdersPage1, holdersPage2)
 
-	var seenCursors []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seenCursors = append(seenCursors, r.URL.Query().Get("cursor"))
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Query().Get("cursor") == "c2" {
-			_, _ = w.Write([]byte(page2))
-		} else {
-			_, _ = w.Write([]byte(page1))
+		all, err := CollectAll(newTestHoldersFacade(t, srv).All(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+		}))
+		if err != nil {
+			t.Fatalf("CollectAll: %v", err)
 		}
-	}))
-	defer srv.Close()
 
-	facade := newTestHoldersFacade(t, srv)
+		var names []string
+		for _, h := range all {
+			if h.Name == nil {
+				t.Fatalf("holder without name: %+v", h)
+			}
 
-	all, err := CollectAll(facade.All(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
-		CursorListOpts: models.CursorListOpts{Limit: 1},
-	}))
-	if err != nil {
-		t.Fatalf("CollectAll: %v", err)
-	}
-	if len(all) != 2 || all[0].Name == nil || *all[0].Name != "Alice" || all[1].Name == nil || *all[1].Name != "Bob" {
-		t.Fatalf("All = %+v", all)
-	}
-	if len(seenCursors) != 2 || seenCursors[0] != "" || seenCursors[1] != "c2" {
-		t.Fatalf("cursor chain = %v, want ['' 'c2'] and exactly 2 requests", seenCursors)
-	}
+			names = append(names, *h.Name)
+		}
+
+		if !reflect.DeepEqual(names, []string{"Alice", "Bob", "Carol"}) {
+			t.Fatalf("All names = %v, want [Alice Bob Carol] in server order", names)
+		}
+
+		if len(*queries) != 2 {
+			t.Fatalf("requests = %d, want exactly 2 (queries %v)", len(*queries), *queries)
+		}
+
+		assertExactQuery(t, (*queries)[0], map[string]string{"limit": "2", "page": "1"})
+		assertExactQuery(t, (*queries)[1], map[string]string{"limit": "2", "page": "2"})
+	})
+
+	t.Run("holders-pages-comeca-na-pagina-informada", func(t *testing.T) {
+		srv, queries := pageNumberServer(t, 2, holdersPage1, holdersPage2)
+
+		var pages int
+		for page, err := range newTestHoldersFacade(t, srv).Pages(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+			Page:           2,
+		}) {
+			if err != nil {
+				t.Fatalf("Pages: %v", err)
+			}
+
+			pages++
+
+			if len(page.Items) != 1 || page.Items[0].Name == nil || *page.Items[0].Name != "Carol" {
+				t.Fatalf("page %d = %+v, want only Carol", pages, page.Items)
+			}
+		}
+
+		if pages != 1 || len(*queries) != 1 {
+			t.Fatalf("pages = %d, requests = %d, want 1 and 1", pages, len(*queries))
+		}
+
+		assertExactQuery(t, (*queries)[0], map[string]string{"limit": "2", "page": "2"})
+	})
+
+	t.Run("listagem-por-pagina-vazia-entrega-uma-pagina", func(t *testing.T) {
+		srv, queries := pageNumberServer(t, 2)
+
+		var pages int
+		for page, err := range newTestHoldersFacade(t, srv).Pages(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+		}) {
+			if err != nil {
+				t.Fatalf("Pages: %v", err)
+			}
+
+			pages++
+
+			if page == nil || len(page.Items) != 0 {
+				t.Fatalf("page = %+v, want an empty page", page)
+			}
+		}
+
+		if pages != 1 || len(*queries) != 1 {
+			t.Fatalf("pages = %d, requests = %d, want 1 and 1", pages, len(*queries))
+		}
+	})
+
+	t.Run("listagem-por-pagina-mantem-filtros-entre-paginas", func(t *testing.T) {
+		srv, queries := pageNumberServer(t, 2, holdersPage1, holdersPage2)
+
+		if err := drainSeq(newTestHoldersFacade(t, srv).All(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+			Filters:        models.HoldersFilters{Document: "123"},
+		})); err != nil {
+			t.Fatalf("All: %v", err)
+		}
+
+		if len(*queries) != 2 {
+			t.Fatalf("requests = %d, want 2 (queries %v)", len(*queries), *queries)
+		}
+
+		for i, q := range *queries {
+			assertExactQuery(t, q, map[string]string{"limit": "2", "document": "123", "page": strconv.Itoa(i + 1)})
+		}
+	})
 }
 
 // TestHoldersFacade_ListSeedsCursorRejectsDates locks two properties of the
