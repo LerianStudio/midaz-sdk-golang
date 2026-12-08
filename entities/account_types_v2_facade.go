@@ -74,7 +74,7 @@ func (f *accountTypesV2Facade) Create(ctx context.Context, orgID, ledgerID strin
 	}
 
 	return writeJSON[models.AccountType](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateAccountTypeV2WithBody(ctx, orgID, ledgerID, jsonContentType, body,
+		return readRawResponse(f.ledger.CreateAccountTypeV2WithBody(ctx, orgID, ledgerID, nil, jsonContentType, body,
 			idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }

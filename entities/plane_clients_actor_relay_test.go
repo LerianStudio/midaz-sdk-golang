@@ -110,7 +110,7 @@ func ledgerListAndCreate(ctx context.Context, t *testing.T, planes *PlaneClients
 	_, err := planes.Ledger.ListOrganizationsWithResponse(ctx, &genledger.ListOrganizationsParams{Limit: &limit})
 	require.NoError(t, err)
 
-	_, err = planes.Ledger.CreateOrganizationWithBodyWithResponse(ctx, "application/json",
+	_, err = planes.Ledger.CreateOrganizationWithBodyWithResponse(ctx, nil, "application/json",
 		strings.NewReader(`{"legalName":"Acme","legalDocument":"123"}`))
 	require.NoError(t, err)
 }

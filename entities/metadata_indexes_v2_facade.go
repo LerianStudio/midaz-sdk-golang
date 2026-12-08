@@ -65,7 +65,7 @@ func (f *metadataIndexesV2Facade) Create(ctx context.Context, entityName string,
 	}
 
 	return writeJSON[models.MetadataIndex](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateMetadataIndexV2WithBody(ctx, entityName, jsonContentType, body,
+		return readRawResponse(f.ledger.CreateMetadataIndexV2WithBody(ctx, entityName, nil, jsonContentType, body,
 			idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }

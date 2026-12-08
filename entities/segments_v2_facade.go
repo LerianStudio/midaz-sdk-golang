@@ -72,7 +72,7 @@ func (f *segmentsV2Facade) Create(ctx context.Context, orgID, ledgerID string, i
 	}
 
 	return writeJSON[models.Segment](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateSegmentV2WithBody(ctx, orgID, ledgerID, jsonContentType, body,
+		return readRawResponse(f.ledger.CreateSegmentV2WithBody(ctx, orgID, ledgerID, nil, jsonContentType, body,
 			idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }

@@ -337,6 +337,7 @@ Midaz 4.7.0 adds the Tracer policy, binding and version codes `0589` to `0604` a
 | `0602` | `IsDraftVersionPending` | 409 | `conflict` | A draft version is pending, so a content change cannot apply at once. Publish the draft or edit it as a draft. |
 | `0603` | `IsDraftVersionMismatch` | 409 | `conflict` | The pending draft is not the version the caller reviewed and nothing was published. Review the current draft and send again. |
 | `0604` | `IsPolicyNotFound` | 404 | `not_found` | The policy id names no policy, or the policy was deleted. |
+| `0605` | `IsWriteOutcomeUnknown` | 409 | `conflict` | An earlier request under the same idempotency key may have been applied. Check the resource before sending again, and never under a new key. |
 
 `0422` (504) is answered by `POST /v1/validations` and `POST /v1/validations/rules-only` (`Validations.Evaluate`, `Validations.EvaluateRulesOnly`) since Midaz 4.7.0 when the rule and limit work outlasts 2 seconds: no verdict was given, nothing was recorded, and a resend with the same `requestId` is evaluated again. `0564` (504) is unchanged: it is the request budget on both planes, a write cut by it may or may not have been applied, and a resend may replay a recorded verdict.
 

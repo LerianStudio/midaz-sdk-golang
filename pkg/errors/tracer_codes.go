@@ -76,6 +76,11 @@ const (
 	// APICodePolicyNotFound (0604, HTTP 404): no policy exists with the given id,
 	// or it was deleted.
 	APICodePolicyNotFound = "0604"
+
+	// APICodeWriteOutcomeUnknown (0605, HTTP 409): an earlier request under the
+	// same idempotency key may have been applied. Check the resource before
+	// sending again, and never under a new key.
+	APICodeWriteOutcomeUnknown = "0605"
 )
 
 // IsValidationSortArchivedDays reports whether err carries the server's 0588
@@ -172,6 +177,12 @@ func IsDraftVersionPending(err error) bool {
 // (HTTP 409).
 func IsDraftVersionMismatch(err error) bool {
 	return apiCodeOf(err) == APICodeDraftVersionMismatch
+}
+
+// IsWriteOutcomeUnknown reports whether err carries the server's 0605 code
+// (HTTP 409). The SDK never resends it: check the resource first.
+func IsWriteOutcomeUnknown(err error) bool {
+	return apiCodeOf(err) == APICodeWriteOutcomeUnknown
 }
 
 // IsPolicyNotFound reports whether err carries the server's 0604 code (HTTP

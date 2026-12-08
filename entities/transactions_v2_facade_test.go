@@ -257,6 +257,36 @@ func TestTransactionsV2Facade_CommitAndRevertStayBodiless(t *testing.T) {
 	}
 }
 
+// TestTransactionsV2Facade_RevertWithDescription pins the reverse description on
+// the wire; an empty one sends no body, like Revert.
+func TestTransactionsV2Facade_RevertWithDescription(t *testing.T) {
+	for _, tt := range []struct{ description, wantBody string }{
+		{"Estorno", `{"description":"Estorno"}`},
+		{"", ""},
+	} {
+		var body []byte
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ = io.ReadAll(r.Body)
+
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"tx-1","status":{"code":"APPROVED"}}`))
+		}))
+
+		_, err := newTestTransactionsV2Facade(t, srv).RevertWithDescription(context.Background(), txOrgID, txLedgerID, txID, tt.description)
+		srv.Close()
+
+		if err != nil {
+			t.Fatalf("RevertWithDescription(%q): %v", tt.description, err)
+		}
+
+		if string(body) != tt.wantBody {
+			t.Fatalf("RevertWithDescription(%q) sent body %q, want %q", tt.description, body, tt.wantBody)
+		}
+	}
+}
+
 // TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup pins commit, cancel and
 // revert on a transaction that belongs to a cross-ledger group: the server answers with
 // the whole group, and the call returns the member it was about. A group with no

@@ -101,11 +101,11 @@ type PublishedVersion struct {
 	PolicyRevisions []PolicyRevisionRef `json:"policyRevisions"`
 }
 
-// PublishVersionOpts tunes a rule or limit publish. A nil value publishes the
-// pending draft unconditionally.
+// PublishVersionOpts names the draft a rule or limit publish makes current.
+// The server requires it: a publish without a positive DraftVersion is refused
+// locally and nothing is sent.
 type PublishVersionOpts struct {
 	// DraftVersion is the draft version the caller reviewed: when the pending
 	// draft is another one, or there is none, the server answers 409 (0603).
-	// Zero publishes the pending draft whatever its number.
 	DraftVersion int64
 }

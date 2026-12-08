@@ -186,6 +186,11 @@ type UpdateRuleInput struct {
 	// (Midaz 4.7.0 and later), sent as the draft query parameter. A Tracer older
 	// than 4.7.0 applies it at once: a nil DraftVersion in the answer means so.
 	Draft bool `json:"-"`
+
+	// DraftVersion is the version the edit was built on: the pending draft, else
+	// the current version. Another one answers 409 (0603) and writes nothing.
+	// Zero builds on whatever is pending.
+	DraftVersion int64 `json:"-"`
 }
 
 // NewUpdateRuleInput builds an empty rule update payload.

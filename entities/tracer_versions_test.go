@@ -45,8 +45,6 @@ func TestRulesFacade_Publish(t *testing.T) {
 		opts      *models.PublishVersionOpts
 		wantQuery string
 	}{
-		{"unconditional", nil, ""},
-		{"zero draft version sends nothing", &models.PublishVersionOpts{}, ""},
 		{"reviewed draft version", &models.PublishVersionOpts{DraftVersion: 3}, "draftVersion=3"},
 	}
 
@@ -80,7 +78,7 @@ func TestPublish_SendsOnceAndNeverWithIdempotencyKey(t *testing.T) {
 	f := newRulesFacade(newRetryingTestTracerClient(t, srv), true)
 	ctx := sdkctx.WithIdempotencyKey(context.Background(), "ctx-key")
 
-	_, err := f.Publish(ctx, ruleID, nil)
+	_, err := f.Publish(ctx, ruleID, &models.PublishVersionOpts{DraftVersion: 1})
 	require.Error(t, err)
 	assert.Equal(t, 1, calls)
 	assert.Empty(t, key)
@@ -129,6 +127,7 @@ func TestRulesFacade_UpdateDraft(t *testing.T) {
 	}{
 		{"applies at once by default", models.NewUpdateRuleInput().WithAction("DENY"), ""},
 		{"draft", models.NewUpdateRuleInput().WithAction("DENY").AsDraft(), "draft=true"},
+		{"draft built on a version", &models.UpdateRuleInput{Action: strPtr("DENY"), Draft: true, DraftVersion: 4}, "draft=true&draftVersion=4"},
 	}
 
 	for _, tt := range tests {
@@ -192,13 +191,20 @@ func TestLimitsFacade_UpdateDraft(t *testing.T) {
 	assert.Equal(t, seenRequest{http.MethodPatch, "/v1/limits/" + limitID, "draft=true", `{"name":"n"}`}, seen)
 }
 
-func TestLimitsFacade_PublishNilOpts(t *testing.T) {
+func TestPublish_RequiresDraftVersion(t *testing.T) {
 	var seen seenRequest
-	f := newTestLimitsFacade(t, versionServer(t, &seen, http.StatusOK, publishedBody))
+	srv := versionServer(t, &seen, http.StatusOK, publishedBody)
+	rules, limits := newTestRulesFacade(t, srv), newTestLimitsFacade(t, srv)
 
-	_, err := f.Publish(context.Background(), limitID, nil)
-	require.NoError(t, err)
-	assert.Equal(t, seenRequest{http.MethodPost, "/v1/limits/" + limitID + "/publish", "", ""}, seen)
+	for name, opts := range map[string]*models.PublishVersionOpts{"nil": nil, "zero": {}, "negative": {DraftVersion: -1}} {
+		t.Run(name, func(t *testing.T) {
+			_, err := rules.Publish(context.Background(), ruleID, opts)
+			require.Error(t, err)
+			_, err = limits.Publish(context.Background(), limitID, opts)
+			require.Error(t, err)
+			assert.Equal(t, seenRequest{}, seen)
+		})
+	}
 }
 
 func TestVersionCalls_RequireID(t *testing.T) {
