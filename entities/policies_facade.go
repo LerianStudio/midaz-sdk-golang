@@ -120,7 +120,7 @@ func (f *policiesFacade) SetRules(ctx context.Context, id string, ruleIDs []stri
 	body := gentracer.SetPolicyRulesRequest{RuleIds: ruleIDs}
 
 	return writeJSON[models.PolicyWorkingSet](ctx, operation, body, func(r io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.SetPolicyRulesWithBody(ctx, id, jsonContentType, r, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.SetPolicyRulesWithBody(ctx, id, nil, jsonContentType, r, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 
@@ -137,7 +137,7 @@ func (f *policiesFacade) SetLimits(ctx context.Context, id string, limitIDs []st
 	body := gentracer.SetPolicyLimitsRequest{LimitIds: limitIDs}
 
 	return writeJSON[models.PolicyWorkingSet](ctx, operation, body, func(r io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.SetPolicyLimitsWithBody(ctx, id, jsonContentType, r, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.SetPolicyLimitsWithBody(ctx, id, nil, jsonContentType, r, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 

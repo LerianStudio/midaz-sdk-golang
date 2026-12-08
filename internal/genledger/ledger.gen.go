@@ -1047,7 +1047,9 @@ type CreateAtomicTransactionBatchV2ItemRequest struct {
 	Credits     []V2LegInput                                    `json:"credits"`
 	Debits      []V2LegInput                                    `json:"debits"`
 	Description *string                                         `json:"description,omitempty"`
-	Metadata    *map[string]interface{}                         `json:"metadata,omitempty"`
+
+	// Metadata Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text.
+	Metadata *map[string]interface{} `json:"metadata,omitempty"`
 
 	// OperationRouteAlias Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
 	OperationRouteAlias *string             `json:"operationRouteAlias,omitempty"`
@@ -1249,14 +1251,16 @@ type CreateTransactionRouteInputV2_OperationRoutes_Item struct {
 // CreateTransactionV2Input Transaction request body. `debits` and `credits` are the two required, non-empty leg arrays of the transaction; one debit paired with many credits, or the reverse, is a valid request. Every leg names the `organizationId` and `ledgerId` its account belongs to. The direct and hold actions accept multiple enabled ledgers and return an atomic group; block and unblock still require every leg to name the same pair. `asset`, `amount`, `description`, `code`, `routeId`, `operationRouteId` and `metadata` sit alongside the two leg arrays, and `amount` is the transaction total that the legs' `share` expressions divide. Each leg array holds at most 500 legs. `routeAlias` and `operationRouteAlias` name the routes by alias instead of `routeId` and `operationRouteId`; each level takes the ID or the alias, not both.
 type CreateTransactionV2Input struct {
 	// AccountBlockExceptionId Single-use account-block exception identifier. Authorizes one debit of an exact amount out of a blocked source account, and is consumed on use. Rejected on the hold action.
-	AccountBlockExceptionId *openapi_types.UUID     `json:"accountBlockExceptionId,omitempty"`
-	Amount                  string                  `json:"amount"`
-	Asset                   string                  `json:"asset"`
-	Code                    *string                 `json:"code,omitempty"`
-	Credits                 []V2LegInput            `json:"credits"`
-	Debits                  []V2LegInput            `json:"debits"`
-	Description             *string                 `json:"description,omitempty"`
-	Metadata                *map[string]interface{} `json:"metadata,omitempty"`
+	AccountBlockExceptionId *openapi_types.UUID `json:"accountBlockExceptionId,omitempty"`
+	Amount                  string              `json:"amount"`
+	Asset                   string              `json:"asset"`
+	Code                    *string             `json:"code,omitempty"`
+	Credits                 []V2LegInput        `json:"credits"`
+	Debits                  []V2LegInput        `json:"debits"`
+	Description             *string             `json:"description,omitempty"`
+
+	// Metadata Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text.
+	Metadata *map[string]interface{} `json:"metadata,omitempty"`
 
 	// OperationRouteAlias Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
 	OperationRouteAlias *string             `json:"operationRouteAlias,omitempty"`
@@ -2016,8 +2020,8 @@ type FeeCreatePackageInput struct {
 	FeeGroupLabel string  `json:"feeGroupLabel"`
 
 	// Fees Fees keyed by fee key. A key must match ^[a-z][a-zA-Z0-9]*$ (a lowercase ASCII letter, then ASCII letters and digits) and is stored and returned verbatim; any other key is refused with 400.
-	Fees          map[string]Fee `json:"fees"`
-	MaximumAmount string         `json:"maximumAmount"`
+	Fees          map[string]FeeRequest `json:"fees"`
+	MaximumAmount string                `json:"maximumAmount"`
 
 	// MetadataSelector Metadata pairs a transaction must all carry for this package to apply, each matching only a string metadata value equal to it. Each pair counts one toward package specificity. Omit it to apply the package whatever the metadata.
 	MetadataSelector *map[string]string `json:"metadataSelector,omitempty"`
@@ -2151,7 +2155,7 @@ type FeeItem struct {
 	// AccountAlias Alias of that account. Present only when source is account_plan.
 	AccountAlias *string `json:"accountAlias,omitempty"`
 
-	// AccountId Source account the fee was evaluated for. Present only when source is account_plan.
+	// AccountId Account the fee was evaluated for (the paying source for a sent fee, the receiving destination for a received fee). Present only when source is account_plan.
 	AccountId *openapi_types.UUID `json:"accountId,omitempty"`
 
 	// AccountPlanId Account plan the fee belongs to. Present only when source is account_plan.
@@ -2301,6 +2305,21 @@ type FeeQuotaUsagePeriod struct {
 
 	// Start Start of the period, included.
 	Start time.Time `json:"start"`
+}
+
+// FeeRequest defines model for FeeRequest.
+type FeeRequest struct {
+	CalculationModel FeeCalculationModel `json:"calculationModel"`
+	CreditAccount    string              `json:"creditAccount"`
+
+	// Deferrable Whether the share of this fee the payer cannot fund becomes a fee debt, settled by the payer's next credits, instead of refusing the transaction. It applies only to /v2 direct transactions; /v1 and /v2 hold/commit still refuse. Only a fee whose isDeductibleFrom is false can be deferrable. Defaults to false.
+	Deferrable       *bool   `json:"deferrable,omitempty"`
+	FeeLabel         string  `json:"feeLabel"`
+	IsDeductibleFrom *bool   `json:"isDeductibleFrom"`
+	Priority         *int64  `json:"priority,omitempty"`
+	ReferenceAmount  string  `json:"referenceAmount"`
+	RouteFrom        *string `json:"routeFrom,omitempty"`
+	RouteTo          *string `json:"routeTo,omitempty"`
 }
 
 // FeeRounding defines model for FeeRounding.
@@ -3209,7 +3228,7 @@ type V2LegInput struct {
 	Description *string            `json:"description,omitempty"`
 	LedgerId    openapi_types.UUID `json:"ledgerId"`
 
-	// Metadata Optional flat key-value attributes stored on the operation this leg produces. Keys up to 100 bytes, values up to 2000 bytes, no nested objects or arrays. The fee keys the ledger reserves, such as feeLeg and feeDeferPair, are refused with 400 (code 0512).
+	// Metadata Optional flat key-value attributes stored on the operation this leg produces. Keys up to 100 bytes, values up to 2000 bytes, no nested objects or arrays. A number with more than 15 significant digits can lose precision (it may come back rounded): send long codes as text. The fee keys the ledger reserves, such as feeLeg and feeDeferPair, are refused with 400 (code 0512).
 	Metadata *map[string]interface{} `json:"metadata,omitempty"`
 
 	// OperationRouteAlias Optional alias of this leg's operation route link in the transaction route, the alternative to the leg's operationRouteId. It overrides the request-level operation route for this leg and is resolved inside the transaction route named by routeId or routeAlias, which is then required. Send operationRouteId or operationRouteAlias, not both.
@@ -31106,6 +31125,7 @@ type CreateTransactionAnnotationResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
 	JSON503      *LegacyError
@@ -31140,6 +31160,7 @@ type CreateTransactionBlockResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
 	JSON503      *LegacyError
@@ -31174,6 +31195,7 @@ type CreateTransactionInflowResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
 	JSON503      *LegacyError
@@ -31208,6 +31230,7 @@ type CreateTransactionJSONResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
 	JSON503      *LegacyError
@@ -31271,6 +31294,7 @@ type CreateTransactionOutflowResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
 	JSON503      *LegacyError
@@ -31305,6 +31329,7 @@ type CreateTransactionUnblockResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
 	JSON503      *LegacyError
@@ -31405,8 +31430,10 @@ type CancelTransactionResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -31438,8 +31465,10 @@ type CommitTransactionResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -31504,6 +31533,7 @@ type RevertTransactionResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
 	JSON503      *LegacyError
@@ -31928,6 +31958,7 @@ type CreateHolderV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *Holder
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
 	ApplicationproblemJSONDefault *Error
@@ -32092,6 +32123,7 @@ type CreateInstrumentV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *Instrument
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
 	ApplicationproblemJSONDefault *Error
@@ -33528,8 +33560,10 @@ type ChargeServiceFeesV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *FeeCharge
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -33599,6 +33633,7 @@ type CancelFeeChargeV2Resp struct {
 	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -34287,6 +34322,7 @@ type ChargeBillingV2Resp struct {
 	JSON200                       *FeeBillingChargeResult
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -34356,6 +34392,7 @@ type CancelBillingChargeV2Resp struct {
 	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -34552,8 +34589,10 @@ type CollectFeeDebtsV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON200                       *FeeDebtCollectOutput
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -34618,6 +34657,7 @@ type CreateHolderAccountV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *HolderAccountResponse
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
 	ApplicationproblemJSONDefault *Error
@@ -35723,8 +35763,10 @@ type CancelTransactionV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *CancelTransactionV2201JSONResponseBody
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -35756,8 +35798,10 @@ type CommitTransactionV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *CommitTransactionV2201JSONResponseBody
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -35888,8 +35932,10 @@ type RevertTransactionV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *RevertTransactionV2201JSONResponseBody
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -36380,9 +36426,11 @@ type CreateAtomicTransactionBatchV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *CreateAtomicTransactionBatchV2Response
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON413     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -36414,9 +36462,11 @@ type CreateTransactionBlockV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *TransactionV2
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON413     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -36448,9 +36498,11 @@ type CreateTransactionDirectV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *CreateTransactionDirectV2201JSONResponseBody
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON413     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -36482,9 +36534,11 @@ type CreateTransactionHoldV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *CreateTransactionHoldV2201JSONResponseBody
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON413     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -36516,9 +36570,11 @@ type CreateTransactionUnblockV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *TransactionV2
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON413     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -42685,6 +42741,13 @@ func ParseCreateTransactionAnnotationResp(rsp *http.Response) (*CreateTransactio
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -42738,6 +42801,13 @@ func ParseCreateTransactionBlockResp(rsp *http.Response) (*CreateTransactionBloc
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
@@ -42793,6 +42863,13 @@ func ParseCreateTransactionInflowResp(rsp *http.Response) (*CreateTransactionInf
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -42846,6 +42923,13 @@ func ParseCreateTransactionJSONResp(rsp *http.Response) (*CreateTransactionJSONR
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
@@ -42917,6 +43001,13 @@ func ParseCreateTransactionOutflowResp(rsp *http.Response) (*CreateTransactionOu
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -42970,6 +43061,13 @@ func ParseCreateTransactionUnblockResp(rsp *http.Response) (*CreateTransactionUn
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
@@ -43119,6 +43217,13 @@ func ParseCancelTransactionResp(rsp *http.Response) (*CancelTransactionResp, err
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -43132,6 +43237,13 @@ func ParseCancelTransactionResp(rsp *http.Response) (*CancelTransactionResp, err
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -43166,6 +43278,13 @@ func ParseCommitTransactionResp(rsp *http.Response) (*CommitTransactionResp, err
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -43179,6 +43298,13 @@ func ParseCommitTransactionResp(rsp *http.Response) (*CommitTransactionResp, err
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -43259,6 +43385,13 @@ func ParseRevertTransactionResp(rsp *http.Response) (*RevertTransactionResp, err
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
@@ -43833,6 +43966,13 @@ func ParseCreateHolderV2Resp(rsp *http.Response) (*CreateHolderV2Resp, error) {
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -44060,6 +44200,13 @@ func ParseCreateInstrumentV2Resp(rsp *http.Response) (*CreateInstrumentV2Resp, e
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
@@ -46011,6 +46158,13 @@ func ParseChargeServiceFeesV2Resp(rsp *http.Response) (*ChargeServiceFeesV2Resp,
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -46024,6 +46178,13 @@ func ParseChargeServiceFeesV2Resp(rsp *http.Response) (*ChargeServiceFeesV2Resp,
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -46139,6 +46300,13 @@ func ParseCancelFeeChargeV2Resp(rsp *http.Response) (*CancelFeeChargeV2Resp, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -47089,6 +47257,13 @@ func ParseChargeBillingV2Resp(rsp *http.Response) (*ChargeBillingV2Resp, error) 
 		}
 		response.ApplicationproblemJSON500 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -47203,6 +47378,13 @@ func ParseCancelBillingChargeV2Resp(rsp *http.Response) (*CancelBillingChargeV2R
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -47472,6 +47654,13 @@ func ParseCollectFeeDebtsV2Resp(rsp *http.Response) (*CollectFeeDebtsV2Resp, err
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -47485,6 +47674,13 @@ func ParseCollectFeeDebtsV2Resp(rsp *http.Response) (*CollectFeeDebtsV2Resp, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -47565,6 +47761,13 @@ func ParseCreateHolderAccountV2Resp(rsp *http.Response) (*CreateHolderAccountV2R
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
@@ -49036,6 +49239,13 @@ func ParseCancelTransactionV2Resp(rsp *http.Response) (*CancelTransactionV2Resp,
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -49049,6 +49259,13 @@ func ParseCancelTransactionV2Resp(rsp *http.Response) (*CancelTransactionV2Resp,
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -49083,6 +49300,13 @@ func ParseCommitTransactionV2Resp(rsp *http.Response) (*CommitTransactionV2Resp,
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -49096,6 +49320,13 @@ func ParseCommitTransactionV2Resp(rsp *http.Response) (*CommitTransactionV2Resp,
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -49271,6 +49502,13 @@ func ParseRevertTransactionV2Resp(rsp *http.Response) (*RevertTransactionV2Resp,
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -49284,6 +49522,13 @@ func ParseRevertTransactionV2Resp(rsp *http.Response) (*RevertTransactionV2Resp,
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -49955,6 +50200,13 @@ func ParseCreateAtomicTransactionBatchV2Resp(rsp *http.Response) (*CreateAtomicT
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -49975,6 +50227,13 @@ func ParseCreateAtomicTransactionBatchV2Resp(rsp *http.Response) (*CreateAtomicT
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -50009,6 +50268,13 @@ func ParseCreateTransactionBlockV2Resp(rsp *http.Response) (*CreateTransactionBl
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -50029,6 +50295,13 @@ func ParseCreateTransactionBlockV2Resp(rsp *http.Response) (*CreateTransactionBl
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -50063,6 +50336,13 @@ func ParseCreateTransactionDirectV2Resp(rsp *http.Response) (*CreateTransactionD
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -50083,6 +50363,13 @@ func ParseCreateTransactionDirectV2Resp(rsp *http.Response) (*CreateTransactionD
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -50117,6 +50404,13 @@ func ParseCreateTransactionHoldV2Resp(rsp *http.Response) (*CreateTransactionHol
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -50137,6 +50431,13 @@ func ParseCreateTransactionHoldV2Resp(rsp *http.Response) (*CreateTransactionHol
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -50171,6 +50472,13 @@ func ParseCreateTransactionUnblockV2Resp(rsp *http.Response) (*CreateTransaction
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -50191,6 +50499,13 @@ func ParseCreateTransactionUnblockV2Resp(rsp *http.Response) (*CreateTransaction
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

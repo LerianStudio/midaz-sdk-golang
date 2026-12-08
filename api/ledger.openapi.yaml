@@ -1709,6 +1709,7 @@ components:
           type: string
         metadata:
           additionalProperties: {}
+          description: "Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text."
           type: object
         operationRouteAlias:
           description: Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
@@ -2302,6 +2303,7 @@ components:
           type: string
         metadata:
           additionalProperties: {}
+          description: "Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text."
           type: object
         operationRouteAlias:
           description: Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
@@ -2928,6 +2930,7 @@ components:
         feeLabel:
           examples:
             - TED enviada
+          maxLength: 256
           type: string
         freeQuota:
           description: Units per period charged nothing. Defaults to 0.
@@ -4097,6 +4100,7 @@ components:
           description: Plan name, unique among the ledger's plans that are not deleted.
           examples:
             - Essential PF
+          maxLength: 256
           type: string
         rounding:
           $ref: "#/components/schemas/FeeRounding"
@@ -4234,10 +4238,11 @@ components:
         feeGroupLabel:
           examples:
             - Pacote Padrão
+          maxLength: 256
           type: string
         fees:
           additionalProperties:
-            $ref: "#/components/schemas/Fee"
+            $ref: "#/components/schemas/FeeRequest"
           description: Fees keyed by fee key. A key must match ^[a-z][a-zA-Z0-9]*$ (a lowercase ASCII letter, then ASCII letters and digits) and is stored and returned verbatim; any other key is refused with 400.
           type: object
         maximumAmount:
@@ -4566,7 +4571,7 @@ components:
             - "@cliente_x"
           type: string
         accountId:
-          description: Source account the fee was evaluated for. Present only when source is account_plan.
+          description: Account the fee was evaluated for (the paying source for a sent fee, the receiving destination for a received fee). Present only when source is account_plan.
           examples:
             - 00000000-0000-0000-0000-000000000000
           format: uuid
@@ -4962,6 +4967,55 @@ components:
         - label
         - start
         - end
+      type: object
+    FeeRequest:
+      additionalProperties: false
+      properties:
+        calculationModel:
+          $ref: "#/components/schemas/FeeCalculationModel"
+        creditAccount:
+          examples:
+            - conta_receita_taxas_adm
+          type: string
+        deferrable:
+          description: Whether the share of this fee the payer cannot fund becomes a fee debt, settled by the payer's next credits, instead of refusing the transaction. It applies only to /v2 direct transactions; /v1 and /v2 hold/commit still refuse. Only a fee whose isDeductibleFrom is false can be deferrable. Defaults to false.
+          examples:
+            - false
+          type: boolean
+        feeLabel:
+          examples:
+            - Taxa Administrativa
+          maxLength: 256
+          type: string
+        isDeductibleFrom:
+          examples:
+            - true
+          type:
+            - boolean
+            - "null"
+        priority:
+          examples:
+            - 1
+          format: int64
+          type: integer
+        referenceAmount:
+          examples:
+            - originalAmount
+          type: string
+        routeFrom:
+          examples:
+            - taxa_débito
+          type: string
+        routeTo:
+          examples:
+            - taxa_crédito
+          type: string
+      required:
+        - feeLabel
+        - calculationModel
+        - referenceAmount
+        - isDeductibleFrom
+        - creditAccount
       type: object
     FeeRounding:
       additionalProperties: false
@@ -7821,7 +7875,7 @@ components:
           type: string
         metadata:
           additionalProperties: {}
-          description: Optional flat key-value attributes stored on the operation this leg produces. Keys up to 100 bytes, values up to 2000 bytes, no nested objects or arrays. The fee keys the ledger reserves, such as feeLeg and feeDeferPair, are refused with 400 (code 0512).
+          description: "Optional flat key-value attributes stored on the operation this leg produces. Keys up to 100 bytes, values up to 2000 bytes, no nested objects or arrays. A number with more than 15 significant digits can lose precision (it may come back rounded): send long codes as text. The fee keys the ledger reserves, such as feeLeg and feeDeferPair, are refused with 400 (code 0512)."
           type: object
         operationRouteAlias:
           description: Optional alias of this leg's operation route link in the transaction route, the alternative to the leg's operationRouteId. It overrides the request-level operation route for this leg and is resolved inside the transaction route named by routeId or routeAlias, which is then required. Send operationRouteId or operationRouteAlias, not both.
@@ -8140,7 +8194,7 @@ paths:
         - Organizations (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateOrganization
       parameters:
         - description: Organization ID (UUID)
@@ -8465,7 +8519,7 @@ paths:
         - Ledgers (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateLedger
       parameters:
         - description: Organization ID (UUID)
@@ -8791,7 +8845,7 @@ paths:
         - Account Types (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAccountType
       parameters:
         - description: Organization ID (UUID)
@@ -9472,7 +9526,7 @@ paths:
         - Accounts (v1)
     patch:
       deprecated: true
-      description: "The closing instant is output only: a body naming closedAt or closed_at at its root is refused with 400 whatever the value it carries, and the stored instant is only ever written by the close command. Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "The closing instant is output only: a body naming closedAt or closed_at at its root is refused with 400 whatever the value it carries, and the stored instant is only ever written by the close command. Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAccount
       parameters:
         - description: Organization ID (UUID)
@@ -10474,7 +10528,7 @@ paths:
         - Assets (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAsset
       parameters:
         - description: Organization ID (UUID)
@@ -11372,7 +11426,7 @@ paths:
         - Operation Routes (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateOperationRoute
       parameters:
         - description: Organization ID (UUID)
@@ -11746,7 +11800,7 @@ paths:
         - Portfolios (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updatePortfolio
       parameters:
         - description: Organization ID (UUID)
@@ -12106,7 +12160,7 @@ paths:
         - Segments (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateSegment
       parameters:
         - description: Organization ID (UUID)
@@ -12522,7 +12576,7 @@ paths:
         - Transaction Routes (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateTransactionRoute
       parameters:
         - description: Organization ID (UUID)
@@ -12737,6 +12791,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -12819,6 +12886,19 @@ paths:
           headers:
             X-Idempotency-Replayed:
               schema:
+                type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
                 type: string
         "422":
           content:
@@ -12903,6 +12983,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -12985,6 +13078,19 @@ paths:
           headers:
             X-Idempotency-Replayed:
               schema:
+                type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
                 type: string
         "422":
           content:
@@ -13138,6 +13244,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -13220,6 +13339,19 @@ paths:
           headers:
             X-Idempotency-Replayed:
               schema:
+                type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
                 type: string
         "422":
           content:
@@ -13317,7 +13449,7 @@ paths:
         - Transactions (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
       operationId: updateTransaction
       parameters:
         - description: Organization ID (UUID)
@@ -13411,6 +13543,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Transaction"
           description: Created
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -13423,6 +13568,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -13468,6 +13624,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Transaction"
           description: Created
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -13480,6 +13649,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -13494,7 +13674,7 @@ paths:
   /v1/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/operations/{operation_id}:
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
       operationId: updateOperation
       parameters:
         - description: Organization ID (UUID)
@@ -13598,6 +13778,19 @@ paths:
           headers:
             X-Idempotency-Replayed:
               schema:
+                type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
                 type: string
         "422":
           content:
@@ -14026,7 +14219,7 @@ paths:
       tags:
         - Organizations (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateOrganizationV2
       parameters:
         - description: Organization ID (UUID)
@@ -14308,6 +14501,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -14437,7 +14643,7 @@ paths:
       tags:
         - Holders (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateHolderV2
       parameters:
         - description: Organization ID (UUID)
@@ -14614,6 +14820,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -14757,7 +14976,7 @@ paths:
       tags:
         - Instruments (v2)
     patch:
-      description: "Updates an instrument as an RFC 7396 merge patch. A change to bankId, branch or account that leaves the instrument holding a bank account already registered to another live instrument of the organization is refused with 409 (CRM-0043). Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Updates an instrument as an RFC 7396 merge patch. A change to bankId, branch or account that leaves the instrument holding a bank account already registered to another live instrument of the organization is refused with 409 (CRM-0043). Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateInstrumentV2
       parameters:
         - description: Organization ID (UUID)
@@ -15294,7 +15513,7 @@ paths:
       tags:
         - Ledgers (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateLedgerV2
       parameters:
         - description: Organization ID (UUID)
@@ -16057,7 +16276,7 @@ paths:
       tags:
         - Account Types (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAccountTypeV2
       parameters:
         - description: Organization ID (UUID)
@@ -16788,7 +17007,7 @@ paths:
       tags:
         - Accounts (v2)
     patch:
-      description: "The closing instant is output only: a body naming closedAt or closed_at at its root is refused with 400 whatever the value it carries, and the stored instant is only ever written by the close command. Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "The closing instant is output only: a body naming closedAt or closed_at at its root is refused with 400 whatever the value it carries, and the stored instant is only ever written by the close command. Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAccountV2
       parameters:
         - description: Organization ID (UUID)
@@ -17479,6 +17698,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -17491,6 +17723,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -17627,6 +17870,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -17639,6 +17889,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -18146,7 +18407,7 @@ paths:
       tags:
         - Assets (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAssetV2
       parameters:
         - description: Organization ID (UUID)
@@ -18991,6 +19252,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -19134,6 +19406,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -19146,6 +19425,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -19552,6 +19842,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -19564,6 +19867,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -19689,6 +20003,19 @@ paths:
           headers:
             X-Idempotency-Replayed:
               schema:
+                type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
                 type: string
         "422":
           content:
@@ -19960,7 +20287,7 @@ paths:
       tags:
         - Operation Routes (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateOperationRouteV2
       parameters:
         - description: Organization ID (UUID)
@@ -20643,7 +20970,7 @@ paths:
       tags:
         - Portfolios (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updatePortfolioV2
       parameters:
         - description: Organization ID (UUID)
@@ -20997,7 +21324,7 @@ paths:
       tags:
         - Segments (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateSegmentV2
       parameters:
         - description: Organization ID (UUID)
@@ -21413,7 +21740,7 @@ paths:
       tags:
         - Transaction Routes (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. operationRoutes (required links) and optionalOperationRoutes (links a transaction may leave unused) are each applied as a JSON merge patch: an absent or null list keeps the stored links, a present list replaces them and an empty list removes them. The resulting links are validated as a create: a route in both lists, fewer than two links, or no required source or destination is refused."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. operationRoutes (required links) and optionalOperationRoutes (links a transaction may leave unused) are each applied as a JSON merge patch: an absent or null list keeps the stored links, a present list replaces them and an empty list removes them. The resulting links are validated as a create: a route in both lists, fewer than two links, or no required source or destination is refused."
       operationId: updateTransactionRouteV2
       parameters:
         - description: Organization ID (UUID)
@@ -21713,7 +22040,7 @@ paths:
       tags:
         - Transactions (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
       operationId: updateTransactionV2
       parameters:
         - description: Organization ID (UUID)
@@ -21808,6 +22135,19 @@ paths:
                   - $ref: "#/components/schemas/TransactionV2"
                   - $ref: "#/components/schemas/CrossLedgerTransactionGroupV2"
           description: Created
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -21820,6 +22160,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -21871,6 +22222,19 @@ paths:
                   - $ref: "#/components/schemas/TransactionV2"
                   - $ref: "#/components/schemas/CrossLedgerTransactionGroupV2"
           description: Created
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -21883,6 +22247,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -21952,7 +22327,7 @@ paths:
         - Transactions (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/operations/{operation_id}:
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
       operationId: updateOperationV2
       parameters:
         - description: Organization ID (UUID)
@@ -22119,6 +22494,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -22131,6 +22519,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -22363,7 +22762,7 @@ paths:
       tags:
         - Operation Routes (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateOrganizationOperationRouteV2
       parameters:
         - description: Organization ID (UUID)
@@ -22747,7 +23146,7 @@ paths:
       tags:
         - Transaction Routes (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. operationRoutes (required links) and optionalOperationRoutes (links a transaction may leave unused) are each applied as a JSON merge patch: an absent or null list keeps the stored links, a present list replaces them and an empty list removes them. The resulting links are validated as a create: a route in both lists, fewer than two links, or no required source or destination is refused."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. operationRoutes (required links) and optionalOperationRoutes (links a transaction may leave unused) are each applied as a JSON merge patch: an absent or null list keeps the stored links, a present list replaces them and an empty list removes them. The resulting links are validated as a create: a route in both lists, fewer than two links, or no required source or destination is refused."
       operationId: updateOrganizationTransactionRouteV2
       parameters:
         - description: Organization ID (UUID)
@@ -22975,6 +23374,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "413":
           content:
             application/problem+json:
@@ -22993,6 +23405,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -23038,6 +23461,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "413":
           content:
             application/problem+json:
@@ -23056,6 +23492,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -23103,6 +23550,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "413":
           content:
             application/problem+json:
@@ -23121,6 +23581,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -23168,6 +23639,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "413":
           content:
             application/problem+json:
@@ -23186,6 +23670,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -23231,6 +23726,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "413":
           content:
             application/problem+json:
@@ -23249,6 +23757,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
