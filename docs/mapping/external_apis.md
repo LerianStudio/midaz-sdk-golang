@@ -71,7 +71,7 @@ Use `github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation` for optional cl
 - `validation.DefaultValidator() *validation.Validator`
 - `validation.ValidateAssetCode(string) error`
 - `validation.ValidateAccountAlias(string) error`
-- `validation.ValidateAccountType(string) error`
+- `validation.ValidateAccountType(string) error` - accepts `deposit`, `savings`, `loans`, `marketplace`, `creditCard`, `expense`, `revenue`, `equity`, `liability` and `external` (case-sensitive); any other type is refused.
 - `validation.ValidateTransactionCode(string) error`
 - `validation.ValidateMetadata(map[string]any) error`
 - `validation.ValidateAddress(*validation.Address) error`
@@ -1071,7 +1071,7 @@ Each per-entity opts struct exposes:
 - `models.NewCreateLedgerInput(name)`
 - `models.NewUpdateLedgerInput()`
 - `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, `WithTracerFlow` (`reserve` or `decide`, Midaz v4.7.0+; an older server refuses the field), `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field), and `WithBalancesDeletedRetentionDays(days int64)` (Midaz v4.5.0+; an older server refuses the field). The server accepts 0 to 3650 whole days for the retention, and 0 keeps deleted balances forever and is sent explicitly; the SDK does not check the range, and the server refuses a value outside it with `400` and code `0176`.
-- `models.NewCreateAccountInput(name, assetCode, accountType)`
+- `models.NewCreateAccountInput(name, assetCode, accountType)`. `accountType` accepts `"external"`; for that type the server requires an alias that does not start with `@external/` (the SDK does not repeat that rule and passes the server's refusal on).
 - `models.NewUpdateAccountInput()`
 - `models.NewCreateAccountTypeInput(name, keyValue)` with `WithDescription`, `WithDefaultDirection` ("credit" or "debit", Midaz v4.0.0+), and `WithMetadata`.
 - `models.NewUpdateAccountTypeInput()`
