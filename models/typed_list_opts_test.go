@@ -673,6 +673,90 @@ func TestHoldersListOpts_ExistingValidationRunsFirst(t *testing.T) {
 	}
 }
 
+// TestInstrumentsListOpts_RefusesTypeFilter proves Validate refuses
+// Filters.Type, which the ledger does not apply, with a validation error that
+// names it and points to the filters that do narrow, and that ToQueryParams
+// never renders it. Whitespace counts as set.
+func TestInstrumentsListOpts_RefusesTypeFilter(t *testing.T) {
+	tests := []struct {
+		name    string
+		filters InstrumentFilters
+	}{
+		// instr-type-recusado
+		{"type", InstrumentFilters{Type: "CHECKING"}},
+		// espaco-em-branco-recusado
+		{"whitespace-only type", InstrumentFilters{Type: "   "}},
+		// Valid filters set alongside do not hide the refusal.
+		{"type with valid filters", InstrumentFilters{
+			Type: "CHECKING", Document: "DOC-1", IncludeDeleted: true,
+			BankingDetailsAccount: "111111", RelatedPartyRole: RelatedPartyRolePrimaryHolder,
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := InstrumentsListOpts{Filters: tt.filters}
+
+			err := opts.Validate()
+			require.Error(t, err, "a filter the ledger ignores must be refused, not sent")
+
+			// erro-classificavel-validacao
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+
+			msg := err.Error()
+			assert.Contains(t, msg, "Filters.Type", "the refusal must name the field")
+
+			// instr-erro-aponta-alternativas
+			assert.Contains(t, msg, "Filters.Document")
+
+			assert.NotContains(t, opts.ToQueryParams(), "type", "ToQueryParams must not render a filter the ledger ignores")
+		})
+	}
+}
+
+// TestInstrumentsListOpts_ExistingValidationRunsFirst proves the refusal of
+// Type runs AFTER the pre-existing cursor/date and role checks, so an input
+// that already failed keeps returning the same error
+// (validacoes-existentes-preservadas).
+func TestInstrumentsListOpts_ExistingValidationRunsFirst(t *testing.T) {
+	tests := []struct {
+		name string
+		opts InstrumentsListOpts
+		want string
+	}{
+		{
+			name: "date with type",
+			opts: InstrumentsListOpts{CursorListOpts: CursorListOpts{StartDate: "2026-01-01"}, Filters: InstrumentFilters{Type: "CHECKING"}},
+			want: "date filtering is not supported",
+		},
+		{
+			name: "limit over max with type",
+			opts: InstrumentsListOpts{CursorListOpts: CursorListOpts{Limit: MaxLimit + 1}, Filters: InstrumentFilters{Type: "CHECKING"}},
+			want: "limit exceeds maximum",
+		},
+		{
+			name: "invalid role with type",
+			opts: InstrumentsListOpts{Filters: InstrumentFilters{RelatedPartyRole: "BOGUS", Type: "CHECKING"}},
+			want: "Filters.RelatedPartyRole",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			withoutType := tt.opts
+			withoutType.Filters.Type = ""
+			baseline := withoutType.Validate()
+			require.Error(t, baseline)
+
+			err := tt.opts.Validate()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.want)
+			assert.Equal(t, baseline.Error(), err.Error(), "the pre-existing error must win over the refusal")
+			assert.NotContains(t, err.Error(), "Filters.Type")
+		})
+	}
+}
+
 // TestHoldersInstrumentsListOpts_RejectDates proves the two CRM cursor endpoints
 // use the NoDates validator: their generated params (ListHoldersParams,
 // ListInstrumentsParams) have no start_date/end_date slot, so a date filter must

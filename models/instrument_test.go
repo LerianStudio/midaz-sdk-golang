@@ -281,8 +281,14 @@ func TestInstrumentsListOptsToQueryParams(t *testing.T) {
 	}{
 		{
 			name:    "instr-filtros-ausentes-preservado: existing filters only",
+			filters: InstrumentFilters{Document: "DOC-1", IncludeDeleted: true},
+			want:    map[string]string{"cursor": "c-1", "document": "DOC-1", "include_deleted": "true"},
+		},
+		{
+			// Type is deprecated and refused by Validate; the renderer never emits it.
+			name:    "type is never rendered",
 			filters: InstrumentFilters{Type: "CHECKING", IncludeDeleted: true},
-			want:    map[string]string{"cursor": "c-1", "type": "CHECKING", "include_deleted": "true"},
+			want:    map[string]string{"cursor": "c-1", "include_deleted": "true"},
 		},
 		{
 			name:    "banking details account",
@@ -317,14 +323,14 @@ func TestInstrumentsListOptsToQueryParams(t *testing.T) {
 		{
 			name: "all filters together",
 			filters: InstrumentFilters{
-				Type: "CHECKING", Document: "DOC-1", IncludeDeleted: true,
+				Document: "DOC-1", IncludeDeleted: true,
 				BankingDetailsAccount: "111111", BankingDetailsBranch: "0002", BankingDetailsIBAN: "BR18",
 				RegulatoryFieldsParticipantDocument: "22222222000122",
 				RelatedPartyDocument:                "91315026015",
 				RelatedPartyRole:                    RelatedPartyRolePrimaryHolder,
 			},
 			want: map[string]string{
-				"cursor": "c-1", "type": "CHECKING", "document": "DOC-1", "include_deleted": "true",
+				"cursor": "c-1", "document": "DOC-1", "include_deleted": "true",
 				"banking_details_account": "111111", "banking_details_branch": "0002", "banking_details_iban": "BR18",
 				"regulatory_fields_participant_document": "22222222000122",
 				"related_party_document":                 "91315026015",
