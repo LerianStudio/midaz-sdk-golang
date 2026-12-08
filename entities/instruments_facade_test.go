@@ -221,17 +221,22 @@ func TestInstrumentsFacade_ListAndPaginate(t *testing.T) {
 	}
 }
 
-// TestInstrumentsFacade_ListSeedsCursorAndDates locks the two knobs the cursor
-// migration restored. Before the migration InstrumentsListOpts embedded
-// PageListOpts and the facade always seeded the cursor with "", so a
-// caller-supplied cursor was ignored (no way to resume a mid-stream page) and
-// StartDate/EndDate never reached the wire. Now opts.Cursor seeds the first
-// request and start_date/end_date are injected as query params (the generated
-// ListInstrumentsParams has no slot for any of the three). holder_id must still
-// ride along on the same request.
+// TestInstrumentsFacade_ListSeedsCursorRejectsDates locks two properties that
+// must survive the move to page-number iteration:
+//   - cursor-em-holders-e-instruments-continua-enviado: opts.Cursor still
+//     reaches the wire as the cursor query param, next to holder_id, as before
+//     (the server paginates this route by page and does not use it, but the
+//     request is unchanged);
+//   - datas-continuam-recusadas-em-holders-e-instruments: the instruments list
+//     endpoint has no start_date/end_date slot, so a set StartDate or EndDate is
+//     a validation error from Validate and no request reaches the server.
 func TestInstrumentsFacade_ListSeedsCursorRejectsDates(t *testing.T) {
-	var q url.Values
+	var (
+		q        url.Values
+		requests int
+	)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
 		q = r.URL.Query()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"items":[],"limit":1}`))
@@ -240,7 +245,7 @@ func TestInstrumentsFacade_ListSeedsCursorRejectsDates(t *testing.T) {
 
 	facade := newTestInstrumentsFacade(t, srv)
 
-	// Cursor seeds the first request; no dates set, so Validate passes.
+	// Cursor still reaches the wire; no dates set, so Validate passes.
 	_, err := facade.List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, models.InstrumentsListOpts{
 		CursorListOpts: models.CursorListOpts{Limit: 1, Cursor: "seed-cursor"},
 	})
@@ -248,21 +253,29 @@ func TestInstrumentsFacade_ListSeedsCursorRejectsDates(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	if got := q.Get("cursor"); got != "seed-cursor" {
-		t.Fatalf("cursor = %q, want seed-cursor (opts.Cursor must seed the first request)", got)
+		t.Fatalf("cursor = %q, want seed-cursor (opts.Cursor must still reach the wire)", got)
 	}
 	if got := q.Get("holder_id"); got != instrumentsFacadeHolderID {
-		t.Fatalf("holder_id = %q, want %q (must ride along on the seeded request)", got, instrumentsFacadeHolderID)
+		t.Fatalf("holder_id = %q, want %q (must ride along on the same request)", got, instrumentsFacadeHolderID)
 	}
 	if q.Has("start_date") || q.Has("end_date") {
 		t.Fatalf("date params leaked to the wire: start_date=%q end_date=%q (instruments endpoint has no date slot)", q.Get("start_date"), q.Get("end_date"))
 	}
 
 	// A set date is rejected by Validate (NoDates) before any request.
-	_, err = facade.List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, models.InstrumentsListOpts{
-		CursorListOpts: models.CursorListOpts{Limit: 1, StartDate: "2026-01-01"},
-	})
-	if err == nil {
-		t.Fatal("List with StartDate: want a validation error (date filtering unsupported), got nil")
+	for _, dates := range []models.CursorListOpts{
+		{Limit: 1, StartDate: "2026-01-01"},
+		{Limit: 1, EndDate: "2026-01-31"},
+	} {
+		before := requests
+
+		_, err = facade.List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, models.InstrumentsListOpts{CursorListOpts: dates})
+		if !sdkerrors.IsValidationError(err) {
+			t.Fatalf("List with start=%q end=%q: err = %v, want a validation error", dates.StartDate, dates.EndDate, err)
+		}
+		if requests != before {
+			t.Fatalf("List with start=%q end=%q reached the server", dates.StartDate, dates.EndDate)
+		}
 	}
 }
 
