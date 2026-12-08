@@ -911,7 +911,7 @@ var ignoredInstrumentTypeCases = []struct {
 
 // TestInstrumentsFacade_ListRefusesTypeFilter proves List refuses Filters.Type
 // with a validation error before any request leaves the SDK: the ledger ignores
-// it and would answer with every instrument of the holder.
+// it, so it would add no narrowing.
 func TestInstrumentsFacade_ListRefusesTypeFilter(t *testing.T) {
 	for _, tc := range ignoredInstrumentTypeCases {
 		t.Run(tc.name, func(t *testing.T) {

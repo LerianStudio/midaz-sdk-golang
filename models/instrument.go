@@ -443,9 +443,9 @@ type InstrumentsListOpts struct {
 type InstrumentFilters struct {
 	// Type was meant to narrow by instrument type.
 	//
-	// Deprecated: Midaz does not apply this filter on the instruments list and
-	// returns every instrument. InstrumentsListOpts.Validate refuses a set value;
-	// narrow by Document or the banking details, regulatory and related party
+	// Deprecated: Midaz does not apply this filter on the instruments list, so it
+	// adds no narrowing. InstrumentsListOpts.Validate refuses a set value; clear it
+	// and keep Document or the banking details, regulatory and related party
 	// filters, or filter client-side on the returned Type.
 	Type string
 
@@ -498,9 +498,9 @@ type InstrumentFilters struct {
 // also refuses a Filters.RelatedPartyRole
 // that is not exactly one of the three known roles.
 //
-// After those checks it REJECTS a set Filters.Type: the ledger ignores it and
-// answers with every instrument, so the caller would read an unnarrowed result
-// as a narrowed one. Inputs that already failed the earlier checks keep
+// After those checks it REJECTS a set Filters.Type: the ledger ignores it, so it
+// adds no narrowing and the caller would read the result as narrowed by type
+// when it is not. Inputs that already failed the earlier checks keep
 // returning the same error. The other filters are free text and pass through
 // unchanged.
 func (o InstrumentsListOpts) Validate() error {
@@ -531,9 +531,10 @@ func refuseIgnoredInstrumentTypeFilter(operation, instrumentType string) error {
 	}
 
 	return sdkerrors.NewValidationError(operation,
-		"the instruments list does not narrow by Filters.Type; the ledger ignores it and returns "+
-			"every instrument unfiltered. Narrow by Filters.Document or the banking details, "+
-			"regulatory and related party filters, or filter client-side on the returned Type",
+		"the instruments list does not narrow by Filters.Type; the ledger ignores it, so it adds "+
+			"no narrowing. Clear it and keep the filters the list applies (Filters.Document, the "+
+			"banking details, regulatory and related party filters), or filter client-side on the "+
+			"returned Type",
 		nil)
 }
 

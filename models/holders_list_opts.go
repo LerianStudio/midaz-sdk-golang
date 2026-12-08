@@ -49,9 +49,9 @@ type HoldersListOpts struct {
 type HoldersFilters struct {
 	// Name was meant to narrow by holder name.
 	//
-	// Deprecated: Midaz does not apply this filter on the holders list and
-	// returns every holder. HoldersListOpts.Validate refuses a set value; narrow
-	// by Document or ExternalID, or filter client-side.
+	// Deprecated: Midaz does not apply this filter on the holders list, so it
+	// adds no narrowing. HoldersListOpts.Validate refuses a set value; clear it
+	// and keep Document or ExternalID, or filter client-side.
 	Name string
 
 	// Document narrows by holder document (CPF/CNPJ).
@@ -59,9 +59,9 @@ type HoldersFilters struct {
 
 	// Status was meant to narrow by holder status.
 	//
-	// Deprecated: Midaz does not apply this filter on the holders list and
-	// returns every holder. HoldersListOpts.Validate refuses a set value; narrow
-	// by Document or ExternalID, or filter client-side.
+	// Deprecated: Midaz does not apply this filter on the holders list, so it
+	// adds no narrowing. HoldersListOpts.Validate refuses a set value; clear it
+	// and keep Document or ExternalID, or filter client-side.
 	Status string
 
 	// ExternalID narrows by external system identifier.
@@ -77,8 +77,8 @@ type HoldersFilters struct {
 // validate then silently drop, returning the full unfiltered set.
 //
 // After those checks it REJECTS a set Filters.Name or Filters.Status: the ledger
-// ignores both and answers with every holder, so the caller would read an
-// unnarrowed result as a narrowed one. Inputs that already failed the earlier
+// ignores both, so they add no narrowing and the caller would read the result
+// as narrowed by them when it is not. Inputs that already failed the earlier
 // checks keep returning the same error.
 func (o HoldersListOpts) Validate() error {
 	const operation = "HoldersListOpts.Validate"
@@ -121,9 +121,9 @@ func refuseIgnoredHolderFilters(operation string, filters HoldersFilters) error 
 	}
 
 	return errors.NewValidationError(operation, fmt.Sprintf(
-		"the holders list does not narrow by %s; the ledger ignores name and status filters and "+
-			"returns every holder unfiltered. Narrow by Filters.Document or Filters.ExternalID, or "+
-			"filter client-side",
+		"the holders list does not narrow by %s; the ledger ignores name and status filters, so "+
+			"they add no narrowing. Clear them and keep the filters the list applies "+
+			"(Filters.Document, Filters.ExternalID), or filter client-side",
 		strings.Join(named, ", ")), nil)
 }
 

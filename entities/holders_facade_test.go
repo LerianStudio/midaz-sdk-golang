@@ -513,7 +513,7 @@ var ignoredHolderFilterCases = []struct {
 
 // TestHoldersFacade_ListRefusesIgnoredFilters proves List refuses Filters.Name
 // and Filters.Status with a validation error before any request leaves the SDK:
-// the ledger ignores both and would answer with every holder.
+// the ledger ignores both, so they would add no narrowing.
 func TestHoldersFacade_ListRefusesIgnoredFilters(t *testing.T) {
 	for _, tc := range ignoredHolderFilterCases {
 		t.Run(tc.name, func(t *testing.T) {
