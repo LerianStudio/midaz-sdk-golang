@@ -425,6 +425,8 @@ func accountTypesCursorHandler(t *testing.T, queries *[]url.Values, paths *[]str
 // one does. The iterator must follow next_cursor and stop when it is absent,
 // and must no longer force page=1 (D6): page reaches the wire only when the
 // caller set it, and then on every request.
+//
+//nolint:revive // cognitive-complexity: four subtests run over the /v1 and /v2 version table, each with its own httptest server closure and assertions; the complexity is the subtest count, not branching logic. Matches the repo's per-test convention.
 func TestAccountTypesFacade_PaginateByCursor(t *testing.T) {
 	for _, v := range accountTypesVersions(t) {
 		t.Run(v.name+"/all-entrega-todas-as-paginas", func(t *testing.T) {
@@ -553,6 +555,8 @@ func TestAccountTypesFacade_PaginateByCursor(t *testing.T) {
 //     yields context.Canceled once and no request reaches the server;
 //   - consumidor-que-para-nao-gera-requisicao-extra: a consumer that stops after
 //     the first page (which carries a next_cursor) leaves exactly one request.
+//
+//nolint:revive // cognitive-complexity: three subtests run over the /v1 and /v2 version table, each with its own httptest server closure and assertions; the complexity is the subtest count, not branching logic. Matches the repo's per-test convention.
 func TestAccountTypesFacade_IteratorStops(t *testing.T) {
 	opts := models.AccountTypesListOpts{PageListOpts: models.PageListOpts{Limit: 2}}
 

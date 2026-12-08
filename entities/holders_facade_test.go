@@ -41,6 +41,8 @@ const (
 // paginates holders by page number, as the real one does: the iterator must
 // send page=1, 2, ... and stop on the first short page, since the server never
 // returns next_cursor.
+//
+//nolint:revive // cognitive-complexity: four subtests, each with its own page-numbered httptest server and assertions; the complexity is the subtest count, not branching logic. Matches the repo's per-test convention.
 func TestHoldersFacade_ListAndPaginate(t *testing.T) {
 	t.Run("holders-all-entrega-todas-as-paginas", func(t *testing.T) {
 		srv, queries := pageNumberServer(t, holdersPage1, holdersPage2)
