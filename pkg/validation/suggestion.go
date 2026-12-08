@@ -242,7 +242,7 @@ func getEnumerationSuggestions(field string, value any) []string {
 	if match(fieldLower, "account.*type") {
 		return []string{
 			"Use a deployment-defined account type up to 256 characters",
-			"The type 'external' requires an alias, and the alias cannot start with '@external/'",
+			"Account types are case-sensitive: use one of the values the error lists",
 			fmt.Sprintf("The value '%v' may be an unsupported account type", value),
 		}
 	}
