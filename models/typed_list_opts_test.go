@@ -600,6 +600,82 @@ func TestHoldersInstrumentsListOpts_RejectDates(t *testing.T) {
 	}
 }
 
+// TestHoldersInstrumentsListOpts_Page pins the Page field the two CRM listings
+// gained: the server paginates both by page number. A negative Page is refused
+// by Validate with the same validation error ValidatePageListOpts returns
+// (page-negativo-recusado-antes-do-envio); zero and positive pages pass.
+func TestHoldersInstrumentsListOpts_Page(t *testing.T) {
+	tests := []struct {
+		name    string
+		opts    interface{ Validate() error }
+		wantErr bool
+	}{
+		{"HoldersListOpts Page -1 is rejected", HoldersListOpts{Page: -1}, true},
+		{"HoldersListOpts Page 0 is valid", HoldersListOpts{Page: 0}, false},
+		{"HoldersListOpts Page 2 is valid", HoldersListOpts{CursorListOpts: CursorListOpts{Limit: 2}, Page: 2}, false},
+		{"InstrumentsListOpts Page -1 is rejected", InstrumentsListOpts{Page: -1}, true},
+		{"InstrumentsListOpts Page 0 is valid", InstrumentsListOpts{Page: 0}, false},
+		{"InstrumentsListOpts Page 2 is valid", InstrumentsListOpts{CursorListOpts: CursorListOpts{Limit: 2}, Page: 2}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.opts.Validate()
+			if !tt.wantErr {
+				require.NoError(t, err)
+				return
+			}
+
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), "page must be non-negative")
+		})
+	}
+}
+
+// TestHoldersInstrumentsListOpts_ToQueryParamsPage proves ToQueryParams emits
+// page only when Page > 0, and that with Page unset the map is exactly the one
+// rendered before the field existed (cursor included).
+func TestHoldersInstrumentsListOpts_ToQueryParamsPage(t *testing.T) {
+	base := CursorListOpts{Limit: 2, Cursor: "c-1", SortDirection: SortAscending}
+
+	t.Run("HoldersListOpts", func(t *testing.T) {
+		filters := HoldersFilters{Name: "Alice", Document: "123", Status: "ACTIVE", ExternalID: "ext-1", IncludeDeleted: true}
+		unchanged := map[string]string{
+			"limit": "2", "cursor": "c-1", "sort_order": "asc",
+			"name": "Alice", "document": "123", "status": "ACTIVE", "external_id": "ext-1", "include_deleted": "true",
+		}
+
+		assert.Equal(t, unchanged, HoldersListOpts{CursorListOpts: base, Filters: filters}.ToQueryParams(),
+			"Page unset must render the pre-existing map")
+
+		withPage := map[string]string{"page": "2"}
+		for k, v := range unchanged {
+			withPage[k] = v
+		}
+
+		assert.Equal(t, withPage, HoldersListOpts{CursorListOpts: base, Page: 2, Filters: filters}.ToQueryParams())
+	})
+
+	t.Run("InstrumentsListOpts", func(t *testing.T) {
+		filters := InstrumentFilters{Type: "CHECKING", Document: "DOC-1", IncludeDeleted: true}
+		unchanged := map[string]string{
+			"limit": "2", "cursor": "c-1", "sort_order": "asc",
+			"type": "CHECKING", "document": "DOC-1", "include_deleted": "true",
+		}
+
+		assert.Equal(t, unchanged, InstrumentsListOpts{CursorListOpts: base, Filters: filters}.ToQueryParams(),
+			"Page unset must render the pre-existing map")
+
+		withPage := map[string]string{"page": "2"}
+		for k, v := range unchanged {
+			withPage[k] = v
+		}
+
+		assert.Equal(t, withPage, InstrumentsListOpts{CursorListOpts: base, Page: 2, Filters: filters}.ToQueryParams())
+	})
+}
+
 // TestTypedListOpts_ToQueryParams_FilterEncoding pins the wire encoding
 // of every typed ListOpts' Filter sub-struct. Each entity's filters are
 // per-endpoint (replaces v2's mega-struct ListOptions per audit finding
