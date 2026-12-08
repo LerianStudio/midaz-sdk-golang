@@ -325,6 +325,8 @@ func TestBalancesFacade_PointInTime(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p, date = r.URL.Path, r.URL.Query().Get("date")
 			w.Header().Set("Content-Type", "application/json")
+			// Non-zero overdraftUsed and position values pin the decode; today's Midaz
+			// point-in-time reads serve overdraftUsed "0" and a zero limit.
 			_, _ = w.Write([]byte(`{"id":"` + balancesBalanceID + `","accountId":"` + balancesAcctID + `","assetCode":"USD","available":"12.34",` +
 				`"overdraftUsed":"12","position":{"available":"0.34","onHold":"3","overdraftLimitAvailable":"88"}}`))
 		}))
@@ -351,6 +353,8 @@ func TestBalancesFacade_PointInTime(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p, date = r.URL.Path, r.URL.Query().Get("date")
 			w.Header().Set("Content-Type", "application/json")
+			// Non-zero overdraftUsed and position values pin the decode; today's Midaz
+			// point-in-time reads serve overdraftUsed "0" and a zero limit.
 			_, _ = w.Write([]byte(`[{"id":"` + balancesBalanceID + `","accountId":"` + balancesAcctID + `","assetCode":"USD","available":"5",` +
 				`"overdraftUsed":"12","position":{"available":"-7","onHold":"1"}}]`))
 		}))

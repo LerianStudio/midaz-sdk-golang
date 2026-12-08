@@ -609,6 +609,8 @@ func TestAccountsFacade_BalancesAtTimestamp(t *testing.T) {
 		// The generated point-in-time Parse decodes into typed openapi_types.UUID
 		// id/accountId fields (it validates before the facade re-decodes into the
 		// SDK model), so these must be valid UUIDs — a real server sends UUIDs here.
+		// The non-zero overdraftUsed and position values pin the decode; today's Midaz
+		// point-in-time reads serve overdraftUsed "0" and a zero limit.
 		_, _ = w.Write([]byte(`[{"id":"44444444-4444-4444-4444-444444444444","accountId":"` + accountsAcctID + `","assetCode":"USD","available":"5",` +
 			`"overdraftUsed":"12","position":{"available":"-7","onHold":"1","overdraftLimitAvailable":"0"}}]`))
 	}))
