@@ -464,3 +464,53 @@ func TestFormatTransactionWithOptions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Invalid transaction: nil", result)
 }
+
+func TestFormatTransactionWithExternalAliases(t *testing.T) {
+	deposit := &models.Transaction{
+		Amount:    "50.00",
+		AssetCode: "BRL",
+		Status:    models.Status{Code: "APPROVED"},
+		Operations: []models.Operation{
+			{Type: "DEBIT", AccountAlias: "@pi_12345678"},
+			{Type: "CREDIT", AccountAlias: "wallet"},
+		},
+	}
+
+	// Without the option, an own-alias external account reads as internal.
+	result, err := format.TransactionWithOptions(deposit)
+	require.NoError(t, err)
+	assert.Equal(t, "Transfer: 50.00 BRL from @pi_12345678 to wallet (Approved)", result)
+
+	result, err = format.TransactionWithOptions(deposit, format.WithExternalAliases("@pi_12345678"))
+	require.NoError(t, err)
+	assert.Equal(t, "Deposit: 50.00 BRL to wallet (Approved)", result)
+
+	withdrawal := &models.Transaction{
+		Amount:    "50.00",
+		AssetCode: "BRL",
+		Status:    models.Status{Code: "APPROVED"},
+		Operations: []models.Operation{
+			{Type: "DEBIT", AccountAlias: "wallet"},
+			{Type: "CREDIT", AccountAlias: "@pi_12345678"},
+		},
+	}
+
+	result, err = format.TransactionWithOptions(withdrawal, format.WithExternalAliases("@pi_12345678"))
+	require.NoError(t, err)
+	assert.Equal(t, "Withdrawal: 50.00 BRL from wallet (Approved)", result)
+
+	// The "@external/" prefix still counts with the option set.
+	prefixed := &models.Transaction{
+		Amount:    "50.00",
+		AssetCode: "BRL",
+		Status:    models.Status{Code: "APPROVED"},
+		Operations: []models.Operation{
+			{Type: "DEBIT", AccountAlias: "@external/BRL"},
+			{Type: "CREDIT", AccountAlias: "wallet"},
+		},
+	}
+
+	result, err = format.TransactionWithOptions(prefixed, format.WithExternalAliases("@pi_12345678"))
+	require.NoError(t, err)
+	assert.Equal(t, "Deposit: 50.00 BRL to wallet (Approved)", result)
+}

@@ -73,8 +73,9 @@ func ExampleCurrency() {
 // transaction. The label is derived from the operation accounts, not from any
 // type field: any operation whose AccountAlias starts with "@external/" is
 // treated as the outside world. External + internal => Deposit/Withdrawal;
-// all internal => Transfer. Callers that bypass the "@external/" convention
-// will get "Transaction" or the wrong label.
+// all internal => Transfer. For an external account with its own alias (no
+// "@external/" prefix), name it with WithExternalAliases; see
+// ExampleWithExternalAliases.
 func ExampleTransaction() {
 	transfer := &models.Transaction{
 		Amount:    "100.00",
@@ -100,6 +101,26 @@ func ExampleTransaction() {
 	// Output:
 	// Transfer: 100.00 USD from savings to checking (Approved)
 	// Deposit: 50.00 USD to wallet (Approved)
+}
+
+// ExampleWithExternalAliases labels a transaction whose external account has
+// its own alias. An operation does not carry its account's type, so the
+// formatter only treats "@pi_12345678" as external when the caller names it.
+func ExampleWithExternalAliases() {
+	deposit := &models.Transaction{
+		Amount:    "50.00",
+		AssetCode: "BRL",
+		Status:    models.Status{Code: "APPROVED"},
+		Operations: []models.Operation{
+			{Type: "DEBIT", AccountAlias: "@pi_12345678"},
+			{Type: "CREDIT", AccountAlias: "wallet"},
+		},
+	}
+
+	summary, _ := format.TransactionWithOptions(deposit, format.WithExternalAliases("@pi_12345678"))
+	fmt.Println(summary)
+	// Output:
+	// Deposit: 50.00 BRL to wallet (Approved)
 }
 
 // ExampleParseISO handles the three ISO timestamp shapes the Midaz API may
