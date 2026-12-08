@@ -13,8 +13,6 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/shopspring/decimal"
@@ -334,43 +332,6 @@ func TestHoldersFacade_MonetaryAmountScale(t *testing.T) {
 	})
 }
 
-// holdersCountingServer answers every holders list request with an empty
-// terminal page, counting the requests and keeping the query of the last one.
-// The counter is atomic and the query mutex-guarded because the handler runs on
-// the server's goroutines.
-func holdersCountingServer(t *testing.T) (srv *httptest.Server, requests *atomic.Int32, lastQuery func() url.Values) {
-	t.Helper()
-
-	requests = &atomic.Int32{}
-
-	var (
-		mu sync.Mutex
-		q  url.Values
-	)
-
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests.Add(1)
-
-		mu.Lock()
-		q = r.URL.Query()
-		mu.Unlock()
-
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"items":[],"limit":7}`))
-	}))
-
-	t.Cleanup(srv.Close)
-
-	lastQuery = func() url.Values {
-		mu.Lock()
-		defer mu.Unlock()
-
-		return q
-	}
-
-	return srv, requests, lastQuery
-}
-
 // ignoredHolderFilterCases are the HoldersFilters fields the ledger does not
 // apply, plus the whitespace spelling, each with the field names the refusal
 // must carry.
@@ -395,7 +356,7 @@ var ignoredHolderFilterCases = []struct {
 func TestHoldersFacade_ListRefusesIgnoredFilters(t *testing.T) {
 	for _, tc := range ignoredHolderFilterCases {
 		t.Run(tc.name, func(t *testing.T) {
-			srv, requests, _ := holdersCountingServer(t)
+			srv, requests, _ := countingListServer(t)
 
 			var opts models.HoldersListOpts
 			tc.set(&opts.Filters)
@@ -434,7 +395,7 @@ func TestHoldersFacade_IteratorsRefuseIgnoredFilters(t *testing.T) {
 		Filters: models.HoldersFilters{Name: "Ana"}, //nolint:staticcheck // SA1019: this test proves the deprecated filter is refused by the iterators.
 	}
 
-	srv, requests, _ := holdersCountingServer(t)
+	srv, requests, _ := countingListServer(t)
 	facade := newTestHoldersFacade(t, srv)
 
 	_, listErr := facade.List(context.Background(), holdersFacadeOrgID, opts)
@@ -488,7 +449,7 @@ func TestHoldersFacade_IteratorsRefuseIgnoredFilters(t *testing.T) {
 // external_id, include_deleted) and the editor-injected cursor. name and status
 // are never sent.
 func TestHoldersFacade_Filters(t *testing.T) {
-	srv, requests, lastQuery := holdersCountingServer(t)
+	srv, requests, lastQuery := countingListServer(t)
 
 	_, err := newTestHoldersFacade(t, srv).List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
 		CursorListOpts: models.CursorListOpts{Limit: 7, SortDirection: models.SortAscending, Cursor: "c-7"},
@@ -534,7 +495,7 @@ func TestHoldersFacade_Filters(t *testing.T) {
 // TestHoldersFacade_ListNoFilters proves an empty HoldersListOpts still lists
 // without error and sends no query parameter at all.
 func TestHoldersFacade_ListNoFilters(t *testing.T) {
-	srv, requests, lastQuery := holdersCountingServer(t)
+	srv, requests, lastQuery := countingListServer(t)
 
 	if _, err := newTestHoldersFacade(t, srv).List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{}); err != nil {
 		t.Fatalf("List: %v", err)

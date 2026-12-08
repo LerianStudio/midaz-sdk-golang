@@ -33,14 +33,15 @@ import (
 // response next_cursor back into the request as a query param and stops on an
 // empty cursor — never HasMore(), whose page-based heuristic can loop forever on
 // a full terminal page that carries no cursor. The generated ListInstrumentsV2Params
-// has no cursor slot, so the cursor is injected via a request editor (like the
-// type filter below); the caller's opts are never mutated.
+// has no cursor slot, so the cursor is injected via a request editor; the
+// caller's opts are never mutated.
 //
 // The generated ListInstrumentsV2Params exposes slots for holder_id/limit/
 // sort_order/include_deleted/document. Since v4.6.0 the contract also declares
 // banking_details_*, related_party_* and regulatory_fields_participant_document
-// filters, which the facade does not expose. The type filter has no slot, so the
-// facade injects it as a query param via a request editor.
+// filters, which the facade sends through their slots. Filters.Type is not sent
+// at all: the ledger ignores it, and InstrumentsListOpts.Validate refuses a set
+// value before any request.
 //
 // Auto-idempotency IS wired: each write threads idempotencyEditors(ctx,
 // f.enableIdempotency), which stamps X-Idempotency (and X-TTL when set) on the
@@ -317,7 +318,7 @@ func (f *instrumentsFacade) ListAccountsByHolderAll(ctx context.Context, orgID, 
 // ListInstrumentsV2Params. holder_id is always set (the list is org-scoped and
 // scopes to a holder via this query param). The banking-details, regulatory and
 // related-party filters each have a slot and are sent as written, only when
-// set. The type filter has no slot and is carried by listInstrumentsReqEditors
+// set. The cursor has no slot and is carried by listInstrumentsReqEditors
 // instead.
 func listInstrumentsParams(holderID string, opts models.InstrumentsListOpts) *genledger.ListInstrumentsV2Params {
 	params := &genledger.ListInstrumentsV2Params{HolderId: strPtr(holderID)}
@@ -365,24 +366,21 @@ func listInstrumentsParams(holderID string, opts models.InstrumentsListOpts) *ge
 	return params
 }
 
-// listInstrumentsReqEditors carries the cursor pagination token and the type
-// filter — neither of which the generated ListInstrumentsV2Params has a slot for.
-// The ledger OAS omits cursor and type from the instruments list endpoint, so
-// the SDK injects each as a query param rather than dropping it silently. Dates
-// are intentionally NOT emitted: the endpoint declares no start_date/end_date
-// and there is no evidence the server honors them, so InstrumentsListOpts.Validate
-// (ValidateCursorListOptsNoDates) rejects a set date rather than sending a
-// silently-ignored filter. Returns nil when none is set so the common path adds
-// zero overhead.
+// listInstrumentsReqEditors carries the cursor pagination token, which the
+// generated ListInstrumentsV2Params has no slot for: the ledger OAS omits cursor
+// from the instruments list endpoint, so the SDK injects it as a query param
+// rather than dropping it silently. Dates are intentionally NOT emitted: the
+// endpoint declares no start_date/end_date and there is no evidence the server
+// honors them, so InstrumentsListOpts.Validate (ValidateCursorListOptsNoDates)
+// rejects a set date rather than sending a silently-ignored filter.
+// Filters.Type is not emitted either: the ledger does not apply it, and
+// InstrumentsListOpts.Validate refuses a set value before any request. Returns
+// nil when no cursor is set so the common path adds zero overhead.
 func listInstrumentsReqEditors(opts models.InstrumentsListOpts) []genledger.RequestEditorFn {
 	var editors []genledger.RequestEditorFn
 
 	if opts.Cursor != "" {
 		editors = append(editors, setQueryParam("cursor", opts.Cursor))
-	}
-
-	if opts.Filters.Type != "" {
-		editors = append(editors, setQueryParam("type", opts.Filters.Type))
 	}
 
 	return editors

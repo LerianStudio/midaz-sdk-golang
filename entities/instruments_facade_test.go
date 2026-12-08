@@ -585,46 +585,155 @@ func TestInstrumentsFacade_ListAccountsByHolder(t *testing.T) {
 	}
 }
 
-// TestInstrumentsFacade_Filters asserts native param slots (limit, sort_order,
-// document, include_deleted) plus the always-injected holder_id and the
-// type filter (which maps to the type param slot).
+// TestInstrumentsFacade_Filters is instr-filtros-validos-preservados: the
+// filters the instruments list honors keep reaching the wire unchanged — native
+// param slots (limit, sort_order, document, include_deleted and the six banking
+// details, regulatory and related party filters), the always-injected holder_id
+// and the editor-injected cursor. type is never sent.
 func TestInstrumentsFacade_Filters(t *testing.T) {
-	var q url.Values
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q = r.URL.Query()
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"items":[],"limit":7}`))
-	}))
-	defer srv.Close()
+	srv, requests, lastQuery := countingListServer(t)
 
 	_, err := newTestInstrumentsFacade(t, srv).List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, models.InstrumentsListOpts{
-		CursorListOpts: models.CursorListOpts{Limit: 7, SortDirection: models.SortAscending},
+		CursorListOpts: models.CursorListOpts{Limit: 7, SortDirection: models.SortAscending, Cursor: "c-7"},
 		Filters: models.InstrumentFilters{
-			Type:           "CHECKING",
-			Document:       "DOC-1",
-			IncludeDeleted: true,
+			Document:                            "DOC-1",
+			IncludeDeleted:                      true,
+			BankingDetailsAccount:               "111111",
+			BankingDetailsBranch:                "0002",
+			BankingDetailsIBAN:                  "BR1800360305000010009795493C1",
+			RegulatoryFieldsParticipantDocument: "22222222000122",
+			RelatedPartyDocument:                "91315026015",
+			RelatedPartyRole:                    models.RelatedPartyRoleLegalRepresentative,
 		},
 	})
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if got := q.Get("limit"); got != "7" {
-		t.Fatalf("limit = %q, want 7 (param slot)", got)
+
+	if n := requests.Load(); n != 1 {
+		t.Fatalf("server saw %d requests, want 1", n)
 	}
-	if got := q.Get("sort_order"); got != "asc" {
-		t.Fatalf("sort_order = %q, want asc (param slot)", got)
+
+	q := lastQuery()
+	if q.Has("type") {
+		t.Fatalf("type reached the wire: %q (the ledger does not apply it)", q.Get("type"))
 	}
-	if got := q.Get("holder_id"); got != instrumentsFacadeHolderID {
-		t.Fatalf("holder_id = %q, want %q (always injected)", got, instrumentsFacadeHolderID)
+
+	assertExactQuery(t, q, map[string]string{
+		"holder_id":                              instrumentsFacadeHolderID,
+		"limit":                                  "7",
+		"sort_order":                             "asc",
+		"cursor":                                 "c-7",
+		"document":                               "DOC-1",
+		"include_deleted":                        "true",
+		"banking_details_account":                "111111",
+		"banking_details_branch":                 "0002",
+		"banking_details_iban":                   "BR1800360305000010009795493C1",
+		"regulatory_fields_participant_document": "22222222000122",
+		"related_party_document":                 "91315026015",
+		"related_party_role":                     "LEGAL_REPRESENTATIVE",
+	})
+}
+
+// ignoredInstrumentTypeCases are the spellings of Filters.Type the refusal must
+// catch, the whitespace-only one included.
+var ignoredInstrumentTypeCases = []struct {
+	name  string
+	value string
+}{
+	{"type", "CHECKING"},
+	{"whitespace-only type", "   "},
+}
+
+// TestInstrumentsFacade_ListRefusesTypeFilter proves List refuses Filters.Type
+// with a validation error before any request leaves the SDK: the ledger ignores
+// it and would answer with every instrument of the holder.
+func TestInstrumentsFacade_ListRefusesTypeFilter(t *testing.T) {
+	for _, tc := range ignoredInstrumentTypeCases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, requests, _ := countingListServer(t)
+
+			var opts models.InstrumentsListOpts
+			opts.Filters.Type = tc.value //nolint:staticcheck // SA1019: this test proves the deprecated filter is refused locally.
+
+			page, err := newTestInstrumentsFacade(t, srv).List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts)
+			if err == nil {
+				t.Fatal("a filter the ledger ignores must be refused, not sent and ignored")
+			}
+
+			if page != nil {
+				t.Fatalf("a refused list must return no page, got %+v", page)
+			}
+
+			if !sdkerrors.IsValidationError(err) {
+				t.Fatalf("want a validation error, got %v", err)
+			}
+
+			if !strings.Contains(err.Error(), "Filters.Type") {
+				t.Fatalf("the refusal must name Filters.Type so the caller knows what to remove, got %v", err)
+			}
+
+			if n := requests.Load(); n != 0 {
+				t.Fatalf("the request must not leave the SDK, server saw %d", n)
+			}
+		})
 	}
-	if got := q.Get("document"); got != "DOC-1" {
-		t.Fatalf("document = %q, want DOC-1 (param slot)", got)
+}
+
+// TestInstrumentsFacade_IteratorsRefuseTypeFilter proves ListPages and ListAll
+// inherit the refusal from List: the first iteration yields the same error List
+// returns, the iteration ends there, and no request is sent.
+func TestInstrumentsFacade_IteratorsRefuseTypeFilter(t *testing.T) {
+	opts := models.InstrumentsListOpts{
+		Filters: models.InstrumentFilters{Type: "CHECKING"}, //nolint:staticcheck // SA1019: this test proves the deprecated filter is refused by the iterators.
 	}
-	if got := q.Get("include_deleted"); got != "true" {
-		t.Fatalf("include_deleted = %q, want true (param slot)", got)
+
+	srv, requests, _ := countingListServer(t)
+	facade := newTestInstrumentsFacade(t, srv)
+
+	_, listErr := facade.List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts)
+	if listErr == nil {
+		t.Fatal("List: want the refusal, got nil")
 	}
-	if got := q.Get("type"); got != "CHECKING" {
-		t.Fatalf("type = %q, want CHECKING (editor must inject it)", got)
+
+	t.Run("ListPages", func(t *testing.T) {
+		var iterations int
+
+		for page, err := range facade.ListPages(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts) {
+			iterations++
+
+			if page != nil {
+				t.Fatalf("ListPages yielded a page alongside the refusal: %+v", page)
+			}
+
+			if err == nil || err.Error() != listErr.Error() {
+				t.Fatalf("ListPages error = %v, want the List error %v", err, listErr)
+			}
+		}
+
+		if iterations != 1 {
+			t.Fatalf("ListPages iterated %d times, want exactly 1 (the refusal ends the iteration)", iterations)
+		}
+	})
+
+	t.Run("ListAll", func(t *testing.T) {
+		var iterations int
+
+		for _, err := range facade.ListAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts) {
+			iterations++
+
+			if err == nil || err.Error() != listErr.Error() {
+				t.Fatalf("ListAll error = %v, want the List error %v", err, listErr)
+			}
+		}
+
+		if iterations != 1 {
+			t.Fatalf("ListAll iterated %d times, want exactly 1 (the refusal ends the iteration)", iterations)
+		}
+	})
+
+	if n := requests.Load(); n != 0 {
+		t.Fatalf("no request may leave the SDK on a refused filter, server saw %d", n)
 	}
 }
 
@@ -880,8 +989,9 @@ func TestInstrumentsFacade_ListNewFilters(t *testing.T) {
 
 // TestInstrumentsFacade_ListWithoutNewFiltersUnchanged is
 // instr-filtros-ausentes-preservado: with only the filters that existed before
-// (type, document, include_deleted), the query is exactly the one sent before
-// the six new filters existed.
+// and are still honored (document, include_deleted), the query is exactly the
+// one sent before the six new filters existed. Type, the third of those, is now
+// refused (see TestInstrumentsFacade_ListRefusesTypeFilter).
 func TestInstrumentsFacade_ListWithoutNewFiltersUnchanged(t *testing.T) {
 	var q url.Values
 
@@ -889,7 +999,7 @@ func TestInstrumentsFacade_ListWithoutNewFiltersUnchanged(t *testing.T) {
 
 	_, err := newTestInstrumentsFacade(t, srv).List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, models.InstrumentsListOpts{
 		CursorListOpts: models.CursorListOpts{Limit: 7, SortDirection: models.SortAscending},
-		Filters:        models.InstrumentFilters{Type: "CHECKING", Document: "DOC-1", IncludeDeleted: true},
+		Filters:        models.InstrumentFilters{Document: "DOC-1", IncludeDeleted: true},
 	})
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -898,7 +1008,7 @@ func TestInstrumentsFacade_ListWithoutNewFiltersUnchanged(t *testing.T) {
 	assertExactQuery(t, q, map[string]string{
 		"holder_id": instrumentsFacadeHolderID,
 		"limit":     "7", "sort_order": "asc",
-		"type": "CHECKING", "document": "DOC-1", "include_deleted": "true",
+		"document": "DOC-1", "include_deleted": "true",
 	})
 }
 
