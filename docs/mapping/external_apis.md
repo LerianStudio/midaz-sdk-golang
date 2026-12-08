@@ -658,7 +658,7 @@ There is no CRM plane and no CRM base URL. Midaz folded these resources into the
 
 #### Holders
 
-- `List(ctx, organizationID, opts)`
+- `List(ctx, organizationID, opts)` - `opts.Filters` narrows by `Document` and `ExternalID`; `IncludeDeleted` adds soft-deleted holders. A set `Filters.Name` or `Filters.Status` (deprecated; the ledger ignores both) is refused before the request with a validation error (`errors.IsValidationError`); a value that is only whitespace counts as set and is refused too. `All` and `Pages` refuse it as well.
 - `All(ctx, organizationID, opts)`
 - `Pages(ctx, organizationID, opts)`
 - `Create(ctx, organizationID, input)`
@@ -835,7 +835,7 @@ Ledger plane. CRM instruments under a holder, plus the holder's accounts.
 - `ListAccountsByHolderPages(ctx, organizationID, ledgerID, holderID, opts)`
 - `ListAccountsByHolderAll(ctx, organizationID, ledgerID, holderID, opts)`
 
-**List filters.** Besides `Type`, `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six filters, each sent only when set and as written: `BankingDetailsAccount` (`banking_details_account`), `BankingDetailsBranch` (`banking_details_branch`), `BankingDetailsIBAN` (`banking_details_iban`), `RegulatoryFieldsParticipantDocument` (`regulatory_fields_participant_document`), `RelatedPartyDocument` (`related_party_document`) and `RelatedPartyRole` (`related_party_role`). The server matches each one exactly against the stored value: case-sensitive, with no CPF/CNPJ formatting stripped, so a branch filter of `0002` does not match a stored `2`. The first five are free text and the SDK neither validates nor reformats them. `RelatedPartyRole` MUST be exactly one of `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`), `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`): the server answers a lowercase, padded or unknown role with an empty list rather than an error and ignores a whitespace-only one (every instrument comes back), so `InstrumentsListOpts.Validate` refuses all of them before the request with a validation error (`errors.IsValidationError`). All set filters travel in the same request, next to `holder_id`, and `ListAll` / `ListPages` send them on every page. With none of the six set the request is the same as before they existed.
+**List filters.** Besides `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six filters, each sent only when set and as written: `BankingDetailsAccount` (`banking_details_account`), `BankingDetailsBranch` (`banking_details_branch`), `BankingDetailsIBAN` (`banking_details_iban`), `RegulatoryFieldsParticipantDocument` (`regulatory_fields_participant_document`), `RelatedPartyDocument` (`related_party_document`) and `RelatedPartyRole` (`related_party_role`). The server matches each one exactly against the stored value: case-sensitive, with no CPF/CNPJ formatting stripped, so a branch filter of `0002` does not match a stored `2`. The first five are free text and the SDK neither validates nor reformats them. `RelatedPartyRole` MUST be exactly one of `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`), `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`): the server answers a lowercase, padded or unknown role with an empty list rather than an error and ignores a whitespace-only one (every instrument comes back), so `InstrumentsListOpts.Validate` refuses all of them before the request with a validation error (`errors.IsValidationError`). All set filters travel in the same request, next to `holder_id`, and `ListAll` / `ListPages` send them on every page. With none of the six set the request is the same as before they existed. `Type` is deprecated and is not a filter: the ledger does not apply it and would return every instrument, so `InstrumentsListOpts.Validate` refuses a set value, a whitespace-only one included, before the request with a validation error; narrow by `Document` or the six filters above, or filter client-side on the returned `Type`.
 
 The three holder-accounts methods take a ledger even though only the holder is a path segment: the endpoint declares `ledger_id` as an optional query parameter that narrows the listing to one ledger, and the SDK fills it through that parameter. The SDK keeps the ledger **required** on its own side — omitting it would silently widen the listing to every account the holder owns across the whole organization, which is never what a ledger-scoped caller meant. Pass the ledger you are addressing.
 
@@ -1002,14 +1002,18 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
   list, and there is no asset-code or status filter to narrow by.
 - `models.BillingPackagesListOpts` / `BillingPackagesFilters` - `SortDirection`
   is sent as `sort_order`; the date-range fields are not.
-- `models.HoldersListOpts` / `HoldersFilters` (cursor base)
+- `models.HoldersListOpts` / `HoldersFilters` (cursor base) - Filters:
+  `Document`, `ExternalID`, `IncludeDeleted`. `Name` and `Status` are
+  deprecated: the ledger does not apply them, so `Validate` refuses a set value
+  before the request.
 - `models.InstrumentsListOpts` / `InstrumentFilters` (cursor base) - the
   resource /v1 served as "aliases" before Midaz renamed it. V2 only. Filters:
-  `Type`, `Document`, `IncludeDeleted`, `BankingDetailsAccount`,
+  `Document`, `IncludeDeleted`, `BankingDetailsAccount`,
   `BankingDetailsBranch`, `BankingDetailsIBAN`,
   `RegulatoryFieldsParticipantDocument`, `RelatedPartyDocument`,
   `RelatedPartyRole` (validated against the three `RelatedPartyRole*`
-  constants); see [Instruments](#instruments).
+  constants). `Type` is deprecated: the ledger does not apply it, so `Validate`
+  refuses a set value before the request; see [Instruments](#instruments).
 - `models.LedgersListOpts` / `LedgersFilters`
 - `models.OperationsListOpts` / `OperationsFilters` (cursor base) - aliases of
   `AccountOperationsListOpts` / `AccountOperationsFilters`. One server endpoint,
