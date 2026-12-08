@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -259,4 +260,116 @@ func TestAccountTypesFacade_WriteReplaySafe(t *testing.T) {
 func newTestAccountTypesFacade(t *testing.T, srv *httptest.Server) *accountTypesFacade {
 	t.Helper()
 	return newAccountTypesFacade(newTestLedgerClient(t, srv), true)
+}
+
+// accountTypesVersion is one of the two account-types facades (/v1 and /v2),
+// erased to the three methods the pagination tests drive, so every cursor
+// scenario runs against both.
+type accountTypesVersion struct {
+	name  string
+	path  string
+	list  func(srv *httptest.Server, ctx context.Context, opts models.AccountTypesListOpts) (*models.ListResponse[models.AccountType], error)
+	pages func(srv *httptest.Server, ctx context.Context, opts models.AccountTypesListOpts) iter.Seq2[*models.ListResponse[models.AccountType], error]
+	all   func(srv *httptest.Server, ctx context.Context, opts models.AccountTypesListOpts) iter.Seq2[models.AccountType, error]
+}
+
+func accountTypesVersions(t *testing.T) []accountTypesVersion {
+	t.Helper()
+
+	v1 := func(srv *httptest.Server) *accountTypesFacade { return newTestAccountTypesFacade(t, srv) }
+	v2 := func(srv *httptest.Server) *accountTypesV2Facade {
+		return newAccountTypesV2Facade(newTestLedgerClient(t, srv), true)
+	}
+
+	return []accountTypesVersion{
+		{
+			name: "v1",
+			path: accountTypesBase(),
+			list: func(srv *httptest.Server, ctx context.Context, opts models.AccountTypesListOpts) (*models.ListResponse[models.AccountType], error) {
+				return v1(srv).List(ctx, accountTypesOrgID, accountTypesLedgerID, opts)
+			},
+			pages: func(srv *httptest.Server, ctx context.Context, opts models.AccountTypesListOpts) iter.Seq2[*models.ListResponse[models.AccountType], error] {
+				return v1(srv).Pages(ctx, accountTypesOrgID, accountTypesLedgerID, opts)
+			},
+			all: func(srv *httptest.Server, ctx context.Context, opts models.AccountTypesListOpts) iter.Seq2[models.AccountType, error] {
+				return v1(srv).All(ctx, accountTypesOrgID, accountTypesLedgerID, opts)
+			},
+		},
+		{
+			name: "v2",
+			path: "/v2/organizations/" + accountTypesOrgID + "/ledgers/" + accountTypesLedgerID + "/account-types",
+			list: func(srv *httptest.Server, ctx context.Context, opts models.AccountTypesListOpts) (*models.ListResponse[models.AccountType], error) {
+				return v2(srv).List(ctx, accountTypesOrgID, accountTypesLedgerID, opts)
+			},
+			pages: func(srv *httptest.Server, ctx context.Context, opts models.AccountTypesListOpts) iter.Seq2[*models.ListResponse[models.AccountType], error] {
+				return v2(srv).Pages(ctx, accountTypesOrgID, accountTypesLedgerID, opts)
+			},
+			all: func(srv *httptest.Server, ctx context.Context, opts models.AccountTypesListOpts) iter.Seq2[models.AccountType, error] {
+				return v2(srv).All(ctx, accountTypesOrgID, accountTypesLedgerID, opts)
+			},
+		},
+	}
+}
+
+// TestAccountTypesFacade_ListQuery pins what List puts on the wire, on /v1 and
+// /v2:
+//   - account-types-v1-list-envia-cursor / account-types-v2-list-envia-cursor:
+//     Cursor is sent as cursor through the generated slot;
+//   - page-em-account-types-continua-enviado: Page 2 is still sent as page=2,
+//     as before, although the server ignores it;
+//   - list-sem-campos-novos-preserva-a-query: with Cursor unset the query is
+//     exactly the one sent before the field existed, with no cursor key.
+func TestAccountTypesFacade_ListQuery(t *testing.T) {
+	cases := []struct {
+		name string
+		opts models.AccountTypesListOpts
+		want map[string]string
+	}{
+		{
+			name: "list-envia-cursor",
+			opts: models.AccountTypesListOpts{PageListOpts: models.PageListOpts{Limit: 2}, Cursor: "c-1"},
+			want: map[string]string{"limit": "2", "cursor": "c-1"},
+		},
+		{
+			name: "page-em-account-types-continua-enviado",
+			opts: models.AccountTypesListOpts{PageListOpts: models.PageListOpts{Limit: 2, Page: 2}},
+			want: map[string]string{"limit": "2", "page": "2"},
+		},
+		{
+			name: "list-sem-campos-novos-preserva-a-query",
+			opts: models.AccountTypesListOpts{
+				PageListOpts: models.PageListOpts{Limit: 2, SortDirection: models.SortAscending},
+				Filters:      models.AccountTypesFilters{Name: "Cash", KeyValue: "CASH"},
+			},
+			want: map[string]string{"limit": "2", "sort_order": "asc", "name": "Cash", "key_value": "CASH"},
+		},
+	}
+
+	for _, v := range accountTypesVersions(t) {
+		for _, tc := range cases {
+			t.Run(v.name+"/"+tc.name, func(t *testing.T) {
+				var (
+					q    url.Values
+					path string
+				)
+
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					q, path = r.URL.Query(), r.URL.Path
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"items":[],"limit":2,"page":1}`))
+				}))
+				defer srv.Close()
+
+				if _, err := v.list(srv, context.Background(), tc.opts); err != nil {
+					t.Fatalf("List: %v", err)
+				}
+
+				if path != v.path {
+					t.Fatalf("path = %q, want %q", path, v.path)
+				}
+
+				assertExactQuery(t, q, tc.want)
+			})
+		}
+	}
 }

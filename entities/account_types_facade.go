@@ -26,8 +26,10 @@ import (
 //   - The response carries uuid.UUID IDs (models.AccountType.ID et al.); they
 //     decode straight from the JSON body via json.Unmarshal, so nothing special
 //     is needed on the read path.
-//   - ListAccountTypesParams exposes both Page and Cursor. This facade is
-//     page-based (like the exemplar): it sets Page and never touches Cursor.
+//   - ListAccountTypesParams exposes both Page and Cursor. The server
+//     paginates this route by cursor and ignores page: Cursor carries
+//     opts.Cursor, and Page is still sent when the caller sets it, as before,
+//     although it has no effect on the server.
 type accountTypesFacade struct {
 	ledger *genledger.ClientWithResponses
 	// enableIdempotency gates auto-generated X-Idempotency keys on writes; an
@@ -168,8 +170,10 @@ func (f *accountTypesFacade) Delete(ctx context.Context, orgID, ledgerID, id str
 
 // listAccountTypesParams renders the pagination/sort/date fields plus the one
 // filter (key_value) that has a slot in the generated ListAccountTypesParams.
-// Page-based: Page is set, Cursor is left nil. The name and include_deleted
-// filters have no slot and are carried by listAccountTypesReqEditors instead.
+// Cursor is set when opts.Cursor is non-empty (the server paginates by cursor);
+// Page is still set when opts.Page > 0, as before, although the server ignores
+// it. The name and include_deleted filters have no slot and are carried by
+// listAccountTypesReqEditors instead.
 func listAccountTypesParams(opts models.AccountTypesListOpts) *genledger.ListAccountTypesParams {
 	params := &genledger.ListAccountTypesParams{}
 
@@ -179,6 +183,10 @@ func listAccountTypesParams(opts models.AccountTypesListOpts) *genledger.ListAcc
 
 	if opts.Page > 0 {
 		params.Page = strPtr(strconv.Itoa(opts.Page))
+	}
+
+	if opts.Cursor != "" {
+		params.Cursor = strPtr(opts.Cursor)
 	}
 
 	if opts.SortDirection != "" {

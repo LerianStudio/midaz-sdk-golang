@@ -46,8 +46,8 @@ const (
 //
 // EXHAUSTIVENESS, AND THE TWELVE LINES THIS TABLE CANNOT REACH. The claim above
 // is mutation-proven, not asserted: deleting any one of the 102 `Field:
-// v1.Field` assignments in v2_params.go reddens this suite — 90 of them do.
-// The remaining twelve copy a field that NO opts type can set, so they always
+// v1.Field` assignments in v2_params.go reddens this suite — 91 of them do.
+// The remaining eleven copy a field that NO opts type can set, so they always
 // copy nil and no row can distinguish their absence:
 //
 //   - Metadata, on all nine bridge functions that carry it. No V1 mapper in
@@ -58,12 +58,10 @@ const (
 //   - DoingBusinessAs and LegalDocument, on listOrganizationsV2Params.
 //     OrganizationsFilters declares neither and listOrganizationsParams never
 //     sets them; those two identifiers appear nowhere else in the package.
-//   - Cursor, on listAccountTypesV2Params. AccountTypesListOpts embeds
-//     PageListOpts, so there is no cursor to copy.
 //
-// Those twelve stay in the bridge on purpose — the bridge exists so that a
+// Those eleven stay in the bridge on purpose — the bridge exists so that a
 // filter added to a V1 mapper reaches /v2 without anyone wiring it twice, and a
-// deleted line is that silent drop arriving later. A THIRTEENTH unreddenable
+// deleted line is that silent drop arriving later. A TWELFTH unreddenable
 // line is a finding, not an exemption: re-run the sweep when this table or
 // v2_params.go changes, and either pin the line or add it here with its reason.
 
@@ -177,7 +175,7 @@ var v2ListReads = []struct {
 	{
 		name: "V2.AccountTypes.List",
 		wantQuery: map[string]string{
-			"limit": "5", "page": "2", "sort_order": "asc",
+			"limit": "5", "page": "2", "cursor": "at-cursor", "sort_order": "asc",
 			"start_date": "2025-01-01", "end_date": "2025-01-31",
 			"key_value": "CASH", "name": "Cash", "include_deleted": "true",
 		},
@@ -190,6 +188,7 @@ var v2ListReads = []struct {
 			page, err := newAccountTypesV2Facade(newTestLedgerClient(t, srv), true).
 				List(context.Background(), v2Org, v2Ledger, models.AccountTypesListOpts{
 					PageListOpts: pageOptsFixture(),
+					Cursor:       "at-cursor",
 					Filters:      models.AccountTypesFilters{Name: "Cash", KeyValue: "CASH", IncludeDeleted: true},
 				})
 
