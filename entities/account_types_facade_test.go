@@ -27,43 +27,42 @@ func accountTypesBase() string {
 	return "/v1/organizations/" + accountTypesOrgID + "/ledgers/" + accountTypesLedgerID + "/account-types"
 }
 
-// TestAccountTypesFacade_ListAndPaginate exercises the List/All trinaldo
-// end-to-end over the generated client, chaining two org+ledger-scoped pages.
+// TestAccountTypesFacade_ListAndPaginate is
+// account-types-v1-all-entrega-todas-as-paginas: All on the /v1 facade, against
+// a fake server that paginates by cursor and ignores page as the real one does,
+// returns the three account types in exactly two requests on the /v1 path, the
+// second carrying the first page's next_cursor. The shared cursor scenarios for
+// /v1 and /v2 live in TestAccountTypesFacade_PaginateByCursor.
 func TestAccountTypesFacade_ListAndPaginate(t *testing.T) {
-	page1 := `{"items":[{"id":"33333333-3333-3333-3333-333333333333","name":"Cash","keyValue":"CASH"}],"limit":1,"next_cursor":"c2"}`
-	page2 := `{"items":[{"id":"44444444-4444-4444-4444-444444444444","name":"Receivables","keyValue":"AR"}],"limit":1}`
+	var (
+		queries []url.Values
+		paths   []string
+	)
 
-	var gotPath string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Query().Get("page") == "2" {
-			_, _ = w.Write([]byte(page2))
-		} else {
-			_, _ = w.Write([]byte(page1))
-		}
-	}))
+	srv := httptest.NewServer(accountTypesCursorHandler(t, &queries, &paths))
 	defer srv.Close()
 
-	facade := newTestAccountTypesFacade(t, srv)
-
-	first, err := facade.List(context.Background(), accountTypesOrgID, accountTypesLedgerID, models.AccountTypesListOpts{PageListOpts: models.PageListOpts{Limit: 1}})
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if gotPath != accountTypesBase() {
-		t.Fatalf("path = %q, want %q", gotPath, accountTypesBase())
-	}
-	if len(first.Items) != 1 || first.Items[0].KeyValue != "CASH" {
-		t.Fatalf("List page 1 = %+v", first.Items)
-	}
-
-	all, err := CollectAll(facade.All(context.Background(), accountTypesOrgID, accountTypesLedgerID, models.AccountTypesListOpts{PageListOpts: models.PageListOpts{Limit: 1}}))
+	all, err := CollectAll(newTestAccountTypesFacade(t, srv).All(context.Background(), accountTypesOrgID, accountTypesLedgerID,
+		models.AccountTypesListOpts{PageListOpts: models.PageListOpts{Limit: 2}}))
 	if err != nil {
 		t.Fatalf("CollectAll: %v", err)
 	}
-	if len(all) != 2 || all[0].KeyValue != "CASH" || all[1].KeyValue != "AR" {
+
+	if len(all) != 3 || all[0].KeyValue != "CASH" || all[1].KeyValue != "AR" || all[2].KeyValue != "AP" {
 		t.Fatalf("All = %+v", all)
+	}
+
+	if len(queries) != 2 {
+		t.Fatalf("requests = %d, want exactly 2 (queries %v)", len(queries), queries)
+	}
+
+	assertExactQuery(t, queries[0], map[string]string{"limit": "2"})
+	assertExactQuery(t, queries[1], map[string]string{"limit": "2", "cursor": accountTypesNextAfter})
+
+	for i, p := range paths {
+		if p != accountTypesBase() {
+			t.Fatalf("request %d path = %q, want %q", i+1, p, accountTypesBase())
+		}
 	}
 }
 
@@ -428,10 +427,6 @@ func accountTypesCursorHandler(t *testing.T, queries *[]url.Values, paths *[]str
 // caller set it, and then on every request.
 func TestAccountTypesFacade_PaginateByCursor(t *testing.T) {
 	for _, v := range accountTypesVersions(t) {
-		if !accountTypesCursorVersions[v.name] {
-			continue
-		}
-
 		t.Run(v.name+"/all-entrega-todas-as-paginas", func(t *testing.T) {
 			var (
 				queries []url.Values
@@ -548,7 +543,3 @@ func TestAccountTypesFacade_PaginateByCursor(t *testing.T) {
 		})
 	}
 }
-
-// accountTypesCursorVersions lists the facades whose iterators already follow
-// the cursor.
-var accountTypesCursorVersions = map[string]bool{"v2": true}

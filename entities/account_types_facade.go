@@ -43,7 +43,8 @@ func newAccountTypesFacade(ledger *genledger.ClientWithResponses, enableIdempote
 }
 
 // List retrieves one page of account types under an org+ledger, normalized into
-// the public model.
+// the public model. opts.Cursor selects the page (empty means the first page
+// and is not sent).
 func (f *accountTypesFacade) List(ctx context.Context, orgID, ledgerID string, opts models.AccountTypesListOpts) (*models.ListResponse[models.AccountType], error) {
 	const operation = "AccountTypes.List"
 
@@ -61,41 +62,19 @@ func (f *accountTypesFacade) List(ctx context.Context, orgID, ledgerID string, o
 	return readList[models.AccountType](operation, resp, err)
 }
 
-// Pages yields one full page per iteration, advancing while the response reports
-// more results.
+// Pages yields one cursor page per iteration, starting at opts.Cursor (the
+// first page when empty) and advancing by the response next_cursor until it is
+// empty or repeats the cursor just sent. Every request carries the same
+// filters, and page only when the caller set opts.Page.
 func (f *accountTypesFacade) Pages(ctx context.Context, orgID, ledgerID string, opts models.AccountTypesListOpts) iter.Seq2[*models.ListResponse[models.AccountType], error] {
-	return func(yield func(*models.ListResponse[models.AccountType], error) bool) {
-		current := opts
-		if current.Page == 0 {
-			current.Page = 1
-		}
-
-		for {
-			if ctx.Err() != nil {
-				yield(nil, ctx.Err())
-				return
-			}
-
-			page, err := f.List(ctx, orgID, ledgerID, current)
-			if err != nil {
-				yield(nil, err)
-				return
-			}
-
-			if !yield(page, nil) {
-				return
-			}
-
-			if !page.Pagination.HasMore() {
-				return
-			}
-
-			current.Page++
-		}
-	}
+	return cursorSeq(ctx, opts,
+		func(o *models.AccountTypesListOpts) *string { return &o.Cursor },
+		func(current models.AccountTypesListOpts) (*models.ListResponse[models.AccountType], error) {
+			return f.List(ctx, orgID, ledgerID, current)
+		})
 }
 
-// All yields every account type across pages, transparently advancing
+// All yields every account type across cursor pages, transparently advancing
 // pagination.
 func (f *accountTypesFacade) All(ctx context.Context, orgID, ledgerID string, opts models.AccountTypesListOpts) iter.Seq2[models.AccountType, error] {
 	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
