@@ -7,6 +7,10 @@ me back items, you tell me the next cursor."
 The SDK enforces the cursor/page distinction at the type system
 level: cursor-only endpoints expose `Cursor` in their typed list-opts
 struct and do NOT accept a `Page` field. Wrong-shape opts don't compile.
+The exception is AccountTypes: the server paginates it by cursor, but
+`AccountTypesListOpts` embeds `PageListOpts`, so it carries a `Page` field
+(still sent when set, with no effect on the server) next to `Cursor`. See
+[Opts whose base does not match the route](../../docs/pagination.md#opts-whose-base-does-not-match-the-route).
 
 ## What this demonstrates
 
@@ -44,12 +48,15 @@ day.
 
 ## When to use this pattern
 
-For cursor-only endpoints: Transactions, Operations, OperationRoutes,
-TransactionRoutes. For page-based endpoints
-(Organizations, Ledgers, Accounts, Assets, etc.) see
-[`05-listing-pages/`](../05-listing-pages/).
+For cursor-only endpoints: Transactions, Operations, Balances,
+AssetRates, OperationRoutes, TransactionRoutes, and AccountTypes. For
+page-based endpoints (Organizations, Ledgers, Accounts, Assets, Holders,
+Instruments, etc.) see [`05-listing-pages/`](../05-listing-pages/).
 
-If you mix them up the SDK won't compile — that's by design.
+If you mix them up the SDK won't compile — that's by design. AccountTypes,
+Holders and Instruments are the exceptions: their opts embed the other
+shape's base, as described in
+[`docs/pagination.md`](../../docs/pagination.md#opts-whose-base-does-not-match-the-route).
 
 ## How to run
 

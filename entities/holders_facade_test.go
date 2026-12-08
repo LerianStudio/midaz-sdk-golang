@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -29,51 +30,135 @@ func holdersFacadeBase() string {
 	return "/v2/organizations/" + holdersFacadeOrgID + "/holders"
 }
 
-// TestHoldersFacade_ListAndPaginate exercises cursor List/Pages/All end-to-end
-// over the generated ledger-plane client: two cursor pages chained by echoing
-// next_cursor, stopping on the terminal page's empty cursor. A HasMore()-based
-// stop would loop forever on a full terminal page carrying no cursor.
+// Three holders split into pages of two, the way the server answers holders:
+// by page number, with no next_cursor and no total.
+const (
+	holdersPage1 = `[{"id":"33333333-3333-3333-3333-333333333333","name":"Alice"},{"id":"44444444-4444-4444-4444-444444444444","name":"Bob"}]`
+	holdersPage2 = `[{"id":"55555555-5555-5555-5555-555555555555","name":"Carol"}]`
+)
+
+// TestHoldersFacade_ListAndPaginate drives Pages/All against a fake server that
+// paginates holders by page number, as the real one does: the iterator must
+// send page=1, 2, ... and stop on the first short page, since the server never
+// returns next_cursor.
+//
+//nolint:revive // cognitive-complexity: four subtests, each with its own page-numbered httptest server and assertions; the complexity is the subtest count, not branching logic. Matches the repo's per-test convention.
 func TestHoldersFacade_ListAndPaginate(t *testing.T) {
-	page1 := `{"items":[{"id":"33333333-3333-3333-3333-333333333333","name":"Alice"}],"limit":1,"next_cursor":"c2"}`
-	page2 := `{"items":[{"id":"44444444-4444-4444-4444-444444444444","name":"Bob"}],"limit":1}`
+	t.Run("holders-all-entrega-todas-as-paginas", func(t *testing.T) {
+		srv, queries := pageNumberServer(t, holdersPage1, holdersPage2)
 
-	var seenCursors []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seenCursors = append(seenCursors, r.URL.Query().Get("cursor"))
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Query().Get("cursor") == "c2" {
-			_, _ = w.Write([]byte(page2))
-		} else {
-			_, _ = w.Write([]byte(page1))
+		all, err := CollectAll(newTestHoldersFacade(t, srv).All(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+		}))
+		if err != nil {
+			t.Fatalf("CollectAll: %v", err)
 		}
-	}))
-	defer srv.Close()
 
-	facade := newTestHoldersFacade(t, srv)
+		names := make([]string, 0, len(all))
+		for _, h := range all {
+			if h.Name == nil {
+				t.Fatalf("holder without name: %+v", h)
+			}
 
-	all, err := CollectAll(facade.All(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
-		CursorListOpts: models.CursorListOpts{Limit: 1},
-	}))
-	if err != nil {
-		t.Fatalf("CollectAll: %v", err)
-	}
-	if len(all) != 2 || all[0].Name == nil || *all[0].Name != "Alice" || all[1].Name == nil || *all[1].Name != "Bob" {
-		t.Fatalf("All = %+v", all)
-	}
-	if len(seenCursors) != 2 || seenCursors[0] != "" || seenCursors[1] != "c2" {
-		t.Fatalf("cursor chain = %v, want ['' 'c2'] and exactly 2 requests", seenCursors)
-	}
+			names = append(names, *h.Name)
+		}
+
+		if !reflect.DeepEqual(names, []string{"Alice", "Bob", "Carol"}) {
+			t.Fatalf("All names = %v, want [Alice Bob Carol] in server order", names)
+		}
+
+		if len(*queries) != 2 {
+			t.Fatalf("requests = %d, want exactly 2 (queries %v)", len(*queries), *queries)
+		}
+
+		assertExactQuery(t, (*queries)[0], map[string]string{"limit": "2", "page": "1"})
+		assertExactQuery(t, (*queries)[1], map[string]string{"limit": "2", "page": "2"})
+	})
+
+	t.Run("holders-pages-comeca-na-pagina-informada", func(t *testing.T) {
+		srv, queries := pageNumberServer(t, holdersPage1, holdersPage2)
+
+		var pages int
+		for page, err := range newTestHoldersFacade(t, srv).Pages(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+			Page:           2,
+		}) {
+			if err != nil {
+				t.Fatalf("Pages: %v", err)
+			}
+
+			pages++
+
+			if len(page.Items) != 1 || page.Items[0].Name == nil || *page.Items[0].Name != "Carol" {
+				t.Fatalf("page %d = %+v, want only Carol", pages, page.Items)
+			}
+		}
+
+		if pages != 1 || len(*queries) != 1 {
+			t.Fatalf("pages = %d, requests = %d, want 1 and 1", pages, len(*queries))
+		}
+
+		assertExactQuery(t, (*queries)[0], map[string]string{"limit": "2", "page": "2"})
+	})
+
+	t.Run("listagem-por-pagina-vazia-entrega-uma-pagina", func(t *testing.T) {
+		srv, queries := pageNumberServer(t)
+
+		var pages int
+		for page, err := range newTestHoldersFacade(t, srv).Pages(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+		}) {
+			if err != nil {
+				t.Fatalf("Pages: %v", err)
+			}
+
+			pages++
+
+			if page == nil || len(page.Items) != 0 {
+				t.Fatalf("page = %+v, want an empty page", page)
+			}
+		}
+
+		if pages != 1 || len(*queries) != 1 {
+			t.Fatalf("pages = %d, requests = %d, want 1 and 1", pages, len(*queries))
+		}
+	})
+
+	t.Run("listagem-por-pagina-mantem-filtros-entre-paginas", func(t *testing.T) {
+		srv, queries := pageNumberServer(t, holdersPage1, holdersPage2)
+
+		if err := drainSeq(newTestHoldersFacade(t, srv).All(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+			Filters:        models.HoldersFilters{Document: "123"},
+		})); err != nil {
+			t.Fatalf("All: %v", err)
+		}
+
+		if len(*queries) != 2 {
+			t.Fatalf("requests = %d, want 2 (queries %v)", len(*queries), *queries)
+		}
+
+		for i, q := range *queries {
+			assertExactQuery(t, q, map[string]string{"limit": "2", "document": "123", "page": strconv.Itoa(i + 1)})
+		}
+	})
 }
 
-// TestHoldersFacade_ListSeedsCursorRejectsDates locks two properties of the
-// cursor migration: opts.Cursor seeds the first request (the mid-stream resume
-// knob the page-based opts could not express), and the NoDates guard holds — the
-// holders list endpoint has no start_date/end_date slot, so a set date is
-// rejected by Validate before any request rather than shipped as a
-// silently-ignored filter, and no date param ever reaches the wire.
+// TestHoldersFacade_ListSeedsCursorRejectsDates locks two properties that must
+// survive the move to page-number iteration:
+//   - cursor-em-holders-e-instruments-continua-enviado: opts.Cursor still
+//     reaches the wire as the cursor query param, as before (the server paginates
+//     this route by page and does not use it, but the request is unchanged);
+//   - datas-continuam-recusadas-em-holders-e-instruments: the holders list
+//     endpoint has no start_date/end_date slot, so a set StartDate or EndDate is
+//     a validation error from Validate and no request reaches the server.
 func TestHoldersFacade_ListSeedsCursorRejectsDates(t *testing.T) {
-	var q url.Values
+	var (
+		q        url.Values
+		requests int
+	)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
 		q = r.URL.Query()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"items":[],"limit":1}`))
@@ -82,7 +167,7 @@ func TestHoldersFacade_ListSeedsCursorRejectsDates(t *testing.T) {
 
 	facade := newTestHoldersFacade(t, srv)
 
-	// Cursor seeds the first request; no dates set, so Validate passes.
+	// Cursor still reaches the wire; no dates set, so Validate passes.
 	_, err := facade.List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
 		CursorListOpts: models.CursorListOpts{Limit: 1, Cursor: "seed-cursor"},
 	})
@@ -90,7 +175,7 @@ func TestHoldersFacade_ListSeedsCursorRejectsDates(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	if got := q.Get("cursor"); got != "seed-cursor" {
-		t.Fatalf("cursor = %q, want seed-cursor (opts.Cursor must seed the first request)", got)
+		t.Fatalf("cursor = %q, want seed-cursor (opts.Cursor must still reach the wire)", got)
 	}
 	if q.Has("start_date") || q.Has("end_date") {
 		t.Fatalf("date params leaked to the wire: start_date=%q end_date=%q (holders endpoint has no date slot)", q.Get("start_date"), q.Get("end_date"))
@@ -98,12 +183,88 @@ func TestHoldersFacade_ListSeedsCursorRejectsDates(t *testing.T) {
 
 	// A set date is rejected by Validate (NoDates) before any request — a
 	// silently-ignored date filter would be worse than a loud error.
-	_, err = facade.List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
-		CursorListOpts: models.CursorListOpts{Limit: 1, StartDate: "2026-01-01"},
-	})
-	if err == nil {
-		t.Fatal("List with StartDate: want a validation error (date filtering unsupported), got nil")
+	for _, dates := range []models.CursorListOpts{
+		{Limit: 1, StartDate: "2026-01-01"},
+		{Limit: 1, EndDate: "2026-01-31"},
+	} {
+		before := requests
+
+		_, err = facade.List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{CursorListOpts: dates})
+		if !sdkerrors.IsValidationError(err) {
+			t.Fatalf("List with start=%q end=%q: err = %v, want a validation error", dates.StartDate, dates.EndDate, err)
+		}
+		if requests != before {
+			t.Fatalf("List with start=%q end=%q reached the server", dates.StartDate, dates.EndDate)
+		}
 	}
+}
+
+// TestHoldersFacade_ListSendsPage pins the Page field on the wire. The server
+// paginates holders by page number, so Page travels in the generated page slot:
+//   - holders-list-envia-page: Page 2 with Limit 2 sends page=2 and limit=2 and
+//     the page the server returns is decoded;
+//   - list-sem-campos-novos-preserva-a-query: with Page unset the query is
+//     exactly the one sent before the field existed, with no page key;
+//   - page-negativo-recusado-antes-do-envio: Page -1 is a validation error and
+//     no request reaches the server.
+func TestHoldersFacade_ListSendsPage(t *testing.T) {
+	var (
+		q        url.Values
+		requests int
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		q = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[{"id":"55555555-5555-5555-5555-555555555555","name":"Carol"}],"limit":2,"page":2}`))
+	}))
+	defer srv.Close()
+
+	facade := newTestHoldersFacade(t, srv)
+
+	t.Run("holders-list-envia-page", func(t *testing.T) {
+		page, err := facade.List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+			Page:           2,
+		})
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		assertExactQuery(t, q, map[string]string{"limit": "2", "page": "2"})
+
+		if len(page.Items) != 1 || page.Items[0].Name == nil || *page.Items[0].Name != "Carol" || page.Pagination.Page != 2 {
+			t.Fatalf("decoded page = %+v (pagination %+v)", page.Items, page.Pagination)
+		}
+	})
+
+	t.Run("list-sem-campos-novos-preserva-a-query", func(t *testing.T) {
+		_, err := facade.List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2, Cursor: "seed-cursor", SortDirection: models.SortAscending},
+			Filters:        models.HoldersFilters{Document: "123"},
+		})
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		assertExactQuery(t, q, map[string]string{
+			"limit": "2", "cursor": "seed-cursor", "sort_order": "asc", "document": "123",
+		})
+	})
+
+	t.Run("page-negativo-recusado-antes-do-envio", func(t *testing.T) {
+		before := requests
+
+		_, err := facade.List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{Page: -1})
+		if !sdkerrors.IsValidationError(err) {
+			t.Fatalf("List with Page -1: err = %v, want a validation error", err)
+		}
+
+		if requests != before {
+			t.Fatalf("server requests = %d, want %d (a negative page must not reach the wire)", requests, before)
+		}
+	})
 }
 
 // TestHoldersFacade_CRUD round-trips Create/Get/Update/Delete over the generated
@@ -398,14 +559,15 @@ func TestHoldersFacade_IteratorsRefuseIgnoredFilters(t *testing.T) {
 }
 
 // TestHoldersFacade_Filters asserts the filters the holders list honors keep
-// reaching the wire unchanged: native param slots (limit, sort_order, document,
-// external_id, include_deleted) and the editor-injected cursor. name and status
-// are never sent.
+// reaching the wire unchanged: native param slots (limit, page, sort_order,
+// document, external_id, include_deleted) and the editor-injected cursor. name
+// and status are never sent.
 func TestHoldersFacade_Filters(t *testing.T) {
 	srv, requests, lastQuery := countingListServer(t)
 
 	_, err := newTestHoldersFacade(t, srv).List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
 		CursorListOpts: models.CursorListOpts{Limit: 7, SortDirection: models.SortAscending, Cursor: "c-7"},
+		Page:           3,
 		Filters: models.HoldersFilters{
 			Document:       "123",
 			ExternalID:     "ext-1",
@@ -424,6 +586,7 @@ func TestHoldersFacade_Filters(t *testing.T) {
 
 	want := map[string]string{
 		"limit":           "7",
+		"page":            "3",
 		"sort_order":      "asc",
 		"document":        "123",
 		"external_id":     "ext-1",
@@ -561,16 +724,16 @@ func TestHoldersFacade_WriteReplaySafe(t *testing.T) {
 	}
 }
 
-// TestHoldersFacade_ListPagesContextCanceled covers the ctx.Err() escape hatch
-// (holders_facade.go ~L96-99): an already-cancelled context makes ListPages
-// yield context.Canceled and stop before touching the wire — no request reaches
-// the server.
+// TestHoldersFacade_ListPagesContextCanceled is
+// contexto-cancelado-encerra-sem-requisicao: an already-cancelled context makes
+// Pages (pageSeq) yield context.Canceled and stop before touching the wire — no
+// request reaches the server.
 func TestHoldersFacade_ListPagesContextCanceled(t *testing.T) {
 	var requests int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests++
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"items":[],"limit":1}`))
+		_, _ = w.Write([]byte(`{"items":[],"limit":1,"page":1}`))
 	}))
 	defer srv.Close()
 
@@ -597,19 +760,20 @@ func TestHoldersFacade_ListPagesContextCanceled(t *testing.T) {
 	}
 }
 
-// TestHoldersFacade_ListPagesConsumerStops covers the `if !yield(page,nil)
-// { return }` branch (holders_facade.go ~L107): a consumer that returns false
-// after the first page must stop the iterator immediately. The first page
-// carries a next_cursor, so a regression ignoring yield's return would fetch a
-// second page — asserted absent by counting server requests.
+// TestHoldersFacade_ListPagesConsumerStops is
+// consumidor-que-para-nao-gera-requisicao-extra: a consumer that returns false
+// after the first page must stop the iterator immediately. The first page is
+// full (as many items as the limit, with a page number), so a regression
+// ignoring yield's return would fetch page 2 — asserted absent by counting
+// server requests.
 func TestHoldersFacade_ListPagesConsumerStops(t *testing.T) {
 	var requests int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests++
 		w.Header().Set("Content-Type", "application/json")
-		// Non-empty next_cursor: the iterator would fetch again if the consumer
-		// did not stop it.
-		_, _ = w.Write([]byte(`{"items":[{"id":"33333333-3333-3333-3333-333333333333","name":"Alice"}],"limit":1,"next_cursor":"c2"}`))
+		// A full page by page number: the iterator would fetch page 2 if the
+		// consumer did not stop it.
+		_, _ = w.Write([]byte(`{"items":[{"id":"33333333-3333-3333-3333-333333333333","name":"Alice"}],"limit":1,"page":1}`))
 	}))
 	defer srv.Close()
 
@@ -632,6 +796,85 @@ func TestHoldersFacade_ListPagesConsumerStops(t *testing.T) {
 	}
 	if requests != 1 {
 		t.Fatalf("server requests = %d, want exactly 1 (consumer stop must not leak a second fetch)", requests)
+	}
+}
+
+// TestHoldersFacade_AllErrorOnSecondPage is erro-no-meio-da-iteracao-encerra:
+// the server answers page 1 and fails page 2. All yields the page-1 holders,
+// then the error List itself returns for that page (same category and status),
+// and stops without a third request.
+func TestHoldersFacade_AllErrorOnSecondPage(t *testing.T) {
+	var queries []url.Values
+
+	pages := pageNumberHandler(t, &queries, holdersPage1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			queries = append(queries, r.URL.Query())
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"code":"LEDGER-0046","title":"Internal Server Error","status":500}`))
+
+			return
+		}
+
+		pages.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	facade := newTestHoldersFacade(t, srv)
+	opts := models.HoldersListOpts{CursorListOpts: models.CursorListOpts{Limit: 2}}
+
+	var (
+		names   []string
+		iterErr error
+	)
+
+	for h, err := range facade.All(context.Background(), holdersFacadeOrgID, opts) {
+		if err != nil {
+			iterErr = err
+			continue
+		}
+
+		if h.Name == nil {
+			t.Fatalf("holder without name: %+v", h)
+		}
+
+		names = append(names, *h.Name)
+	}
+
+	if !reflect.DeepEqual(names, []string{"Alice", "Bob"}) {
+		t.Fatalf("items before the error = %v, want [Alice Bob]", names)
+	}
+
+	if len(queries) != 2 {
+		t.Fatalf("requests = %d, want exactly 2 (no request after the error)", len(queries))
+	}
+
+	opts.Page = 2
+
+	_, listErr := facade.List(context.Background(), holdersFacadeOrgID, opts)
+
+	assertSameListError(t, iterErr, listErr)
+}
+
+// assertSameListError checks an iterator surfaced the error List itself
+// returns for the failing page, unaltered: an SDK error with the same category,
+// status and message.
+func assertSameListError(t *testing.T, iterErr, listErr error) {
+	t.Helper()
+
+	var gotErr, wantErr *sdkerrors.Error
+	if !errors.As(iterErr, &gotErr) || !errors.As(listErr, &wantErr) {
+		t.Fatalf("iterator err = %v (%T), List err = %v (%T), want both *errors.Error", iterErr, iterErr, listErr, listErr)
+	}
+
+	if gotErr.Category != wantErr.Category || sdkerrors.GetErrorStatusCode(iterErr) != sdkerrors.GetErrorStatusCode(listErr) {
+		t.Fatalf("iterator err = %s/%d, want List's %s/%d", gotErr.Category, sdkerrors.GetErrorStatusCode(iterErr),
+			wantErr.Category, sdkerrors.GetErrorStatusCode(listErr))
+	}
+
+	if iterErr.Error() != listErr.Error() {
+		t.Fatalf("iterator err = %q, want List's %q unaltered", iterErr.Error(), listErr.Error())
 	}
 }
 
