@@ -677,6 +677,38 @@ func TestHoldersInstrumentsListOpts_ToQueryParamsPage(t *testing.T) {
 	})
 }
 
+// TestAccountTypesListOpts_Cursor pins the Cursor field account types gained:
+// the server paginates the route by cursor. Validate accepts any cursor (it is
+// an opaque server token), ToQueryParams emits it only when set, and with
+// Cursor unset the map is exactly the one rendered before the field existed
+// (page included, as before).
+func TestAccountTypesListOpts_Cursor(t *testing.T) {
+	base := PageListOpts{Limit: 2, Page: 2, SortDirection: SortAscending}
+	filters := AccountTypesFilters{Name: "Deposit", KeyValue: "deposit", IncludeDeleted: true}
+	unchanged := map[string]string{
+		"limit": "2", "page": "2", "sort_order": "asc",
+		"name": "Deposit", "key_value": "deposit", "include_deleted": "true",
+	}
+
+	t.Run("Validate accepts a cursor", func(t *testing.T) {
+		require.NoError(t, AccountTypesListOpts{PageListOpts: base, Cursor: "eyJpZCI6IngifQ=="}.Validate())
+		require.NoError(t, AccountTypesListOpts{Cursor: ""}.Validate())
+	})
+
+	t.Run("Cursor unset renders the pre-existing map", func(t *testing.T) {
+		assert.Equal(t, unchanged, AccountTypesListOpts{PageListOpts: base, Filters: filters}.ToQueryParams())
+	})
+
+	t.Run("Cursor set adds cursor", func(t *testing.T) {
+		want := map[string]string{"cursor": "c-1"}
+		for k, v := range unchanged {
+			want[k] = v
+		}
+
+		assert.Equal(t, want, AccountTypesListOpts{PageListOpts: base, Cursor: "c-1", Filters: filters}.ToQueryParams())
+	})
+}
+
 // TestTypedListOpts_ToQueryParams_FilterEncoding pins the wire encoding
 // of every typed ListOpts' Filter sub-struct. Each entity's filters are
 // per-endpoint (replaces v2's mega-struct ListOptions per audit finding
