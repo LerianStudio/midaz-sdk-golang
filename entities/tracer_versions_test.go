@@ -72,6 +72,39 @@ func TestPublish_SendsOnceAndNeverWithIdempotencyKey(t *testing.T) {
 	assert.Empty(t, key)
 }
 
+// An edit built on a version is sent once: the resend of one that already landed
+// would answer 0603 for a write that happened. An edit without one still retries.
+func TestUpdate_DraftVersionSendsOnceWithoutIdempotencyKey(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		draftVersion int64
+		wantCalls    int
+		wantKey      bool
+	}{
+		{"with draft version", 4, 1, false},
+		{"without draft version", 0, 1 + tracerTestRetries, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls int
+			var key string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				key = r.Header.Get("X-Idempotency")
+				w.WriteHeader(http.StatusBadGateway)
+			}))
+			t.Cleanup(srv.Close)
+
+			in := models.NewUpdateRuleInput().WithExpression("true")
+			in.DraftVersion = tt.draftVersion
+
+			_, err := newRulesFacade(newRetryingTestTracerClient(t, srv), true).Update(context.Background(), ruleID, in)
+			require.Error(t, err)
+			assert.Equal(t, tt.wantCalls, calls)
+			assert.Equal(t, tt.wantKey, key != "")
+		})
+	}
+}
+
 func TestRulesFacade_PublishConflict(t *testing.T) {
 	var seen seenRequest
 	f := newTestRulesFacade(t, versionServer(t, &seen, http.StatusConflict,

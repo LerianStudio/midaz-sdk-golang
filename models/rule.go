@@ -188,8 +188,13 @@ type UpdateRuleInput struct {
 	Draft bool `json:"-"`
 
 	// DraftVersion is the version the edit was built on: the pending draft, else
-	// the current version. Another one answers 409 (0603) and writes nothing.
-	// Zero builds on whatever is pending.
+	// the current version (Midaz 4.7.0 and later). When a change of expression, action or scopes
+	// would build on another one, the server answers 409 (0603) and writes
+	// nothing. Name and description are not versioned and change whatever this
+	// says, and a Tracer without the check (older than 4.7.0, including its
+	// release candidates up to rc.3) ignores it and applies the edit. An edit that
+	// carries it is sent once, never resent by the retry layer. Zero builds on
+	// whatever is pending.
 	DraftVersion int64 `json:"-"`
 }
 

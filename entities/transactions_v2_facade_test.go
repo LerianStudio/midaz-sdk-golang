@@ -262,6 +262,7 @@ func TestTransactionsV2Facade_CommitAndRevertStayBodiless(t *testing.T) {
 func TestTransactionsV2Facade_RevertWithDescription(t *testing.T) {
 	for _, tt := range []struct{ description, wantBody string }{
 		{"Estorno", `{"description":"Estorno"}`},
+		{"", ""},
 	} {
 		var body []byte
 

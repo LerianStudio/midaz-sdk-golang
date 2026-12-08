@@ -105,11 +105,12 @@ var unstampedWrites = map[string]string{
 // from one of these would otherwise silently unstamp every write that uses it.
 var (
 	idempotencyHelpers = map[string]bool{
-		"idempotencyEditors":       true,
-		"idempotencyEditorsTracer": true,
-		"actionIdempotencyEditors": true,
-		"applyIdempotency":         true,
-		"resolveIdempotency":       true,
+		"idempotencyEditors":           true,
+		"idempotencyEditorsTracer":     true,
+		"idempotencyEditorsTracerEdit": true,
+		"actionIdempotencyEditors":     true,
+		"applyIdempotency":             true,
+		"resolveIdempotency":           true,
 	}
 
 	stampPreparers = map[string]bool{

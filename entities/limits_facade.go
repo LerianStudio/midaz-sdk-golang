@@ -81,7 +81,7 @@ func (f *limitsFacade) Update(ctx context.Context, id string, input *models.Upda
 	}
 
 	return writeJSON[models.Limit](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.UpdateLimitWithBody(ctx, id, &gentracer.UpdateLimitParams{Draft: draftQuery(input.Draft), DraftVersion: editBaseQuery(input.DraftVersion)}, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.UpdateLimitWithBody(ctx, id, &gentracer.UpdateLimitParams{Draft: draftQuery(input.Draft), DraftVersion: editBaseQuery(input.DraftVersion)}, jsonContentType, body, idempotencyEditorsTracerEdit(ctx, f.enableIdempotency, input.DraftVersion)...))
 	})
 }
 

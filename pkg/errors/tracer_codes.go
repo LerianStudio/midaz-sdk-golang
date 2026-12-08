@@ -180,7 +180,7 @@ func IsDraftVersionMismatch(err error) bool {
 }
 
 // IsWriteOutcomeUnknown reports whether err carries the server's 0605 code
-// (HTTP 409). The SDK never resends it: check the resource first.
+// (HTTP 409). The default retry policy never resends it: check the resource first.
 func IsWriteOutcomeUnknown(err error) bool {
 	return apiCodeOf(err) == APICodeWriteOutcomeUnknown
 }
