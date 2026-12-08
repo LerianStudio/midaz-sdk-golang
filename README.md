@@ -420,6 +420,20 @@ for instrument, err := range c.V2.Instruments.ListAll(ctx, orgID, holderID, opts
   them before the request with a validation error (`errors.IsValidationError`).
 - An unset filter is not sent; all set filters travel together and on every
   page of `ListAll` / `ListPages`.
+- `Type` is not a filter: the ledger does not apply it and would return every
+  instrument, so the SDK refuses a set `Filters.Type` before the request with a
+  validation error (`errors.IsValidationError`). Narrow by `Document` or the six
+  filters above, or filter client-side on the returned `Type`.
+
+The holders list of an organization (`c.V2.Holders`) narrows by two fields on
+`models.HoldersFilters`:
+
+- `Document` and `ExternalID` are sent as `document` and `external_id`;
+  `IncludeDeleted` adds soft-deleted holders.
+- Name and status are not filters: the ledger ignores both and would return
+  every holder, so the SDK refuses a set `Filters.Name` or `Filters.Status`
+  before the request with a validation error (`errors.IsValidationError`), on
+  `All` and `Pages` too.
 
 ### Idempotency
 

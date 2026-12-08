@@ -153,8 +153,14 @@ it was issued with (another key is refused with `0082`); see
 exactly against the stored value; the SDK sends them as written.
 `RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or
 `RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`); any other value, a lowercase
-one included, is refused before the request; see
-[the public API map](./mapping/external_apis.md#instruments).
+one included, is refused before the request. `Filters.Type` is not a filter:
+the ledger does not apply it, so a set value is refused before the request too;
+see [the public API map](./mapping/external_apis.md#instruments).
+
+`V2.Holders.List` (and its iterators) narrows by `Filters.Document` and
+`Filters.ExternalID`. It does not narrow by name or status: the ledger ignores
+both, so a set `Filters.Name` or `Filters.Status` is refused before the
+request; see [the public API map](./mapping/external_apis.md#holders).
 
 `c.V1` only, because `/v2` dropped them:
 
