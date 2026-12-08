@@ -318,7 +318,7 @@ func TestFacadeTransportError_ResponseShapes(t *testing.T) {
 			return err
 		}},
 		{"tracer rules publish", "Rules.Publish", func(p *PlaneClients) error {
-			_, err := newRulesFacade(p.Tracer, true).Publish(ctx, itemID, nil)
+			_, err := newRulesFacade(p.Tracer, true).Publish(ctx, itemID, &models.PublishVersionOpts{DraftVersion: 1})
 			return err
 		}},
 		{"tracer limits versions", "Limits.ListVersions", func(p *PlaneClients) error {

@@ -105,7 +105,7 @@ func (f *portfoliosFacade) Create(ctx context.Context, orgID, ledgerID string, i
 	}
 
 	return writeJSON[models.Portfolio](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreatePortfolioWithBody(ctx, orgID, ledgerID, jsonContentType, body,
+		return readRawResponse(f.ledger.CreatePortfolioWithBody(ctx, orgID, ledgerID, nil, jsonContentType, body,
 			idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }

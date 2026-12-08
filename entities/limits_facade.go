@@ -47,7 +47,7 @@ func (f *limitsFacade) Create(ctx context.Context, input *models.CreateLimitInpu
 	}
 
 	return writeJSON[models.Limit](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.CreateLimitWithBody(ctx, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.CreateLimitWithBody(ctx, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 
@@ -81,7 +81,7 @@ func (f *limitsFacade) Update(ctx context.Context, id string, input *models.Upda
 	}
 
 	return writeJSON[models.Limit](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.UpdateLimitWithBody(ctx, id, &gentracer.UpdateLimitParams{Draft: draftQuery(input.Draft)}, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.UpdateLimitWithBody(ctx, id, &gentracer.UpdateLimitParams{Draft: draftQuery(input.Draft), DraftVersion: editBaseQuery(input.DraftVersion)}, jsonContentType, body, idempotencyEditorsTracerEdit(ctx, f.enableIdempotency, input.DraftVersion)...))
 	})
 }
 
@@ -95,7 +95,12 @@ func (f *limitsFacade) Publish(ctx context.Context, id string, opts *models.Publ
 		return nil, err
 	}
 
-	params := &gentracer.PublishLimitVersionParams{DraftVersion: draftVersionQuery(opts)}
+	draftVersion, err := publishDraftVersion(operation, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	params := &gentracer.PublishLimitVersionParams{DraftVersion: draftVersion}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
 	resp, err := f.tracer.PublishLimitVersion(ctx, id, params)

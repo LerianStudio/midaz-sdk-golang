@@ -122,7 +122,7 @@ func (f *feePackagesFacade) Create(ctx context.Context, orgID, ledgerID string, 
 	}
 
 	return writeJSON[models.FeePackage](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreatePackageV2WithBody(ctx, orgID, ledgerID, jsonContentType, body, idempotencyEditors(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.ledger.CreatePackageV2WithBody(ctx, orgID, ledgerID, nil, jsonContentType, body, idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }
 

@@ -131,6 +131,7 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"draft-version-pending", sdkerrors.APICodeDraftVersionPending, srvconst.ErrDraftVersionPending},
 		{"draft-version-mismatch", sdkerrors.APICodeDraftVersionMismatch, srvconst.ErrDraftVersionMismatch},
 		{"policy-not-found", sdkerrors.APICodePolicyNotFound, srvconst.ErrPolicyNotFound},
+		{"write-outcome-unknown", sdkerrors.APICodeWriteOutcomeUnknown, srvconst.ErrWriteOutcomeUnknown},
 	}
 
 	for _, c := range cases {

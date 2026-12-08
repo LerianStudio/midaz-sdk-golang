@@ -37,7 +37,7 @@ func (f *policiesFacade) Create(ctx context.Context, input *models.CreatePolicyI
 	}
 
 	return writeJSON[models.Policy](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.CreatePolicyWithBody(ctx, jsonContentType, body))
+		return readRawResponse(f.tracer.CreatePolicyWithBody(ctx, nil, jsonContentType, body))
 	})
 }
 
@@ -151,7 +151,7 @@ func (f *policiesFacade) Publish(ctx context.Context, id string) (*models.Policy
 	}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.tracer.PublishPolicy(ctx, id)
+	resp, err := f.tracer.PublishPolicy(ctx, id, nil)
 
 	return readOne[models.PolicyRevision](operation, resp, err)
 }
@@ -166,7 +166,7 @@ func (f *policiesFacade) Revert(ctx context.Context, id string, revision int64) 
 	}
 
 	return writeJSON[models.PolicyRevision](ctx, operation, gentracer.RevertPolicyRequest{Revision: revision}, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.RevertPolicyWithBody(ctx, id, jsonContentType, body))
+		return readRawResponse(f.tracer.RevertPolicyWithBody(ctx, id, nil, jsonContentType, body))
 	})
 }
 

@@ -250,7 +250,7 @@ func (f *accountsV2Facade) CreateBlockExceptions(ctx context.Context, orgID, led
 	}
 
 	return writeJSON[models.AccountBlockExceptions](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateAccountBlockExceptionsV2WithBody(ctx, orgID, ledgerID, jsonContentType, body))
+		return readRawResponse(f.ledger.CreateAccountBlockExceptionsV2WithBody(ctx, orgID, ledgerID, nil, jsonContentType, body))
 	})
 }
 

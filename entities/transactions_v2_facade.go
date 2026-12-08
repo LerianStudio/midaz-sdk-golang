@@ -4,7 +4,9 @@
 package entities
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"iter"
@@ -782,14 +784,33 @@ func (f *transactionsV2Facade) Commit(ctx context.Context, orgID, ledgerID, tran
 // and never mutates the original. On a member of a cross-ledger group the whole
 // group reverts, and Revert returns the reversal of the addressed member.
 func (f *transactionsV2Facade) Revert(ctx context.Context, orgID, ledgerID, transactionID string) (*models.TransactionV2, error) {
-	const operation = "V2.Transactions.Revert"
+	return f.revert(ctx, "V2.Transactions.Revert", orgID, ledgerID, transactionID, "")
+}
 
+// RevertWithDescription is Revert with a description for the reverse
+// transaction (Midaz 4.7.0 and later); an empty one keeps the original's.
+func (f *transactionsV2Facade) RevertWithDescription(ctx context.Context, orgID, ledgerID, transactionID, description string) (*models.TransactionV2, error) {
+	return f.revert(ctx, "V2.Transactions.RevertWithDescription", orgID, ledgerID, transactionID, description)
+}
+
+func (f *transactionsV2Facade) revert(ctx context.Context, operation, orgID, ledgerID, transactionID, description string) (*models.TransactionV2, error) {
 	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "transactionID", transactionID); err != nil {
 		return nil, err
 	}
 
+	var body io.Reader
+
+	if description != "" {
+		raw, err := json.Marshal(genledger.RevertV2Request{Description: &description})
+		if err != nil {
+			return nil, errors.NewInternalError(operation, err)
+		}
+
+		body = bytes.NewReader(raw)
+	}
+
 	//nolint:bodyclose // readLifecycleV2 drains and closes the body via readRawResponse.
-	resp, err := f.ledger.RevertTransactionV2WithBody(ctx, orgID, ledgerID, transactionID, jsonContentType, nil, actionIdempotencyEditors(ctx)...)
+	resp, err := f.ledger.RevertTransactionV2WithBody(ctx, orgID, ledgerID, transactionID, jsonContentType, body, actionIdempotencyEditors(ctx)...)
 
 	return readLifecycleV2(operation, resp, err, func(tx *models.TransactionV2) bool {
 		return strings.EqualFold(tx.ParentTransactionID, transactionID)
