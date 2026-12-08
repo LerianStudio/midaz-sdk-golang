@@ -3,14 +3,21 @@
 
 package models
 
-import "strconv"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+)
 
 // HoldersListOpts is the typed options struct for the holder list surface:
 // V2.Holders.List and the All / Pages iterators.
 //
 // Embeds CursorListOpts for the shared limit/sort fields; attaches a
-// HoldersFilters sub-struct carrying only the filter fields the holders
-// endpoint actually honors.
+// HoldersFilters sub-struct carrying the holders endpoint's filter fields.
+// Name and Status are deprecated: the endpoint does not apply them, so
+// Validate refuses a set value.
 //
 // HoldersListOpts is a value type. Concurrent-safe by construction —
 // the entity layer never mutates a caller's opts.
@@ -33,18 +40,28 @@ type HoldersListOpts struct {
 	Filters HoldersFilters
 }
 
-// HoldersFilters is the typed filter set for the holders endpoint.
-// Only fields the endpoint actually honors are exposed (replaces the
-// v2 mega-struct ListOptions with its 30+ fluent setters that mostly
-// no-op'd on this endpoint — audit finding 5.12).
+// HoldersFilters is the typed filter set for the holders endpoint
+// (replaces the v2 mega-struct ListOptions with its 30+ fluent setters
+// that mostly no-op'd on this endpoint — audit finding 5.12). Document and
+// ExternalID narrow the result; IncludeDeleted widens it to soft-deleted
+// holders. Name and Status stay declared for compatibility only and are
+// refused by Validate.
 type HoldersFilters struct {
-	// Name narrows by holder name (substring match per API).
+	// Name was meant to narrow by holder name.
+	//
+	// Deprecated: Midaz does not apply this filter on the holders list, so it
+	// adds no narrowing. HoldersListOpts.Validate refuses a set value; clear it
+	// and keep Document or ExternalID, or filter client-side.
 	Name string
 
 	// Document narrows by holder document (CPF/CNPJ).
 	Document string
 
-	// Status narrows by holder status.
+	// Status was meant to narrow by holder status.
+	//
+	// Deprecated: Midaz does not apply this filter on the holders list, so it
+	// adds no narrowing. HoldersListOpts.Validate refuses a set value; clear it
+	// and keep Document or ExternalID, or filter client-side.
 	Status string
 
 	// ExternalID narrows by external system identifier.
@@ -58,6 +75,11 @@ type HoldersFilters struct {
 // direction), rejects a negative Page, and REJECTS any date filter: the
 // generated ListHoldersParams has no start_date/end_date slot, so a date would
 // validate then silently drop, returning the full unfiltered set.
+//
+// After those checks it REJECTS a set Filters.Name or Filters.Status: the ledger
+// ignores both, so they add no narrowing and the caller would read the result
+// as narrowed by them when it is not. Inputs that already failed the earlier
+// checks keep returning the same error.
 func (o HoldersListOpts) Validate() error {
 	const operation = "HoldersListOpts.Validate"
 
@@ -65,10 +87,49 @@ func (o HoldersListOpts) Validate() error {
 		return err
 	}
 
-	return validatePageNonNegative(operation, o.Page)
+	if err := validatePageNonNegative(operation, o.Page); err != nil {
+		return err
+	}
+
+	return refuseIgnoredHolderFilters(operation, o.Filters)
+}
+
+// refuseIgnoredHolderFilters rejects the HoldersFilters fields the holders list
+// does not apply, naming every one the caller set so a caller with both set
+// fixes both at once.
+func refuseIgnoredHolderFilters(operation string, filters HoldersFilters) error {
+	ignored := []struct {
+		field string
+		value string
+	}{
+		{"Filters.Name", filters.Name},
+		{"Filters.Status", filters.Status},
+	}
+
+	var named []string
+
+	for _, f := range ignored {
+		// Deliberately NOT TrimSpace: a value that is only whitespace is still a
+		// value the caller SET, and the ledger would ignore it like any other.
+		if f.value != "" {
+			named = append(named, f.field)
+		}
+	}
+
+	if len(named) == 0 {
+		return nil
+	}
+
+	return errors.NewValidationError(operation, fmt.Sprintf(
+		"the holders list does not narrow by %s; the ledger ignores name and status filters, so "+
+			"they add no narrowing. Clear them and keep the filters the list applies "+
+			"(Filters.Document, Filters.ExternalID), or filter client-side",
+		strings.Join(named, ", ")), nil)
 }
 
 // ToQueryParams renders an HoldersListOpts into the wire query map.
+// Filters.Name and Filters.Status are never rendered: the endpoint does not
+// apply them and Validate refuses a set value.
 //
 // Exported because the entity layer in package entities calls it.
 // Treat as an internal contract; not part of the user-facing API.
@@ -79,16 +140,8 @@ func (o HoldersListOpts) ToQueryParams() map[string]string {
 		params[QueryParamPage] = strconv.Itoa(o.Page)
 	}
 
-	if o.Filters.Name != "" {
-		params["name"] = o.Filters.Name
-	}
-
 	if o.Filters.Document != "" {
 		params["document"] = o.Filters.Document
-	}
-
-	if o.Filters.Status != "" {
-		params["status"] = o.Filters.Status
 	}
 
 	if o.Filters.ExternalID != "" {

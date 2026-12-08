@@ -412,7 +412,8 @@ func (input *UpdateInstrumentInput) validateNullFields(errs *validation.FieldErr
 // InstrumentsListOpts is the typed options struct for listing instruments and
 // its All/Pages iterators. Mirrors HoldersListOpts: embeds CursorListOpts for
 // the shared limit/sort fields and attaches an InstrumentFilters sub-struct
-// with only the filters the endpoint honors.
+// carrying the endpoint's filter fields. Type is deprecated: the endpoint does
+// not apply it, so Validate refuses a set value.
 //
 // InstrumentsListOpts is a value type. Concurrent-safe by construction — the
 // entity layer never mutates a caller's opts.
@@ -436,8 +437,16 @@ type InstrumentsListOpts struct {
 }
 
 // InstrumentFilters is the typed filter set for the instruments endpoint.
+// Document and the banking details, regulatory and related party filters narrow
+// the result; IncludeDeleted widens it to soft-deleted instruments. Type stays
+// declared for compatibility only and is refused by Validate.
 type InstrumentFilters struct {
-	// Type narrows by instrument type.
+	// Type was meant to narrow by instrument type.
+	//
+	// Deprecated: Midaz does not apply this filter on the instruments list, so it
+	// adds no narrowing. InstrumentsListOpts.Validate refuses a set value; clear it
+	// and keep Document or the banking details, regulatory and related party
+	// filters, or filter client-side on the returned Type.
 	Type string
 
 	// Document narrows by instrument document.
@@ -487,8 +496,13 @@ type InstrumentFilters struct {
 // generated ListInstrumentsParams has no start_date/end_date slot, so a date
 // would validate then silently drop, returning the full unfiltered set. It
 // also refuses a Filters.RelatedPartyRole
-// that is not exactly one of the three known roles. The other filters are free
-// text and pass through unchanged.
+// that is not exactly one of the three known roles.
+//
+// After those checks it REJECTS a set Filters.Type: the ledger ignores it, so it
+// adds no narrowing and the caller would read the result as narrowed by type
+// when it is not. Inputs that already failed the earlier checks keep
+// returning the same error. The other filters are free text and pass through
+// unchanged.
 func (o InstrumentsListOpts) Validate() error {
 	const operation = "InstrumentsListOpts.Validate"
 
@@ -500,7 +514,28 @@ func (o InstrumentsListOpts) Validate() error {
 		return err
 	}
 
-	return validateRelatedPartyRoleFilter(operation, o.Filters.RelatedPartyRole)
+	if err := validateRelatedPartyRoleFilter(operation, o.Filters.RelatedPartyRole); err != nil {
+		return err
+	}
+
+	return refuseIgnoredInstrumentTypeFilter(operation, o.Filters.Type)
+}
+
+// refuseIgnoredInstrumentTypeFilter rejects a set Filters.Type, which the
+// instruments list does not apply. Deliberately NOT TrimSpace: a value that is
+// only whitespace is still a value the caller SET, and the ledger would ignore
+// it like any other.
+func refuseIgnoredInstrumentTypeFilter(operation, instrumentType string) error {
+	if instrumentType == "" {
+		return nil
+	}
+
+	return sdkerrors.NewValidationError(operation,
+		"the instruments list does not narrow by Filters.Type; the ledger ignores it, so it adds "+
+			"no narrowing. Clear it and keep the filters the list applies (Filters.Document, the "+
+			"banking details, regulatory and related party filters), or filter client-side on the "+
+			"returned Type",
+		nil)
 }
 
 // validateRelatedPartyRoleFilter refuses a role filter that is not exactly one
@@ -519,6 +554,8 @@ func validateRelatedPartyRoleFilter(operation, role string) error {
 }
 
 // ToQueryParams renders an InstrumentsListOpts into the wire query map.
+// Filters.Type is never rendered: the endpoint does not apply it and Validate
+// refuses a set value.
 //
 // Exported because the entity layer in package entities calls it. Treat as an
 // internal contract; not part of the user-facing API.
@@ -527,10 +564,6 @@ func (o InstrumentsListOpts) ToQueryParams() map[string]string {
 
 	if o.Page > 0 {
 		params[QueryParamPage] = strconv.Itoa(o.Page)
-	}
-
-	if o.Filters.Type != "" {
-		params["type"] = o.Filters.Type
 	}
 
 	if o.Filters.Document != "" {

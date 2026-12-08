@@ -31,8 +31,9 @@ import (
 // does not use it on this route; the caller's opts are never mutated.
 //
 // The generated ListHoldersV2Params exposes slots for limit/page/sort_order/
-// include_deleted/external_id/document. The name and status filters have no
-// slot, so the facade injects each as a query param via a request editor.
+// include_deleted/external_id/document. Filters.Name and Filters.Status are not
+// sent at all: the ledger ignores them, and HoldersListOpts.Validate refuses a
+// set value before any request.
 //
 // Auto-idempotency IS wired: each write threads idempotencyEditors(ctx,
 // f.enableIdempotency), which stamps X-Idempotency (and X-TTL when set) on the
@@ -171,9 +172,8 @@ func (f *holdersFacade) Delete(ctx context.Context, orgID, id string) error {
 }
 
 // listHoldersParams renders the fields that have a slot in the generated
-// ListHoldersV2Params, page included (sent only when Page > 0). The cursor and
-// the name/status filters have no slot and are carried by listHoldersReqEditors
-// instead.
+// ListHoldersV2Params, page included (sent only when Page > 0). The cursor has
+// no slot and is carried by listHoldersReqEditors instead.
 func listHoldersParams(opts models.HoldersListOpts) *genledger.ListHoldersV2Params {
 	params := &genledger.ListHoldersV2Params{}
 
@@ -205,28 +205,21 @@ func listHoldersParams(opts models.HoldersListOpts) *genledger.ListHoldersV2Para
 }
 
 // listHoldersReqEditors carries opts.Cursor (sent as before, though the server
-// paginates this route by page and does not use it) and the name/status
-// filters — none of which the generated ListHoldersV2Params has a slot for. The
-// ledger OAS omits cursor, name, and status from the holders list endpoint, so
-// the SDK injects each as a query param rather than dropping it silently. Dates
-// are intentionally NOT emitted: the endpoint declares no start_date/end_date
-// and there is no evidence the server honors them, so HoldersListOpts.Validate
-// (ValidateCursorListOptsNoDates) rejects a set date rather than sending a
-// silently-ignored filter. Returns nil when none is set so the common path adds
-// zero overhead.
+// paginates this route by page and does not use it), which the generated
+// ListHoldersV2Params has no slot for: the ledger OAS omits cursor from the
+// holders list endpoint, so the SDK injects it as a query param rather than
+// dropping it silently. Dates are intentionally NOT emitted: the endpoint
+// declares no start_date/end_date and there is no evidence the server honors
+// them, so HoldersListOpts.Validate (ValidateCursorListOptsNoDates) rejects a set
+// date rather than sending a silently-ignored filter. Filters.Name and
+// Filters.Status are not emitted either: the ledger does not apply them, and
+// HoldersListOpts.Validate refuses a set value before any request. Returns nil
+// when no cursor is set so the common path adds zero overhead.
 func listHoldersReqEditors(opts models.HoldersListOpts) []genledger.RequestEditorFn {
 	var editors []genledger.RequestEditorFn
 
 	if opts.Cursor != "" {
 		editors = append(editors, setQueryParam("cursor", opts.Cursor))
-	}
-
-	if opts.Filters.Name != "" {
-		editors = append(editors, setQueryParam("name", opts.Filters.Name))
-	}
-
-	if opts.Filters.Status != "" {
-		editors = append(editors, setQueryParam("status", opts.Filters.Status))
 	}
 
 	return editors
