@@ -278,10 +278,11 @@ func TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup(t *testing.T) {
 	}
 
 	tests := []struct {
-		name   string
-		call   func(*transactionsV2Facade) (*models.TransactionV2, error)
-		body   string
-		wantID string // "" means a decode error naming the group
+		name      string
+		call      func(*transactionsV2Facade) (*models.TransactionV2, error)
+		body      string
+		wantID    string // "" means a decode error naming the group
+		wantOrder int    // the order the server numbered the returned member with
 	}{
 		{
 			name: "commit returns the committed member",
@@ -289,7 +290,8 @@ func TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup(t *testing.T) {
 			body: `{"groupId":"` + groupID + `","transactions":[` +
 				`{"id":"` + otherID + `","status":{"code":"APPROVED"},"order":1},` +
 				`{"id":"` + txID + `","status":{"code":"APPROVED"},"order":2}]}`,
-			wantID: txID,
+			wantID:    txID,
+			wantOrder: 2,
 		},
 		{
 			name: "cancel returns the cancelled member",
@@ -297,7 +299,8 @@ func TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup(t *testing.T) {
 			body: `{"groupId":"` + groupID + `","transactions":[` +
 				`{"id":"` + otherID + `","status":{"code":"CANCELED"},"order":1},` +
 				`{"id":"` + txID + `","status":{"code":"CANCELED"},"order":2}]}`,
-			wantID: txID,
+			wantID:    txID,
+			wantOrder: 2,
 		},
 		{
 			name: "cancel group without the addressed member",
@@ -310,7 +313,8 @@ func TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup(t *testing.T) {
 			body: `{"groupId":"` + groupID + `","revertedGroupId":"` + otherID + `","transactions":[` +
 				`{"id":"rev-other","parentTransactionId":"` + otherID + `","status":{"code":"APPROVED"},"order":1},` +
 				`{"id":"rev-addressed","parentTransactionId":"` + txID + `","status":{"code":"APPROVED"},"order":2}]}`,
-			wantID: "rev-addressed",
+			wantID:    "rev-addressed",
+			wantOrder: 2,
 		},
 		{
 			name: "commit group without the addressed member",
@@ -347,10 +351,22 @@ func TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 
-			if tx.ID != tt.wantID {
-				t.Fatalf("returned transaction %q, want %q", tx.ID, tt.wantID)
-			}
+			assertReturnedMember(t, tx, tt.wantID, tt.wantOrder)
 		})
+	}
+}
+
+// assertReturnedMember checks that a grouped lifecycle answer returned the
+// addressed member with the order the server numbered it with.
+func assertReturnedMember(t *testing.T, tx *models.TransactionV2, wantID string, wantOrder int) {
+	t.Helper()
+
+	if tx.ID != wantID {
+		t.Fatalf("returned transaction %q, want %q", tx.ID, wantID)
+	}
+
+	if tx.Order != wantOrder {
+		t.Fatalf("returned transaction order = %d, want the served %d", tx.Order, wantOrder)
 	}
 }
 
@@ -749,6 +765,20 @@ func TestTransactionsV2Facade_CreateBatch_PostsOneOrderedRequestUnderOneKey(t *t
 	if len(got) != 2 || got[0].ID != "tx-direct" || got[1].ID != "tx-hold" || got[1].Status.Code != "PENDING" {
 		t.Fatalf("decoded = %+v, want tx-direct then tx-hold in order", got)
 	}
+
+	assertBatchOrders(t, got, 1, 2)
+}
+
+// assertBatchOrders checks that each transaction of a batch decoded its served
+// order and no group.
+func assertBatchOrders(t *testing.T, got []*models.TransactionV2, wantOrders ...int) {
+	t.Helper()
+
+	for i, wantOrder := range wantOrders {
+		if got[i].Order != wantOrder || got[i].GroupID != "" {
+			t.Fatalf("decoded[%d] order=%d groupId=%q, want the served order %d and no group", i, got[i].Order, got[i].GroupID, wantOrder)
+		}
+	}
 }
 
 // TestTransactionsV2Facade_CreateBatch_RefusesABadItemLocallyNamingIt pins that a
@@ -906,8 +936,8 @@ func TestTransactionsV2Facade_CreateCrossLedgerReturnsTheServedGroup(t *testing.
 			response: crossLedgerDirectGroupJSON,
 			groupID:  "01a2193f-9540-799f-8c22-3a988eef1aff",
 			want: []crossLedgerTransactionWant{
-				{id: "01a2193f-9542-7ebb-94b2-4193580ca9c3", ledgerID: crossLedgerLedgerA, status: "CREATED"},
-				{id: "01a2193f-9543-703d-8df0-70a1341b5fab", ledgerID: crossLedgerLedgerB, status: "CREATED"},
+				{id: "01a2193f-9542-7ebb-94b2-4193580ca9c3", ledgerID: crossLedgerLedgerA, status: "CREATED", order: 1},
+				{id: "01a2193f-9543-703d-8df0-70a1341b5fab", ledgerID: crossLedgerLedgerB, status: "CREATED", order: 2},
 			},
 		},
 		{
@@ -916,7 +946,7 @@ func TestTransactionsV2Facade_CreateCrossLedgerReturnsTheServedGroup(t *testing.
 			response: crossLedgerHoldGroupJSON,
 			groupID:  "01a2193f-95db-7225-ae05-ec34be8f8cec",
 			want: []crossLedgerTransactionWant{
-				{id: "01a2193f-95e3-7bd4-8e69-bfd96d929c35", ledgerID: crossLedgerLedgerA, status: "PENDING"},
+				{id: "01a2193f-95e3-7bd4-8e69-bfd96d929c35", ledgerID: crossLedgerLedgerA, status: "PENDING", order: 1},
 			},
 		},
 	}
@@ -944,10 +974,12 @@ func TestTransactionsV2Facade_CreateCrossLedgerReturnsTheServedGroup(t *testing.
 // decode to.
 type crossLedgerTransactionWant struct {
 	id, ledgerID, status string
+	order                int
 }
 
 // assertCrossLedgerGroup checks that group carries groupID and exactly the
-// wanted transactions, in the served order.
+// wanted transactions, in the served order, each with its served order and
+// the group's id.
 func assertCrossLedgerGroup(t *testing.T, group *models.CrossLedgerTransactionGroupV2, groupID string, want []crossLedgerTransactionWant) {
 	t.Helper()
 
@@ -964,6 +996,11 @@ func assertCrossLedgerGroup(t *testing.T, group *models.CrossLedgerTransactionGr
 		if tx.ID != w.id || tx.LedgerID != w.ledgerID || tx.Status.Code != w.status {
 			t.Fatalf("transactions[%d] = {%s %s %s}, want {%s %s %s} in served order",
 				i, tx.ID, tx.LedgerID, tx.Status.Code, w.id, w.ledgerID, w.status)
+		}
+
+		if tx.Order != w.order || tx.GroupID != groupID {
+			t.Fatalf("transactions[%d] order=%d groupId=%q, want order %d in group %q",
+				i, tx.Order, tx.GroupID, w.order, groupID)
 		}
 	}
 }
