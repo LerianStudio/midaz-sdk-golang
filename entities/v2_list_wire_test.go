@@ -616,10 +616,21 @@ func pageNumberServer(t *testing.T, limit int, pageItems ...string) (*httptest.S
 
 	var queries []url.Values
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		queries = append(queries, r.URL.Query())
-		if len(queries) > 4 {
-			t.Errorf("infinite loop: iterator did not terminate, queries=%v", queries)
+	srv := httptest.NewServer(pageNumberHandler(t, &queries, limit, pageItems...))
+	t.Cleanup(srv.Close)
+
+	return srv, &queries
+}
+
+// pageNumberHandler is the handler behind pageNumberServer, for tests that wrap
+// it to record more than the query.
+func pageNumberHandler(t *testing.T, queries *[]url.Values, limit int, pageItems ...string) http.Handler {
+	t.Helper()
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*queries = append(*queries, r.URL.Query())
+		if len(*queries) > 4 {
+			t.Errorf("infinite loop: iterator did not terminate, queries=%v", *queries)
 			http.Error(w, "too many requests", http.StatusInternalServerError)
 
 			return
@@ -643,11 +654,7 @@ func pageNumberServer(t *testing.T, limit int, pageItems ...string) (*httptest.S
 
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"items":` + items + `,"limit":` + strconv.Itoa(limit) + `,"page":` + strconv.Itoa(page) + `}`))
-	}))
-
-	t.Cleanup(srv.Close)
-
-	return srv, &queries
+	})
 }
 
 // assertEveryPageCarries checks a two-page walk: exactly two requests, each

@@ -619,16 +619,16 @@ func TestHoldersFacade_WriteReplaySafe(t *testing.T) {
 	}
 }
 
-// TestHoldersFacade_ListPagesContextCanceled covers the ctx.Err() escape hatch
-// (holders_facade.go ~L96-99): an already-cancelled context makes ListPages
-// yield context.Canceled and stop before touching the wire — no request reaches
-// the server.
+// TestHoldersFacade_ListPagesContextCanceled is
+// contexto-cancelado-encerra-sem-requisicao: an already-cancelled context makes
+// Pages (pageSeq) yield context.Canceled and stop before touching the wire — no
+// request reaches the server.
 func TestHoldersFacade_ListPagesContextCanceled(t *testing.T) {
 	var requests int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests++
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"items":[],"limit":1}`))
+		_, _ = w.Write([]byte(`{"items":[],"limit":1,"page":1}`))
 	}))
 	defer srv.Close()
 
@@ -655,19 +655,20 @@ func TestHoldersFacade_ListPagesContextCanceled(t *testing.T) {
 	}
 }
 
-// TestHoldersFacade_ListPagesConsumerStops covers the `if !yield(page,nil)
-// { return }` branch (holders_facade.go ~L107): a consumer that returns false
-// after the first page must stop the iterator immediately. The first page
-// carries a next_cursor, so a regression ignoring yield's return would fetch a
-// second page — asserted absent by counting server requests.
+// TestHoldersFacade_ListPagesConsumerStops is
+// consumidor-que-para-nao-gera-requisicao-extra: a consumer that returns false
+// after the first page must stop the iterator immediately. The first page is
+// full (as many items as the limit, with a page number), so a regression
+// ignoring yield's return would fetch page 2 — asserted absent by counting
+// server requests.
 func TestHoldersFacade_ListPagesConsumerStops(t *testing.T) {
 	var requests int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests++
 		w.Header().Set("Content-Type", "application/json")
-		// Non-empty next_cursor: the iterator would fetch again if the consumer
-		// did not stop it.
-		_, _ = w.Write([]byte(`{"items":[{"id":"33333333-3333-3333-3333-333333333333","name":"Alice"}],"limit":1,"next_cursor":"c2"}`))
+		// A full page by page number: the iterator would fetch page 2 if the
+		// consumer did not stop it.
+		_, _ = w.Write([]byte(`{"items":[{"id":"33333333-3333-3333-3333-333333333333","name":"Alice"}],"limit":1,"page":1}`))
 	}))
 	defer srv.Close()
 
@@ -690,6 +691,78 @@ func TestHoldersFacade_ListPagesConsumerStops(t *testing.T) {
 	}
 	if requests != 1 {
 		t.Fatalf("server requests = %d, want exactly 1 (consumer stop must not leak a second fetch)", requests)
+	}
+}
+
+// TestHoldersFacade_AllErrorOnSecondPage is erro-no-meio-da-iteracao-encerra:
+// the server answers page 1 and fails page 2. All yields the page-1 holders,
+// then the error List itself returns for that page (same category and status),
+// and stops without a third request.
+func TestHoldersFacade_AllErrorOnSecondPage(t *testing.T) {
+	var queries []url.Values
+
+	pages := pageNumberHandler(t, &queries, 2, holdersPage1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			queries = append(queries, r.URL.Query())
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"code":"LEDGER-0046","title":"Internal Server Error","status":500}`))
+
+			return
+		}
+
+		pages.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	facade := newTestHoldersFacade(t, srv)
+	opts := models.HoldersListOpts{CursorListOpts: models.CursorListOpts{Limit: 2}}
+
+	var (
+		names   []string
+		iterErr error
+	)
+
+	for h, err := range facade.All(context.Background(), holdersFacadeOrgID, opts) {
+		if err != nil {
+			iterErr = err
+			continue
+		}
+
+		if h.Name != nil {
+			names = append(names, *h.Name)
+		}
+	}
+
+	if !reflect.DeepEqual(names, []string{"Alice", "Bob"}) {
+		t.Fatalf("items before the error = %v, want [Alice Bob]", names)
+	}
+
+	if len(queries) != 2 {
+		t.Fatalf("requests = %d, want exactly 2 (no request after the error)", len(queries))
+	}
+
+	opts.Page = 2
+
+	_, listErr := facade.List(context.Background(), holdersFacadeOrgID, opts)
+
+	assertSameListError(t, iterErr, listErr)
+}
+
+// assertSameListError checks an iterator surfaced the error List itself
+// returns for the failing page: an SDK error with the same category and status.
+func assertSameListError(t *testing.T, iterErr, listErr error) {
+	t.Helper()
+
+	var gotErr, wantErr *sdkerrors.Error
+	if !errors.As(iterErr, &gotErr) || !errors.As(listErr, &wantErr) {
+		t.Fatalf("iterator err = %v (%T), List err = %v (%T), want both *errors.Error", iterErr, iterErr, listErr, listErr)
+	}
+
+	if gotErr.Category != wantErr.Category || sdkerrors.GetErrorStatusCode(iterErr) != sdkerrors.GetErrorStatusCode(listErr) {
+		t.Fatalf("iterator err = %s/%d, want List's %s/%d", gotErr.Category, sdkerrors.GetErrorStatusCode(iterErr),
+			wantErr.Category, sdkerrors.GetErrorStatusCode(listErr))
 	}
 }
 
