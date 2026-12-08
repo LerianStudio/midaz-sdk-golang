@@ -28,7 +28,6 @@ func tracerCodeCases() []tracerCodeCase {
 		{sdkerrors.APICodePolicyLimitVersionConflict, http.StatusUnprocessableEntity, sdkerrors.CategoryUnprocessable, sdkerrors.IsPolicyLimitVersionConflict},
 		{sdkerrors.APICodeRuleReferencedByPolicy, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsRuleReferencedByPolicy},
 		{sdkerrors.APICodeLimitReferencedByPolicy, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsLimitReferencedByPolicy},
-		{sdkerrors.APICodeNoDraftVersion, http.StatusUnprocessableEntity, sdkerrors.CategoryUnprocessable, sdkerrors.IsNoDraftVersion},
 		{sdkerrors.APICodeInvalidPolicyOrder, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsInvalidPolicyOrder},
 		{sdkerrors.APICodeInvalidPolicy, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsInvalidPolicy},
 		{sdkerrors.APICodePolicyHasBindings, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsPolicyHasBindings},

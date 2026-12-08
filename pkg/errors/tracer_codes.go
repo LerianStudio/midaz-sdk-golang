@@ -42,10 +42,6 @@ const (
 	// limit, so it cannot be deleted. Deactivate it instead.
 	APICodeLimitReferencedByPolicy = "0596"
 
-	// APICodeNoDraftVersion (0597, HTTP 422): the rule or limit has no draft
-	// version to publish.
-	APICodeNoDraftVersion = "0597"
-
 	// APICodeInvalidPolicyOrder (0598, HTTP 400): a rule list, limit list or
 	// binding order does not name each item exactly once.
 	APICodeInvalidPolicyOrder = "0598"
@@ -135,12 +131,6 @@ func IsRuleReferencedByPolicy(err error) bool {
 // (HTTP 409).
 func IsLimitReferencedByPolicy(err error) bool {
 	return apiCodeOf(err) == APICodeLimitReferencedByPolicy
-}
-
-// IsNoDraftVersion reports whether err carries the server's 0597 code (HTTP
-// 422).
-func IsNoDraftVersion(err error) bool {
-	return apiCodeOf(err) == APICodeNoDraftVersion
 }
 
 // IsInvalidPolicyOrder reports whether err carries the server's 0598 code (HTTP

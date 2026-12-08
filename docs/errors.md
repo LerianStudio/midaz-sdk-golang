@@ -212,7 +212,7 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | `IsAccountPlanFeeMatchAmbiguous(err)` | `0548` | 422 | More than one fee of the account plan matches the transaction. |
 | `IsOverdraftLimitBelowUsage(err)` | `0173` | 422 | The new overdraft limit is below the amount currently used. |
 | `IsAccountBlocked(err)` | `0502` | 422 | A source or destination account of the transaction is blocked. The code does not say which leg. |
-| `IsPolicyNotFound(err)` and the other Tracer policy predicates | `0588`–`0604` | 400, 404, 409, 422 | Midaz 4.7.0 and later: Tracer policy, binding and version refusals. See the Tracer policy and validation codes subsection below. |
+| `IsPolicyNotFound(err)` and the other Tracer policy predicates | `0588` to `0604`, as listed below | 400, 404, 409, 422 | Midaz 4.7.0 and later: Tracer policy, binding and version refusals. See the Tracer policy and validation codes subsection below. |
 | `IsAccountTransactionRestricted(err)` | `0024` | 422 | The send or receive permission of a balance of the transaction refuses the movement. Not an account block. |
 | `IsAccountClosed(err)` | `0519` | 422 | An account of the operation is closed. Unblocking it does not reopen it. |
 | `IsAccountingRouteRefusal(err)` | `0101`–`0106`, `0114`–`0117`, `0152`, `0155`, `0157`, `0158`, `0492` | 400, 404 or 422 | An accounting route refused the transaction. Family predicate over a closed list of 15 codes. |
@@ -316,7 +316,7 @@ if sdkerrors.IsPendingTransactionLocked(err) || sdkerrors.IsStatusPreconditionEr
 
 ### Tracer policy and validation codes (Midaz 4.7.0 and later)
 
-Midaz 4.7.0 adds the Tracer policy, binding and version codes `0589` to `0604`, the validation list code `0588` and `0605`, the create-idempotency code that the ledger and the Tracer both answer. Each has a constant (`APICode...`) and a predicate, and each predicate reads only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and does not check the HTTP status. The SDK classifies them by HTTP status alone, so none is retryable and the SDK does not resend them with its default retry policy. That includes `0601` (`IsPolicyWriteConflict`): the Tracer wrote nothing, so the same call can be sent again; the SDK never resends it, so the caller decides when.
+Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and `0604` (listed below), the validation list code `0588` and `0605`, the create-idempotency code that the ledger and the Tracer both answer. Each has a constant (`APICode...`) and a predicate, and each predicate reads only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and does not check the HTTP status. The SDK classifies them by HTTP status alone, so none is retryable and the SDK does not resend them with its default retry policy. That includes `0601` (`IsPolicyWriteConflict`): the Tracer wrote nothing, so the same call can be sent again; the SDK never resends it, so the caller decides when.
 
 | Code | Predicate | HTTP status | Category | What the caller does |
 | --- | --- | --- | --- | --- |
@@ -329,7 +329,6 @@ Midaz 4.7.0 adds the Tracer policy, binding and version codes `0589` to `0604`, 
 | `0594` | `IsPolicyLimitVersionConflict` | 422 | `unprocessable` | The publication or revert would leave two published policies on different versions of the same limit. The message names the policies and the versions. |
 | `0595` | `IsRuleReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the rule. Deactivate the rule instead of deleting it. |
 | `0596` | `IsLimitReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the limit. Deactivate the limit instead of deleting it. |
-| `0597` | `IsNoDraftVersion` | 422 | `unprocessable` | The rule or limit has no draft version to publish. |
 | `0598` | `IsInvalidPolicyOrder` | 400 | `validation` | The rule list, limit list or binding order does not name each item exactly once. |
 | `0599` | `IsInvalidPolicy` | 400 | `validation` | The policy, revision or binding breaks an invariant of the policy model. |
 | `0600` | `IsPolicyHasBindings` | 409 | `conflict` | Bindings still attach the policy to a ledger. Delete the bindings first. |
