@@ -5,13 +5,17 @@ package entities
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/shopspring/decimal"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
@@ -132,6 +136,14 @@ func TestHoldersFacade_CRUD(t *testing.T) {
 		if !strings.Contains(body, `"name":"Alice"`) || !strings.Contains(body, `"document":"123"`) {
 			t.Fatalf("body = %q, want marshaled CreateHolderInput", body)
 		}
+		// A holder without monetary amounts sends the same body as before: no new keys.
+		var sent map[string]any
+		if err := json.Unmarshal([]byte(body), &sent); err != nil {
+			t.Fatalf("body = %q is not a JSON object: %v", body, err)
+		}
+		if want := map[string]any{"type": models.HolderTypeNaturalPerson, "name": "Alice", "document": "123"}; !reflect.DeepEqual(sent, want) {
+			t.Fatalf("body = %q, want exactly %v", body, want)
+		}
 		if holder.ID.String() != id || holder.Name == nil || *holder.Name != "Alice" {
 			t.Fatalf("Create returned %+v", holder)
 		}
@@ -198,6 +210,124 @@ func TestHoldersFacade_CRUD(t *testing.T) {
 		}
 		if m != http.MethodDelete || p != holdersFacadeBase()+"/"+id {
 			t.Fatalf("delete req = %s %s", m, p)
+		}
+	})
+}
+
+// TestHoldersFacade_MonetaryAmountScale proves the holder writes send each monetary
+// value with the scale its decimal carries, trailing zeros included, and that a value
+// read from the server is sent back unchanged.
+//
+//nolint:revive // cognitive-complexity: two subtests, each with its own httptest server closure and assertions; matches the repo's per-test convention.
+func TestHoldersFacade_MonetaryAmountScale(t *testing.T) {
+	const id = "55555555-5555-5555-5555-555555555555"
+
+	// holderFiguresBody is the part of a holder body that carries its monetary amounts.
+	// Value is decoded as any so a JSON number (float64) never equals the expected text.
+	type holderFiguresBody struct {
+		NaturalPerson struct {
+			MonthlyGrossIncome struct {
+				Value any `json:"value"`
+			} `json:"monthlyGrossIncome"`
+		} `json:"naturalPerson"`
+		LegalPerson struct {
+			AnnualGrossRevenue struct {
+				Value any `json:"value"`
+			} `json:"annualGrossRevenue"`
+			TotalAssets struct {
+				Value any `json:"value"`
+			} `json:"totalAssets"`
+		} `json:"legalPerson"`
+	}
+
+	figure := func(value string) *models.MonetaryAmount {
+		amount := decimal.RequireFromString(value)
+		return &models.MonetaryAmount{Value: &amount, Currency: "BRL", ReferenceDate: "2026-06-30"}
+	}
+
+	t.Run("create sends declared scale", func(t *testing.T) {
+		var bodies []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			bodies = append(bodies, string(b))
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"` + id + `"}`))
+		}))
+		defer srv.Close()
+
+		facade := newTestHoldersFacade(t, srv)
+
+		if _, err := facade.Create(context.Background(), holdersFacadeOrgID,
+			models.NewCreateHolderInput(models.HolderTypeNaturalPerson, "Alice", "123").
+				WithNaturalPerson(&models.NaturalPerson{MonthlyGrossIncome: figure("1500.10")})); err != nil {
+			t.Fatalf("Create natural person: %v", err)
+		}
+		if _, err := facade.Create(context.Background(), holdersFacadeOrgID,
+			models.NewCreateHolderInput(models.HolderTypeLegalPerson, "Acme SA", "456").
+				WithLegalPerson(&models.LegalPerson{AnnualGrossRevenue: figure("250000.50"), TotalAssets: figure("98765.4321")})); err != nil {
+			t.Fatalf("Create legal person: %v", err)
+		}
+		if len(bodies) != 2 {
+			t.Fatalf("requests = %d, want 2", len(bodies))
+		}
+
+		var natural, legal holderFiguresBody
+		if err := json.Unmarshal([]byte(bodies[0]), &natural); err != nil {
+			t.Fatalf("natural person body = %q: %v", bodies[0], err)
+		}
+		if err := json.Unmarshal([]byte(bodies[1]), &legal); err != nil {
+			t.Fatalf("legal person body = %q: %v", bodies[1], err)
+		}
+		if got := natural.NaturalPerson.MonthlyGrossIncome.Value; got != "1500.10" {
+			t.Fatalf("naturalPerson.monthlyGrossIncome.value = %#v, want the string \"1500.10\" (body %q)", got, bodies[0])
+		}
+		if got := legal.LegalPerson.AnnualGrossRevenue.Value; got != "250000.50" {
+			t.Fatalf("legalPerson.annualGrossRevenue.value = %#v, want the string \"250000.50\" (body %q)", got, bodies[1])
+		}
+		if got := legal.LegalPerson.TotalAssets.Value; got != "98765.4321" {
+			t.Fatalf("legalPerson.totalAssets.value = %#v, want the string \"98765.4321\" (body %q)", got, bodies[1])
+		}
+	})
+
+	t.Run("update-com-valor-lido-preserva-o-texto", func(t *testing.T) {
+		const stored = `{"id":"` + id + `","name":"Alice","naturalPerson":{"monthlyGrossIncome":{"value":"1500.10","currency":"BRL","referenceDate":"2026-06-30"}}}`
+
+		var m, body string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if r.Method == http.MethodPatch {
+				m = r.Method
+				b, _ := io.ReadAll(r.Body)
+				body = string(b)
+			}
+			_, _ = w.Write([]byte(stored))
+		}))
+		defer srv.Close()
+
+		facade := newTestHoldersFacade(t, srv)
+
+		holder, err := facade.Get(context.Background(), holdersFacadeOrgID, id)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		if holder.NaturalPerson == nil {
+			t.Fatalf("Get returned %+v, want a natural person", holder)
+		}
+		if _, err := facade.Update(context.Background(), holdersFacadeOrgID, id,
+			models.NewUpdateHolderInput().WithNaturalPerson(holder.NaturalPerson)); err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+		if m != http.MethodPatch {
+			t.Fatalf("update method = %q, want PATCH", m)
+		}
+
+		var sent holderFiguresBody
+		if err := json.Unmarshal([]byte(body), &sent); err != nil {
+			t.Fatalf("update body = %q: %v", body, err)
+		}
+		if got := sent.NaturalPerson.MonthlyGrossIncome.Value; got != "1500.10" {
+			t.Fatalf("naturalPerson.monthlyGrossIncome.value = %#v, want the string \"1500.10\" read from the server (body %q)", got, body)
 		}
 	})
 }
