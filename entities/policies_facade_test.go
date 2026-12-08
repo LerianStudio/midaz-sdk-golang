@@ -216,14 +216,7 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 			got, err := tc.call(newTestPoliciesFacade(t, srv))
 			require.NoError(t, err)
 
-			if tc.want.body == "" {
-				require.Len(t, seen(), 1)
-				require.Equal(t, tc.want.method, seen()[0].method)
-				require.Equal(t, tc.want.path, seen()[0].path)
-				require.Empty(t, seen()[0].body)
-			} else {
-				require.Equal(t, []policySeenRequest{tc.want}, seen())
-			}
+			require.Equal(t, []policySeenRequest{tc.want}, seen())
 
 			if tc.check != nil {
 				tc.check(t, got)
