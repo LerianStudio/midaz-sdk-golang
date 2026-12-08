@@ -50,6 +50,9 @@ type PolicyWorkingSet struct {
 	RuleIDs []string `json:"ruleIds"`
 	// LimitIDs are the limits.
 	LimitIDs []string `json:"limitIds"`
+	// WorkingRevision is the revision of this working set, from 1; every edit advances it.
+	// SetRules, SetLimits and Publish take the one the caller read.
+	WorkingRevision int64 `json:"workingRevision"`
 }
 
 // PolicyRevision is one published revision of a policy with the rules and

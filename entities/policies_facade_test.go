@@ -25,7 +25,7 @@ const (
 
 	policyBody = `{"policyId":"` + policyID + `","name":"antifraude","description":"d","publishedRevision":2,` +
 		`"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T10:00:00Z"}`
-	workingSetBody = `{"policyId":"` + policyID + `","ruleIds":["` + ruleID + `","` + policyRule2 + `"],"limitIds":null}`
+	workingSetBody = `{"policyId":"` + policyID + `","workingRevision":4,"ruleIds":["` + ruleID + `","` + policyRule2 + `"],"limitIds":null}`
 	revisionBody   = `{"policyId":"` + policyID + `","revision":3,"publishedBy":"api_key:ops","publishedAt":"2026-12-03T10:00:00Z","revertedFrom":1,` +
 		`"rules":[{"ruleId":"` + ruleID + `","version":4,"position":1}],"limits":[{"limitId":"` + policyRule2 + `","version":2}]}`
 	revisionSummary = `{"policyId":"` + policyID + `","revision":1,"publishedBy":"system","publishedAt":"2026-12-01T10:00:00Z"}`
@@ -119,6 +119,7 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 				require.Nil(t, d.PublishedRevision)
 				require.Equal(t, []string{ruleID, policyRule2}, d.WorkingSet.RuleIDs)
 				require.Nil(t, d.WorkingSet.LimitIDs)
+				require.Equal(t, int64(4), d.WorkingSet.WorkingRevision)
 			},
 		},
 		{
@@ -145,32 +146,35 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 		},
 		{
 			name: "set rules", status: 200, resp: workingSetBody,
-			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/rules", "", `{"ruleIds":["` + ruleID + `","` + policyRule2 + `"]}`},
-			call: func(f *policiesFacade) (any, error) { return f.SetRules(ctx, policyID, []string{ruleID, policyRule2}) },
+			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/rules", "workingRevision=4", `{"ruleIds":["` + ruleID + `","` + policyRule2 + `"]}`},
+			call: func(f *policiesFacade) (any, error) {
+				return f.SetRules(ctx, policyID, 4, []string{ruleID, policyRule2})
+			},
 			check: func(t *testing.T, got any) {
 				t.Helper()
 				require.Equal(t, []string{ruleID, policyRule2}, got.(*models.PolicyWorkingSet).RuleIDs)
+				require.Equal(t, int64(4), got.(*models.PolicyWorkingSet).WorkingRevision)
 			},
 		},
 		{
 			name: "set rules empty clears", status: 200, resp: workingSetBody,
-			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/rules", "", `{"ruleIds":[]}`},
-			call: func(f *policiesFacade) (any, error) { return f.SetRules(ctx, policyID, []string{}) },
+			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/rules", "workingRevision=4", `{"ruleIds":[]}`},
+			call: func(f *policiesFacade) (any, error) { return f.SetRules(ctx, policyID, 4, []string{}) },
 		},
 		{
 			name: "set limits", status: 200, resp: workingSetBody,
-			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/limits", "", `{"limitIds":["` + policyRule2 + `"]}`},
-			call: func(f *policiesFacade) (any, error) { return f.SetLimits(ctx, policyID, []string{policyRule2}) },
+			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/limits", "workingRevision=4", `{"limitIds":["` + policyRule2 + `"]}`},
+			call: func(f *policiesFacade) (any, error) { return f.SetLimits(ctx, policyID, 4, []string{policyRule2}) },
 		},
 		{
 			name: "set limits empty clears", status: 200, resp: workingSetBody,
-			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/limits", "", `{"limitIds":[]}`},
-			call: func(f *policiesFacade) (any, error) { return f.SetLimits(ctx, policyID, []string{}) },
+			want: policySeenRequest{http.MethodPut, "/v1/policies/" + policyID + "/limits", "workingRevision=4", `{"limitIds":[]}`},
+			call: func(f *policiesFacade) (any, error) { return f.SetLimits(ctx, policyID, 4, []string{}) },
 		},
 		{
 			name: "publish", status: 201, resp: revisionBody,
-			want: policySeenRequest{http.MethodPost, "/v1/policies/" + policyID + "/publish", "", ""},
-			call: func(f *policiesFacade) (any, error) { return f.Publish(ctx, policyID) },
+			want: policySeenRequest{http.MethodPost, "/v1/policies/" + policyID + "/publish", "workingRevision=4", ""},
+			call: func(f *policiesFacade) (any, error) { return f.Publish(ctx, policyID, 4) },
 			check: func(t *testing.T, got any) {
 				t.Helper()
 				r := got.(*models.PolicyRevision)
@@ -247,12 +251,15 @@ func TestPoliciesFacade_LocalRefusals(t *testing.T) {
 			_, err := f.Update(ctx, policyID, &models.UpdatePolicyInput{Name: &empty})
 			return err
 		},
-		"get without id":        func(f *policiesFacade) error { _, err := f.Get(ctx, ""); return err },
-		"delete without id":     func(f *policiesFacade) error { return f.Delete(ctx, "") },
-		"publish without id":    func(f *policiesFacade) error { _, err := f.Publish(ctx, ""); return err },
-		"set rules without id":  func(f *policiesFacade) error { _, err := f.SetRules(ctx, "", nil); return err },
-		"list revisions no id":  func(f *policiesFacade) error { _, err := f.ListRevisions(ctx, ""); return err },
-		"set limits without id": func(f *policiesFacade) error { _, err := f.SetLimits(ctx, "", nil); return err },
+		"publish revision zero":        func(f *policiesFacade) error { _, err := f.Publish(ctx, policyID, 0); return err },
+		"set rules revision zero":      func(f *policiesFacade) error { _, err := f.SetRules(ctx, policyID, 0, []string{}); return err },
+		"set limits negative revision": func(f *policiesFacade) error { _, err := f.SetLimits(ctx, policyID, -1, []string{}); return err },
+		"get without id":               func(f *policiesFacade) error { _, err := f.Get(ctx, ""); return err },
+		"delete without id":            func(f *policiesFacade) error { return f.Delete(ctx, "") },
+		"publish without id":           func(f *policiesFacade) error { _, err := f.Publish(ctx, "", 1); return err },
+		"set rules without id":         func(f *policiesFacade) error { _, err := f.SetRules(ctx, "", 1, nil); return err },
+		"list revisions no id":         func(f *policiesFacade) error { _, err := f.ListRevisions(ctx, ""); return err },
+		"set limits without id":        func(f *policiesFacade) error { _, err := f.SetLimits(ctx, "", 1, nil); return err },
 	}
 
 	for name, call := range cases {
@@ -270,7 +277,7 @@ func TestPoliciesFacade_LocalRefusals(t *testing.T) {
 func TestPoliciesFacade_ServerRefusal(t *testing.T) {
 	srv, _ := policyServer(t, http.StatusUnprocessableEntity, `{"type":"about:blank","title":"x","status":422,"code":"0594","detail":"d"}`)
 
-	_, err := newTestPoliciesFacade(t, srv).Publish(context.Background(), policyID)
+	_, err := newTestPoliciesFacade(t, srv).Publish(context.Background(), policyID, 4)
 	require.Error(t, err)
 
 	var sdkErr *sdkerrors.Error
@@ -297,7 +304,7 @@ func TestPoliciesFacade_WritesSentOnce(t *testing.T) {
 			return err
 		},
 		"delete":  func(f *policiesFacade) error { return f.Delete(ctx, policyID) },
-		"publish": func(f *policiesFacade) error { _, err := f.Publish(ctx, policyID); return err },
+		"publish": func(f *policiesFacade) error { _, err := f.Publish(ctx, policyID, 4); return err },
 		"revert":  func(f *policiesFacade) error { _, err := f.Revert(ctx, policyID, 1); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
