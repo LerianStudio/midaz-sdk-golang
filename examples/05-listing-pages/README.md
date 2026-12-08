@@ -20,10 +20,13 @@ against, since Midaz deprecated all of /v1.
 ## When to use this pattern
 
 For page-based endpoints: Organizations, Ledgers, Accounts, Assets,
-Portfolios, Segments, AccountTypes, and the V2-only FeePackages and
-BillingPackages. For cursor-only endpoints — Transactions, Operations,
-Balances, AssetRates, Holders, Instruments, OperationRoutes,
-TransactionRoutes — see [`04-listing-cursor/`](../04-listing-cursor/).
+Portfolios, Segments, and the V2-only Holders, Instruments (including the
+holder's accounts), FeePackages and BillingPackages. Holders and Instruments
+take `Page` through a field of their own; see
+[Opts whose base does not match the route](../../docs/pagination.md#opts-whose-base-does-not-match-the-route).
+For cursor-only endpoints — Transactions, Operations, Balances, AssetRates,
+AccountTypes, OperationRoutes, TransactionRoutes — see
+[`04-listing-cursor/`](../04-listing-cursor/).
 
 The trio gives you three control points for the same data:
 - One page → "give me a UI button-driven pager"

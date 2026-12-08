@@ -4,7 +4,9 @@ The SDK uses typed list-opts per endpoint and ships paginated entity list method
 `List` (one page), `All` (every item across pages, as `iter.Seq2`), and
 `Pages` (every page envelope, as `iter.Seq2`). Cursor-based and
 page-based endpoints have separate opts types — wrong-shape opts don't
-compile. Metadata index listing is not paginated and does not use this trio.
+compile, with the three exceptions listed under
+[Opts whose base does not match the route](#opts-whose-base-does-not-match-the-route).
+Metadata index listing is not paginated and does not use this trio.
 
 ## The list-method trio
 
@@ -35,7 +37,7 @@ bare `List` would not say which:
 | `Balances` | `ListBalances{,All,Pages}` (ledger-wide), `ListAccountBalances{,All,Pages}` (account-scoped) |
 | `Operations` | `ListOperations{,All,Pages}` |
 | `AssetRates` (V1 only) | `ListAssetRatesByAssetCode{,All,Pages}` |
-| `Instruments` (V2 only) | `List` / `ListAll` / `ListPages` for instruments, `ListAccountsByHolder{,All,Pages}` for the holder's accounts |
+| `Instruments` (V2 only) | `List` / `ListAll` / `ListPages` for instruments, `ListAccountsByHolder{,All,Pages}` for the holder's accounts — both page-based |
 | `BillingPackages` (V2 only) | `List` / `ListAll` / `ListPages` — one list, but spelled with the prefix its facade was written with |
 
 Two lists have **no `All` or `Pages` variant at all**, because the endpoints
@@ -49,14 +51,18 @@ envelope, for the same reason.
 
 Midaz exposes two pagination shapes. Each entity's typed opts struct
 embeds the right base, so the type system picks the correct shape for
-you:
+you — except for the three opts types listed under
+[Opts whose base does not match the route](#opts-whose-base-does-not-match-the-route):
 
 | Shape | Endpoints | Opts base | Wire parameters |
 | --- | --- | --- | --- |
-| Page-based | Organizations, Ledgers, Assets, Portfolios, Segments, Accounts, Account Types, Billing Packages, Fee Packages | `models.PageListOpts` | `page`, `limit`, filters, `sort_order`, `start_date`, `end_date` |
-| Cursor-based | Transactions, Operations, **Balances**, Operation Routes, Transaction Routes, Asset Rates, **Holders**, **Instruments**, and the whole Tracer plane (Rules, Limits, Validations, Audit Events) | `models.CursorListOpts` | `cursor`, `limit`, filters, `sort_order`, `start_date`, `end_date` |
+| Page-based | Organizations, Ledgers, Assets, Portfolios, Segments, Accounts, Billing Packages, Fee Packages | `models.PageListOpts` | `page`, `limit`, filters, `sort_order`, `start_date`, `end_date` |
+| Page-based, opts embed `CursorListOpts` | **Holders**, **Instruments** (V2 only) | `models.CursorListOpts` plus `Page` | `page`, `limit`, filters (Instruments: plus `holder_id`), `sort_order`; `cursor` when set, which the server does not use to paginate; no date pair (refused) |
+| Page-based | **Holder accounts** (`Instruments.ListAccountsByHolder`, V2 only) | `models.AccountsListOpts` | `ledger_id`, `page`, `limit`, `sort_order` only; every other field is refused |
+| Cursor-based | Transactions, Operations, **Balances**, Operation Routes, Transaction Routes, Asset Rates, and the whole Tracer plane (Rules, Limits, Validations, Audit Events) | `models.CursorListOpts` | `cursor`, `limit`, filters, `sort_order`, `start_date`, `end_date` |
+| Cursor-based, opts embed `PageListOpts` | **Account Types** (V1 and V2) | `models.PageListOpts` plus `Cursor` | `cursor`, `limit`, filters, `sort_order`, `start_date`, `end_date`; `page` when set, which has no effect on the server |
 
-Some cursor endpoints reject the date pair (`ValidateCursorListOptsNoDates`) —
+Some endpoints reject the date pair (`ValidateCursorListOptsNoDates`) —
 Holders, Instruments and Limits among them — because the server does not accept
 it there.
 
@@ -71,6 +77,40 @@ v5, yielding the same balances indefinitely on any multi-page ledger.
 Not paginated at all, so excluded from the trio: Metadata Indexes
 (`MetadataIndexes.List` returns a plain slice), and the alias and external-code
 balance lookups.
+
+### Opts whose base does not match the route
+
+Three opts types embed the base of the other shape. Their iterators follow the
+route's real shape, and each carries an extra field for it:
+
+| Opts | Embeds | The server paginates by | Use | Still sent as before |
+| --- | --- | --- | --- | --- |
+| `HoldersListOpts` (`V2.Holders`) | `CursorListOpts` | page number; no `next_cursor`, no total | `Page` | `Cursor`, which the server does not use to paginate this route |
+| `InstrumentsListOpts` (`V2.Instruments.List{,All,Pages}`) | `CursorListOpts` | page number; no `next_cursor`, no total | `Page` | `Cursor`, which the server does not use to paginate this route |
+| `AccountTypesListOpts` (`V1.AccountTypes`, `V2.AccountTypes`) | `PageListOpts` | cursor; `page` is ignored | `Cursor` | `Page`, which has no effect on the server |
+
+- `Holders.Pages/All` and `Instruments.ListPages/ListAll` send `page=1`, `2`,
+  ... and stop when a page comes back with fewer items than the limit the
+  server echoes (the full-page rule of `Pagination.HasMore()`, since these
+  routes report no total). They start at `Page` when it is set.
+- With no total, when the item count is an exact multiple of the limit,
+  `Pages` makes one more request and yields a final empty page; `All` is
+  unaffected.
+- On holders, a cursor the server cannot parse is still rejected with a 400,
+  even though a well-formed one does not change the page returned.
+- `AccountTypes.Pages/All` send the previous response's `next_cursor` as
+  `cursor` and stop when the server sends none, or sends back the cursor it
+  received. They start at `Cursor` when it is set, and send `page` only when
+  you set `Page`.
+- `Page` must not be negative; `Validate` refuses it before any request.
+
+The holder-accounts listing (`Instruments.ListAccountsByHolder{,All,Pages}`)
+takes `AccountsListOpts` and is page-based too, with no `next_cursor` and no
+total, and its iterators stop the same way. It always sends `ledger_id` (the
+ledger argument) and, from the opts, only `Limit`, `Page` and `SortDirection`.
+Every other field — the date pair and the account filters — is refused with a
+validation error before any request, because the route has no parameter for
+it.
 
 ## Iterator-based pagination (Go 1.23+ `iter.Seq2`)
 

@@ -443,12 +443,13 @@ func TestCursorQueryParams_EmitsOnlyServerSupportedKeys(t *testing.T) {
 	assert.False(t, hasOffset, "cursor opts must not emit offset= on the wire")
 }
 
-// TestPageListOpts_TypedShape_AllPageBased covers H26: every typed
-// page-based ListOpts must construct cleanly, validate cleanly when
-// Limit is at the cap, and reject Limit=MaxLimit+1. This is parametrized
-// across all 11 page-based opts so a regression in any of them surfaces
-// here. It also doubles as the H29 limit-clamping coverage for the 10
-// page-based entities not previously tested for over-limit behavior.
+// TestPageListOpts_TypedShape_AllPageBased covers H26 for the limit bounds
+// shared by the typed ListOpts that embed PageListOpts: each must construct
+// cleanly, validate cleanly when Limit is at the cap, and reject
+// Limit=MaxLimit+1, so a regression in any of them surfaces here.
+// AccountTypesListOpts embeds PageListOpts too, although the server pages
+// account types by cursor. It also doubles as the H29 limit-clamping coverage
+// for the entities not previously tested for over-limit behavior.
 //
 // The contract under test is: validators ERROR on Limit > MaxLimit (no
 // silent clamp). If this changes to clamp-and-continue, this test will
@@ -514,10 +515,12 @@ func TestPageListOpts_TypedShape_AllPageBased(t *testing.T) {
 }
 
 // TestCursorListOpts_TypedShape_AllCursorBased mirrors
-// TestPageListOpts_TypedShape_AllPageBased for the 5 cursor-based opts.
-// AssetRatesListOpts is already covered by an existing test in this
-// file; including it here ensures the shape-consistency regression
-// stays intact.
+// TestPageListOpts_TypedShape_AllPageBased for the limit bounds shared by the
+// opts that embed CursorListOpts. HoldersListOpts and InstrumentsListOpts embed
+// it too, although the server paginates holders and instruments by page number;
+// with Page unset they emit no page param. AssetRatesListOpts is already covered
+// by an existing test in this file; including it here ensures the
+// shape-consistency regression stays intact.
 func TestCursorListOpts_TypedShape_AllCursorBased(t *testing.T) {
 	type validator interface {
 		Validate() error
@@ -575,12 +578,11 @@ func TestCursorListOpts_TypedShape_AllCursorBased(t *testing.T) {
 	}
 }
 
-// TestHoldersInstrumentsListOpts_RejectDates proves the two CRM cursor endpoints
-// use the NoDates validator: their generated params (ListHoldersParams,
+// TestHoldersInstrumentsListOpts_RejectDates proves the two page-numbered CRM
+// endpoints use the NoDates validator: their generated params (ListHoldersParams,
 // ListInstrumentsParams) have no start_date/end_date slot, so a date filter must
 // fail loud rather than validate-then-silently-drop and return the full
-// unfiltered set. Cursor pagination is honored (proven by the wire tests); dates
-// are not.
+// unfiltered set. Page is honored (proven by the wire tests); dates are not.
 func TestHoldersInstrumentsListOpts_RejectDates(t *testing.T) {
 	tests := []struct {
 		name string
@@ -598,6 +600,114 @@ func TestHoldersInstrumentsListOpts_RejectDates(t *testing.T) {
 			assert.Contains(t, err.Error(), "date filtering is not supported")
 		})
 	}
+}
+
+// TestHoldersInstrumentsListOpts_Page pins the Page field the two CRM listings
+// gained: the server paginates both by page number. A negative Page is refused
+// by Validate with the same validation error ValidatePageListOpts returns
+// (page-negativo-recusado-antes-do-envio); zero and positive pages pass.
+func TestHoldersInstrumentsListOpts_Page(t *testing.T) {
+	tests := []struct {
+		name    string
+		opts    interface{ Validate() error }
+		wantErr bool
+	}{
+		{"HoldersListOpts Page -1 is rejected", HoldersListOpts{Page: -1}, true},
+		{"HoldersListOpts Page 0 is valid", HoldersListOpts{Page: 0}, false},
+		{"HoldersListOpts Page 2 is valid", HoldersListOpts{CursorListOpts: CursorListOpts{Limit: 2}, Page: 2}, false},
+		{"InstrumentsListOpts Page -1 is rejected", InstrumentsListOpts{Page: -1}, true},
+		{"InstrumentsListOpts Page 0 is valid", InstrumentsListOpts{Page: 0}, false},
+		{"InstrumentsListOpts Page 2 is valid", InstrumentsListOpts{CursorListOpts: CursorListOpts{Limit: 2}, Page: 2}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.opts.Validate()
+			if !tt.wantErr {
+				require.NoError(t, err)
+				return
+			}
+
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), "page must be non-negative")
+		})
+	}
+}
+
+// TestHoldersInstrumentsListOpts_ToQueryParamsPage proves ToQueryParams emits
+// page only when Page > 0, and that with Page unset the map is exactly the one
+// rendered before the field existed (cursor included).
+func TestHoldersInstrumentsListOpts_ToQueryParamsPage(t *testing.T) {
+	base := CursorListOpts{Limit: 2, Cursor: "c-1", SortDirection: SortAscending}
+
+	t.Run("HoldersListOpts", func(t *testing.T) {
+		filters := HoldersFilters{Name: "Alice", Document: "123", Status: "ACTIVE", ExternalID: "ext-1", IncludeDeleted: true}
+		unchanged := map[string]string{
+			"limit": "2", "cursor": "c-1", "sort_order": "asc",
+			"name": "Alice", "document": "123", "status": "ACTIVE", "external_id": "ext-1", "include_deleted": "true",
+		}
+
+		assert.Equal(t, unchanged, HoldersListOpts{CursorListOpts: base, Filters: filters}.ToQueryParams(),
+			"Page unset must render the pre-existing map")
+
+		withPage := map[string]string{"page": "2"}
+		for k, v := range unchanged {
+			withPage[k] = v
+		}
+
+		assert.Equal(t, withPage, HoldersListOpts{CursorListOpts: base, Page: 2, Filters: filters}.ToQueryParams())
+	})
+
+	t.Run("InstrumentsListOpts", func(t *testing.T) {
+		filters := InstrumentFilters{Type: "CHECKING", Document: "DOC-1", IncludeDeleted: true}
+		unchanged := map[string]string{
+			"limit": "2", "cursor": "c-1", "sort_order": "asc",
+			"type": "CHECKING", "document": "DOC-1", "include_deleted": "true",
+		}
+
+		assert.Equal(t, unchanged, InstrumentsListOpts{CursorListOpts: base, Filters: filters}.ToQueryParams(),
+			"Page unset must render the pre-existing map")
+
+		withPage := map[string]string{"page": "2"}
+		for k, v := range unchanged {
+			withPage[k] = v
+		}
+
+		assert.Equal(t, withPage, InstrumentsListOpts{CursorListOpts: base, Page: 2, Filters: filters}.ToQueryParams())
+	})
+}
+
+// TestAccountTypesListOpts_Cursor pins the Cursor field account types gained:
+// the server paginates the route by cursor. Validate accepts any cursor (it is
+// an opaque server token), ToQueryParams emits it only when set, and with
+// Cursor unset the map is exactly the one rendered before the field existed
+// (page included, as before).
+func TestAccountTypesListOpts_Cursor(t *testing.T) {
+	base := PageListOpts{Limit: 2, Page: 2, SortDirection: SortAscending}
+	filters := AccountTypesFilters{Name: "Deposit", KeyValue: "deposit", IncludeDeleted: true}
+	unchanged := map[string]string{
+		"limit": "2", "page": "2", "sort_order": "asc",
+		"name": "Deposit", "key_value": "deposit", "include_deleted": "true",
+	}
+
+	t.Run("Validate accepts a cursor", func(t *testing.T) {
+		require.NoError(t, AccountTypesListOpts{PageListOpts: base, Cursor: "eyJpZCI6IngifQ=="}.Validate())
+		require.NoError(t, AccountTypesListOpts{Cursor: ""}.Validate())
+	})
+
+	t.Run("Cursor unset renders the pre-existing map", func(t *testing.T) {
+		assert.Equal(t, unchanged, AccountTypesListOpts{PageListOpts: base, Filters: filters}.ToQueryParams())
+	})
+
+	t.Run("Cursor set adds cursor", func(t *testing.T) {
+		want := map[string]string{"cursor": "c-1"}
+		for k, v := range unchanged {
+			want[k] = v
+		}
+
+		assert.Equal(t, want, AccountTypesListOpts{PageListOpts: base, Cursor: "c-1", Filters: filters}.ToQueryParams())
+	})
 }
 
 // TestTypedListOpts_ToQueryParams_FilterEncoding pins the wire encoding

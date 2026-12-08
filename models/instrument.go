@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -410,21 +411,25 @@ func (input *UpdateInstrumentInput) validateNullFields(errs *validation.FieldErr
 
 // InstrumentsListOpts is the typed options struct for listing instruments and
 // its All/Pages iterators. Mirrors HoldersListOpts: embeds CursorListOpts for
-// the shared cursor/sort fields and attaches an InstrumentFilters sub-struct
+// the shared limit/sort fields and attaches an InstrumentFilters sub-struct
 // with only the filters the endpoint honors.
 //
 // InstrumentsListOpts is a value type. Concurrent-safe by construction — the
 // entity layer never mutates a caller's opts.
 //
-// IMPORTANT: This is a CURSOR-PAGINATED endpoint. The struct does NOT expose
-// Page or Offset fields. Seed Cursor to resume a mid-stream page, or read the
-// NextCursor from the previous response's Pagination to fetch the next page.
-// v3 compile-time prevents the v2 footgun where setting WithPage on a cursor
-// endpoint silently dropped the value (audit finding 5.5). The endpoint has no
-// start_date/end_date slot, so Validate REJECTS any date filter rather than
-// shipping a silently-ignored one.
+// IMPORTANT: the server paginates this endpoint by PAGE NUMBER. It answers
+// with no next_cursor and no total. Set Page to fetch a given page; ListPages
+// and ListAll start at Page (or page 1) and advance it while each page comes
+// back full. The promoted Cursor field is still sent as the cursor query
+// param, as before, but the server does not use it on this route: use Page
+// instead. The endpoint has no start_date/end_date slot, so Validate REJECTS
+// any date filter rather than shipping a silently-ignored one.
 type InstrumentsListOpts struct {
 	CursorListOpts
+
+	// Page is the 1-indexed page number. Zero means "first page" and is not
+	// sent. Validate rejects a negative value.
+	Page int
 
 	// Filters narrows the result set. Zero value means no narrowing.
 	Filters InstrumentFilters
@@ -477,16 +482,21 @@ type InstrumentFilters struct {
 	RelatedPartyRole string
 }
 
-// Validate enforces the shared cursor-list preconditions (limit bounds, sort
-// direction) and REJECTS any date filter: the generated ListInstrumentsParams has
-// no start_date/end_date slot, so a date would validate then silently drop,
-// returning the full unfiltered set. It also refuses a Filters.RelatedPartyRole
+// Validate enforces the shared list preconditions (limit bounds, sort
+// direction), rejects a negative Page, and REJECTS any date filter: the
+// generated ListInstrumentsParams has no start_date/end_date slot, so a date
+// would validate then silently drop, returning the full unfiltered set. It
+// also refuses a Filters.RelatedPartyRole
 // that is not exactly one of the three known roles. The other filters are free
 // text and pass through unchanged.
 func (o InstrumentsListOpts) Validate() error {
 	const operation = "InstrumentsListOpts.Validate"
 
 	if err := ValidateCursorListOptsNoDates(operation, o.CursorListOpts); err != nil {
+		return err
+	}
+
+	if err := validatePageNonNegative(operation, o.Page); err != nil {
 		return err
 	}
 
@@ -514,6 +524,10 @@ func validateRelatedPartyRoleFilter(operation, role string) error {
 // internal contract; not part of the user-facing API.
 func (o InstrumentsListOpts) ToQueryParams() map[string]string {
 	params := CursorQueryParams(o.CursorListOpts)
+
+	if o.Page > 0 {
+		params[QueryParamPage] = strconv.Itoa(o.Page)
+	}
 
 	if o.Filters.Type != "" {
 		params["type"] = o.Filters.Type
