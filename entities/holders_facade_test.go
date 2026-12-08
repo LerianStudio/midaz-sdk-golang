@@ -362,27 +362,7 @@ func TestHoldersFacade_ListRefusesIgnoredFilters(t *testing.T) {
 			tc.set(&opts.Filters)
 
 			page, err := newTestHoldersFacade(t, srv).List(context.Background(), holdersFacadeOrgID, opts)
-			if err == nil {
-				t.Fatal("a filter the ledger ignores must be refused, not sent and ignored")
-			}
-
-			if page != nil {
-				t.Fatalf("a refused list must return no page, got %+v", page)
-			}
-
-			if !sdkerrors.IsValidationError(err) {
-				t.Fatalf("want a validation error, got %v", err)
-			}
-
-			for _, field := range tc.want {
-				if !strings.Contains(err.Error(), field) {
-					t.Fatalf("the refusal must name %s so the caller knows what to remove, got %v", field, err)
-				}
-			}
-
-			if n := requests.Load(); n != 0 {
-				t.Fatalf("the request must not leave the SDK, server saw %d", n)
-			}
+			assertListRefused(t, page, err, requests, tc.want...)
 		})
 	}
 }
@@ -404,39 +384,12 @@ func TestHoldersFacade_IteratorsRefuseIgnoredFilters(t *testing.T) {
 	}
 
 	t.Run("Pages", func(t *testing.T) {
-		var iterations int
-
-		for page, err := range facade.Pages(context.Background(), holdersFacadeOrgID, opts) {
-			iterations++
-
-			if page != nil {
-				t.Fatalf("Pages yielded a page alongside the refusal: %+v", page)
-			}
-
-			if err == nil || err.Error() != listErr.Error() {
-				t.Fatalf("Pages error = %v, want the List error %v", err, listErr)
-			}
-		}
-
-		if iterations != 1 {
-			t.Fatalf("Pages iterated %d times, want exactly 1 (the refusal ends the iteration)", iterations)
-		}
+		assertIteratorRefusedOnce(t, "Pages", facade.Pages(context.Background(), holdersFacadeOrgID, opts), listErr,
+			func(page *models.ListResponse[models.Holder]) bool { return page != nil })
 	})
 
 	t.Run("All", func(t *testing.T) {
-		var iterations int
-
-		for _, err := range facade.All(context.Background(), holdersFacadeOrgID, opts) {
-			iterations++
-
-			if err == nil || err.Error() != listErr.Error() {
-				t.Fatalf("All error = %v, want the List error %v", err, listErr)
-			}
-		}
-
-		if iterations != 1 {
-			t.Fatalf("All iterated %d times, want exactly 1 (the refusal ends the iteration)", iterations)
-		}
+		assertIteratorRefusedOnce(t, "All", facade.All(context.Background(), holdersFacadeOrgID, opts), listErr, nil)
 	})
 
 	if n := requests.Load(); n != 0 {

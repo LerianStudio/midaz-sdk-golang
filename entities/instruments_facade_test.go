@@ -657,25 +657,7 @@ func TestInstrumentsFacade_ListRefusesTypeFilter(t *testing.T) {
 			opts.Filters.Type = tc.value //nolint:staticcheck // SA1019: this test proves the deprecated filter is refused locally.
 
 			page, err := newTestInstrumentsFacade(t, srv).List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts)
-			if err == nil {
-				t.Fatal("a filter the ledger ignores must be refused, not sent and ignored")
-			}
-
-			if page != nil {
-				t.Fatalf("a refused list must return no page, got %+v", page)
-			}
-
-			if !sdkerrors.IsValidationError(err) {
-				t.Fatalf("want a validation error, got %v", err)
-			}
-
-			if !strings.Contains(err.Error(), "Filters.Type") {
-				t.Fatalf("the refusal must name Filters.Type so the caller knows what to remove, got %v", err)
-			}
-
-			if n := requests.Load(); n != 0 {
-				t.Fatalf("the request must not leave the SDK, server saw %d", n)
-			}
+			assertListRefused(t, page, err, requests, "Filters.Type")
 		})
 	}
 }
@@ -697,39 +679,14 @@ func TestInstrumentsFacade_IteratorsRefuseTypeFilter(t *testing.T) {
 	}
 
 	t.Run("ListPages", func(t *testing.T) {
-		var iterations int
-
-		for page, err := range facade.ListPages(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts) {
-			iterations++
-
-			if page != nil {
-				t.Fatalf("ListPages yielded a page alongside the refusal: %+v", page)
-			}
-
-			if err == nil || err.Error() != listErr.Error() {
-				t.Fatalf("ListPages error = %v, want the List error %v", err, listErr)
-			}
-		}
-
-		if iterations != 1 {
-			t.Fatalf("ListPages iterated %d times, want exactly 1 (the refusal ends the iteration)", iterations)
-		}
+		assertIteratorRefusedOnce(t, "ListPages",
+			facade.ListPages(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts), listErr,
+			func(page *models.ListResponse[models.Instrument]) bool { return page != nil })
 	})
 
 	t.Run("ListAll", func(t *testing.T) {
-		var iterations int
-
-		for _, err := range facade.ListAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts) {
-			iterations++
-
-			if err == nil || err.Error() != listErr.Error() {
-				t.Fatalf("ListAll error = %v, want the List error %v", err, listErr)
-			}
-		}
-
-		if iterations != 1 {
-			t.Fatalf("ListAll iterated %d times, want exactly 1 (the refusal ends the iteration)", iterations)
-		}
+		assertIteratorRefusedOnce(t, "ListAll",
+			facade.ListAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts), listErr, nil)
 	})
 
 	if n := requests.Load(); n != 0 {
