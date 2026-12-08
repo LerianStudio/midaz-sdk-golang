@@ -242,6 +242,9 @@ contract a `/v2` transaction also carries the fees the ledger evaluated for it,
 in `Fees`; `c.V2.Transactions.GetFees` reads only that list, and
 `sdkctx.WithoutTransactionFees(ctx)` reads a transaction without it — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#the-fee-list-of-a-v2-transaction).
+The transactions of a batch or cross-ledger group answer also carry their
+logical `Order` (on a batch, the order each item declared, not its array
+index), and every member of a cross-ledger group carries its `GroupID`.
 `c.V2.Accounts` also does not re-expose the account-scoped balance and
 operation reads: `/v1` spells each on two accessors, `/v2` spells each once, on
 `c.V2.Balances` and `c.V2.Operations`.

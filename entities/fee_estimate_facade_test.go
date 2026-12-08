@@ -64,8 +64,8 @@ func TestFeeEstimateFacade_Applied(t *testing.T) {
 		`"routeId":"55555555-5555-5555-5555-555555555555",` +
 		`"metadata":{"packageAppliedID":"pkg-1"},` +
 		`"send":{"asset":"BRL","value":"` + precise + `",` +
-		`"source":{"from":[{"accountAlias":"@source","amount":{"asset":"BRL","value":"` + precise + `"}}]},` +
-		`"distribute":{"to":[{"accountAlias":"@dest","amount":{"asset":"BRL","value":"` + precise + `"}}]}}}}}`
+		`"source":{"from":[{"accountAlias":"@source","amount":{"asset":"BRL","value":"` + precise + `"},"chartOfAccounts":"1000"}]},` +
+		`"distribute":{"to":[{"accountAlias":"@dest","amount":{"asset":"BRL","value":"` + precise + `"},"chartOfAccounts":"2000"}]}}}}}`
 
 	var m, p, body string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -116,8 +116,23 @@ func TestFeeEstimateFacade_Applied(t *testing.T) {
 	if len(tx.Send.Distribute.To) != 1 || tx.Send.Distribute.To[0].Amount.Value != precise {
 		t.Fatalf("distribute amount = %+v, want %q", tx.Send.Distribute, precise)
 	}
+	assertLegChartOfAccounts(t, tx.Send, "1000", "2000")
 	if tx.RouteID == nil || *tx.RouteID != "55555555-5555-5555-5555-555555555555" {
 		t.Fatalf("routeId = %v", tx.RouteID)
+	}
+}
+
+// assertLegChartOfAccounts checks the chartOfAccounts the first source and the
+// first destination leg of the fee-adjusted send decoded.
+func assertLegChartOfAccounts(t *testing.T, send *models.FeeAdjustedSend, wantSource, wantDestination string) {
+	t.Helper()
+
+	if got := send.Source.From[0].ChartOfAccounts; got != wantSource {
+		t.Fatalf("source leg chartOfAccounts = %q, want %q", got, wantSource)
+	}
+
+	if got := send.Distribute.To[0].ChartOfAccounts; got != wantDestination {
+		t.Fatalf("distribute leg chartOfAccounts = %q, want %q", got, wantDestination)
 	}
 }
 
