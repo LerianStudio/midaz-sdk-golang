@@ -278,10 +278,11 @@ func TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup(t *testing.T) {
 	}
 
 	tests := []struct {
-		name   string
-		call   func(*transactionsV2Facade) (*models.TransactionV2, error)
-		body   string
-		wantID string // "" means a decode error naming the group
+		name      string
+		call      func(*transactionsV2Facade) (*models.TransactionV2, error)
+		body      string
+		wantID    string // "" means a decode error naming the group
+		wantOrder int    // the order the server numbered the returned member with
 	}{
 		{
 			name: "commit returns the committed member",
@@ -289,7 +290,8 @@ func TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup(t *testing.T) {
 			body: `{"groupId":"` + groupID + `","transactions":[` +
 				`{"id":"` + otherID + `","status":{"code":"APPROVED"},"order":1},` +
 				`{"id":"` + txID + `","status":{"code":"APPROVED"},"order":2}]}`,
-			wantID: txID,
+			wantID:    txID,
+			wantOrder: 2,
 		},
 		{
 			name: "cancel returns the cancelled member",
@@ -297,7 +299,8 @@ func TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup(t *testing.T) {
 			body: `{"groupId":"` + groupID + `","transactions":[` +
 				`{"id":"` + otherID + `","status":{"code":"CANCELED"},"order":1},` +
 				`{"id":"` + txID + `","status":{"code":"CANCELED"},"order":2}]}`,
-			wantID: txID,
+			wantID:    txID,
+			wantOrder: 2,
 		},
 		{
 			name: "cancel group without the addressed member",
@@ -310,7 +313,8 @@ func TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup(t *testing.T) {
 			body: `{"groupId":"` + groupID + `","revertedGroupId":"` + otherID + `","transactions":[` +
 				`{"id":"rev-other","parentTransactionId":"` + otherID + `","status":{"code":"APPROVED"},"order":1},` +
 				`{"id":"rev-addressed","parentTransactionId":"` + txID + `","status":{"code":"APPROVED"},"order":2}]}`,
-			wantID: "rev-addressed",
+			wantID:    "rev-addressed",
+			wantOrder: 2,
 		},
 		{
 			name: "commit group without the addressed member",
@@ -347,10 +351,22 @@ func TestTransactionsV2Facade_LifecycleReadsCrossLedgerGroup(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 
-			if tx.ID != tt.wantID {
-				t.Fatalf("returned transaction %q, want %q", tx.ID, tt.wantID)
-			}
+			assertReturnedMember(t, tx, tt.wantID, tt.wantOrder)
 		})
+	}
+}
+
+// assertReturnedMember checks that a grouped lifecycle answer returned the
+// addressed member with the order the server numbered it with.
+func assertReturnedMember(t *testing.T, tx *models.TransactionV2, wantID string, wantOrder int) {
+	t.Helper()
+
+	if tx.ID != wantID {
+		t.Fatalf("returned transaction %q, want %q", tx.ID, wantID)
+	}
+
+	if tx.Order != wantOrder {
+		t.Fatalf("returned transaction order = %d, want the served %d", tx.Order, wantOrder)
 	}
 }
 
