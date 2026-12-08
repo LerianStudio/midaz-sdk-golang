@@ -575,6 +575,104 @@ func TestCursorListOpts_TypedShape_AllCursorBased(t *testing.T) {
 	}
 }
 
+// TestHoldersListOpts_RefusesIgnoredFilters proves Validate refuses the two
+// HoldersFilters fields the ledger does not apply (Name, Status) with ONE
+// validation error naming every set field and pointing to the filters that do
+// narrow, and that ToQueryParams never renders them. Whitespace counts as set:
+// the ledger would ignore it like any other value.
+func TestHoldersListOpts_RefusesIgnoredFilters(t *testing.T) {
+	tests := []struct {
+		name      string
+		filters   HoldersFilters
+		wantNamed []string
+		notNamed  []string
+	}{
+		// holders-name-recusado
+		{"name", HoldersFilters{Name: "Ana"}, []string{"Filters.Name"}, []string{"Filters.Status"}},
+		// holders-status-recusado
+		{"status", HoldersFilters{Status: "ACTIVE"}, []string{"Filters.Status"}, []string{"Filters.Name"}},
+		// holders-name-status-erro-unico
+		{"name and status", HoldersFilters{Name: "Ana", Status: "ACTIVE"}, []string{"Filters.Name", "Filters.Status"}, nil},
+		// espaco-em-branco-recusado
+		{"whitespace-only name", HoldersFilters{Name: "   "}, []string{"Filters.Name"}, []string{"Filters.Status"}},
+		{"whitespace-only status", HoldersFilters{Status: "\t\n"}, []string{"Filters.Status"}, []string{"Filters.Name"}},
+		// Valid filters set alongside do not hide the refusal.
+		{"name with valid filters", HoldersFilters{Name: "Ana", Document: "123", ExternalID: "ext-1", IncludeDeleted: true}, []string{"Filters.Name"}, []string{"Filters.Status"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := HoldersListOpts{Filters: tt.filters}
+
+			err := opts.Validate()
+			require.Error(t, err, "a filter the ledger ignores must be refused, not sent")
+
+			// erro-classificavel-validacao
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+
+			msg := err.Error()
+			for _, field := range tt.wantNamed {
+				assert.Contains(t, msg, field, "the refusal must name every set field")
+			}
+
+			for _, field := range tt.notNamed {
+				assert.NotContains(t, msg, field, "the refusal must not name a field the caller left empty")
+			}
+
+			// holders-name-status-erro-unico: one error, fields in declaration order.
+			if len(tt.wantNamed) == 2 {
+				assert.Less(t, strings.Index(msg, tt.wantNamed[0]), strings.Index(msg, tt.wantNamed[1]),
+					"fields must be named in declaration order")
+			}
+
+			// holders-erro-aponta-alternativas
+			assert.Contains(t, msg, "Filters.Document")
+			assert.Contains(t, msg, "Filters.ExternalID")
+
+			params := opts.ToQueryParams()
+			assert.NotContains(t, params, "name", "ToQueryParams must not render a filter the ledger ignores")
+			assert.NotContains(t, params, "status", "ToQueryParams must not render a filter the ledger ignores")
+		})
+	}
+}
+
+// TestHoldersListOpts_ExistingValidationRunsFirst proves the refusal of
+// Name/Status runs AFTER the pre-existing cursor checks, so an input that
+// already failed keeps returning the same error (validacoes-existentes-preservadas).
+func TestHoldersListOpts_ExistingValidationRunsFirst(t *testing.T) {
+	tests := []struct {
+		name string
+		opts HoldersListOpts
+		want string
+	}{
+		{
+			name: "date with name",
+			opts: HoldersListOpts{CursorListOpts: CursorListOpts{StartDate: "2026-01-01"}, Filters: HoldersFilters{Name: "Ana"}},
+			want: "date filtering is not supported",
+		},
+		{
+			name: "limit over max with name and status",
+			opts: HoldersListOpts{CursorListOpts: CursorListOpts{Limit: MaxLimit + 1}, Filters: HoldersFilters{Name: "Ana", Status: "ACTIVE"}},
+			want: "limit exceeds maximum",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			withoutIgnored := tt.opts
+			withoutIgnored.Filters = HoldersFilters{}
+			baseline := withoutIgnored.Validate()
+			require.Error(t, baseline)
+
+			err := tt.opts.Validate()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.want)
+			assert.Equal(t, baseline.Error(), err.Error(), "the pre-existing error must win over the refusal")
+			assert.NotContains(t, err.Error(), "Filters.Name")
+		})
+	}
+}
+
 // TestHoldersInstrumentsListOpts_RejectDates proves the two CRM cursor endpoints
 // use the NoDates validator: their generated params (ListHoldersParams,
 // ListInstrumentsParams) have no start_date/end_date slot, so a date filter must
@@ -646,20 +744,18 @@ func TestTypedListOpts_ToQueryParams_FilterEncoding(t *testing.T) {
 	t.Run("HoldersListOpts filters", func(t *testing.T) {
 		opts := HoldersListOpts{
 			Filters: HoldersFilters{
-				Name:           "Alice",
 				Document:       "123456789",
-				Status:         "ACTIVE",
 				ExternalID:     "ext-1",
 				IncludeDeleted: true,
 			},
 		}
 		require.NoError(t, opts.Validate())
 		params := opts.ToQueryParams()
-		assert.Equal(t, "Alice", params["name"])
 		assert.Equal(t, "123456789", params["document"])
-		assert.Equal(t, "ACTIVE", params["status"])
 		assert.Equal(t, "ext-1", params["external_id"])
 		assert.Equal(t, "true", params["include_deleted"])
+		assert.NotContains(t, params, "name")
+		assert.NotContains(t, params, "status")
 	})
 
 	t.Run("LedgersListOpts filters", func(t *testing.T) {
