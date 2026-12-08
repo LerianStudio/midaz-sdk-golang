@@ -181,7 +181,7 @@ func TestInstrumentsFacade_ListAndPaginate(t *testing.T) {
 		queries []url.Values
 	)
 
-	pages := pageNumberHandler(t, &queries, 2, instrumentsPage1, instrumentsPage2)
+	pages := pageNumberHandler(t, &queries, instrumentsPage1, instrumentsPage2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.URL.Path)
 		pages.ServeHTTP(w, r)
@@ -195,7 +195,7 @@ func TestInstrumentsFacade_ListAndPaginate(t *testing.T) {
 		t.Fatalf("CollectAll: %v", err)
 	}
 
-	var types []string
+	types := make([]string, 0, len(all))
 	for _, in := range all {
 		if in.Type == nil {
 			t.Fatalf("instrument without type: %+v", in)
@@ -659,7 +659,7 @@ func TestInstrumentsFacade_ListAccountsByHolder(t *testing.T) {
 		queries []url.Values
 	)
 
-	pages := pageNumberHandler(t, &queries, 2, holderAccountsPage1, holderAccountsPage2)
+	pages := pageNumberHandler(t, &queries, holderAccountsPage1, holderAccountsPage2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.URL.Path)
 		pages.ServeHTTP(w, r)
@@ -680,7 +680,7 @@ func TestInstrumentsFacade_ListAccountsByHolder(t *testing.T) {
 		t.Fatalf("caller opts mutated by the iterator: %+v, want %+v", opts, before)
 	}
 
-	var names []string
+	names := make([]string, 0, len(all))
 	for _, a := range all {
 		names = append(names, a.Name)
 	}
@@ -724,7 +724,7 @@ func TestInstrumentsFacade_ListAccountsByHolder(t *testing.T) {
 // request carries page=2. Page 2 of the fake server is full and page 3 is
 // short, so the walk is exactly page=2, page=3.
 func TestInstrumentsFacade_ListAccountsByHolderPagesStartsAtPage(t *testing.T) {
-	srv, queries := pageNumberServer(t, 2, holderAccountsPage1, holderAccountsPage1, holderAccountsPage2)
+	srv, queries := pageNumberServer(t, holderAccountsPage1, holderAccountsPage1, holderAccountsPage2)
 
 	var pages int
 	for _, err := range newTestInstrumentsFacade(t, srv).ListAccountsByHolderPages(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID,
@@ -749,7 +749,7 @@ func TestInstrumentsFacade_ListAccountsByHolderPagesStartsAtPage(t *testing.T) {
 // opts.Validate runs on the holder-accounts route: Page -1 is a validation
 // error and no request reaches the server.
 func TestInstrumentsFacade_ListAccountsByHolderRefusesNegativePage(t *testing.T) {
-	srv, queries := pageNumberServer(t, 2, holderAccountsPage1)
+	srv, queries := pageNumberServer(t, holderAccountsPage1)
 
 	_, err := newTestInstrumentsFacade(t, srv).ListAccountsByHolder(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID,
 		models.AccountsListOpts{PageListOpts: models.PageListOpts{Page: -1}})
@@ -770,7 +770,7 @@ func TestInstrumentsFacade_ListAccountsByHolderRefusesNegativePage(t *testing.T)
 func TestInstrumentsFacade_ListAccountsByHolderAllErrorOnSecondPage(t *testing.T) {
 	var queries []url.Values
 
-	pages := pageNumberHandler(t, &queries, 2, holderAccountsPage1)
+	pages := pageNumberHandler(t, &queries, holderAccountsPage1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") == "2" {
 			queries = append(queries, r.URL.Query())
@@ -822,7 +822,7 @@ func TestInstrumentsFacade_ListAccountsByHolderAllErrorOnSecondPage(t *testing.T
 // already-cancelled context yields context.Canceled once and no request
 // reaches the server.
 func TestInstrumentsFacade_ListAccountsByHolderPagesContextCanceled(t *testing.T) {
-	srv, queries := pageNumberServer(t, 2, holderAccountsPage1, holderAccountsPage2)
+	srv, queries := pageNumberServer(t, holderAccountsPage1, holderAccountsPage2)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -991,7 +991,7 @@ func TestInstrumentsFacade_ListPagesConsumerStops(t *testing.T) {
 // would fetch page 2; a consumer returning false after the first page must
 // leave exactly one request.
 func TestInstrumentsFacade_ListAccountsByHolderPagesConsumerStops(t *testing.T) {
-	srv, queries := pageNumberServer(t, 2, holderAccountsPage1, holderAccountsPage2)
+	srv, queries := pageNumberServer(t, holderAccountsPage1, holderAccountsPage2)
 
 	var pages int
 	for page, err := range newTestInstrumentsFacade(t, srv).ListAccountsByHolderPages(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID, models.AccountsListOpts{
@@ -1189,7 +1189,7 @@ func TestInstrumentsFacade_ListIteratorsKeepNewFilters(t *testing.T) {
 
 	for _, it := range iterators {
 		t.Run(it.name, func(t *testing.T) {
-			srv, queries := pageNumberServer(t, 2, instrumentsPage1, instrumentsPage2)
+			srv, queries := pageNumberServer(t, instrumentsPage1, instrumentsPage2)
 
 			if err := it.walk(newTestInstrumentsFacade(t, srv), opts); err != nil {
 				t.Fatalf("iterate: %v", err)
@@ -1214,7 +1214,7 @@ func TestInstrumentsFacade_ListIteratorsKeepNewFilters(t *testing.T) {
 // already-cancelled context yields context.Canceled once and no request
 // reaches the server.
 func TestInstrumentsFacade_ListPagesContextCanceled(t *testing.T) {
-	srv, queries := pageNumberServer(t, 2, instrumentsPage1, instrumentsPage2)
+	srv, queries := pageNumberServer(t, instrumentsPage1, instrumentsPage2)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -1247,7 +1247,7 @@ func TestInstrumentsFacade_ListPagesContextCanceled(t *testing.T) {
 func TestInstrumentsFacade_ListAllErrorOnSecondPage(t *testing.T) {
 	var queries []url.Values
 
-	pages := pageNumberHandler(t, &queries, 2, instrumentsPage1)
+	pages := pageNumberHandler(t, &queries, instrumentsPage1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") == "2" {
 			queries = append(queries, r.URL.Query())

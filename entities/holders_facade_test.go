@@ -43,7 +43,7 @@ const (
 // returns next_cursor.
 func TestHoldersFacade_ListAndPaginate(t *testing.T) {
 	t.Run("holders-all-entrega-todas-as-paginas", func(t *testing.T) {
-		srv, queries := pageNumberServer(t, 2, holdersPage1, holdersPage2)
+		srv, queries := pageNumberServer(t, holdersPage1, holdersPage2)
 
 		all, err := CollectAll(newTestHoldersFacade(t, srv).All(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
 			CursorListOpts: models.CursorListOpts{Limit: 2},
@@ -52,7 +52,7 @@ func TestHoldersFacade_ListAndPaginate(t *testing.T) {
 			t.Fatalf("CollectAll: %v", err)
 		}
 
-		var names []string
+		names := make([]string, 0, len(all))
 		for _, h := range all {
 			if h.Name == nil {
 				t.Fatalf("holder without name: %+v", h)
@@ -74,7 +74,7 @@ func TestHoldersFacade_ListAndPaginate(t *testing.T) {
 	})
 
 	t.Run("holders-pages-comeca-na-pagina-informada", func(t *testing.T) {
-		srv, queries := pageNumberServer(t, 2, holdersPage1, holdersPage2)
+		srv, queries := pageNumberServer(t, holdersPage1, holdersPage2)
 
 		var pages int
 		for page, err := range newTestHoldersFacade(t, srv).Pages(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
@@ -100,7 +100,7 @@ func TestHoldersFacade_ListAndPaginate(t *testing.T) {
 	})
 
 	t.Run("listagem-por-pagina-vazia-entrega-uma-pagina", func(t *testing.T) {
-		srv, queries := pageNumberServer(t, 2)
+		srv, queries := pageNumberServer(t)
 
 		var pages int
 		for page, err := range newTestHoldersFacade(t, srv).Pages(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
@@ -123,7 +123,7 @@ func TestHoldersFacade_ListAndPaginate(t *testing.T) {
 	})
 
 	t.Run("listagem-por-pagina-mantem-filtros-entre-paginas", func(t *testing.T) {
-		srv, queries := pageNumberServer(t, 2, holdersPage1, holdersPage2)
+		srv, queries := pageNumberServer(t, holdersPage1, holdersPage2)
 
 		if err := drainSeq(newTestHoldersFacade(t, srv).All(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
 			CursorListOpts: models.CursorListOpts{Limit: 2},
@@ -715,7 +715,7 @@ func TestHoldersFacade_ListPagesConsumerStops(t *testing.T) {
 func TestHoldersFacade_AllErrorOnSecondPage(t *testing.T) {
 	var queries []url.Values
 
-	pages := pageNumberHandler(t, &queries, 2, holdersPage1)
+	pages := pageNumberHandler(t, &queries, holdersPage1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") == "2" {
 			queries = append(queries, r.URL.Query())

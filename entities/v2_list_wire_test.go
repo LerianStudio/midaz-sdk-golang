@@ -603,19 +603,24 @@ func twoPageServer(t *testing.T, firstPage, lastPage, nextCursor string) (*httpt
 	return srv, &queries
 }
 
+// pageNumberLimit is the page size every pageNumberServer envelope echoes; the
+// tests that drive it list with Limit 2.
+const pageNumberLimit = 2
+
 // pageNumberServer answers the way the page-numbered CRM listings (holders,
 // instruments, accounts by holder) do: the page query param selects
 // pageItems[page-1] (page 1 when absent), a page past the last answers an empty
 // page, and cursor is ignored. Every envelope carries limit and page and never
 // next_cursor or total. Each entry of pageItems is the JSON array of that
-// page's items. It records the query of every request and fails the test past
-// four requests, so an iterator that never stops fails fast instead of hanging.
-func pageNumberServer(t *testing.T, limit int, pageItems ...string) (*httptest.Server, *[]url.Values) {
+// page's items, and every page is sized pageNumberLimit. It records the query
+// of every request and fails the test past four requests, so an iterator that
+// never stops fails fast instead of hanging.
+func pageNumberServer(t *testing.T, pageItems ...string) (*httptest.Server, *[]url.Values) {
 	t.Helper()
 
 	var queries []url.Values
 
-	srv := httptest.NewServer(pageNumberHandler(t, &queries, limit, pageItems...))
+	srv := httptest.NewServer(pageNumberHandler(t, &queries, pageItems...))
 	t.Cleanup(srv.Close)
 
 	return srv, &queries
@@ -623,7 +628,7 @@ func pageNumberServer(t *testing.T, limit int, pageItems ...string) (*httptest.S
 
 // pageNumberHandler is the handler behind pageNumberServer, for tests that wrap
 // it to record more than the query.
-func pageNumberHandler(t *testing.T, queries *[]url.Values, limit int, pageItems ...string) http.Handler {
+func pageNumberHandler(t *testing.T, queries *[]url.Values, pageItems ...string) http.Handler {
 	t.Helper()
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -652,7 +657,7 @@ func pageNumberHandler(t *testing.T, queries *[]url.Values, limit int, pageItems
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"items":` + items + `,"limit":` + strconv.Itoa(limit) + `,"page":` + strconv.Itoa(page) + `}`))
+		_, _ = w.Write([]byte(`{"items":` + items + `,"limit":` + strconv.Itoa(pageNumberLimit) + `,"page":` + strconv.Itoa(page) + `}`))
 	})
 }
 
