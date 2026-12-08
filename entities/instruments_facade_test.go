@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -667,11 +668,16 @@ func TestInstrumentsFacade_ListAccountsByHolder(t *testing.T) {
 
 	facade := newTestInstrumentsFacade(t, srv)
 
-	all, err := CollectAll(facade.ListAccountsByHolderAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID, models.AccountsListOpts{
-		PageListOpts: models.PageListOpts{Limit: 2},
-	}))
+	opts := models.AccountsListOpts{PageListOpts: models.PageListOpts{Limit: 2, SortDirection: models.SortDescending}}
+	before := opts
+
+	all, err := CollectAll(facade.ListAccountsByHolderAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID, opts))
 	if err != nil {
 		t.Fatalf("CollectAll: %v", err)
+	}
+
+	if !reflect.DeepEqual(opts, before) {
+		t.Fatalf("caller opts mutated by the iterator: %+v, want %+v", opts, before)
 	}
 
 	var names []string
@@ -695,7 +701,9 @@ func TestInstrumentsFacade_ListAccountsByHolder(t *testing.T) {
 			t.Fatalf("request %d ledger_id = %v, want exactly [%q]", i+1, lid, instrumentsFacadeLedgerID)
 		}
 
-		assertExactQuery(t, q, map[string]string{"ledger_id": instrumentsFacadeLedgerID, "limit": "2", "page": strconv.Itoa(i + 1)})
+		assertExactQuery(t, q, map[string]string{
+			"ledger_id": instrumentsFacadeLedgerID, "limit": "2", "sort_order": "desc", "page": strconv.Itoa(i + 1),
+		})
 	}
 
 	for i, p := range paths {
@@ -708,6 +716,49 @@ func TestInstrumentsFacade_ListAccountsByHolder(t *testing.T) {
 	// the unnarrowed request and answer with every ledger's accounts.
 	if _, err := facade.ListAccountsByHolder(context.Background(), instrumentsFacadeOrgID, "", instrumentsFacadeHolderID, models.AccountsListOpts{}); err == nil {
 		t.Fatal("ListAccountsByHolder with an empty ledger: want a validation error, got nil")
+	}
+}
+
+// TestInstrumentsFacade_ListAccountsByHolderPagesStartsAtPage pins that the
+// holder-accounts iterator starts at the caller's Page: with Page 2 the first
+// request carries page=2. Page 2 of the fake server is full and page 3 is
+// short, so the walk is exactly page=2, page=3.
+func TestInstrumentsFacade_ListAccountsByHolderPagesStartsAtPage(t *testing.T) {
+	srv, queries := pageNumberServer(t, 2, holderAccountsPage1, holderAccountsPage1, holderAccountsPage2)
+
+	var pages int
+	for _, err := range newTestInstrumentsFacade(t, srv).ListAccountsByHolderPages(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID,
+		models.AccountsListOpts{PageListOpts: models.PageListOpts{Limit: 2, Page: 2}}) {
+		if err != nil {
+			t.Fatalf("Pages: %v", err)
+		}
+
+		pages++
+	}
+
+	if pages != 2 || len(*queries) != 2 {
+		t.Fatalf("pages = %d, requests = %d, want 2 and 2 (page=2, then the short page=3)", pages, len(*queries))
+	}
+
+	for i, q := range *queries {
+		assertExactQuery(t, q, map[string]string{"ledger_id": instrumentsFacadeLedgerID, "limit": "2", "page": strconv.Itoa(i + 2)})
+	}
+}
+
+// TestInstrumentsFacade_ListAccountsByHolderRefusesNegativePage pins that
+// opts.Validate runs on the holder-accounts route: Page -1 is a validation
+// error and no request reaches the server.
+func TestInstrumentsFacade_ListAccountsByHolderRefusesNegativePage(t *testing.T) {
+	srv, queries := pageNumberServer(t, 2, holderAccountsPage1)
+
+	_, err := newTestInstrumentsFacade(t, srv).ListAccountsByHolder(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID,
+		models.AccountsListOpts{PageListOpts: models.PageListOpts{Page: -1}})
+	if !sdkerrors.IsValidationError(err) {
+		t.Fatalf("ListAccountsByHolder with Page -1: err = %v, want a validation error", err)
+	}
+
+	if len(*queries) != 0 {
+		t.Fatalf("server requests = %d, want 0 (a negative page must not reach the wire)", len(*queries))
 	}
 }
 

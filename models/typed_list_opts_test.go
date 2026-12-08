@@ -443,12 +443,13 @@ func TestCursorQueryParams_EmitsOnlyServerSupportedKeys(t *testing.T) {
 	assert.False(t, hasOffset, "cursor opts must not emit offset= on the wire")
 }
 
-// TestPageListOpts_TypedShape_AllPageBased covers H26: every typed
-// page-based ListOpts must construct cleanly, validate cleanly when
-// Limit is at the cap, and reject Limit=MaxLimit+1. This is parametrized
-// across all 11 page-based opts so a regression in any of them surfaces
-// here. It also doubles as the H29 limit-clamping coverage for the 10
-// page-based entities not previously tested for over-limit behavior.
+// TestPageListOpts_TypedShape_AllPageBased covers H26 for the limit bounds
+// shared by the typed ListOpts that embed PageListOpts: each must construct
+// cleanly, validate cleanly when Limit is at the cap, and reject
+// Limit=MaxLimit+1, so a regression in any of them surfaces here.
+// AccountTypesListOpts embeds PageListOpts too, although the server pages
+// account types by cursor. It also doubles as the H29 limit-clamping coverage
+// for the entities not previously tested for over-limit behavior.
 //
 // The contract under test is: validators ERROR on Limit > MaxLimit (no
 // silent clamp). If this changes to clamp-and-continue, this test will
