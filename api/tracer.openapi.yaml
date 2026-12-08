@@ -2211,7 +2211,7 @@ components:
             - array
             - "null"
         missingFields:
-          description: Projection paths the inconclusive rules depended on that the request does not carry, for example operations[0].account.segment or destinations. Empty when conclusive is absent.
+          description: Projection paths the inconclusive rules depended on that the request does not carry, listed for every leg lacking the field, even one the rule did not read, for example operations[0].account.segment or destinations. Empty when conclusive is absent.
           items:
             type: string
           type:
@@ -2248,7 +2248,7 @@ components:
             - false
           type: boolean
         unavailableFields:
-          description: "Projection paths the inconclusive rules depended on that the request named in unavailableFields: the caller tried to read them and could not. Empty when conclusive is absent."
+          description: "Projection paths the inconclusive rules depended on that the request named in unavailableFields, listed for every leg that names the field, even one the rule did not read: the caller tried to read them and could not. Empty when conclusive is absent."
           items:
             type: string
           type:
@@ -2845,6 +2845,12 @@ paths:
     post:
       description: "Use this endpoint to attach a policy to the transactions of a ledger its selector matches, with one instruction per control (rules, limits): ENFORCE, ADVISORY, AUDIT, OFF or INHERIT. Bindings of one policy in one ledger are ordered by position; for each control the first binding that matches and does not INHERIT is the one that decides, and with none the ledger's fallback mode applies (GET /bindings/effective shows the resolution). A binding has no draft and no history. A taken position answers 409 (0592). OFF evaluates nothing on an advisory fallback; on an enforce fallback it runs as AUDIT (evaluated and recorded, never refuses). The ledger's decide resolves each control of every published policy this way."
       operationId: createBinding
+      parameters:
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -3591,6 +3597,12 @@ paths:
     post:
       description: Use this endpoint to create a spending limit with scopes array. Limits are created in DRAFT status. Use the activate endpoint to start enforcement. After creation, limitType, asset and resetTime cannot be changed.
       operationId: createLimit
+      parameters:
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -3737,7 +3749,7 @@ paths:
       tags:
         - Limits
     patch:
-      description: "Use this endpoint to edit a spending limit. Only provided fields change, in one transaction. What the limit enforces (maxAmount, scopes, time window, custom period) is versioned. By default a change of any of them applies at once: it becomes the limit's new current version and every published policy that pins the limit gets a new revision pinning it, as a publish does; while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, built on the pending draft if there is one; evaluation and reservations keep reading the current version until POST /limits/{limit_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. limitType, asset and resetTime are immutable. Send activeTimeStart and activeTimeEnd both as null to remove the time window. The response is the current limit with its currentVersion and draftVersion."
+      description: "Use this endpoint to edit a spending limit. Only provided fields change, in one transaction. What the limit enforces (maxAmount, scopes, time window, custom period) is versioned. By default a change of any of them applies at once: it becomes the limit's new current version and every published policy that pins the limit gets a new revision pinning it, as a publish does; while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, built on the pending draft if there is one, else on the current version; pass draftVersion (the pending draft you read, else currentVersion) to build only on what you read: a versioned change built on another one answers 409 (0603) and nothing is written; evaluation and reservations keep reading the current version until POST /limits/{limit_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. limitType, asset and resetTime are immutable. Send activeTimeStart and activeTimeEnd both as null to remove the time window. The response is the current limit with its currentVersion and draftVersion."
       operationId: updateLimit
       parameters:
         - description: Limit ID (UUID)
@@ -3753,6 +3765,13 @@ paths:
           name: draft
           schema:
             description: true writes a change of what the limit enforces as its draft version instead of applying it at once. Default false.
+            type: string
+        - description: "The version the caller built the edit on: the pending draft, else the current version. When a versioned change (expression, action, scopes, limit fields) would build on another one, nothing is written (409, 0603). Omit it to build on whatever is pending."
+          explode: false
+          in: query
+          name: draftVersion
+          schema:
+            description: "The version the caller built the edit on: the pending draft, else the current version. When a versioned change (expression, action, scopes, limit fields) would build on another one, nothing is written (409, 0603). Omit it to build on whatever is pending."
             type: string
       requestBody:
         content:
@@ -3958,7 +3977,7 @@ paths:
         - Limits
   /limits/{limit_id}/publish:
     post:
-      description: "Use this endpoint to make the limit's draft version (written by PATCH with draft=true) its current version. In the same transaction every published policy that contains the limit gets a new revision pinning the new version, so published policies never hold two versions of one limit; limit.updated is emitted after commit. Open holds of the limit are kept. Pass draftVersion to publish only the draft you reviewed: another pending draft, or none, answers 409 (0603) and nothing is published. Without draftVersion, a limit without a draft answers 422 (0597)."
+      description: "Use this endpoint to make the limit's draft version (written by PATCH with draft=true) its current version. In the same transaction every published policy that contains the limit gets a new revision pinning the new version, so published policies never hold two versions of one limit; limit.updated is emitted after commit. Open holds of the limit are kept. draftVersion is required and names the draft you reviewed: another pending draft, or none, answers 409 (0603) and nothing is published; without it the answer is 400."
       operationId: publishLimitVersion
       parameters:
         - description: Limit ID (UUID)
@@ -3968,12 +3987,18 @@ paths:
           schema:
             description: Limit ID (UUID)
             type: string
-        - description: The draft version the caller reviewed. When given and the pending draft is another one, or there is none, nothing is published (409, 0603).
+        - description: The draft version the caller reviewed. Required. When the pending draft is another one, or there is none, nothing is published (409, 0603).
           explode: false
           in: query
           name: draftVersion
+          required: true
           schema:
-            description: The draft version the caller reviewed. When given and the pending draft is another one, or there is none, nothing is published (409, 0603).
+            description: The draft version the caller reviewed. Required. When the pending draft is another one, or there is none, nothing is published (409, 0603).
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       responses:
         "200":
@@ -4160,6 +4185,12 @@ paths:
     post:
       description: "Use this endpoint to create a policy: a named group of rules and limits. It starts unpublished, with an empty working set, and evaluates nothing until published."
       operationId: createPolicy
+      parameters:
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -4432,6 +4463,11 @@ paths:
           schema:
             description: Policy ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       responses:
         "201":
           content:
@@ -4483,6 +4519,11 @@ paths:
           required: true
           schema:
             description: Policy ID (UUID)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -4846,6 +4887,12 @@ paths:
     post:
       description: Use this endpoint to create a fraud rule with a CEL expression and scopes array. Rules are always created in DRAFT status. Use the activate endpoint to start evaluation.
       operationId: createRule
+      parameters:
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -4992,7 +5039,7 @@ paths:
       tags:
         - Rules
     patch:
-      description: "Use this endpoint to edit a fraud rule. Only provided fields change, in one transaction. What the rule decides (expression, action, scopes) is versioned. By default a change of any of them applies at once: it becomes the rule's new current version and every published policy that pins the rule gets a new revision pinning it, as a publish does; the expression changes this way only while the rule is DRAFT (422, 0351), and while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, in any status, built on the pending draft if there is one; evaluation keeps reading the current version until POST /rules/{rule_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. A name already used in the rule's context answers 409 (0441) and nothing is written. The response is the current rule with its currentVersion and draftVersion."
+      description: "Use this endpoint to edit a fraud rule. Only provided fields change, in one transaction. What the rule decides (expression, action, scopes) is versioned. By default a change of any of them applies at once: it becomes the rule's new current version and every published policy that pins the rule gets a new revision pinning it, as a publish does; the expression changes this way only while the rule is DRAFT (422, 0351), and while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, in any status, built on the pending draft if there is one, else on the current version; pass draftVersion (the pending draft you read, else currentVersion) to build only on what you read: a versioned change built on another one answers 409 (0603) and nothing is written; evaluation keeps reading the current version until POST /rules/{rule_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. A name already used in the rule's context answers 409 (0441) and nothing is written. The response is the current rule with its currentVersion and draftVersion."
       operationId: updateRule
       parameters:
         - description: Rule ID (UUID)
@@ -5008,6 +5055,13 @@ paths:
           name: draft
           schema:
             description: true writes a change of expression, action or scopes as the rule's draft version instead of applying it at once. Default false.
+            type: string
+        - description: "The version the caller built the edit on: the pending draft, else the current version. When a versioned change (expression, action, scopes, limit fields) would build on another one, nothing is written (409, 0603). Omit it to build on whatever is pending."
+          explode: false
+          in: query
+          name: draftVersion
+          schema:
+            description: "The version the caller built the edit on: the pending draft, else the current version. When a versioned change (expression, action, scopes, limit fields) would build on another one, nothing is written (409, 0603). Omit it to build on whatever is pending."
             type: string
       requestBody:
         content:
@@ -5213,7 +5267,7 @@ paths:
         - Rules
   /rules/{rule_id}/publish:
     post:
-      description: "Use this endpoint to make the rule's draft version (written by PATCH with draft=true) its current version. In the same transaction every published policy that contains the rule gets a new revision pinning the new version; the response lists those revisions, and rule.updated is emitted after commit. Status (ACTIVE, INACTIVE) is not versioned and does not change. Pass draftVersion to publish only the draft you reviewed: another pending draft, or none, answers 409 (0603) and nothing is published. Without draftVersion, a rule without a draft answers 422 (0597)."
+      description: "Use this endpoint to make the rule's draft version (written by PATCH with draft=true) its current version. In the same transaction every published policy that contains the rule gets a new revision pinning the new version; the response lists those revisions, and rule.updated is emitted after commit. Status (ACTIVE, INACTIVE) is not versioned and does not change. draftVersion is required and names the draft you reviewed: another pending draft, or none, answers 409 (0603) and nothing is published; without it the answer is 400."
       operationId: publishRuleVersion
       parameters:
         - description: Rule ID (UUID)
@@ -5223,12 +5277,18 @@ paths:
           schema:
             description: Rule ID (UUID)
             type: string
-        - description: The draft version the caller reviewed. When given and the pending draft is another one, or there is none, nothing is published (409, 0603).
+        - description: The draft version the caller reviewed. Required. When the pending draft is another one, or there is none, nothing is published (409, 0603).
           explode: false
           in: query
           name: draftVersion
+          required: true
           schema:
-            description: The draft version the caller reviewed. When given and the pending draft is another one, or there is none, nothing is published (409, 0603).
+            description: The draft version the caller reviewed. Required. When the pending draft is another one, or there is none, nothing is published (409, 0603).
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       responses:
         "200":

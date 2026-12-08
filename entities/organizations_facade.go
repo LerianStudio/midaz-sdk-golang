@@ -121,7 +121,7 @@ func (f *organizationsFacade) Create(ctx context.Context, input *models.CreateOr
 	}
 
 	return writeJSON[models.Organization](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateOrganizationWithBody(ctx, jsonContentType, body,
+		return readRawResponse(f.ledger.CreateOrganizationWithBody(ctx, nil, jsonContentType, body,
 			idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }

@@ -47,7 +47,7 @@ func (f *rulesFacade) Create(ctx context.Context, input *models.CreateRuleInput)
 	}
 
 	return writeJSON[models.Rule](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.CreateRuleWithBody(ctx, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.CreateRuleWithBody(ctx, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 
@@ -79,7 +79,7 @@ func (f *rulesFacade) Update(ctx context.Context, id string, input *models.Updat
 	}
 
 	return writeJSON[models.Rule](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.UpdateRuleWithBody(ctx, id, &gentracer.UpdateRuleParams{Draft: draftQuery(input.Draft)}, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.UpdateRuleWithBody(ctx, id, &gentracer.UpdateRuleParams{Draft: draftQuery(input.Draft), DraftVersion: editBaseQuery(input.DraftVersion)}, jsonContentType, body, idempotencyEditorsTracerEdit(ctx, f.enableIdempotency, input.DraftVersion)...))
 	})
 }
 
@@ -93,7 +93,12 @@ func (f *rulesFacade) Publish(ctx context.Context, id string, opts *models.Publi
 		return nil, err
 	}
 
-	params := &gentracer.PublishRuleVersionParams{DraftVersion: draftVersionQuery(opts)}
+	draftVersion, err := publishDraftVersion(operation, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	params := &gentracer.PublishRuleVersionParams{DraftVersion: draftVersion}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
 	resp, err := f.tracer.PublishRuleVersion(ctx, id, params)

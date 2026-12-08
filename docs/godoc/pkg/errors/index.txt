@@ -244,6 +244,7 @@ func IsTransactionReservationDenied(err error) bool
 func IsUnprocessableError(err error) bool
 func IsValidationError(err error) bool
 func IsValidationSortArchivedDays(err error) bool
+func IsWriteOutcomeUnknown(err error) bool
 func MarkFeatureNotAvailable(err error) error
 func RedactSensitiveDetails(details map[string]any) map[string]any
 func RedactSensitiveString(message string) string

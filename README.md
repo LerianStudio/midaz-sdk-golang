@@ -198,7 +198,9 @@ send no `X-Idempotency` and are not retried by the retry layer — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#accounts).
 Midaz 4.7.0 and later add `Accounts.ListByIDs` (1 to 100 accounts by id, on
 both surfaces), the ledger setting `Tracer.Flow` and the `c.V2`-only
-`Transactions.GetReversal` (whether a transaction has been reverted).
+`Transactions.GetReversal` (whether a transaction has been reverted) and
+`Transactions.RevertWithDescription` (a revert that sets the description of the
+reverse transaction).
 `OrganizationOperationRoutes` and `OrganizationTransactionRoutes` (Midaz 4.1.0+)
 are `c.V2` only: the route CRUD scoped to an organization, with no ledger in the
 path. A route created there comes back with a zero `LedgerID`, and both also

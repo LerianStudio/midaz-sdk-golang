@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
 // versionList is the {items:[...]} envelope of a rule or limit version history;
@@ -25,11 +26,22 @@ func draftQuery(draft bool) *string {
 	return strPtr("true")
 }
 
-// draftVersionQuery renders PublishVersionOpts.DraftVersion as ?draftVersion=N.
-func draftVersionQuery(opts *models.PublishVersionOpts) *string {
-	if opts == nil || opts.DraftVersion == 0 {
+// publishDraftVersion renders the draft version a publish must name. The
+// server refuses a publish without it (400), so a missing one fails locally.
+func publishDraftVersion(operation string, opts *models.PublishVersionOpts) (string, error) {
+	if opts == nil || opts.DraftVersion <= 0 {
+		return "", errors.NewValidationError(operation,
+			"PublishVersionOpts.DraftVersion is required: name the draft version you reviewed", nil)
+	}
+
+	return strconv.FormatInt(opts.DraftVersion, 10), nil
+}
+
+// editBaseQuery renders the optional version an edit was built on as ?draftVersion=N.
+func editBaseQuery(version int64) *string {
+	if version == 0 {
 		return nil
 	}
 
-	return strPtr(strconv.FormatInt(opts.DraftVersion, 10))
+	return strPtr(strconv.FormatInt(version, 10))
 }

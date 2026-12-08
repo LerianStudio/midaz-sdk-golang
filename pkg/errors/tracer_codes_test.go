@@ -36,6 +36,7 @@ func tracerCodeCases() []tracerCodeCase {
 		{sdkerrors.APICodeDraftVersionPending, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsDraftVersionPending},
 		{sdkerrors.APICodeDraftVersionMismatch, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsDraftVersionMismatch},
 		{sdkerrors.APICodePolicyNotFound, http.StatusNotFound, sdkerrors.CategoryNotFound, sdkerrors.IsPolicyNotFound},
+		{sdkerrors.APICodeWriteOutcomeUnknown, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsWriteOutcomeUnknown},
 	}
 }
 

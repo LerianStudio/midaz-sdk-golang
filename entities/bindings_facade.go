@@ -39,7 +39,7 @@ func (f *bindingsFacade) Create(ctx context.Context, input *models.CreateBinding
 	}
 
 	return writeJSON[models.Binding](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.CreateBindingWithBody(ctx, jsonContentType, body))
+		return readRawResponse(f.tracer.CreateBindingWithBody(ctx, nil, jsonContentType, body))
 	})
 }
 

@@ -268,7 +268,7 @@ func (f *balancesFacade) CreateBalance(ctx context.Context, organizationID, ledg
 
 	return writeJSON[models.Balance](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
 		return readRawResponse(f.ledger.CreateAdditionalBalanceWithBody(ctx, organizationID, ledgerID, accountID,
-			jsonContentType, body, idempotencyEditors(ctx, f.enableIdempotency)...))
+			nil, jsonContentType, body, idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }
 

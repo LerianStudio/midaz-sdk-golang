@@ -40,31 +40,17 @@ func versionServer(t *testing.T, seen *seenRequest, status int, response string)
 const publishedBody = `{"id":"x","version":3,"policyRevisions":[{"policyId":"p-1","revision":7}]}`
 
 func TestRulesFacade_Publish(t *testing.T) {
-	tests := []struct {
-		name      string
-		opts      *models.PublishVersionOpts
-		wantQuery string
-	}{
-		{"unconditional", nil, ""},
-		{"zero draft version sends nothing", &models.PublishVersionOpts{}, ""},
-		{"reviewed draft version", &models.PublishVersionOpts{DraftVersion: 3}, "draftVersion=3"},
-	}
+	var seen seenRequest
+	f := newTestRulesFacade(t, versionServer(t, &seen, http.StatusOK, publishedBody))
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var seen seenRequest
-			f := newTestRulesFacade(t, versionServer(t, &seen, http.StatusOK, publishedBody))
+	got, err := f.Publish(context.Background(), ruleID, &models.PublishVersionOpts{DraftVersion: 3})
+	require.NoError(t, err)
 
-			got, err := f.Publish(context.Background(), ruleID, tt.opts)
-			require.NoError(t, err)
-
-			assert.Equal(t, seenRequest{http.MethodPost, "/v1/rules/" + ruleID + "/publish", tt.wantQuery, ""}, seen)
-			assert.Equal(t, &models.PublishedVersion{
-				ID: "x", Version: 3,
-				PolicyRevisions: []models.PolicyRevisionRef{{PolicyID: "p-1", Revision: 7}},
-			}, got)
-		})
-	}
+	assert.Equal(t, seenRequest{http.MethodPost, "/v1/rules/" + ruleID + "/publish", "draftVersion=3", ""}, seen)
+	assert.Equal(t, &models.PublishedVersion{
+		ID: "x", Version: 3,
+		PolicyRevisions: []models.PolicyRevisionRef{{PolicyID: "p-1", Revision: 7}},
+	}, got)
 }
 
 func TestPublish_SendsOnceAndNeverWithIdempotencyKey(t *testing.T) {
@@ -80,10 +66,43 @@ func TestPublish_SendsOnceAndNeverWithIdempotencyKey(t *testing.T) {
 	f := newRulesFacade(newRetryingTestTracerClient(t, srv), true)
 	ctx := sdkctx.WithIdempotencyKey(context.Background(), "ctx-key")
 
-	_, err := f.Publish(ctx, ruleID, nil)
+	_, err := f.Publish(ctx, ruleID, &models.PublishVersionOpts{DraftVersion: 1})
 	require.Error(t, err)
 	assert.Equal(t, 1, calls)
 	assert.Empty(t, key)
+}
+
+// An edit built on a version is sent once: the resend of one that already landed
+// would answer 0603 for a write that happened. An edit without one still retries.
+func TestUpdate_DraftVersionSendsOnceWithoutIdempotencyKey(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		draftVersion int64
+		wantCalls    int
+		wantKey      bool
+	}{
+		{"with draft version", 4, 1, false},
+		{"without draft version", 0, 1 + tracerTestRetries, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls int
+			var key string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				key = r.Header.Get("X-Idempotency")
+				w.WriteHeader(http.StatusBadGateway)
+			}))
+			t.Cleanup(srv.Close)
+
+			in := models.NewUpdateRuleInput().WithExpression("true")
+			in.DraftVersion = tt.draftVersion
+
+			_, err := newRulesFacade(newRetryingTestTracerClient(t, srv), true).Update(context.Background(), ruleID, in)
+			require.Error(t, err)
+			assert.Equal(t, tt.wantCalls, calls)
+			assert.Equal(t, tt.wantKey, key != "")
+		})
+	}
 }
 
 func TestRulesFacade_PublishConflict(t *testing.T) {
@@ -129,6 +148,7 @@ func TestRulesFacade_UpdateDraft(t *testing.T) {
 	}{
 		{"applies at once by default", models.NewUpdateRuleInput().WithAction("DENY"), ""},
 		{"draft", models.NewUpdateRuleInput().WithAction("DENY").AsDraft(), "draft=true"},
+		{"draft built on a version", &models.UpdateRuleInput{Action: strPtr("DENY"), Draft: true, DraftVersion: 4}, "draft=true&draftVersion=4"},
 	}
 
 	for _, tt := range tests {
@@ -192,13 +212,32 @@ func TestLimitsFacade_UpdateDraft(t *testing.T) {
 	assert.Equal(t, seenRequest{http.MethodPatch, "/v1/limits/" + limitID, "draft=true", `{"name":"n"}`}, seen)
 }
 
-func TestLimitsFacade_PublishNilOpts(t *testing.T) {
+func TestLimitsFacade_UpdateDraftBuiltOnVersion(t *testing.T) {
 	var seen seenRequest
-	f := newTestLimitsFacade(t, versionServer(t, &seen, http.StatusOK, publishedBody))
+	f := newTestLimitsFacade(t, versionServer(t, &seen, http.StatusOK, limitJSON(limitID, "ACTIVE", "10")))
 
-	_, err := f.Publish(context.Background(), limitID, nil)
+	in := models.NewUpdateLimitInput().WithName("n").AsDraft()
+	in.DraftVersion = 2
+
+	_, err := f.Update(context.Background(), limitID, in)
 	require.NoError(t, err)
-	assert.Equal(t, seenRequest{http.MethodPost, "/v1/limits/" + limitID + "/publish", "", ""}, seen)
+	assert.Equal(t, "draft=true&draftVersion=2", seen.query)
+}
+
+func TestPublish_RequiresDraftVersion(t *testing.T) {
+	var seen seenRequest
+	srv := versionServer(t, &seen, http.StatusOK, publishedBody)
+	rules, limits := newTestRulesFacade(t, srv), newTestLimitsFacade(t, srv)
+
+	for name, opts := range map[string]*models.PublishVersionOpts{"nil": nil, "zero": {}, "negative": {DraftVersion: -1}} {
+		t.Run(name, func(t *testing.T) {
+			_, err := rules.Publish(context.Background(), ruleID, opts)
+			require.True(t, sdkerrors.IsValidationError(err))
+			_, err = limits.Publish(context.Background(), limitID, opts)
+			require.True(t, sdkerrors.IsValidationError(err))
+			assert.Equal(t, seenRequest{}, seen)
+		})
+	}
 }
 
 func TestVersionCalls_RequireID(t *testing.T) {
@@ -206,13 +245,9 @@ func TestVersionCalls_RequireID(t *testing.T) {
 	srv := versionServer(t, &seen, http.StatusOK, `{}`)
 	rules, limits := newTestRulesFacade(t, srv), newTestLimitsFacade(t, srv)
 
-	_, err := rules.Publish(context.Background(), "", nil)
-	require.Error(t, err)
-	_, err = limits.ListVersions(context.Background(), " ")
+	_, err := limits.ListVersions(context.Background(), " ")
 	require.Error(t, err)
 	_, err = rules.ListVersions(context.Background(), "")
-	require.Error(t, err)
-	_, err = limits.Publish(context.Background(), "", nil)
 	require.Error(t, err)
 	assert.Empty(t, seen.path)
 }

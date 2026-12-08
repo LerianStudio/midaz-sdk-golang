@@ -110,7 +110,7 @@ func TestNewPlaneClients_BlocksMoneyPathCrossHostRedirect(t *testing.T) {
 	}
 
 	_, err = planes.Ledger.CreateOrganizationWithBodyWithResponse(
-		context.Background(), "application/json", strings.NewReader(`{}`),
+		context.Background(), nil, "application/json", strings.NewReader(`{}`),
 	)
 
 	if err == nil {
