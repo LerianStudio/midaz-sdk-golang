@@ -627,87 +627,173 @@ func TestInstrumentsFacade_ListAccountsByHolderSendsPage(t *testing.T) {
 	})
 }
 
-// TestInstrumentsFacade_ListAccountsByHolder exercises cursor pagination over the
-// holder-in-path accounts endpoint, chaining next_cursor and stopping on the
-// terminal empty cursor, returning models.Account.
+// Three accounts of one holder split into pages of two, the way the server
+// answers the holder-accounts route: by page number, with no next_cursor and no
+// total.
+const (
+	holderAccountsPage1 = `[{"id":"77777777-7777-7777-7777-777777777777","name":"Checking","assetCode":"USD"},` +
+		`{"id":"88888888-8888-8888-8888-888888888888","name":"Savings","assetCode":"USD"}]`
+	holderAccountsPage2 = `[{"id":"99999999-9999-9999-9999-999999999990","name":"Payroll","assetCode":"USD"}]`
+)
+
+// holderAccountsPath is the holder-in-path accounts endpoint.
+func holderAccountsPath() string {
+	return "/v2/organizations/" + instrumentsFacadeOrgID + "/holders/" + instrumentsFacadeHolderID + "/accounts"
+}
+
+// TestInstrumentsFacade_ListAccountsByHolder is
+// contas-por-holder-all-entrega-todas-as-paginas: ListAccountsByHolderAll
+// against a fake server that paginates by page number, as the real one does,
+// returns the three accounts in exactly two requests (page=1, page=2) on the
+// holder-in-path route.
 //
 // It also pins ledger_id onto the wire. The server treats the parameter as
 // OPTIONAL — it narrows an otherwise org-wide listing — so a request that omits
 // it succeeds and answers with every account the holder owns across every ledger.
 // A silently widened result set is exactly what a caller cannot detect, so the
-// stub records the parameter on every request instead of rejecting its absence,
-// and the assertions below refuse a page that arrived without it.
+// assertions refuse any request that left without it, or with it twice.
 func TestInstrumentsFacade_ListAccountsByHolder(t *testing.T) {
-	acctID1 := "77777777-7777-7777-7777-777777777777"
-	acctID2 := "88888888-8888-8888-8888-888888888888"
-	page1 := `{"items":[{"id":"` + acctID1 + `","name":"Checking","assetCode":"USD"}],"limit":1,"next_cursor":"a2"}`
-	page2 := `{"items":[{"id":"` + acctID2 + `","name":"Savings","assetCode":"USD"}],"limit":1}`
+	var (
+		paths   []string
+		queries []url.Values
+	)
 
-	var seenCursors, seenPaths []string
-
-	var seenLedgerIDs [][]string
-
+	pages := pageNumberHandler(t, &queries, 2, holderAccountsPage1, holderAccountsPage2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seenCursors = append(seenCursors, r.URL.Query().Get("cursor"))
-		seenPaths = append(seenPaths, r.URL.Path)
-		seenLedgerIDs = append(seenLedgerIDs, r.URL.Query()["ledger_id"])
-
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Query().Get("cursor") == "a2" {
-			_, _ = w.Write([]byte(page2))
-		} else {
-			_, _ = w.Write([]byte(page1))
-		}
+		paths = append(paths, r.URL.Path)
+		pages.ServeHTTP(w, r)
 	}))
 	defer srv.Close()
 
 	facade := newTestInstrumentsFacade(t, srv)
 
-	// First page directly.
-	first, err := facade.ListAccountsByHolder(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID, models.AccountsListOpts{
-		PageListOpts: models.PageListOpts{Limit: 1},
-	})
-	if err != nil {
-		t.Fatalf("ListAccountsByHolder: %v", err)
-	}
-	if len(first.Items) != 1 || first.Items[0].ID != acctID1 {
-		t.Fatalf("first page = %+v", first.Items)
-	}
-
 	all, err := CollectAll(facade.ListAccountsByHolderAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID, models.AccountsListOpts{
-		PageListOpts: models.PageListOpts{Limit: 1},
+		PageListOpts: models.PageListOpts{Limit: 2},
 	}))
 	if err != nil {
 		t.Fatalf("CollectAll: %v", err)
 	}
-	if len(all) != 2 || all[0].ID != acctID1 || all[1].ID != acctID2 {
-		t.Fatalf("All = %+v", all)
+
+	var names []string
+	for _, a := range all {
+		names = append(names, a.Name)
 	}
-	wantPath := "/v2/organizations/" + instrumentsFacadeOrgID + "/holders/" + instrumentsFacadeHolderID + "/accounts"
-	for i, p := range seenPaths {
-		if p != wantPath {
-			t.Fatalf("request %d path = %q, want %q", i, p, wantPath)
+
+	if strings.Join(names, ",") != "Checking,Savings,Payroll" {
+		t.Fatalf("All names = %v, want [Checking Savings Payroll] in server order", names)
+	}
+
+	if len(queries) != 2 {
+		t.Fatalf("requests = %d, want exactly 2 (queries %v)", len(queries), queries)
+	}
+
+	// EVERY request carries ledger_id exactly once: the narrowing is per-request,
+	// so a later page without it silently widens to the whole organization, and a
+	// duplicate would mean a second injection path grew back.
+	for i, q := range queries {
+		if lid := q["ledger_id"]; len(lid) != 1 || lid[0] != instrumentsFacadeLedgerID {
+			t.Fatalf("request %d ledger_id = %v, want exactly [%q]", i+1, lid, instrumentsFacadeLedgerID)
 		}
+
+		assertExactQuery(t, q, map[string]string{"ledger_id": instrumentsFacadeLedgerID, "limit": "2", "page": strconv.Itoa(i + 1)})
 	}
-	// EVERY request carries it exactly once, including the ones the cursor loop
-	// issues: the narrowing is per-request, so a later page without it silently
-	// widens to the whole organization. Exactly once, because the parameter has a
-	// single source now — the generated query slot — and a duplicate would mean a
-	// second injection path grew back.
-	for i, lid := range seenLedgerIDs {
-		if len(lid) != 1 || lid[0] != instrumentsFacadeLedgerID {
-			t.Fatalf("request %d ledger_id = %v, want exactly [%q] (every page must be narrowed to the ledger)", i, lid, instrumentsFacadeLedgerID)
+
+	for i, p := range paths {
+		if p != holderAccountsPath() {
+			t.Fatalf("request %d path = %q, want %q", i+1, p, holderAccountsPath())
 		}
-	}
-	// seenCursors: [""] from the direct first call, then ["", "a2"] from ListAll.
-	if seenCursors[len(seenCursors)-2] != "" || seenCursors[len(seenCursors)-1] != "a2" {
-		t.Fatalf("ListAll cursor chain tail = %v, want ['' 'a2']", seenCursors)
 	}
 
 	// An empty ledger is refused locally rather than sent: the server would accept
 	// the unnarrowed request and answer with every ledger's accounts.
 	if _, err := facade.ListAccountsByHolder(context.Background(), instrumentsFacadeOrgID, "", instrumentsFacadeHolderID, models.AccountsListOpts{}); err == nil {
 		t.Fatal("ListAccountsByHolder with an empty ledger: want a validation error, got nil")
+	}
+}
+
+// TestInstrumentsFacade_ListAccountsByHolderAllErrorOnSecondPage is
+// erro-no-meio-da-iteracao-encerra on the holder-accounts iterator: page 1 is
+// answered, page 2 fails. ListAccountsByHolderAll yields the page-1 accounts,
+// then the error ListAccountsByHolder itself returns for that page, and stops
+// without a third request.
+func TestInstrumentsFacade_ListAccountsByHolderAllErrorOnSecondPage(t *testing.T) {
+	var queries []url.Values
+
+	pages := pageNumberHandler(t, &queries, 2, holderAccountsPage1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			queries = append(queries, r.URL.Query())
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"code":"LEDGER-0046","title":"Internal Server Error","status":500}`))
+
+			return
+		}
+
+		pages.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	facade := newTestInstrumentsFacade(t, srv)
+	opts := models.AccountsListOpts{PageListOpts: models.PageListOpts{Limit: 2}}
+
+	var (
+		names   []string
+		iterErr error
+	)
+
+	for a, err := range facade.ListAccountsByHolderAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID, opts) {
+		if err != nil {
+			iterErr = err
+			continue
+		}
+
+		names = append(names, a.Name)
+	}
+
+	if strings.Join(names, ",") != "Checking,Savings" {
+		t.Fatalf("items before the error = %v, want [Checking Savings]", names)
+	}
+
+	if len(queries) != 2 {
+		t.Fatalf("requests = %d, want exactly 2 (no request after the error)", len(queries))
+	}
+
+	opts.Page = 2
+
+	_, listErr := facade.ListAccountsByHolder(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID, opts)
+
+	assertSameListError(t, iterErr, listErr)
+}
+
+// TestInstrumentsFacade_ListAccountsByHolderPagesContextCanceled is
+// contexto-cancelado-encerra-sem-requisicao on the holder-accounts iterator: an
+// already-cancelled context yields context.Canceled once and no request
+// reaches the server.
+func TestInstrumentsFacade_ListAccountsByHolderPagesContextCanceled(t *testing.T) {
+	srv, queries := pageNumberServer(t, 2, holderAccountsPage1, holderAccountsPage2)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	var (
+		iterations int
+		yielded    error
+	)
+
+	for _, err := range newTestInstrumentsFacade(t, srv).ListAccountsByHolderPages(ctx, instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID, models.AccountsListOpts{
+		PageListOpts: models.PageListOpts{Limit: 2},
+	}) {
+		iterations++
+		yielded = err
+	}
+
+	if iterations != 1 || !errors.Is(yielded, context.Canceled) {
+		t.Fatalf("iterations = %d, yielded = %v, want exactly one context.Canceled", iterations, yielded)
+	}
+
+	if len(*queries) != 0 {
+		t.Fatalf("server requests = %d, want 0 (cancelled ctx must short-circuit before the wire)", len(*queries))
 	}
 }
 
@@ -848,27 +934,22 @@ func TestInstrumentsFacade_ListPagesConsumerStops(t *testing.T) {
 	}
 }
 
-// TestInstrumentsFacade_ListAccountsByHolderPagesConsumerStops covers the same
-// `if !yield(page,nil) { return }` branch (instruments_facade.go ~L281) on the
-// holder-in-path accounts iterator: a consumer returning false after the first
-// page stops it before the second next_cursor-driven fetch.
+// TestInstrumentsFacade_ListAccountsByHolderPagesConsumerStops is
+// consumidor-que-para-nao-gera-requisicao-extra on the holder-accounts
+// iterator: the first page is full, so a regression ignoring yield's return
+// would fetch page 2; a consumer returning false after the first page must
+// leave exactly one request.
 func TestInstrumentsFacade_ListAccountsByHolderPagesConsumerStops(t *testing.T) {
-	var requests int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests++
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"items":[{"id":"77777777-7777-7777-7777-777777777777","name":"Checking","assetCode":"USD"}],"limit":1,"next_cursor":"a2"}`))
-	}))
-	defer srv.Close()
+	srv, queries := pageNumberServer(t, 2, holderAccountsPage1, holderAccountsPage2)
 
 	var pages int
 	for page, err := range newTestInstrumentsFacade(t, srv).ListAccountsByHolderPages(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeLedgerID, instrumentsFacadeHolderID, models.AccountsListOpts{
-		PageListOpts: models.PageListOpts{Limit: 1},
+		PageListOpts: models.PageListOpts{Limit: 2},
 	}) {
 		if err != nil {
 			t.Fatalf("unexpected err on first page: %v", err)
 		}
-		if page == nil || len(page.Items) != 1 {
+		if page == nil || len(page.Items) != 2 {
 			t.Fatalf("first page = %+v", page)
 		}
 		pages++
@@ -878,8 +959,8 @@ func TestInstrumentsFacade_ListAccountsByHolderPagesConsumerStops(t *testing.T) 
 	if pages != 1 {
 		t.Fatalf("consumed pages = %d, want 1", pages)
 	}
-	if requests != 1 {
-		t.Fatalf("server requests = %d, want exactly 1 (consumer stop must not leak a second fetch)", requests)
+	if len(*queries) != 1 {
+		t.Fatalf("server requests = %d, want exactly 1 (consumer stop must not leak a second fetch)", len(*queries))
 	}
 }
 

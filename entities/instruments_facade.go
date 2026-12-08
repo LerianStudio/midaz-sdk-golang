@@ -201,22 +201,15 @@ func (f *instrumentsFacade) DeleteRelatedParty(ctx context.Context, orgID, holde
 	return deleteResource(operation, resp, err)
 }
 
-// ListAccountsByHolder retrieves one cursor page of accounts owned by a holder
-// via GET .../holders/{holderId}/accounts. Cursor injected via editor (the
-// generated ListAccountsByHolderV2Params has no cursor slot); stops on an empty
-// next_cursor.
+// ListAccountsByHolder retrieves one page of accounts owned by a holder via
+// GET .../holders/{holderId}/accounts. The server paginates this route by page
+// number: opts.Page selects the page (zero means the first page and is not
+// sent) and travels in the generated page slot.
 //
 // The ledger is a parameter even though it is not a path segment: it travels as
 // the ledger_id query parameter, which narrows the org-wide listing to one
 // ledger. It stays required — the SDK does not expose the unnarrowed listing.
 func (f *instrumentsFacade) ListAccountsByHolder(ctx context.Context, orgID, ledgerID, holderID string, opts models.AccountsListOpts) (*models.ListResponse[models.Account], error) {
-	return f.listAccountsCursor(ctx, orgID, ledgerID, holderID, opts, "")
-}
-
-// listAccountsCursor fetches a single accounts page, optionally seeded with a
-// cursor injected as a query param. The caller keeps the cursor as loop state so
-// opts is never mutated.
-func (f *instrumentsFacade) listAccountsCursor(ctx context.Context, orgID, ledgerID, holderID string, opts models.AccountsListOpts, cursor string) (*models.ListResponse[models.Account], error) {
 	const operation = "Instruments.ListAccountsByHolder"
 
 	// ledgerID is guarded alongside the two path ids although it travels as a
@@ -237,53 +230,26 @@ func (f *instrumentsFacade) listAccountsCursor(ctx context.Context, orgID, ledge
 		return nil, err
 	}
 
-	// The route paginates by page number: Page travels in the generated page
-	// slot (listAccountsByHolderParams). The cursor below is only the loop state
-	// of ListAccountsByHolderPages; the server does not use it on this route.
-	var editors []genledger.RequestEditorFn
-	if cursor != "" {
-		editors = append(editors, setQueryParam("cursor", cursor))
-	}
-
 	//nolint:bodyclose // readList drains and closes the body via readRawResponse.
-	resp, err := f.ledger.ListAccountsByHolderV2(ctx, orgID, holderID, listAccountsByHolderParams(ledgerID, opts), editors...)
+	resp, err := f.ledger.ListAccountsByHolderV2(ctx, orgID, holderID, listAccountsByHolderParams(ledgerID, opts))
 
 	return readList[models.Account](operation, resp, err)
 }
 
-// ListAccountsByHolderPages yields one cursor page of holder accounts per
-// iteration, advancing by the response next_cursor until it is empty.
+// ListAccountsByHolderPages yields one page of holder accounts per iteration,
+// starting at opts.Page (page 1 when zero) and advancing the page number while
+// the response reports more results. pageSeq works on a value copy, so the
+// caller's opts is never mutated.
 func (f *instrumentsFacade) ListAccountsByHolderPages(ctx context.Context, orgID, ledgerID, holderID string, opts models.AccountsListOpts) iter.Seq2[*models.ListResponse[models.Account], error] {
-	return func(yield func(*models.ListResponse[models.Account], error) bool) {
-		cursor := ""
-
-		for {
-			if ctx.Err() != nil {
-				yield(nil, ctx.Err())
-				return
-			}
-
-			page, err := f.listAccountsCursor(ctx, orgID, ledgerID, holderID, opts, cursor)
-			if err != nil {
-				yield(nil, err)
-				return
-			}
-
-			if !yield(page, nil) {
-				return
-			}
-
-			if page.Pagination.NextCursor == "" {
-				return
-			}
-
-			cursor = page.Pagination.NextCursor
-		}
-	}
+	return pageSeq(ctx, opts,
+		func(o *models.AccountsListOpts) *int { return &o.Page },
+		func(current models.AccountsListOpts) (*models.ListResponse[models.Account], error) {
+			return f.ListAccountsByHolder(ctx, orgID, ledgerID, holderID, current)
+		})
 }
 
-// ListAccountsByHolderAll yields every account owned by a holder across cursor
-// pages, transparently advancing pagination.
+// ListAccountsByHolderAll yields every account owned by a holder across pages,
+// transparently advancing pagination.
 func (f *instrumentsFacade) ListAccountsByHolderAll(ctx context.Context, orgID, ledgerID, holderID string, opts models.AccountsListOpts) iter.Seq2[models.Account, error] {
 	return flattenPages(f.ListAccountsByHolderPages(ctx, orgID, ledgerID, holderID, opts))
 }
@@ -426,8 +392,7 @@ func refuseUndeclaredHolderAccountFilters(operation string, opts models.Accounts
 
 // listAccountsByHolderParams renders the fields that have a slot in the generated
 // ListAccountsByHolderV2Params (ledger_id/limit/page/sort_order); page is sent
-// only when Page > 0. Cursor pagination has no slot and is injected separately
-// via a request editor.
+// only when Page > 0.
 //
 // ledger_id narrows the org-wide listing to one ledger. The SDK always sends it:
 // the facade requires a ledger from the caller, so the unnarrowed org-wide listing
