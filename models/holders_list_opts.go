@@ -112,9 +112,9 @@ func refuseIgnoredHolderFilters(operation string, filters HoldersFilters) error 
 	}
 
 	return errors.NewValidationError(operation, fmt.Sprintf(
-		"the holders list does not narrow by %s; the ledger ignores them and returns "+
-			"every holder unfiltered. Narrow by Filters.Document or Filters.ExternalID, or filter "+
-			"client-side",
+		"the holders list does not narrow by %s; the ledger ignores name and status filters and "+
+			"returns every holder unfiltered. Narrow by Filters.Document or Filters.ExternalID, or "+
+			"filter client-side",
 		strings.Join(named, ", ")), nil)
 }
 
