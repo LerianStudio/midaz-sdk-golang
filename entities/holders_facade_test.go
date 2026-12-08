@@ -106,6 +106,74 @@ func TestHoldersFacade_ListSeedsCursorRejectsDates(t *testing.T) {
 	}
 }
 
+// TestHoldersFacade_ListSendsPage pins the Page field on the wire. The server
+// paginates holders by page number, so Page travels in the generated page slot:
+//   - holders-list-envia-page: Page 2 with Limit 2 sends page=2 and limit=2 and
+//     the page the server returns is decoded;
+//   - list-sem-campos-novos-preserva-a-query: with Page unset the query is
+//     exactly the one sent before the field existed, with no page key;
+//   - page-negativo-recusado-antes-do-envio: Page -1 is a validation error and
+//     no request reaches the server.
+func TestHoldersFacade_ListSendsPage(t *testing.T) {
+	var (
+		q        url.Values
+		requests int
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		q = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[{"id":"55555555-5555-5555-5555-555555555555","name":"Carol"}],"limit":2,"page":2}`))
+	}))
+	defer srv.Close()
+
+	facade := newTestHoldersFacade(t, srv)
+
+	t.Run("holders-list-envia-page", func(t *testing.T) {
+		page, err := facade.List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+			Page:           2,
+		})
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		assertExactQuery(t, q, map[string]string{"limit": "2", "page": "2"})
+
+		if len(page.Items) != 1 || page.Items[0].Name == nil || *page.Items[0].Name != "Carol" || page.Pagination.Page != 2 {
+			t.Fatalf("decoded page = %+v (pagination %+v)", page.Items, page.Pagination)
+		}
+	})
+
+	t.Run("list-sem-campos-novos-preserva-a-query", func(t *testing.T) {
+		_, err := facade.List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2, Cursor: "seed-cursor", SortDirection: models.SortAscending},
+			Filters:        models.HoldersFilters{Name: "Alice", Document: "123"},
+		})
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		assertExactQuery(t, q, map[string]string{
+			"limit": "2", "cursor": "seed-cursor", "sort_order": "asc", "name": "Alice", "document": "123",
+		})
+	})
+
+	t.Run("page-negativo-recusado-antes-do-envio", func(t *testing.T) {
+		before := requests
+
+		_, err := facade.List(context.Background(), holdersFacadeOrgID, models.HoldersListOpts{Page: -1})
+		if !sdkerrors.IsValidationError(err) {
+			t.Fatalf("List with Page -1: err = %v, want a validation error", err)
+		}
+
+		if requests != before {
+			t.Fatalf("server requests = %d, want %d (a negative page must not reach the wire)", requests, before)
+		}
+	})
+}
+
 // TestHoldersFacade_CRUD round-trips Create/Get/Update/Delete over the generated
 // client on the org-in-path ledger-plane route.
 //

@@ -315,7 +315,8 @@ func (f *instrumentsFacade) ListAccountsByHolderAll(ctx context.Context, orgID, 
 
 // listInstrumentsParams renders the fields that have a slot in the generated
 // ListInstrumentsV2Params. holder_id is always set (the list is org-scoped and
-// scopes to a holder via this query param). The banking-details, regulatory and
+// scopes to a holder via this query param); page is sent only when Page > 0.
+// The banking-details, regulatory and
 // related-party filters each have a slot and are sent as written, only when
 // set. The type filter has no slot and is carried by listInstrumentsReqEditors
 // instead.
@@ -324,6 +325,10 @@ func listInstrumentsParams(holderID string, opts models.InstrumentsListOpts) *ge
 
 	if opts.Limit > 0 {
 		params.Limit = strPtr(strconv.Itoa(opts.Limit))
+	}
+
+	if opts.Page > 0 {
+		params.Page = strPtr(strconv.Itoa(opts.Page))
 	}
 
 	if opts.SortDirection != "" {

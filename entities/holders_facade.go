@@ -197,13 +197,18 @@ func (f *holdersFacade) Delete(ctx context.Context, orgID, id string) error {
 }
 
 // listHoldersParams renders the fields that have a slot in the generated
-// ListHoldersV2Params. The name/status filters have no slot and are carried by
-// listHoldersReqEditors instead.
+// ListHoldersV2Params, page included (sent only when Page > 0). The cursor and
+// the name/status filters have no slot and are carried by listHoldersReqEditors
+// instead.
 func listHoldersParams(opts models.HoldersListOpts) *genledger.ListHoldersV2Params {
 	params := &genledger.ListHoldersV2Params{}
 
 	if opts.Limit > 0 {
 		params.Limit = strPtr(strconv.Itoa(opts.Limit))
+	}
+
+	if opts.Page > 0 {
+		params.Page = strPtr(strconv.Itoa(opts.Page))
 	}
 
 	if opts.SortDirection != "" {

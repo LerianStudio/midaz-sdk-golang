@@ -256,6 +256,74 @@ func TestInstrumentsFacade_ListSeedsCursorRejectsDates(t *testing.T) {
 	}
 }
 
+// TestInstrumentsFacade_ListSendsPage pins the Page field on the wire. The
+// server paginates instruments by page number, so Page travels in the generated
+// page slot next to holder_id:
+//   - instruments-list-envia-page: Page 2 sends page=2;
+//   - list-sem-campos-novos-preserva-a-query: with Page unset the query is
+//     exactly the one sent before the field existed, with no page key;
+//   - page-negativo-recusado-antes-do-envio: Page -1 is a validation error and
+//     no request reaches the server.
+func TestInstrumentsFacade_ListSendsPage(t *testing.T) {
+	var (
+		q        url.Values
+		requests int
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		q = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[{"id":"55555555-5555-5555-5555-555555555555","holderId":"` + instrumentsFacadeHolderID + `","type":"CHECKING"}],"limit":2,"page":2}`))
+	}))
+	defer srv.Close()
+
+	facade := newTestInstrumentsFacade(t, srv)
+
+	t.Run("instruments-list-envia-page", func(t *testing.T) {
+		page, err := facade.List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, models.InstrumentsListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2},
+			Page:           2,
+		})
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		assertExactQuery(t, q, map[string]string{"holder_id": instrumentsFacadeHolderID, "limit": "2", "page": "2"})
+
+		if len(page.Items) != 1 || page.Pagination.Page != 2 {
+			t.Fatalf("decoded page = %+v (pagination %+v)", page.Items, page.Pagination)
+		}
+	})
+
+	t.Run("list-sem-campos-novos-preserva-a-query", func(t *testing.T) {
+		_, err := facade.List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, models.InstrumentsListOpts{
+			CursorListOpts: models.CursorListOpts{Limit: 2, Cursor: "seed-cursor", SortDirection: models.SortAscending},
+			Filters:        models.InstrumentFilters{Type: "CHECKING"},
+		})
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+
+		assertExactQuery(t, q, map[string]string{
+			"holder_id": instrumentsFacadeHolderID, "limit": "2", "cursor": "seed-cursor", "sort_order": "asc", "type": "CHECKING",
+		})
+	})
+
+	t.Run("page-negativo-recusado-antes-do-envio", func(t *testing.T) {
+		before := requests
+
+		_, err := facade.List(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, models.InstrumentsListOpts{Page: -1})
+		if !sdkerrors.IsValidationError(err) {
+			t.Fatalf("List with Page -1: err = %v, want a validation error", err)
+		}
+
+		if requests != before {
+			t.Fatalf("server requests = %d, want %d (a negative page must not reach the wire)", requests, before)
+		}
+	})
+}
+
 // TestInstrumentsFacade_CRUD round-trips Create/Get/Update/Delete over the
 // generated client on the holder-in-path ledger-plane route.
 //
