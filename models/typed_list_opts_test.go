@@ -514,10 +514,12 @@ func TestPageListOpts_TypedShape_AllPageBased(t *testing.T) {
 }
 
 // TestCursorListOpts_TypedShape_AllCursorBased mirrors
-// TestPageListOpts_TypedShape_AllPageBased for the 5 cursor-based opts.
-// AssetRatesListOpts is already covered by an existing test in this
-// file; including it here ensures the shape-consistency regression
-// stays intact.
+// TestPageListOpts_TypedShape_AllPageBased for the limit bounds shared by the
+// opts that embed CursorListOpts. HoldersListOpts and InstrumentsListOpts embed
+// it too, although the server paginates holders and instruments by page number;
+// with Page unset they emit no page param. AssetRatesListOpts is already covered
+// by an existing test in this file; including it here ensures the
+// shape-consistency regression stays intact.
 func TestCursorListOpts_TypedShape_AllCursorBased(t *testing.T) {
 	type validator interface {
 		Validate() error
@@ -575,12 +577,11 @@ func TestCursorListOpts_TypedShape_AllCursorBased(t *testing.T) {
 	}
 }
 
-// TestHoldersInstrumentsListOpts_RejectDates proves the two CRM cursor endpoints
-// use the NoDates validator: their generated params (ListHoldersParams,
+// TestHoldersInstrumentsListOpts_RejectDates proves the two page-numbered CRM
+// endpoints use the NoDates validator: their generated params (ListHoldersParams,
 // ListInstrumentsParams) have no start_date/end_date slot, so a date filter must
 // fail loud rather than validate-then-silently-drop and return the full
-// unfiltered set. Cursor pagination is honored (proven by the wire tests); dates
-// are not.
+// unfiltered set. Page is honored (proven by the wire tests); dates are not.
 func TestHoldersInstrumentsListOpts_RejectDates(t *testing.T) {
 	tests := []struct {
 		name string

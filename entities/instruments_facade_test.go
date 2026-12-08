@@ -1099,21 +1099,25 @@ func TestInstrumentsFacade_ListAllErrorOnSecondPage(t *testing.T) {
 	opts := models.InstrumentsListOpts{CursorListOpts: models.CursorListOpts{Limit: 2}}
 
 	var (
-		items   int
+		types   []string
 		iterErr error
 	)
 
-	for _, err := range facade.ListAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts) {
+	for in, err := range facade.ListAll(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, opts) {
 		if err != nil {
 			iterErr = err
 			continue
 		}
 
-		items++
+		if in.Type == nil {
+			t.Fatalf("instrument without type: %+v", in)
+		}
+
+		types = append(types, *in.Type)
 	}
 
-	if items != 2 {
-		t.Fatalf("items before the error = %d, want 2", items)
+	if strings.Join(types, ",") != "CHECKING,SAVINGS" {
+		t.Fatalf("items before the error = %v, want [CHECKING SAVINGS]", types)
 	}
 
 	if len(queries) != 2 {

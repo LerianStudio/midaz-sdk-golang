@@ -744,9 +744,11 @@ func TestHoldersFacade_AllErrorOnSecondPage(t *testing.T) {
 			continue
 		}
 
-		if h.Name != nil {
-			names = append(names, *h.Name)
+		if h.Name == nil {
+			t.Fatalf("holder without name: %+v", h)
 		}
+
+		names = append(names, *h.Name)
 	}
 
 	if !reflect.DeepEqual(names, []string{"Alice", "Bob"}) {
@@ -765,7 +767,8 @@ func TestHoldersFacade_AllErrorOnSecondPage(t *testing.T) {
 }
 
 // assertSameListError checks an iterator surfaced the error List itself
-// returns for the failing page: an SDK error with the same category and status.
+// returns for the failing page, unaltered: an SDK error with the same category,
+// status and message.
 func assertSameListError(t *testing.T, iterErr, listErr error) {
 	t.Helper()
 
@@ -777,6 +780,10 @@ func assertSameListError(t *testing.T, iterErr, listErr error) {
 	if gotErr.Category != wantErr.Category || sdkerrors.GetErrorStatusCode(iterErr) != sdkerrors.GetErrorStatusCode(listErr) {
 		t.Fatalf("iterator err = %s/%d, want List's %s/%d", gotErr.Category, sdkerrors.GetErrorStatusCode(iterErr),
 			wantErr.Category, sdkerrors.GetErrorStatusCode(listErr))
+	}
+
+	if iterErr.Error() != listErr.Error() {
+		t.Fatalf("iterator err = %q, want List's %q unaltered", iterErr.Error(), listErr.Error())
 	}
 }
 
