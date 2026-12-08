@@ -292,7 +292,7 @@ The alias and external-code lookups take **no opts and have no `All`/`Pages` ite
 
 On /v1 the account-scoped balance reads are also reachable through `V1.Accounts` (`ListBalances`, `ListBalancesAll`, `ListBalancesPages`, `BalancesAtTimestamp`). /v2 spells each endpoint once, here.
 
-**Overdraft in use and position.** `models.Balance` and `models.BalanceHistory` serve both surfaces, so every balance read and balance write response above, and the `V1.Accounts` balance reads, decode two read-only fields the Midaz 4.7.0 contract serves. Neither is sent to the server.
+**Overdraft in use and position.** `models.Balance` and `models.BalanceHistory` serve both surfaces, so every operation that returns one of them decodes two read-only fields the Midaz 4.7.0 contract serves: on `V1.Balances` and `V2.Balances`, `ListBalances`, `ListAccountBalances`, `ListBalancesByAccountAlias` and `ListBalancesByExternalCode` (each item, iterators included), `GetBalance`, `UpdateBalance`, `CreateBalance`, `GetBalanceHistory` and `GetAccountBalancesHistory`; on `V1.Accounts`, `ListBalances` (iterators included) and `BalancesAtTimestamp`. `GetBalanceTotals` returns `models.BalanceTotals`, which has neither field, and `DeleteBalance` returns only an error. Neither field is sent to the server.
 
 | Field | JSON | Type | When the response does not carry it |
 |---|---|---|---|
@@ -303,7 +303,9 @@ On /v1 the account-scoped balance reads are also reachable through `V1.Accounts`
 
 - `Available` (`available`) is the available amount minus the overdraft in use. It may be negative, and the SDK applies no minimum and no validation to it.
 - `OnHold` (`onHold`) is the amount on hold.
-- `OverdraftLimitAvailable` (`overdraftLimitAvailable`, `*decimal.Decimal`) is the overdraft still available under the limit. Nil means either an unlimited overdraft or a server that does not send the key in the block; the balance `Settings` (`OverdraftLimitEnabled`, `OverdraftLimit`) tell the two apart. A non-nil zero means the limit is used up.
+- `OverdraftLimitAvailable` (`overdraftLimitAvailable`, `*decimal.Decimal`) is the overdraft headroom the server reports. A non-nil zero means no headroom: the balance permits no overdraft (`Settings` nil or `AllowOverdraft` false) or a finite limit is used up. Nil means an unlimited overdraft (`AllowOverdraft` true, `OverdraftLimitEnabled` false) or a server that does not send the key. The balance `Settings` (`AllowOverdraft`, `OverdraftLimitEnabled`, `OverdraftLimit`) tell the cases apart.
+
+**Point-in-time reads.** `GetBalanceHistory`, `GetAccountBalancesHistory` and `BalancesAtTimestamp` return what the server reports for the requested instant. The Midaz point-in-time reads restore only the available and on-hold amounts and the version: they do not reconstruct the overdraft in use and carry no `Settings`. Such an answer has `OverdraftUsed` zero, a `Position.Available` that is not net of a historical overdraft, and a `Position.OverdraftLimitAvailable` of zero whatever the settings were, so a zero there does not show that no overdraft was in use.
 
 ### Portfolios
 
@@ -542,8 +544,8 @@ On every operation that returns a `models.TransactionV2` (the creates, the batch
 
 `models.TransactionV2` also decodes where a transaction sits in a batch or a group:
 
-- `Order` (`order`, `int`) is the one-based position of the transaction in the request that created it. The server sends it on each transaction `CreateBatch` returns and on each transaction of the group `CreateDirectCrossLedger` and `CreateHoldCrossLedger` return. Zero means the response did not carry it: the single-ledger `CreateDirect` and `CreateHold`, `Get`, `List` and the other operations answer without it.
-- `GroupID` (`groupId`, `string`) is the cross-ledger group the transaction belongs to, the same id as the group's `GroupID`. The server sends it on each transaction of a cross-ledger group, when the group is created and on later reads of each member. Empty means the transaction is not in a group or the response did not carry the id.
+- `Order` (`order`, `int`) is the one-based logical order the server assigns the transaction in a batch or a cross-ledger group. On `CreateBatch` it is the `Order` the item declared, not its index in the request array: the server answers the transactions sorted by it. On the group `CreateDirectCrossLedger` and `CreateHoldCrossLedger` return, it numbers the per-ledger transactions in decomposition order, and the grouped `Commit`, `Cancel` and `Revert` answers number their members too, so the member those methods return carries it. Zero means the response did not carry it, as with the single-ledger `CreateDirect` and `CreateHold`, `Get` and `List`.
+- `GroupID` (`groupId`, `string`) is the cross-ledger group the transaction belongs to, the same id as the group's `GroupID`. The server sends it on every transaction of a cross-ledger group, wherever the transaction is answered: the group answers of the creates, `Commit`, `Cancel` and `Revert`, `Get`, `List` and `Update`. Empty means the transaction is not in a group or the response did not carry the id.
 
 `accountPlanFees` stays without a field (see [The fee list of a V2 transaction](#the-fee-list-of-a-v2-transaction)).
 
@@ -1106,8 +1108,8 @@ None of the fee/billing inputs carries a ledger: the ledger is a path segment on
 - `models.TransactionV2Leg.Metadata` (`map[string]any`) and `models.TransactionV2Leg.OperationRouteAlias` (`string`) - optional per-leg metadata and operation route alias; see "Optional contract fields on a V2 create" under Transactions.
 - `models.CreateTransactionV2Input.Scheme`, `SubType`, `RouteAlias`, `OperationRouteAlias` and `AccountBlockExceptionID` (`string`) - optional create fields, sent as typed; see the same section.
 - `models.TransactionV2.Scheme`, `SubType` and `CreatedBy` (`string`) - decode-only: the classification as the server normalized it and the creator, empty when absent or null.
-- `models.Balance.OverdraftUsed` and `Position`, and the same pair on `models.BalanceHistory` - decode-only, on both `/v1` and `/v2`: the overdraft in use, zero when absent, and the computed position, nil when absent; see "Overdraft in use and position" under Balances.
-- `models.TransactionV2.Order` (`int`) and `GroupID` (`string`) - decode-only: the position in a batch or a cross-ledger group and the group id, zero and empty when absent; see Transactions.
+- `models.Balance.OverdraftUsed` and `Position`, and the same pair on `models.BalanceHistory` - decode-only, on both `/v1` and `/v2`: the overdraft in use, zero when absent, and the computed position, nil when absent. On a point-in-time read the server leaves the overdraft in use at zero; see "Overdraft in use and position" under Balances.
+- `models.TransactionV2.Order` (`int`) and `GroupID` (`string`) - decode-only: the logical order in a batch or a cross-ledger group and the group id, zero and empty when absent; see Transactions.
 - `models.FeeAdjustedFromTo.ChartOfAccounts` (`string`) - decode-only: the chart of accounts of an estimate leg, always sent and possibly empty; see FeeEstimates.
 
 **Compatibility of the read fields.** These fields change nothing sent to the server. Two effects remain for a consumer:

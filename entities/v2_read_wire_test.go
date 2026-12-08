@@ -330,6 +330,8 @@ func TestV2BalanceHistoryKeepsMoneyExact(t *testing.T) {
 		onHold    = "0.00000002"
 	)
 
+	// The non-zero overdraftUsed and position values pin the decode; today's
+	// Midaz point-in-time reads serve overdraftUsed "0" and a zero limit.
 	entry := `{"id":"bh-1","accountId":"` + v2Account + `","assetCode":"USD","available":"` +
 		available + `","onHold":"` + onHold + `","version":7,` +
 		`"overdraftUsed":"12","position":{"available":"1488.00000001","onHold":"0.00000002","overdraftLimitAvailable":"88"}}`

@@ -65,14 +65,19 @@ type BalanceHistory struct {
 	DeletedAt      *time.Time       `json:"deletedAt" example:"2021-01-01T00:00:00Z" format:"date-time"`
 	Metadata       map[string]any   `json:"metadata,omitempty"`
 
-	// OverdraftUsed is the overdraft amount the balance drew on at the
-	// requested instant, decoded without floating point. The server always
-	// sends it; zero is also what a server that does not send it leaves here.
+	// OverdraftUsed is the overdraft amount the server reports for the
+	// requested instant, decoded without floating point. The Midaz
+	// point-in-time reads do not reconstruct the overdraft in use and leave
+	// it at zero, so a zero here does not show that no overdraft was in use.
+	// Zero is also what a server that does not send it leaves here.
 	OverdraftUsed decimal.Decimal `json:"overdraftUsed" example:"0"`
 
-	// Position is the position the server computes from the balance and its
-	// overdraft at the requested instant. Nil means the response did not
-	// carry the block, as with a server that does not send it.
+	// Position is the position the server computes for the requested instant.
+	// The Midaz point-in-time reads restore neither the overdraft in use nor
+	// the Settings, so Available is not net of a historical overdraft and
+	// OverdraftLimitAvailable is zero whatever the settings were. Nil means
+	// the response did not carry the block, as with a server that does not
+	// send it.
 	Position *BalancePosition `json:"position,omitempty"`
 }
 
@@ -88,11 +93,13 @@ type BalancePosition struct {
 	// OnHold is the amount on hold, decoded without floating point.
 	OnHold decimal.Decimal `json:"onHold"`
 
-	// OverdraftLimitAvailable is the overdraft still available under the
-	// limit, decoded without floating point. Nil means either an unlimited
-	// overdraft or a server that does not send it in the block; read the
-	// balance Settings (OverdraftLimitEnabled and OverdraftLimit) to tell the
-	// two apart. A non-nil zero means the limit is used up.
+	// OverdraftLimitAvailable is the overdraft headroom the server reports,
+	// decoded without floating point. A non-nil zero means no headroom: the
+	// balance permits no overdraft (Settings nil or AllowOverdraft false) or a
+	// finite limit is used up. Nil means an unlimited overdraft (AllowOverdraft
+	// true, OverdraftLimitEnabled false) or a server that does not send the key;
+	// read Settings (AllowOverdraft, OverdraftLimitEnabled, OverdraftLimit) to
+	// tell the cases apart.
 	OverdraftLimitAvailable *decimal.Decimal `json:"overdraftLimitAvailable,omitempty"`
 }
 

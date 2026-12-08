@@ -124,6 +124,9 @@ func TestBalanceDecodesOverdraftAndPosition(t *testing.T) {
 			wantOnHold:        "100",
 			wantOverdraftUsed: "37.50",
 		},
+		// The non-zero history values below pin the decode, as the spec
+		// states them; today's Midaz point-in-time reads serve overdraftUsed
+		// "0" and a zero limit (see historico-no-formato-do-ponto-no-tempo).
 		{
 			name:              "historico-overdraft-usado-lido",
 			body:              `{"id":"bh1","available":"40","onHold":"5","version":7,"overdraftUsed":"12"}`,
@@ -184,6 +187,17 @@ func TestBalanceDecodesOverdraftAndPosition(t *testing.T) {
 			wantOnHold:        "5",
 			wantOverdraftUsed: "12",
 			wantPosition:      &wantBalancePosition{available: "28", onHold: "5", overdraftLimitAvailable: ptrString("88")},
+		},
+		{
+			// The shape the Midaz point-in-time reads produce: the overdraft
+			// in use is not reconstructed and no settings are restored, so
+			// the limit is a non-nil zero.
+			name:              "historico-no-formato-do-ponto-no-tempo",
+			body:              `{"id":"bh1","available":"40","onHold":"5","version":7,"overdraftUsed":"0","position":{"available":"40","onHold":"5","overdraftLimitAvailable":"0"}}`,
+			wantAvailable:     "40",
+			wantOnHold:        "5",
+			wantOverdraftUsed: "0",
+			wantPosition:      &wantBalancePosition{available: "40", onHold: "5", overdraftLimitAvailable: ptrString("0")},
 		},
 	}
 
