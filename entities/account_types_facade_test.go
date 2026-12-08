@@ -543,3 +543,129 @@ func TestAccountTypesFacade_PaginateByCursor(t *testing.T) {
 		})
 	}
 }
+
+// TestAccountTypesFacade_IteratorStops pins how the /v1 and /v2 account-type
+// iterators end other than on the last page:
+//   - erro-no-meio-da-iteracao-encerra: page 1 is answered, the request with its
+//     next_cursor fails; All yields the page-1 items, then the error List itself
+//     returns for that cursor, unaltered, and no third request is made;
+//   - contexto-cancelado-encerra-sem-requisicao: an already-cancelled context
+//     yields context.Canceled once and no request reaches the server;
+//   - consumidor-que-para-nao-gera-requisicao-extra: a consumer that stops after
+//     the first page (which carries a next_cursor) leaves exactly one request.
+func TestAccountTypesFacade_IteratorStops(t *testing.T) {
+	opts := models.AccountTypesListOpts{PageListOpts: models.PageListOpts{Limit: 2}}
+
+	for _, v := range accountTypesVersions(t) {
+		t.Run(v.name+"/erro-no-meio-da-iteracao-encerra", func(t *testing.T) {
+			var (
+				queries []url.Values
+				paths   []string
+			)
+
+			pages := accountTypesCursorHandler(t, &queries, &paths)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("cursor") == accountTypesNextAfter {
+					queries = append(queries, r.URL.Query())
+					w.Header().Set("Content-Type", "application/problem+json")
+					w.WriteHeader(http.StatusInternalServerError)
+					_, _ = w.Write([]byte(`{"code":"LEDGER-0046","title":"Internal Server Error","status":500}`))
+
+					return
+				}
+
+				pages.ServeHTTP(w, r)
+			}))
+			defer srv.Close()
+
+			var (
+				keys    []string
+				iterErr error
+			)
+
+			for at, err := range v.all(srv, context.Background(), opts) {
+				if err != nil {
+					iterErr = err
+					continue
+				}
+
+				keys = append(keys, at.KeyValue)
+			}
+
+			if strings.Join(keys, ",") != "CASH,AR" {
+				t.Fatalf("items before the error = %v, want [CASH AR]", keys)
+			}
+
+			if len(queries) != 2 {
+				t.Fatalf("requests = %d, want exactly 2 (no request after the error)", len(queries))
+			}
+
+			failing := opts
+			failing.Cursor = accountTypesNextAfter
+
+			_, listErr := v.list(srv, context.Background(), failing)
+
+			assertSameListError(t, iterErr, listErr)
+		})
+
+		t.Run(v.name+"/contexto-cancelado-encerra-sem-requisicao", func(t *testing.T) {
+			var (
+				queries []url.Values
+				paths   []string
+			)
+
+			srv := httptest.NewServer(accountTypesCursorHandler(t, &queries, &paths))
+			defer srv.Close()
+
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+
+			var (
+				iterations int
+				yielded    error
+			)
+
+			for _, err := range v.pages(srv, ctx, opts) {
+				iterations++
+				yielded = err
+			}
+
+			if iterations != 1 || !errors.Is(yielded, context.Canceled) {
+				t.Fatalf("iterations = %d, yielded = %v, want exactly one context.Canceled", iterations, yielded)
+			}
+
+			if len(queries) != 0 {
+				t.Fatalf("server requests = %d, want 0 (cancelled ctx must short-circuit before the wire)", len(queries))
+			}
+		})
+
+		t.Run(v.name+"/consumidor-que-para-nao-gera-requisicao-extra", func(t *testing.T) {
+			var (
+				queries []url.Values
+				paths   []string
+			)
+
+			srv := httptest.NewServer(accountTypesCursorHandler(t, &queries, &paths))
+			defer srv.Close()
+
+			var pages int
+			for page, err := range v.pages(srv, context.Background(), opts) {
+				if err != nil {
+					t.Fatalf("unexpected err on first page: %v", err)
+				}
+
+				if page == nil || page.Pagination.NextCursor == "" {
+					t.Fatalf("first page = %+v, want one that carries a next_cursor", page)
+				}
+
+				pages++
+
+				break // yield false -> iterator must return without following next_cursor
+			}
+
+			if pages != 1 || len(queries) != 1 {
+				t.Fatalf("pages = %d, requests = %d, want 1 and 1", pages, len(queries))
+			}
+		})
+	}
+}

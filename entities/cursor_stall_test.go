@@ -23,10 +23,11 @@ import (
 // That is the same unbounded-iterator shape Epic 2 found on the balance list,
 // reached through a different door.
 //
-// The guard lives in cursorSeq, so it covers every cursor accessor at once. Two
-// of them are driven here — a /v2 page-level iterator and the /v1 balance list
-// that was migrated onto the shared helper — plus the boundary case, that a real
-// advance still runs.
+// The guard lives in cursorSeq, so it covers every cursor accessor at once.
+// Three of them are driven here — a /v2 page-level iterator, the /v1 balance
+// list that was migrated onto the shared helper, and the /v1 and /v2
+// account-type lists that moved from page numbers to the cursor — plus the
+// boundary case, that a real advance still runs.
 
 // stallingCursorServer answers every request with the SAME next_cursor it
 // received, which is the stall. The request count is capped so a regression
@@ -111,6 +112,39 @@ func TestBalanceIteratorStopsOnARepeatedCursor(t *testing.T) {
 
 	if items != 1 || *requests != 1 {
 		t.Fatalf("items = %d over %d requests, want 1 and 1", items, *requests)
+	}
+}
+
+// TestAccountTypesIteratorsStopOnARepeatedCursor is
+// account-types-para-em-cursor-repetido, on /v1 and /v2: a server that hands
+// back the cursor it received ends the iteration after that page, without an
+// error and without repeating the request.
+func TestAccountTypesIteratorsStopOnARepeatedCursor(t *testing.T) {
+	for _, v := range accountTypesVersions(t) {
+		t.Run(v.name, func(t *testing.T) {
+			srv, requests := stallingCursorServer(t, func(cursor string) string {
+				return `{"items":[{"id":"33333333-3333-3333-3333-333333333333","keyValue":"CASH"}],"limit":1,"page":1,"next_cursor":"` + cursor + `"}`
+			})
+
+			pages := 0
+
+			for _, err := range v.pages(srv, context.Background(),
+				models.AccountTypesListOpts{PageListOpts: models.PageListOpts{Limit: 1}, Cursor: "stuck"}) {
+				if err != nil {
+					t.Fatalf("Pages: %v", err)
+				}
+
+				pages++
+
+				if pages > 2 {
+					t.Fatalf("iterator yielded %d pages; a repeated cursor must stop it after the first", pages)
+				}
+			}
+
+			if pages != 1 || *requests != 1 {
+				t.Fatalf("pages = %d over %d requests, want 1 and 1", pages, *requests)
+			}
+		})
 	}
 }
 
