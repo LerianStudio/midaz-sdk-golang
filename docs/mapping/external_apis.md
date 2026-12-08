@@ -78,6 +78,13 @@ Use `github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation` for optional cl
 - `validation.ValidateCreateTransactionInput(map[string]any) validation.Summary`
 - `validation.EnhancedValidateTransactionInput(map[string]any) *validation.FieldErrors`
 
+## Format package
+
+Use `github.com/LerianStudio/midaz-sdk-golang/v6/pkg/format` for display helpers. The transaction label helpers:
+
+- `format.Transaction(*models.Transaction) string` and `format.TransactionWithOptions(*models.Transaction, ...format.TransactionOption) (string, error)` - Label a transaction as Deposit, Withdrawal, Transfer or Transaction from its operations. An operation whose alias starts with `@external/` counts as external.
+- `format.WithExternalAliases(aliases ...string) format.TransactionOption` - Names external accounts with their own alias (type `external`, such as `@pi_12345678`), which an operation cannot reveal because it does not carry the account type. Named aliases count as external for the label and are left out of the account list. Aliases match exactly, and a later call replaces the list. Without the option the output is unchanged.
+
 ## Configuration package
 
 Use `github.com/LerianStudio/midaz-sdk-golang/v6/pkg/config`.
@@ -1071,7 +1078,7 @@ Each per-entity opts struct exposes:
 - `models.NewCreateLedgerInput(name)`
 - `models.NewUpdateLedgerInput()`
 - `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, `WithTracerFlow` (`reserve` or `decide`, Midaz v4.7.0+; an older server refuses the field), `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field), and `WithBalancesDeletedRetentionDays(days int64)` (Midaz v4.5.0+; an older server refuses the field). The server accepts 0 to 3650 whole days for the retention, and 0 keeps deleted balances forever and is sent explicitly; the SDK does not check the range, and the server refuses a value outside it with `400` and code `0176`.
-- `models.NewCreateAccountInput(name, assetCode, accountType)`. `accountType` accepts `"external"`; for that type the server requires an alias that does not start with `@external/` (the SDK does not repeat that rule and passes the server's refusal on).
+- `models.NewCreateAccountInput(name, assetCode, accountType)`. `accountType` accepts `"external"` (Midaz v3.8.0-beta.31 and later; an older server refuses the type). For that type the server requires an alias: the SDK does not repeat that rule, so a create without an alias reaches the server and comes back as `400` with code `0009`. An alias containing `/`, such as `@external/BRL`, is refused locally by the alias format check, as for any account type.
 - `models.NewUpdateAccountInput()`
 - `models.NewCreateAccountTypeInput(name, keyValue)` with `WithDescription`, `WithDefaultDirection` ("credit" or "debit", Midaz v4.0.0+), and `WithMetadata`.
 - `models.NewUpdateAccountTypeInput()`
