@@ -56,8 +56,11 @@ you — except for the three opts types listed under
 
 | Shape | Endpoints | Opts base | Wire parameters |
 | --- | --- | --- | --- |
-| Page-based | Organizations, Ledgers, Assets, Portfolios, Segments, Accounts, Billing Packages, Fee Packages, **Holders**, **Instruments**, **Holder accounts** (`Instruments.ListAccountsByHolder`) | `models.PageListOpts` (Holders and Instruments: see below) | `page`, `limit`, filters, `sort_order`, `start_date`, `end_date` |
-| Cursor-based | Transactions, Operations, **Balances**, Operation Routes, Transaction Routes, Asset Rates, **Account Types** (V1 and V2), and the whole Tracer plane (Rules, Limits, Validations, Audit Events) | `models.CursorListOpts` (Account Types: see below) | `cursor`, `limit`, filters, `sort_order`, `start_date`, `end_date` |
+| Page-based | Organizations, Ledgers, Assets, Portfolios, Segments, Accounts, Billing Packages, Fee Packages | `models.PageListOpts` | `page`, `limit`, filters, `sort_order`, `start_date`, `end_date` |
+| Page-based, opts embed `CursorListOpts` | **Holders**, **Instruments** (V2 only) | `models.CursorListOpts` plus `Page` | `page`, `limit`, filters (Instruments: plus `holder_id`), `sort_order`; `cursor` when set, which the server does not use to paginate; no date pair (refused) |
+| Page-based | **Holder accounts** (`Instruments.ListAccountsByHolder`, V2 only) | `models.AccountsListOpts` | `ledger_id`, `page`, `limit`, `sort_order` only; every other field is refused |
+| Cursor-based | Transactions, Operations, **Balances**, Operation Routes, Transaction Routes, Asset Rates, and the whole Tracer plane (Rules, Limits, Validations, Audit Events) | `models.CursorListOpts` | `cursor`, `limit`, filters, `sort_order`, `start_date`, `end_date` |
+| Cursor-based, opts embed `PageListOpts` | **Account Types** (V1 and V2) | `models.PageListOpts` plus `Cursor` | `cursor`, `limit`, filters, `sort_order`, `start_date`, `end_date`; `page` when set, which has no effect on the server |
 
 Some endpoints reject the date pair (`ValidateCursorListOptsNoDates`) —
 Holders, Instruments and Limits among them — because the server does not accept
@@ -80,15 +83,21 @@ balance lookups.
 Three opts types embed the base of the other shape. Their iterators follow the
 route's real shape, and each carries an extra field for it:
 
-| Opts | Embeds | The server paginates by | Use | Still sent, but no effect on the server |
+| Opts | Embeds | The server paginates by | Use | Still sent as before |
 | --- | --- | --- | --- | --- |
-| `HoldersListOpts` (`V2.Holders`) | `CursorListOpts` | page number; no `next_cursor`, no total | `Page` | `Cursor` |
-| `InstrumentsListOpts` (`V2.Instruments.List{,All,Pages}`) | `CursorListOpts` | page number; no `next_cursor`, no total | `Page` | `Cursor` |
-| `AccountTypesListOpts` (`V1.AccountTypes`, `V2.AccountTypes`) | `PageListOpts` | cursor; `page` is ignored | `Cursor` | `Page` |
+| `HoldersListOpts` (`V2.Holders`) | `CursorListOpts` | page number; no `next_cursor`, no total | `Page` | `Cursor`, which the server does not use to paginate this route |
+| `InstrumentsListOpts` (`V2.Instruments.List{,All,Pages}`) | `CursorListOpts` | page number; no `next_cursor`, no total | `Page` | `Cursor`, which the server does not use to paginate this route |
+| `AccountTypesListOpts` (`V1.AccountTypes`, `V2.AccountTypes`) | `PageListOpts` | cursor; `page` is ignored | `Cursor` | `Page`, which has no effect on the server |
 
 - `Holders.Pages/All` and `Instruments.ListPages/ListAll` send `page=1`, `2`,
-  ... and stop on the first page with fewer items than `Limit`. They start at
-  `Page` when it is set.
+  ... and stop when a page comes back with fewer items than the limit the
+  server echoes (the full-page rule of `Pagination.HasMore()`, since these
+  routes report no total). They start at `Page` when it is set.
+- With no total, when the item count is an exact multiple of the limit,
+  `Pages` makes one more request and yields a final empty page; `All` is
+  unaffected.
+- On holders, a cursor the server cannot parse is still rejected with a 400,
+  even though a well-formed one does not change the page returned.
 - `AccountTypes.Pages/All` send the previous response's `next_cursor` as
   `cursor` and stop when the server sends none, or sends back the cursor it
   received. They start at `Cursor` when it is set, and send `page` only when
@@ -97,9 +106,11 @@ route's real shape, and each carries an extra field for it:
 
 The holder-accounts listing (`Instruments.ListAccountsByHolder{,All,Pages}`)
 takes `AccountsListOpts` and is page-based too, with no `next_cursor` and no
-total. It sends only `Limit`, `Page` and `SortDirection`. Every other field —
-the date pair and the account filters — is refused with a validation error
-before any request, because the route has no parameter for it.
+total, and its iterators stop the same way. It always sends `ledger_id` (the
+ledger argument) and, from the opts, only `Limit`, `Page` and `SortDirection`.
+Every other field — the date pair and the account filters — is refused with a
+validation error before any request, because the route has no parameter for
+it.
 
 ## Iterator-based pagination (Go 1.23+ `iter.Seq2`)
 

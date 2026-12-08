@@ -660,7 +660,7 @@ There is no CRM plane and no CRM base URL. Midaz folded these resources into the
 
 #### Holders
 
-The server paginates holders by page number, with no `next_cursor` and no total: set `HoldersListOpts.Page` to fetch a given page, and `Pages` / `All` advance it. `Cursor` is still sent as before but has no effect.
+The server paginates holders by page number, with no `next_cursor` and no total: set `HoldersListOpts.Page` to fetch a given page, and `Pages` / `All` advance it. `Cursor` is still sent as before, but the server does not use it to paginate this route.
 
 - `List(ctx, organizationID, opts)`
 - `All(ctx, organizationID, opts)`
@@ -841,7 +841,7 @@ Ledger plane. CRM instruments under a holder, plus the holder's accounts.
 
 **List filters.** Besides `Type`, `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six filters, each sent only when set and as written: `BankingDetailsAccount` (`banking_details_account`), `BankingDetailsBranch` (`banking_details_branch`), `BankingDetailsIBAN` (`banking_details_iban`), `RegulatoryFieldsParticipantDocument` (`regulatory_fields_participant_document`), `RelatedPartyDocument` (`related_party_document`) and `RelatedPartyRole` (`related_party_role`). The server matches each one exactly against the stored value: case-sensitive, with no CPF/CNPJ formatting stripped, so a branch filter of `0002` does not match a stored `2`. The first five are free text and the SDK neither validates nor reformats them. `RelatedPartyRole` MUST be exactly one of `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`), `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`): the server answers a lowercase, padded or unknown role with an empty list rather than an error and ignores a whitespace-only one (every instrument comes back), so `InstrumentsListOpts.Validate` refuses all of them before the request with a validation error (`errors.IsValidationError`). All set filters travel in the same request, next to `holder_id`, and `ListAll` / `ListPages` send them on every page. With none of the six set the request is the same as before they existed.
 
-**Pagination.** Both listings are page-based on the server, with no `next_cursor` and no total: set `InstrumentsListOpts.Page` (or `AccountsListOpts.Page` for the holder's accounts) to fetch a given page, and the `*Pages` / `*All` iterators advance it. `InstrumentsListOpts.Cursor` is still sent as before but has no effect. The holder-accounts methods send only `Limit`, `Page` and `SortDirection` from `AccountsListOpts` and refuse every other field with a validation error before any request.
+**Pagination.** Both listings are page-based on the server, with no `next_cursor` and no total: set `InstrumentsListOpts.Page` (or `AccountsListOpts.Page` for the holder's accounts) to fetch a given page, and the `*Pages` / `*All` iterators advance it. `InstrumentsListOpts.Cursor` is still sent as before, but the server does not use it to paginate this route. The holder-accounts methods always send `ledger_id` and, from `AccountsListOpts`, only `Limit`, `Page` and `SortDirection`; they refuse every other field with a validation error before any request.
 
 The three holder-accounts methods take a ledger even though only the holder is a path segment: the endpoint declares `ledger_id` as an optional query parameter that narrows the listing to one ledger, and the SDK fills it through that parameter. The SDK keeps the ledger **required** on its own side — omitting it would silently widen the listing to every account the holder owns across the whole organization, which is never what a ledger-scoped caller meant. Pass the ledger you are addressing.
 
@@ -1008,8 +1008,10 @@ Each list endpoint exposes a typed opts struct embedding the appropriate base an
   list, and there is no asset-code or status filter to narrow by.
 - `models.BillingPackagesListOpts` / `BillingPackagesFilters` - `SortDirection`
   is sent as `sort_order`; the date-range fields are not.
-- `models.HoldersListOpts` / `HoldersFilters` (cursor base, plus `Page`) - the server paginates holders by page number; use `Page`. `Cursor` is still sent when set, with no effect.
-- `models.InstrumentsListOpts` / `InstrumentFilters` (cursor base, plus `Page`; the server paginates instruments by page number, so use `Page` — `Cursor` is still sent when set, with no effect) - the
+- `models.HoldersListOpts` / `HoldersFilters` (cursor base, plus `Page`) - the server paginates holders by page number; use `Page`. `Cursor` is still sent when set, but the server does not use it to paginate this route.
+- `models.InstrumentsListOpts` / `InstrumentFilters` (cursor base, plus `Page`) - the
+  server paginates instruments by page number; use `Page`. `Cursor` is still
+  sent when set, but the server does not use it to paginate this route. The
   resource /v1 served as "aliases" before Midaz renamed it. V2 only. Filters:
   `Type`, `Document`, `IncludeDeleted`, `BankingDetailsAccount`,
   `BankingDetailsBranch`, `BankingDetailsIBAN`,
