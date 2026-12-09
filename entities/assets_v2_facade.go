@@ -109,7 +109,10 @@ func (f *assetsV2Facade) Update(ctx context.Context, orgID, ledgerID, id string,
 	})
 }
 
-// Delete removes an asset by ID.
+// Delete removes an asset by ID, together with its external account and that
+// account's balances. An asset whose external balance is not exactly zero,
+// available or on hold, is refused with 422 (0012); Midaz 4.7.0 and later also
+// refuse one that another administrative operation holds with 409 (0526).
 func (f *assetsV2Facade) Delete(ctx context.Context, orgID, ledgerID, id string) error {
 	const operation = "V2.Assets.Delete"
 

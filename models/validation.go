@@ -264,11 +264,14 @@ type ValidationResponse struct {
 	InconclusiveRuleIDs []string `json:"inconclusiveRuleIds"`
 
 	// MissingFields are the projection paths the inconclusive rules depended on
-	// that the request does not carry. Midaz 4.7.0 and later.
+	// that the request does not carry, listed for every leg lacking the field,
+	// even one the rule did not read (for example operations[0].account.segment).
+	// Midaz 4.7.0 and later.
 	MissingFields []string `json:"missingFields"`
 
 	// UnavailableFields are the projection paths the inconclusive rules depended
-	// on that the request named as unreadable. Midaz 4.7.0 and later.
+	// on that the request named as unreadable, listed for every leg that names
+	// the field, even one the rule did not read. Midaz 4.7.0 and later.
 	UnavailableFields []string `json:"unavailableFields"`
 
 	// InstructionSource is BINDING or FALLBACK. Nil before any policy is

@@ -150,8 +150,11 @@ func (f *assetsFacade) Update(ctx context.Context, orgID, ledgerID, id string, i
 	})
 }
 
-// Delete removes an asset by ID under an org+ledger. The server returns 204 with
-// no body on success.
+// Delete removes an asset by ID under an org+ledger, together with its external
+// account and that account's balances. The server returns 204 with no body on
+// success. An asset whose external balance is not exactly zero, available or on
+// hold, is refused with 422 (0012); Midaz 4.7.0 and later also refuse one that
+// another administrative operation holds with 409 (0526).
 func (f *assetsFacade) Delete(ctx context.Context, orgID, ledgerID, id string) error {
 	const operation = "Assets.Delete"
 

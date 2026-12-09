@@ -205,6 +205,7 @@ func IsConflictError(err error) bool
 func IsDependencyUnavailable(err error) bool
 func IsDraftVersionMismatch(err error) bool
 func IsDraftVersionPending(err error) bool
+func IsExpressionLiteral(err error) bool
 func IsFeatureNotAvailable(err error) bool
 func IsFeeDebtRecordPending(err error) bool
 func IsFeeError(err error) bool

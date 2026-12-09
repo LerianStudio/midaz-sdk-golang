@@ -51,7 +51,8 @@ type AuditEventRecord struct {
 	EventID string `json:"eventId"`
 
 	// EventType is the audited event kind (e.g. TRANSACTION_VALIDATED, RULE_CREATED;
-	// Midaz 4.7.0 and later adds BINDING_* and POLICY_DELETED).
+	// Midaz 4.7.0 and later adds BINDING_*, POLICY_CREATED, POLICY_UPDATED,
+	// POLICY_PUBLISHED, POLICY_REVERTED and POLICY_DELETED).
 	EventType string `json:"eventType"`
 
 	// Action is the audited action (VALIDATE, CREATE, UPDATE, ...).

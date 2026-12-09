@@ -456,13 +456,15 @@ type InstrumentFilters struct {
 	IncludeDeleted bool
 
 	// BankingDetailsAccount narrows by banking details account number (sent as
-	// banking_details_account). The server matches the stored value exactly,
-	// case-sensitive; the SDK sends it as written.
+	// banking_details_account). Midaz 4.7.0 and later match the value with or
+	// without surrounding spaces, case-sensitive; earlier servers match the
+	// stored value exactly, case-sensitive. The SDK sends it as written.
 	BankingDetailsAccount string
 
 	// BankingDetailsBranch narrows by banking details branch (sent as
-	// banking_details_branch). The server matches the stored value exactly,
-	// case-sensitive; the SDK sends it as written.
+	// banking_details_branch). Midaz 4.7.0 and later match the value with or
+	// without surrounding spaces, case-sensitive; earlier servers match the
+	// stored value exactly, case-sensitive. The SDK sends it as written.
 	BankingDetailsBranch string
 
 	// BankingDetailsIBAN narrows by banking details IBAN (sent as

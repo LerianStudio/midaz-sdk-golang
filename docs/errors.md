@@ -316,7 +316,7 @@ if sdkerrors.IsPendingTransactionLocked(err) || sdkerrors.IsStatusPreconditionEr
 
 ### Tracer policy and validation codes (Midaz 4.7.0 and later)
 
-Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and `0604` (listed below), the validation list code `0588` and `0605`, the create-idempotency code that the ledger and the Tracer both answer. Each has a constant (`APICode...`) and a predicate, and each predicate reads only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and does not check the HTTP status. The SDK classifies them by HTTP status alone, so none is retryable and the SDK does not resend them with its default retry policy. That includes `0601` (`IsPolicyWriteConflict`): the Tracer wrote nothing, so the same call can be sent again; the SDK never resends it, so the caller decides when.
+Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and `0604` (listed below), the validation list code `0588`, the create-idempotency code `0605` that the ledger and the Tracer both answer, and `0606`, the refusal of a rule write whose expression can never behave as written. Each has a constant (`APICode...`) and a predicate, and each predicate reads only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and does not check the HTTP status. The SDK classifies them by HTTP status alone, so none is retryable and the SDK does not resend them with its default retry policy. That includes `0601` (`IsPolicyWriteConflict`): the Tracer wrote nothing, so the same call can be sent again; the SDK never resends it, so the caller decides when.
 
 | Code | Predicate | HTTP status | Category | What the caller does |
 | --- | --- | --- | --- | --- |
@@ -327,8 +327,8 @@ Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and
 | `0592` | `IsBindingPositionTaken` | 409 | `conflict` | Another binding of the policy in the ledger holds the position. Reorder the bindings first. |
 | `0593` | `IsBindingsAmbiguous` | 422 | `unprocessable` | Two bindings of the policy in the ledger have no relative order and can match the same transaction. The message names both. |
 | `0594` | `IsPolicyLimitVersionConflict` | 422 | `unprocessable` | The publication or revert would leave two published policies on different versions of the same limit. The message names the policies and the versions. |
-| `0595` | `IsRuleReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the rule. Deactivate the rule instead of deleting it. |
-| `0596` | `IsLimitReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the limit. Deactivate the limit instead of deleting it. |
+| `0595` | `IsRuleReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the rule, so it cannot be deleted. Remove it from that policy's draft; if a published revision pins it, delete that policy first. |
+| `0596` | `IsLimitReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the limit, so it cannot be deleted. Remove it from that policy's draft; if a published revision pins it, delete that policy first. |
 | `0598` | `IsInvalidPolicyOrder` | 400 | `validation` | The rule list, limit list or binding order does not name each item exactly once. |
 | `0599` | `IsInvalidPolicy` | 400 | `validation` | The policy, revision or binding breaks an invariant of the policy model. |
 | `0600` | `IsPolicyHasBindings` | 409 | `conflict` | Bindings still attach the policy to a ledger. Delete the bindings first. |
@@ -337,6 +337,7 @@ Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and
 | `0603` | `IsDraftVersionMismatch` | 409 | `conflict` | The pending draft is not the version the caller reviewed and nothing was published. Review the current draft and send again. |
 | `0604` | `IsPolicyNotFound` | 404 | `not_found` | The policy id names no policy, or the policy was deleted. |
 | `0605` | `IsWriteOutcomeUnknown` | 409 | `conflict` | An earlier request under the same idempotency key may have been applied. Check the resource before sending again, and never under a new key. |
+| `0606` | `IsExpressionLiteral` | 400 | `validation` | A rule create, update, draft edit or version edit compares `scheme`, `subType` or an id with a literal the Tracer never hands a rule, or reads a timestamp without a zone, and nothing was written. The message names the literal or the getter. Fix the expression and send again. A stored rule still loads. |
 
 `0422` (504) is answered by `POST /v1/validations` and `POST /v1/validations/rules-only` (`Validations.Evaluate`, `Validations.EvaluateRulesOnly`) since Midaz 4.7.0 when the rule and limit work outlasts 2 seconds: no verdict was given, nothing was recorded, and a resend with the same `requestId` is evaluated again. `0564` (504) is unchanged: it is the request budget on both planes, a write cut by it may or may not have been applied, and a resend may replay a recorded verdict.
 
