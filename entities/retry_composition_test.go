@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
@@ -127,6 +129,13 @@ func newRetryEnabledTxFacade(t *testing.T, srv *httptest.Server, maxRetries int)
 func newRetryEnabledPlanes(t *testing.T, srv *httptest.Server, maxRetries int) *PlaneClients {
 	t.Helper()
 
+	return newRetryPlanes(t, srv, retryEnabledOptions(maxRetries))
+}
+
+// newRetryPlanes builds the real plane chain with the given retry options.
+func newRetryPlanes(t *testing.T, srv *httptest.Server, opts retry.Options) *PlaneClients {
+	t.Helper()
+
 	planes, err := newPlaneClients(planeClientsConfig{
 		ledgerURL: srv.URL,
 		tracerURL: srv.URL + "/v1",
@@ -134,7 +143,7 @@ func newRetryEnabledPlanes(t *testing.T, srv *httptest.Server, maxRetries int) *
 			tokenProvider: func(context.Context) (string, error) { return "tok-live", nil },
 		},
 		httpClient:   srv.Client(),
-		retryOptions: retryEnabledOptions(maxRetries),
+		retryOptions: opts,
 	})
 	if err != nil {
 		t.Fatalf("newPlaneClients: %v", err)
@@ -457,5 +466,259 @@ func TestFacadeWriteStopsRetryingAfterSlotTTL(t *testing.T) {
 
 	if got := attempts.Load(); got != 1 {
 		t.Fatalf("attempts = %d, want 1", got)
+	}
+}
+
+// TestTracerWriteFencedNotRetried is RS-04: a Tracer create that gets a 500 carrying
+// X-Idempotency-Fenced reaches the server once over a plane that retries 500, and the
+// caller gets that 500 decoded. Both writes send the context key, so the fence, not the
+// keyless gate, is what stops the retry.
+func TestTracerWriteFencedNotRetried(t *testing.T) {
+	const problem = `{"code":"0046","title":"Internal Server Error","status":500}`
+
+	for _, tc := range []struct {
+		name   string
+		create func(ctx context.Context, planes *PlaneClients) error
+	}{
+		{name: "Policies.Create", create: func(ctx context.Context, planes *PlaneClients) error {
+			_, err := newPoliciesFacade(planes.Tracer, false).Create(ctx, &models.CreatePolicyInput{Name: "antifraude"})
+
+			return err
+		}},
+		{name: "Rules.Create", create: func(ctx context.Context, planes *PlaneClients) error {
+			_, err := newRulesFacade(planes.Tracer, false).Create(ctx,
+				models.NewCreateRuleInput("block-high-value", "transaction.amount > 1000", models.RuleActionDeny))
+
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var (
+				attempts atomic.Int32
+				key      atomic.Value
+			)
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				attempts.Add(1)
+				key.Store(r.Header.Get(idempotencyHeader))
+				w.Header().Set("X-Idempotency-Fenced", "true")
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(problem))
+			}))
+			defer srv.Close()
+
+			ctx := sdkctx.WithIdempotencyKey(context.Background(), "caller-key")
+
+			err := tc.create(ctx, newRetryPlanes(t, srv, fastRetryOpts()))
+
+			var sdkErr *sdkerrors.Error
+			if !errors.As(err, &sdkErr) || sdkErr.StatusCode != http.StatusInternalServerError || sdkErr.APICode != "0046" {
+				t.Fatalf("err = %v, want the decoded 500 with code 0046", err)
+			}
+
+			if got := attempts.Load(); got != 1 {
+				t.Fatalf("attempts = %d, want 1", got)
+			}
+
+			if got := key.Load(); got != "caller-key" {
+				t.Fatalf("X-Idempotency = %v, want caller-key", got)
+			}
+		})
+	}
+}
+
+// TestTracerKeyedWriteRetry covers IK-07, IK-08 and IK-10 over the real Tracer plane
+// with a retry policy that retries 503:
+//   - IK-07 Policies.Publish with the context key k1: 503 without fence, then 201,
+//     is two requests with k1 and the 201 revision;
+//   - IK-08 each of the six writes with no key and the gate off: a 503 is one
+//     request without X-Idempotency;
+//   - IK-10 Policies.Create with k1 already used with another body: the 409 0084
+//     is one request and IsIdempotencyError.
+func TestTracerKeyedWriteRetry(t *testing.T) {
+	const (
+		unavailable = `{"code":"0567","title":"Service Unavailable","status":503}`
+		revision    = `{"policyId":"` + stampID + `","revision":5,"publishedBy":"system","publishedAt":"2026-12-01T10:00:00Z","rules":[],"limits":[]}`
+		keyReused   = `{"code":"0084","title":"Conflict","status":409}`
+	)
+
+	wantUnavailable := func(t *testing.T, _ any, err error) {
+		t.Helper()
+
+		if sdkerrors.GetStatusCode(err) != http.StatusServiceUnavailable {
+			t.Fatalf("err = %v, want the 503", err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name     string
+		ctxKey   string
+		replies  []scriptedReply
+		call     func(ctx context.Context, planes *PlaneClients) (any, error)
+		attempts int
+		check    func(t *testing.T, got any, err error)
+	}{
+		{
+			name: "IK-07 publish retried with the same key", ctxKey: "k1",
+			replies: []scriptedReply{{status: 503, body: unavailable}, {status: 201, body: revision}},
+			call: func(ctx context.Context, planes *PlaneClients) (any, error) {
+				return newPoliciesFacade(planes.Tracer, false).Publish(ctx, stampID, 4)
+			},
+			attempts: 2,
+			check: func(t *testing.T, got any, err error) {
+				t.Helper()
+
+				rev, ok := got.(*models.PolicyRevision)
+				if err != nil || !ok || rev.Revision != 5 || rev.PolicyID != stampID {
+					t.Fatalf("got %+v, %v; want revision 5 of %s", got, err, stampID)
+				}
+			},
+		},
+		{
+			name:    "IK-08 keyless binding create sent once",
+			replies: []scriptedReply{{status: 503, body: unavailable}, {status: 201, body: "{}"}},
+			call: func(ctx context.Context, planes *PlaneClients) (any, error) {
+				return newBindingsFacade(planes.Tracer, false).Create(ctx,
+					models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, models.BindingActionEnforce, models.BindingActionInherit).WithScheme("PIX"))
+			},
+			attempts: 1,
+			check:    wantUnavailable,
+		},
+		{
+			name:    "IK-08 keyless policy create sent once",
+			replies: []scriptedReply{{status: 503, body: unavailable}, {status: 201, body: "{}"}},
+			call: func(ctx context.Context, planes *PlaneClients) (any, error) {
+				return newPoliciesFacade(planes.Tracer, false).Create(ctx, &models.CreatePolicyInput{Name: "antifraude"})
+			},
+			attempts: 1,
+			check:    wantUnavailable,
+		},
+		{
+			name:    "IK-08 keyless policy publish sent once",
+			replies: []scriptedReply{{status: 503, body: unavailable}, {status: 201, body: "{}"}},
+			call: func(ctx context.Context, planes *PlaneClients) (any, error) {
+				return newPoliciesFacade(planes.Tracer, false).Publish(ctx, stampID, 4)
+			},
+			attempts: 1,
+			check:    wantUnavailable,
+		},
+		{
+			name:    "IK-08 keyless policy revert sent once",
+			replies: []scriptedReply{{status: 503, body: unavailable}, {status: 201, body: "{}"}},
+			call: func(ctx context.Context, planes *PlaneClients) (any, error) {
+				return newPoliciesFacade(planes.Tracer, false).Revert(ctx, stampID, 1)
+			},
+			attempts: 1,
+			check:    wantUnavailable,
+		},
+		{
+			name:    "IK-08 keyless rule publish sent once",
+			replies: []scriptedReply{{status: 503, body: unavailable}, {status: 201, body: "{}"}},
+			call: func(ctx context.Context, planes *PlaneClients) (any, error) {
+				return newRulesFacade(planes.Tracer, false).Publish(ctx, stampID, &models.PublishVersionOpts{DraftVersion: 1})
+			},
+			attempts: 1,
+			check:    wantUnavailable,
+		},
+		{
+			name:    "IK-08 keyless limit publish sent once",
+			replies: []scriptedReply{{status: 503, body: unavailable}, {status: 201, body: "{}"}},
+			call: func(ctx context.Context, planes *PlaneClients) (any, error) {
+				return newLimitsFacade(planes.Tracer, false).Publish(ctx, stampID, &models.PublishVersionOpts{DraftVersion: 1})
+			},
+			attempts: 1,
+			check:    wantUnavailable,
+		},
+		{
+			name: "IK-10 reused key with another body surfaces 0084", ctxKey: "k1",
+			replies: []scriptedReply{{status: 409, body: keyReused}, {status: 201, body: "{}"}},
+			call: func(ctx context.Context, planes *PlaneClients) (any, error) {
+				return newPoliciesFacade(planes.Tracer, false).Create(ctx, &models.CreatePolicyInput{Name: "outra"})
+			},
+			attempts: 1,
+			check: func(t *testing.T, _ any, err error) {
+				t.Helper()
+
+				if !sdkerrors.IsIdempotencyError(err) {
+					t.Fatalf("err = %v, want an idempotency error (0084)", err)
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, seenKeys := fenceScriptServer(tc.replies)
+			defer srv.Close()
+
+			ctx := context.Background()
+			if tc.ctxKey != "" {
+				ctx = sdkctx.WithIdempotencyKey(ctx, tc.ctxKey)
+			}
+
+			got, err := tc.call(ctx, newRetryPlanes(t, srv, fastRetryOpts()))
+			tc.check(t, got, err)
+
+			keys := seenKeys()
+			if len(keys) != tc.attempts {
+				t.Fatalf("requests = %d, want %d", len(keys), tc.attempts)
+			}
+
+			for i, k := range keys {
+				if k != tc.ctxKey {
+					t.Fatalf("request %d X-Idempotency = %q, want %q", i+1, k, tc.ctxKey)
+				}
+			}
+		})
+	}
+}
+
+// TestTracerBindingReplayReturnsFirst is IK-09: two Bindings.Create calls with the
+// same key and body, the second answered as a replay (X-Idempotency-Replayed: true),
+// both succeed with the same binding and both requests carry the key.
+func TestTracerBindingReplayReturnsFirst(t *testing.T) {
+	var (
+		mu   sync.Mutex
+		keys []string
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		keys = append(keys, r.Header.Get(idempotencyHeader))
+		replay := len(keys) > 1
+		mu.Unlock()
+
+		if replay {
+			w.Header().Set("X-Idempotency-Replayed", "true")
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(bindingBody))
+	}))
+	defer srv.Close()
+
+	facade := newBindingsFacade(newRetryPlanes(t, srv, fastRetryOpts()).Tracer, false)
+	ctx := sdkctx.WithIdempotencyKey(context.Background(), "k1")
+	input := models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, models.BindingActionEnforce, models.BindingActionInherit).WithScheme("PIX")
+
+	first, err := facade.Create(ctx, input)
+	if err != nil {
+		t.Fatalf("first create: %v", err)
+	}
+
+	second, err := facade.Create(ctx, input)
+	if err != nil {
+		t.Fatalf("replayed create: %v", err)
+	}
+
+	if first.ID != bindingID || !reflect.DeepEqual(first, second) {
+		t.Fatalf("bindings = %+v and %+v, want the same binding %s", first, second, bindingID)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	if len(keys) != 2 || keys[0] != "k1" || keys[1] != "k1" {
+		t.Fatalf("keys = %v, want [k1 k1]", keys)
 	}
 }

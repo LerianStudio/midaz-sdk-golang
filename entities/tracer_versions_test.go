@@ -9,11 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
@@ -53,23 +56,38 @@ func TestRulesFacade_Publish(t *testing.T) {
 	}, got)
 }
 
-func TestPublish_SendsOnceAndNeverWithIdempotencyKey(t *testing.T) {
-	var calls int
-	var key string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		key = r.Header.Get("X-Idempotency")
-		w.WriteHeader(http.StatusBadGateway)
-	}))
-	t.Cleanup(srv.Close)
+// A publish sends the context key and is retried with it: the Tracer answers the
+// resend with the first outcome instead of adding a revision.
+func TestPublish_RetriesWithIdempotencyKey(t *testing.T) {
+	for name, publish := range map[string]func(c *gentracer.ClientWithResponses, ctx context.Context) error{
+		"rules": func(c *gentracer.ClientWithResponses, ctx context.Context) error {
+			_, err := newRulesFacade(c, true).Publish(ctx, ruleID, &models.PublishVersionOpts{DraftVersion: 1})
+			return err
+		},
+		"limits": func(c *gentracer.ClientWithResponses, ctx context.Context) error {
+			_, err := newLimitsFacade(c, true).Publish(ctx, ruleID, &models.PublishVersionOpts{DraftVersion: 1})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var calls atomic.Int32
+			var keys sync.Map
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				keys.Store(calls.Add(1), r.Header.Get("X-Idempotency"))
+				w.WriteHeader(http.StatusBadGateway)
+			}))
+			t.Cleanup(srv.Close)
 
-	f := newRulesFacade(newRetryingTestTracerClient(t, srv), true)
-	ctx := sdkctx.WithIdempotencyKey(context.Background(), "ctx-key")
+			ctx := sdkctx.WithIdempotencyKey(context.Background(), "ctx-key")
 
-	_, err := f.Publish(ctx, ruleID, &models.PublishVersionOpts{DraftVersion: 1})
-	require.Error(t, err)
-	assert.Equal(t, 1, calls)
-	assert.Empty(t, key)
+			require.Error(t, publish(newRetryingTestTracerClient(t, srv), ctx))
+			assert.EqualValues(t, 1+tracerTestRetries, calls.Load())
+			keys.Range(func(_, key any) bool {
+				assert.Equal(t, "ctx-key", key)
+				return true
+			})
+		})
+	}
 }
 
 // An edit built on a version is sent once: the resend of one that already landed

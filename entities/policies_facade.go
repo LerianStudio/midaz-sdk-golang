@@ -14,10 +14,15 @@ import (
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
-// policiesFacade is the Tracer policies facade (Midaz 4.7.0 and later). Create,
-// Delete, Publish and Revert never send X-Idempotency, not even from the
-// context: the Tracer ignores it and a resend would hide the first success or
-// add a revision, so the retry layer sends each once.
+// policiesFacade is the Tracer policies facade (Midaz 4.7.0 and later).
+//
+// Create, Publish and Revert send X-Idempotency as the other creates do: the
+// sdkctx.WithIdempotencyKey key, else a new random key per call when the client
+// uses WithIdempotency(true), else none. With a key the retry layer may resend
+// them and the Tracer answers the resend with the first outcome; without one each
+// is sent once. A key reused with another body answers 409 with code 0084.
+// Delete never sends a key and is sent once: a resent delete that landed answers
+// 404/0604. SetRules and SetLimits name a working revision and send no key.
 type policiesFacade struct {
 	tracer            *gentracer.ClientWithResponses
 	enableIdempotency bool
@@ -29,7 +34,7 @@ func newPoliciesFacade(tracer *gentracer.ClientWithResponses, enableIdempotency 
 }
 
 // Create registers an unpublished policy with an empty working set; it
-// evaluates nothing until published.
+// evaluates nothing until published. X-Idempotency as described on the facade.
 func (f *policiesFacade) Create(ctx context.Context, input *models.CreatePolicyInput) (*models.Policy, error) {
 	const operation = "Policies.Create"
 
@@ -38,7 +43,7 @@ func (f *policiesFacade) Create(ctx context.Context, input *models.CreatePolicyI
 	}
 
 	return writeJSON[models.Policy](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.CreatePolicyWithBody(ctx, nil, jsonContentType, body))
+		return readRawResponse(f.tracer.CreatePolicyWithBody(ctx, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 
@@ -158,6 +163,7 @@ func (f *policiesFacade) SetLimits(ctx context.Context, id string, workingRevisi
 // Publish pins the working set as the next revision and makes it the published
 // one. workingRevision is the working set you reviewed; one that changed since
 // answers 409 (0603) and nothing is published. Refused with 422 and code 0593 or 0594 (see docs/mapping/external_apis.md).
+// X-Idempotency as described on the facade.
 func (f *policiesFacade) Publish(ctx context.Context, id string, workingRevision int64) (*models.PolicyRevision, error) {
 	const operation = "Policies.Publish"
 
@@ -171,7 +177,7 @@ func (f *policiesFacade) Publish(ctx context.Context, id string, workingRevision
 	}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.tracer.PublishPolicy(ctx, id, &gentracer.PublishPolicyParams{WorkingRevision: revision})
+	resp, err := f.tracer.PublishPolicy(ctx, id, &gentracer.PublishPolicyParams{WorkingRevision: revision}, idempotencyEditorsTracer(ctx, f.enableIdempotency)...)
 
 	return readOne[models.PolicyRevision](operation, resp, err)
 }
@@ -189,6 +195,7 @@ func workingRevisionParam(operation string, workingRevision int64) (string, erro
 
 // Revert publishes a new revision copying the pins of an earlier one; refused
 // with 422 and code 0594 when published policies would hold different limit versions.
+// X-Idempotency as described on the facade.
 func (f *policiesFacade) Revert(ctx context.Context, id string, revision int64) (*models.PolicyRevision, error) {
 	const operation = "Policies.Revert"
 
@@ -197,7 +204,7 @@ func (f *policiesFacade) Revert(ctx context.Context, id string, revision int64) 
 	}
 
 	return writeJSON[models.PolicyRevision](ctx, operation, gentracer.RevertPolicyRequest{Revision: revision}, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.RevertPolicyWithBody(ctx, id, nil, jsonContentType, body))
+		return readRawResponse(f.tracer.RevertPolicyWithBody(ctx, id, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 

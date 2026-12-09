@@ -181,8 +181,9 @@ transaction metrics of a window and the daily volume series; see
 `FeePackages`, `FeeEstimates`, `BillingCalculations`. The billing family is also
 **ledger-scoped** on `/v2` (it moved from organization scope), so its methods
 take a ledger ID. `AccountPlans` (per-account fee plans, Midaz 4.4.0+) is
-`c.V2` only as well: it was never served on `/v1`. Its writes send no
-`X-Idempotency` and are not retried — see
+`c.V2` only as well: it was never served on `/v1`. Its `Create` sends
+`X-Idempotency` by the create rule, the other writes send none, and none is
+retried automatically — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#accountplans).
 `FeeCharges`, `BillingCharges` and `FeeDebts` (service fee charges of an
 account, maintenance billing charges, fee debts; the SDK follows the Midaz
@@ -193,8 +194,9 @@ the two cancels never send one and are not retried by the retry layer — see
 On the dual-served `c.V2.Accounts`, `Close` (closing an account; the closing
 instant is read back as `ClosedAt` through `Get`) and `CreateBlockExceptions`
 (single-use exceptions that authorize one debit from a blocked account) are
-`c.V2` only, following the Midaz 4.6.0 contract. Like the two cancels, they
-send no `X-Idempotency` and are not retried by the retry layer — see
+`c.V2` only, following the Midaz 4.6.0 contract. `Close` sends no
+`X-Idempotency`, `CreateBlockExceptions` sends one by the create rule, and
+neither is retried by the retry layer — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#accounts).
 Midaz 4.7.0 and later add `Accounts.ListByIDs` (1 to 100 accounts by id, on
 both surfaces), the ledger setting `Tracer.Flow` and the `c.V2`-only
@@ -551,6 +553,11 @@ instrument create (the SDK derives a key for `/v1` annotation, block and unblock
 dedupes the rest by body when no key is sent). Any
 other keyless unsafe request is sent once. The SDK generates a key only with
 `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true`.
+
+A write whose 5xx carries `X-Idempotency-Fenced` (any value, including
+`false`) is not retried further: the server says the write may have landed, so
+the caller gets that 5xx, even with `WithCustomRetryPolicy`.
+Reads ignore the header.
 
 ```go
 import "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"

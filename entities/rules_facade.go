@@ -85,7 +85,10 @@ func (f *rulesFacade) Update(ctx context.Context, id string, input *models.Updat
 
 // Publish makes the pending draft version current (Midaz 4.7.0 and later) and
 // reports the new revision of every published policy that pins the rule.
-// Each publish adds a revision, so it is sent once and never with X-Idempotency.
+// It sends X-Idempotency as Create does (the context key, or a random one with
+// WithIdempotency(true)); with a key the retry layer may resend it and the Tracer
+// answers the resend with the first outcome instead of adding a revision. A key
+// reused with another request answers 409 with code 0084.
 func (f *rulesFacade) Publish(ctx context.Context, id string, opts *models.PublishVersionOpts) (*models.PublishedVersion, error) {
 	const operation = "Rules.Publish"
 
@@ -101,7 +104,7 @@ func (f *rulesFacade) Publish(ctx context.Context, id string, opts *models.Publi
 	params := &gentracer.PublishRuleVersionParams{DraftVersion: draftVersion}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.tracer.PublishRuleVersion(ctx, id, params)
+	resp, err := f.tracer.PublishRuleVersion(ctx, id, params, idempotencyEditorsTracer(ctx, f.enableIdempotency)...)
 
 	return readOne[models.PublishedVersion](operation, resp, err)
 }

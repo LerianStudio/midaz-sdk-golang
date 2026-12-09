@@ -603,7 +603,7 @@ var accountPlanObjectReads = []struct {
 		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
 			t.Helper()
 
-			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).Create(context.Background(), txOrgID, txLedgerID,
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv), false).Create(context.Background(), txOrgID, txLedgerID,
 				models.NewCreateAccountPlanInput("plano", true, map[string]models.AccountPlanFeeInput{"pixOut": {
 					FeeLabel:         "Pix enviado",
 					Trigger:          models.AccountPlanTriggerInput{Type: models.AccountPlanTriggerTypeTransaction, Direction: models.AccountPlanTriggerDirectionSent},
@@ -620,7 +620,7 @@ var accountPlanObjectReads = []struct {
 		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
 			t.Helper()
 
-			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).Get(context.Background(), txOrgID, txLedgerID, txID)
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv), false).Get(context.Background(), txOrgID, txLedgerID, txID)
 
 			return got == nil, err
 		},
@@ -631,7 +631,7 @@ var accountPlanObjectReads = []struct {
 		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
 			t.Helper()
 
-			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).Update(context.Background(), txOrgID, txLedgerID, txID,
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv), false).Update(context.Background(), txOrgID, txLedgerID, txID,
 				models.NewUpdateAccountPlanInput().WithDescription("x"))
 
 			return got == nil, err
@@ -643,7 +643,7 @@ var accountPlanObjectReads = []struct {
 		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
 			t.Helper()
 
-			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).Assign(context.Background(), txOrgID, txLedgerID, txID,
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv), false).Assign(context.Background(), txOrgID, txLedgerID, txID,
 				models.NewAssignAccountPlanInput("01a21da6-a6fa-7044-9058-c1f644284b5a"))
 
 			return got == nil, err
@@ -655,7 +655,7 @@ var accountPlanObjectReads = []struct {
 		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
 			t.Helper()
 
-			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).GetAssignment(context.Background(), txOrgID, txLedgerID, txID)
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv), false).GetAssignment(context.Background(), txOrgID, txLedgerID, txID)
 
 			return got == nil, err
 		},
@@ -666,7 +666,7 @@ var accountPlanObjectReads = []struct {
 		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
 			t.Helper()
 
-			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv)).GetUsage(context.Background(), txOrgID, txLedgerID, txID,
+			got, err := newAccountPlansFacade(newTestLedgerClient(t, srv), false).GetUsage(context.Background(), txOrgID, txLedgerID, txID,
 				models.AccountPlanUsageOpts{})
 
 			return got == nil, err

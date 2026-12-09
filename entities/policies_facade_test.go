@@ -284,21 +284,30 @@ func TestPoliciesFacade_ServerRefusal(t *testing.T) {
 	require.True(t, sdkerrors.IsResponseDecodeError(err), "a list with no items key is not an empty list")
 }
 
-// TestPoliciesFacade_WritesSentOnce proves create, delete, publish and revert
-// are never resent and never carry a key, even with the gate on and a key in
-// the context: the Tracer ignores it, so a resend hides the first success or
-// adds a revision.
-func TestPoliciesFacade_WritesSentOnce(t *testing.T) {
+// TestPoliciesFacade_WriteRetryAndKey proves create, publish and revert send the
+// context key and are retried with it on a retryable status, while delete is sent
+// once and without a key: a resent delete that landed answers 404/0604.
+func TestPoliciesFacade_WriteRetryAndKey(t *testing.T) {
 	ctx := sdkctx.WithIdempotencyKey(context.Background(), "caller-key")
 
-	for name, call := range map[string]func(f *policiesFacade) error{
-		"create": func(f *policiesFacade) error {
+	for name, tc := range map[string]struct {
+		call     func(f *policiesFacade) error
+		wantHits int32
+		wantKey  string
+	}{
+		"create": {call: func(f *policiesFacade) error {
 			_, err := f.Create(ctx, &models.CreatePolicyInput{Name: "antifraude"})
 			return err
-		},
-		"delete":  func(f *policiesFacade) error { return f.Delete(ctx, policyID) },
-		"publish": func(f *policiesFacade) error { _, err := f.Publish(ctx, policyID, 4); return err },
-		"revert":  func(f *policiesFacade) error { _, err := f.Revert(ctx, policyID, 1); return err },
+		}, wantHits: 1 + tracerTestRetries, wantKey: "caller-key"},
+		"delete": {call: func(f *policiesFacade) error { return f.Delete(ctx, policyID) }, wantHits: 1},
+		"publish": {call: func(f *policiesFacade) error {
+			_, err := f.Publish(ctx, policyID, 4)
+			return err
+		}, wantHits: 1 + tracerTestRetries, wantKey: "caller-key"},
+		"revert": {call: func(f *policiesFacade) error {
+			_, err := f.Revert(ctx, policyID, 1)
+			return err
+		}, wantHits: 1 + tracerTestRetries, wantKey: "caller-key"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var (
@@ -313,9 +322,35 @@ func TestPoliciesFacade_WritesSentOnce(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			require.Error(t, call(newPoliciesFacade(newRetryingTestTracerClient(t, srv), true)))
-			require.EqualValues(t, 1, atomic.LoadInt32(&hits))
-			require.Empty(t, key.Load())
+			require.Error(t, tc.call(newPoliciesFacade(newRetryingTestTracerClient(t, srv), true)))
+			require.Equal(t, tc.wantHits, atomic.LoadInt32(&hits))
+			require.Equal(t, tc.wantKey, key.Load())
+		})
+	}
+}
+
+// TestPoliciesFacade_PublishRefusedLocallyWithKey is IK-06: a publish with an
+// empty id or a working revision below 1 is a validation error and sends nothing,
+// even with a context key and the gate on.
+func TestPoliciesFacade_PublishRefusedLocallyWithKey(t *testing.T) {
+	ctx := sdkctx.WithIdempotencyKey(context.Background(), "k1")
+
+	for name, tc := range map[string]struct {
+		id       string
+		revision int64
+	}{
+		"empty id":      {id: "", revision: 1},
+		"revision zero": {id: policyID, revision: 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var hits atomic.Int32
+
+			srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+			defer srv.Close()
+
+			_, err := newPoliciesFacade(newTestTracerClient(t, srv), true).Publish(ctx, tc.id, tc.revision)
+			require.True(t, sdkerrors.IsValidationError(err), "err = %v, want a validation error", err)
+			require.Zero(t, hits.Load())
 		})
 	}
 }

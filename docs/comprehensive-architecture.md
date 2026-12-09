@@ -681,6 +681,8 @@ Automatic idempotency applies to unsafe entity HTTP requests. When opted in, the
 
 The HTTP layer sends only the public `X-Idempotency` header. Unsafe retries require `X-Idempotency`; caller-supplied and SDK-generated keys both satisfy this retry gate. A keyless `/v1` annotation, block or unblock create carries a key the SDK derives from the request (SHA-256 of method, path and body), because the ledger's `/v1` keyless slot ignores the action; it counts as SDK-generated. The other exception is a keyless `/v1` json, inflow or outflow create or a keyless `/v2` transaction, holder or instrument create, which the ledger dedupes by body and the SDK therefore retries.
 
+A few writes carry a key and are still sent once: `V2.AccountPlans.Create` and `V2.Accounts.CreateBlockExceptions`, because Midaz 4.6 serves those routes without honoring the key. On the generated planes, the retry layer never resends a write whose `5xx` carries `X-Idempotency-Fenced` (any value), even under `WithCustomRetryPolicy`: the server says the write may have landed.
+
 ## Observability
 
 Observability lives in `pkg/observability`.

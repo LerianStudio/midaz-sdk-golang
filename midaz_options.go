@@ -161,6 +161,11 @@ func validateRetryOptions(opts ...retry.Option) error {
 // intended "don't replay, I can't tell if the write landed" escape hatch. A
 // 2xx is never passed to the policy and is never retried.
 //
+// The policy cannot retry a write (POST, PUT, PATCH, DELETE) whose 5xx carries
+// the X-Idempotency-Fenced header, whatever its value: the server says the write
+// may have landed, so the ledger and Tracer plane clients stop retrying and hand
+// that response back, before the policy is asked.
+//
 // Layer note: on the two-plane path the policy runs at the transport layer,
 // BELOW the facade's error parsing. So the error argument carries only the HTTP
 // status (via a StatusCode() int method) on a >=400 response, or the raw
@@ -683,9 +688,11 @@ func WithErrorBodyExposure(enabled bool) Option {
 // transaction create by body. Enable it (or MIDAZ_IDEMPOTENCY=true)
 // to send a random key per create, update and delete request.
 //
-// Exceptions: the V2.AccountPlans writes never send a key, with this option on
-// or with a key in the context, and are never retried automatically; the
-// server ignores the key on those routes.
+// Exceptions: the V2.AccountPlans writes other than Create never send a key,
+// with this option on or with a key in the context. V2.AccountPlans.Create and
+// V2.Accounts.CreateBlockExceptions follow this option like the other creates
+// but are sent once, as are all V2.AccountPlans writes: Midaz 4.6 serves those
+// routes without honoring the key.
 //
 // The fee families are further exceptions: V2.FeeCharges.Charge always sends a
 // key and is refused locally without one (this option supplies a generated
@@ -694,9 +701,9 @@ func WithErrorBodyExposure(enabled bool) Option {
 // V2.BillingCharges.Cancel never send one, with this option on or with a key
 // in the context, and are never retried by the retry layer.
 //
-// Tracer exceptions (Midaz 4.7.0+): policy and binding creates and deletes,
-// policy publish and revert, and rule and limit publish never send a key and
-// go out once; the Tracer does not read it on those routes.
+// Tracer exceptions (Midaz 4.7.0+): policy and binding deletes never send a
+// key and go out once. Policy and binding creates, policy publish and revert,
+// and rule and limit publish follow this option like the other creates.
 //
 // Parameters:
 //   - enabled: Whether to enable automatic idempotency-key generation

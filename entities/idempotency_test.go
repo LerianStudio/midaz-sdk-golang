@@ -109,3 +109,75 @@ func TestSetHeader_SetsIdempotency(t *testing.T) {
 		t.Errorf("%s header = %q, want %q", idempotencyHeader, got, "key-789")
 	}
 }
+
+// TestIdempotencyEditorsOnce proves the send-once helper stamps the key by the
+// create rule (a context key, a generated one with the gate on, none by default)
+// and always marks the request so the retry layer sends it once.
+func TestIdempotencyEditorsOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		ctx     context.Context //nolint:containedctx // table-driven test
+		autoGen bool
+		wantKey string // "auto" for a generated key
+	}{
+		{name: "context key", ctx: sdkctx.WithIdempotencyKey(context.Background(), "k2"), wantKey: "k2"},
+		{name: "generated key", ctx: context.Background(), autoGen: true, wantKey: "auto"},
+		{name: "no key", ctx: context.Background()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := editedOnceRequest(tc.ctx, t, tc.autoGen)
+
+			assertOnceKey(t, req.Header.Get(idempotencyHeader), tc.wantKey)
+			assertOnceMark(t, httpRetriesSuppressed(req.Context()), httpRetriesSuppressed(tc.ctx))
+		})
+	}
+}
+
+// editedOnceRequest applies the idempotencyEditorsOnce editors to a new POST.
+func editedOnceRequest(ctx context.Context, t *testing.T, autoGen bool) *http.Request {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://example.test/", http.NoBody)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+
+	for _, edit := range idempotencyEditorsOnce(ctx, autoGen) {
+		if err := edit(ctx, req); err != nil {
+			t.Fatalf("editor returned error: %v", err)
+		}
+	}
+
+	return req
+}
+
+// assertOnceKey checks the X-Idempotency sent: wantKey, or any for "auto".
+func assertOnceKey(t *testing.T, got, wantKey string) {
+	t.Helper()
+
+	if wantKey == "auto" {
+		if got == "" {
+			t.Error("want a generated X-Idempotency, got none")
+		}
+
+		return
+	}
+
+	if got != wantKey {
+		t.Errorf("X-Idempotency = %q, want %q", got, wantKey)
+	}
+}
+
+// assertOnceMark checks the request context is marked with WithoutHTTPRetries
+// and the caller's context is not.
+func assertOnceMark(t *testing.T, requestMarked, callerMarked bool) {
+	t.Helper()
+
+	if !requestMarked {
+		t.Error("request context not marked with WithoutHTTPRetries")
+	}
+
+	if callerMarked {
+		t.Error("caller context must stay unmarked")
+	}
+}

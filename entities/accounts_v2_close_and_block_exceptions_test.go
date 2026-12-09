@@ -223,6 +223,10 @@ func TestAccountsV2Facade_WritesSendNoIdempotencyKey(t *testing.T) {
 	scenarios := map[string]string{"Close": "fechamento-sem-chave", "CreateBlockExceptions": "excecoes-sem-chave"}
 
 	for _, write := range acWrites() {
+		if write.name == "CreateBlockExceptions" {
+			continue // it sends the key by the create rule: TestAccountsV2Facade_CreateBlockExceptionsSendsKeyOnce.
+		}
+
 		for _, cfg := range acKeyConfigs() {
 			t.Run(scenarios[write.name]+"/"+cfg.name, func(t *testing.T) {
 				rec, srv := newAPServer(t, write.status, write.body)
@@ -288,7 +292,7 @@ func TestAccountsV2Facade_WriteRetryIsNotAttempted(t *testing.T) {
 			err := write.call(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), newRetryingAccountsV2Facade(t, srv))
 			require.Error(t, err)
 			assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
-			assert.Len(t, rec.all(), 1, "a keyless %s is sent exactly once", write.name)
+			assert.Len(t, rec.all(), 1, "%s is sent exactly once", write.name)
 		})
 	}
 }
@@ -331,7 +335,7 @@ func TestAccountsV2Facade_TransportFailureIsNotRetried(t *testing.T) {
 			err := write.call(sdkctx.WithIdempotencyKey(context.Background(), "ctx-key"), newAccountsV2OverFailingTransport(t, &attempts))
 			require.Error(t, err)
 			require.ErrorIs(t, err, syscall.ECONNRESET, "the error of that one attempt is returned")
-			assert.Equal(t, int32(1), attempts.Load(), "a keyless %s reaches the transport exactly once", write.name)
+			assert.Equal(t, int32(1), attempts.Load(), "%s reaches the transport exactly once", write.name)
 		})
 	}
 }
@@ -516,5 +520,22 @@ func TestAccountsV2Facade_CreateBlockExceptionsEmptySuccessBody(t *testing.T) {
 			assert.True(t, sdkerrors.IsResponseDecodeError(err), "want a response-decode error, got %v", err)
 			assert.Nil(t, got, "the result must be nil alongside the error")
 		})
+	}
+}
+
+// TestAccountsV2Facade_CreateBlockExceptionsSendsKeyOnce covers IK-11, IK-13 and
+// IK-14: X-Idempotency follows the create rule (the context key k2, a generated
+// one, or none), and the batch is sent once on a 503 or a 500 without fence,
+// since Midaz 4.6 serves the route without honoring the key.
+func TestAccountsV2Facade_CreateBlockExceptionsSendsKeyOnce(t *testing.T) {
+	for _, cfg := range keyOnceConfigs() {
+		for _, status := range []int{http.StatusServiceUnavailable, http.StatusInternalServerError} {
+			t.Run(cfg.name+"/"+strconv.Itoa(status), func(t *testing.T) {
+				assertKeyOnce(t, cfg, status, func(ctx context.Context, v2 V2Services) error {
+					_, err := v2.Accounts.CreateBlockExceptions(ctx, acOrgID, acLedgerID, acBlockExceptionsInput())
+					return err
+				})
+			})
+		}
 	}
 }

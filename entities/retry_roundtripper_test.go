@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
@@ -549,6 +550,259 @@ func TestRetryRoundTripper_ContextCancelStops(t *testing.T) {
 
 	if got := atomic.LoadInt32(&count); got != 0 {
 		t.Fatalf("request count = %d, want 0 (cancelled before first attempt)", got)
+	}
+}
+
+// scriptedReply is one answer of fenceScriptServer: a status, an optional
+// X-Idempotency-Fenced header (sent when fenced, with fenceValue as its value),
+// and a body.
+type scriptedReply struct {
+	status     int
+	fenced     bool
+	fenceValue string
+	body       string
+}
+
+// fenceScriptServer answers the nth request with replies[n-1] (the last reply
+// repeats) and returns the X-Idempotency header of every request it has seen.
+func fenceScriptServer(replies []scriptedReply) (*httptest.Server, func() []string) {
+	var (
+		mu   sync.Mutex
+		keys []string
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		keys = append(keys, r.Header.Get(idempotencyHeader))
+		reply := replies[min(len(keys), len(replies))-1]
+		mu.Unlock()
+
+		if reply.fenced {
+			w.Header()["X-Idempotency-Fenced"] = []string{reply.fenceValue}
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(reply.status)
+		_, _ = w.Write([]byte(reply.body))
+	}))
+
+	return srv, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+
+		return append([]string(nil), keys...)
+	}
+}
+
+// TestRetryRoundTripper_IdempotencyFence covers RS-01..RS-10 (except RS-04, a
+// facade case in retry_composition_test.go): a write 5xx carrying
+// X-Idempotency-Fenced, whatever its value, is handed back after one request,
+// even over a custom policy; without the header, on a read, or on a 4xx, the
+// retry is the one the layer already applied.
+func TestRetryRoundTripper_IdempotencyFence(t *testing.T) {
+	const (
+		problem500 = `{"code":"0046","title":"Internal Server Error","status":500}`
+		problem502 = `{"code":"0046","title":"Bad Gateway","status":502}`
+		problem501 = `{"code":"0046","title":"Not Implemented","status":501}`
+		problem503 = `{"code":"0567","title":"Service Unavailable","status":503}`
+		problem429 = `{"title":"Too Many Requests","status":429}`
+		conflict   = `{"code":"0605","title":"Conflict","status":409}`
+		created    = `{"id":"created"}`
+		readOK     = `{"ok":true}`
+	)
+
+	for _, tc := range []struct {
+		name         string
+		method       string
+		key          string
+		policy       func(*http.Response, error) bool
+		replies      []scriptedReply
+		wantAttempts int
+		wantStatus   int
+		wantBody     string
+		wantCode     string
+	}{
+		{
+			name: "RS-01 500 fenced true is not retried", method: http.MethodPost, key: "key-fence",
+			replies:      []scriptedReply{{status: 500, fenced: true, fenceValue: "true", body: problem500}, {status: 201, body: created}},
+			wantAttempts: 1, wantStatus: 500, wantBody: problem500, wantCode: "0046",
+		},
+		{
+			name: "RS-02 503 fenced true is not retried", method: http.MethodPost, key: "key-fence",
+			replies:      []scriptedReply{{status: 503, fenced: true, fenceValue: "true", body: problem503}, {status: 201, body: created}},
+			wantAttempts: 1, wantStatus: 503, wantBody: problem503, wantCode: "0567",
+		},
+		{
+			name: "RS-03 502 fenced false is not retried", method: http.MethodPost, key: "key-fence",
+			replies:      []scriptedReply{{status: 502, fenced: true, fenceValue: "false", body: problem502}, {status: 201, body: created}},
+			wantAttempts: 1, wantStatus: 502, wantBody: problem502, wantCode: "0046",
+		},
+		{
+			name: "RS-03 502 fenced with an empty value is not retried", method: http.MethodPut, key: "key-fence",
+			replies:      []scriptedReply{{status: 502, fenced: true, body: problem502}, {status: 200, body: created}},
+			wantAttempts: 1, wantStatus: 502, wantBody: problem502, wantCode: "0046",
+		},
+		{
+			name: "RS-05 custom policy does not retry a fenced write", method: http.MethodPost, key: "key-fence",
+			policy:       func(*http.Response, error) bool { return true },
+			replies:      []scriptedReply{{status: 500, fenced: true, fenceValue: "true", body: problem500}, {status: 201, body: created}},
+			wantAttempts: 1, wantStatus: 500, wantBody: problem500, wantCode: "0046",
+		},
+		{
+			name: "RS-06 503 0567 without fence is retried", method: http.MethodPost, key: "key-fence",
+			replies:      []scriptedReply{{status: 503, body: problem503}, {status: 201, body: created}},
+			wantAttempts: 2, wantStatus: 201, wantBody: created,
+		},
+		{
+			name: "RS-07 server without the header keeps the retry", method: http.MethodPost, key: "key-fence",
+			replies:      []scriptedReply{{status: 500, body: problem500}, {status: 201, body: created}},
+			wantAttempts: 2, wantStatus: 201, wantBody: created,
+		},
+		{
+			name: "RS-08 keyless write is sent once", method: http.MethodPost,
+			replies:      []scriptedReply{{status: 500, body: problem500}, {status: 201, body: created}},
+			wantAttempts: 1, wantStatus: 500, wantBody: problem500, wantCode: "0046",
+		},
+		{
+			name: "RS-09 read ignores the fence header", method: http.MethodGet,
+			replies:      []scriptedReply{{status: 503, fenced: true, fenceValue: "true", body: problem503}, {status: 200, body: readOK}},
+			wantAttempts: 2, wantStatus: 200, wantBody: readOK,
+		},
+		{
+			name: "RS-10 409 0605 is not retried", method: http.MethodPost, key: "key-fence",
+			replies:      []scriptedReply{{status: 409, body: conflict}, {status: 201, body: created}},
+			wantAttempts: 1, wantStatus: 409, wantBody: conflict, wantCode: "0605",
+		},
+		{
+			name: "fenced 429 keeps the status retry", method: http.MethodPost, key: "key-fence",
+			replies:      []scriptedReply{{status: 429, fenced: true, fenceValue: "true", body: problem429}, {status: 201, body: created}},
+			wantAttempts: 2, wantStatus: 201, wantBody: created,
+		},
+		{
+			name: "fence on the second attempt stops the retry there", method: http.MethodPost, key: "key-fence",
+			replies: []scriptedReply{
+				{status: 503, body: problem503},
+				{status: 503, fenced: true, fenceValue: "true", body: problem503},
+				{status: 201, body: created},
+			},
+			wantAttempts: 2, wantStatus: 503, wantBody: problem503, wantCode: "0567",
+		},
+		{
+			name: "PATCH 500 fenced is not retried", method: http.MethodPatch, key: "key-fence",
+			replies:      []scriptedReply{{status: 500, fenced: true, fenceValue: "true", body: problem500}, {status: 200, body: created}},
+			wantAttempts: 1, wantStatus: 500, wantBody: problem500, wantCode: "0046",
+		},
+		{
+			name: "DELETE 500 fenced is not retried", method: http.MethodDelete, key: "key-fence",
+			replies:      []scriptedReply{{status: 500, fenced: true, fenceValue: "true", body: problem500}, {status: 204}},
+			wantAttempts: 1, wantStatus: 500, wantBody: problem500, wantCode: "0046",
+		},
+		{
+			name: "HEAD ignores the fence header", method: http.MethodHead,
+			replies:      []scriptedReply{{status: 503, fenced: true, fenceValue: "true"}, {status: 200}},
+			wantAttempts: 2, wantStatus: 200,
+		},
+		{
+			// 501 is outside the default retryable set: the always-retry policy makes the fence the only stop.
+			name: "501 fenced is not retried over a retry-all policy", method: http.MethodPost, key: "key-fence",
+			policy:       func(*http.Response, error) bool { return true },
+			replies:      []scriptedReply{{status: 501, fenced: true, fenceValue: "true", body: problem501}, {status: 201, body: created}},
+			wantAttempts: 1, wantStatus: 501, wantBody: problem501, wantCode: "0046",
+		},
+		{
+			name: "keyless write 500 fenced is sent once", method: http.MethodPost,
+			replies:      []scriptedReply{{status: 500, fenced: true, fenceValue: "true", body: problem500}, {status: 201, body: created}},
+			wantAttempts: 1, wantStatus: 500, wantBody: problem500, wantCode: "0046",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, seenKeys := fenceScriptServer(tc.replies)
+			defer srv.Close()
+
+			status, got := fenceRoundTrip(t, srv.URL, tc.method, tc.key, tc.policy)
+
+			assertFenceKeys(t, seenKeys(), tc.wantAttempts, tc.key)
+			assertFenceFinal(t, status, got, tc.wantStatus, tc.wantBody)
+
+			if tc.wantCode != "" {
+				assertFenceDecoded(t, status, got, tc.wantStatus, tc.wantCode)
+			}
+		})
+	}
+}
+
+// fenceRoundTrip sends one request (a body on a write, the key when set)
+// through a retry round tripper with the given policy and returns the final
+// status and body.
+func fenceRoundTrip(t *testing.T, url, method, key string, policy func(*http.Response, error) bool) (int, []byte) {
+	t.Helper()
+
+	var body io.Reader
+	if isUnsafeMethod(method) {
+		body = bytes.NewReader([]byte(`{"x":1}`))
+	}
+
+	req, err := http.NewRequest(method, url, body)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	if key != "" {
+		req.Header.Set(idempotencyHeader, key)
+	}
+
+	resp, err := newRetryRoundTripper(http.DefaultTransport, fastRetryOpts(), policy).RoundTrip(req)
+	if err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	defer resp.Body.Close()
+
+	got, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+
+	return resp.StatusCode, got
+}
+
+// assertFenceKeys checks the number of requests and that each carried key.
+func assertFenceKeys(t *testing.T, keys []string, wantAttempts int, key string) {
+	t.Helper()
+
+	if len(keys) != wantAttempts {
+		t.Fatalf("requests = %d, want %d", len(keys), wantAttempts)
+	}
+
+	for i, k := range keys {
+		if k != key {
+			t.Fatalf("request %d X-Idempotency = %q, want %q", i+1, k, key)
+		}
+	}
+}
+
+// assertFenceFinal checks the final status and body handed back.
+func assertFenceFinal(t *testing.T, status int, got []byte, wantStatus int, wantBody string) {
+	t.Helper()
+
+	if status != wantStatus || string(got) != wantBody {
+		t.Fatalf("final = %d %s, want %d %s", status, got, wantStatus, wantBody)
+	}
+}
+
+// assertFenceDecoded checks the error the facade decodes from the handed-back
+// response with DecodeProblemJSON, and IsWriteOutcomeUnknown for 0605.
+func assertFenceDecoded(t *testing.T, status int, got []byte, wantStatus int, wantCode string) {
+	t.Helper()
+
+	var sdkErr *sdkerrors.Error
+	if decoded := sdkerrors.DecodeProblemJSON(status, got, ""); !errors.As(decoded, &sdkErr) ||
+		sdkErr.StatusCode != wantStatus || sdkErr.APICode != wantCode {
+		t.Fatalf("decoded error = %v, want status %d code %s", decoded, wantStatus, wantCode)
+	}
+
+	if wantCode == sdkerrors.APICodeWriteOutcomeUnknown &&
+		!sdkerrors.IsWriteOutcomeUnknown(sdkerrors.DecodeProblemJSON(status, got, "")) {
+		t.Fatal("IsWriteOutcomeUnknown = false, want true for 0605")
 	}
 }
 
