@@ -20,13 +20,15 @@ import (
 // is: a derived exemption would quietly absorb the next write someone forgets to
 // stamp. Adding an entry here should cost a sentence of justification.
 //
-// Every exemption is TRACER-plane, compute-only, a ledger account-plan write,
-// one of three fee operations that move a balance, or one of the two /v2
-// account writes below (close and block exceptions). The account-plan writes
-// are configuration (they move no balance), and the server ignores
-// X-Idempotency on their routes — the same key and body answer 409/0543 on a
-// create instead of a replay — so a key would buy nothing, while keeping them
-// keyless is what stops the retry engine from resending them.
+// Every exemption is TRACER-plane, compute-only, a ledger account-plan write
+// other than the create, one of three fee operations that move a balance, or
+// the /v2 account close. The account-plan writes are configuration (they move
+// no balance), and Midaz 4.6 ignores X-Idempotency on their routes — the same
+// key and body answer 409/0543 on a create instead of a replay — so a key would
+// buy nothing, while keeping them keyless is what stops the retry engine from
+// resending them. The account-plan create and the block-exceptions batch do
+// send a key (Midaz 4.7 honors it there) through idempotencyEditorsOnce, which
+// also marks them so the retry engine sends them once.
 //
 // The three fee exemptions (ChargeBillingV2, CancelBillingChargeV2 and
 // CancelFeeChargeV2) act on balance-moving fee operations: a charge posts a fee
@@ -40,11 +42,10 @@ import (
 // a key, and others carry one only when a key resolves, such as the lifecycle
 // actions below and FeeDebts.Collect.
 //
-// Two /v2 account writes are exempt too, CloseAccountV2 and
-// CreateAccountBlockExceptionsV2, because the server ignores the key on both
-// routes, as measured: a key would not stop a resent request from taking
-// effect, so keeping them keyless is what stops the retry engine from resending
-// them.
+// One /v2 account write is exempt too, CloseAccountV2, because the server
+// ignores the key on that route, as measured: a key would not stop a resent
+// close from taking effect, so keeping it keyless is what stops the retry
+// engine from resending it.
 //
 // The three ledger transaction lifecycle actions (commit / cancel / revert, on
 // both surfaces) are NOT listed here. They are not auto-idempotent — the ledger
@@ -74,7 +75,6 @@ var unstampedWrites = map[string]string{
 	"EstimateFeeCalculationV2": "fee estimation computes an answer and creates nothing",
 	"CalculateBillingV2":       "billing calculation computes an answer and creates nothing",
 
-	"CreateAccountPlanV2":   "the SDK sends no key on account plans; a resent create answers 409/0543 and hides the first one's success, so it is sent once",
 	"UpdateAccountPlanV2":   "the SDK sends no key on account plans; a resent update that sets fees or rounding creates one more plan version, so it is sent once",
 	"DeleteAccountPlanV2":   "the SDK sends no key on account plans; a resent delete answers 404/0007 after the first one landed, so it is sent once",
 	"AssignAccountPlanV2":   "the SDK sends no key on account plans; assigning the active plan again changes nothing, so the caller may repeat it",
@@ -84,8 +84,7 @@ var unstampedWrites = map[string]string{
 	"CancelBillingChargeV2": "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
 	"CancelFeeChargeV2":     "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
 
-	"CloseAccountV2":                 "the server ignores the key on the close; measured: the same key twice answered 204 and then 409/0521, so a key would buy nothing; closing is permanent and a resent close could only report 0521 for a close that landed, so it is sent once and the caller reads 0521 as already closed",
-	"CreateAccountBlockExceptionsV2": "measured before the spec declared the key: the same key and body twice answered two 201s with different exception identifiers, so a resent batch creates duplicate single-use debit authorizations; it is sent once and the caller decides whether to repeat",
+	"CloseAccountV2": "the server ignores the key on the close; measured: the same key twice answered 204 and then 409/0521, so a key would buy nothing; closing is permanent and a resent close could only report 0521 for a close that landed, so it is sent once and the caller reads 0521 as already closed",
 }
 
 // idempotencyHelpers are the calls that put a key on the wire. A facade that
@@ -100,6 +99,7 @@ var unstampedWrites = map[string]string{
 var (
 	idempotencyHelpers = map[string]bool{
 		"idempotencyEditors":           true,
+		"idempotencyEditorsOnce":       true,
 		"idempotencyEditorsTracer":     true,
 		"idempotencyEditorsTracerEdit": true,
 		"actionIdempotencyEditors":     true,

@@ -145,6 +145,21 @@ func idempotencyEditors(ctx context.Context, autoGen bool) []genledger.RequestEd
 	return editors
 }
 
+// idempotencyEditorsOnce is idempotencyEditors for a write sent once whatever
+// its key: it adds an editor that marks the request context with
+// sdkctx.WithoutHTTPRetries, so the retry layer (resolveOptions) zeroes its
+// retries. It serves the /v2 routes Midaz 4.6 already serves without honoring
+// the key (account plan create, block exceptions), where a resend could
+// create a second write. The mark rides on the request, like mintedKeyCtx, so
+// the caller's context is untouched.
+func idempotencyEditorsOnce(ctx context.Context, autoGen bool) []genledger.RequestEditorFn {
+	return append(idempotencyEditors(ctx, autoGen), func(_ context.Context, req *http.Request) error {
+		*req = *req.WithContext(sdkctx.WithoutHTTPRetries(req.Context()))
+
+		return nil
+	})
+}
+
 // setHeaderTracer is the gentracer twin of setHeader. The two generated packages
 // declare distinct RequestEditorFn named types over the same underlying
 // func(context.Context, *http.Request) error, so a tracer op cannot take a

@@ -166,7 +166,7 @@ func (s *apServer) only(t *testing.T) apRequest {
 func newTestAccountPlansFacade(t *testing.T, srv *httptest.Server) *accountPlansFacade {
 	t.Helper()
 
-	return newAccountPlansFacade(newTestLedgerClient(t, srv))
+	return newAccountPlansFacade(newTestLedgerClient(t, srv), false)
 }
 
 func apCreateRoundingInput() *models.CreateAccountPlanInput {
@@ -1200,6 +1200,10 @@ func TestAccountPlansFacade_WritesSendNoIdempotencyKey(t *testing.T) {
 
 	for _, cfg := range configs {
 		for _, write := range apWrites() {
+			if write.name == "Create" {
+				continue // Create sends the key by the create rule: TestAccountPlansFacade_CreateSendsKeyOnce.
+			}
+
 			t.Run(cfg.name+"/"+write.name, func(t *testing.T) {
 				rec, srv := newAPServer(t, write.status, write.body)
 
@@ -1248,7 +1252,7 @@ func TestAccountPlansFacade_WriteRetryIsNotAttempted(t *testing.T) {
 			err := write.call(sdkctx.WithIdempotencyKey(context.Background(), "caller-key-1"), newRetryingAccountPlansFacade(t, srv))
 			require.Error(t, err)
 			assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
-			assert.Len(t, rec.all(), 1, "a keyless account plan write is sent exactly once")
+			assert.Len(t, rec.all(), 1, "an account plan write is sent exactly once")
 		})
 	}
 }
@@ -1461,4 +1465,84 @@ func TestAccountPlansFacade_ServerRefusalOfARetroactiveUpdate(t *testing.T) {
 	assert.Equal(t, http.StatusUnprocessableEntity, sdkerrors.GetStatusCode(err))
 	assert.Equal(t, "0553", sdkErr.APICode)
 	assert.JSONEq(t, apUpdateRetroactiveRequest, rec.only(t).body, "the request the server refused, as captured")
+}
+
+// retryingV2Services builds the /v2 services over a ledger client whose retry
+// engine is ENABLED (it retries 500 and 503), with the given idempotency gate.
+func retryingV2Services(t *testing.T, srv *httptest.Server, gate bool) V2Services {
+	t.Helper()
+
+	planes, err := newPlaneClients(planeClientsConfig{
+		ledgerURL: srv.URL,
+		tracerURL: srv.URL + "/v1",
+		auth: authRoundTripperConfig{
+			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
+		},
+		httpClient:   srv.Client(),
+		retryOptions: fastRetryOpts(),
+	})
+	require.NoError(t, err)
+
+	return newV2Services(planes.Ledger, gate)
+}
+
+// keyOnceConfig is one key configuration of a write that sends X-Idempotency by
+// the create rule but is sent once: wantKey is the key expected on the wire,
+// "auto" for a generated one, "" for none.
+type keyOnceConfig struct {
+	name    string
+	ctx     context.Context //nolint:containedctx // table-driven test
+	gate    bool
+	wantKey string
+	wantTTL string
+}
+
+func keyOnceConfigs() []keyOnceConfig {
+	return []keyOnceConfig{
+		{name: "context key", ctx: sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(context.Background(), "k2"), 600), wantKey: "k2", wantTTL: "600"},
+		{name: "generated key", ctx: context.Background(), gate: true, wantKey: "auto"},
+		{name: "default without key", ctx: context.Background()},
+		{name: "generated key suppressed", ctx: sdkctx.WithoutAutoIdempotency(context.Background()), gate: true},
+	}
+}
+
+// assertKeyOnce fires call against a server answering status without
+// X-Idempotency-Fenced, over a retrying client, and asserts one request, the
+// key the configuration expects, and the error of that status.
+func assertKeyOnce(t *testing.T, cfg keyOnceConfig, status int, call func(ctx context.Context, v2 V2Services) error) {
+	t.Helper()
+
+	rec, srv := newAPServer(t, status, `{"code":"0046","title":"Server Error","status":`+strconv.Itoa(status)+`}`)
+
+	err := call(cfg.ctx, retryingV2Services(t, srv, cfg.gate))
+	require.Error(t, err)
+	assert.Equal(t, status, sdkerrors.GetStatusCode(err))
+
+	req := rec.only(t)
+
+	switch got := req.header.Get("X-Idempotency"); cfg.wantKey {
+	case "auto":
+		assert.NotEmpty(t, got, "a generated X-Idempotency is expected")
+	default:
+		assert.Equal(t, cfg.wantKey, got)
+	}
+
+	assert.Equal(t, cfg.wantTTL, req.header.Get("X-TTL"))
+}
+
+// TestAccountPlansFacade_CreateSendsKeyOnce covers IK-12 and IK-13 for Create
+// (and the context key): X-Idempotency follows the create rule, and the create
+// is sent once on a 503 or a 500 without fence, since Midaz 4.6 serves the
+// route without honoring the key.
+func TestAccountPlansFacade_CreateSendsKeyOnce(t *testing.T) {
+	for _, cfg := range keyOnceConfigs() {
+		for _, status := range []int{http.StatusServiceUnavailable, http.StatusInternalServerError} {
+			t.Run(cfg.name+"/"+strconv.Itoa(status), func(t *testing.T) {
+				assertKeyOnce(t, cfg, status, func(ctx context.Context, v2 V2Services) error {
+					_, err := v2.AccountPlans.Create(ctx, apOrgID, apLedgerID, apCreateRoundingInput())
+					return err
+				})
+			})
+		}
+	}
 }

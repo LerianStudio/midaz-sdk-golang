@@ -35,21 +35,28 @@ import (
 // the SDK passes the refusal on; this was not executed against an older server.
 // The facade does not check the server version before calling.
 //
-// # No X-Idempotency, no automatic retry
+// # Close and CreateBlockExceptions: sent once
 //
 // This section covers Close and CreateBlockExceptions only; every other write
 // of the facade keeps the idempotency gate described on enableIdempotency.
 //
-// The server does not read X-Idempotency on these two routes: a second close
-// with the same key answers 409/0521, and a second batch with the same key
-// creates new exceptions with new identifiers. Close and CreateBlockExceptions
-// therefore never send the header, nor X-TTL — not by default, not with
-// WithIdempotency(true) and not with a key in the context. Being keyless, the
-// retry layer never resends them (a timeout or a 5xx is not retried); the auth
-// layer, below it, may resend them once after a 401 when the client
-// authenticates with a Bearer token provider, with the refreshed token. Whether
-// to repeat a failed call is the caller's decision: see each method for what a
-// repeat does.
+// Close never sends X-Idempotency nor X-TTL — not by default, not with
+// WithIdempotency(true) and not with a key in the context: the server does not
+// read the key on the close, and a second close answers 409/0521.
+//
+// CreateBlockExceptions sends X-Idempotency as the other creates do: the
+// sdkctx.WithIdempotencyKey key (with X-TTL from sdkctx.WithIdempotencyTTL),
+// else a new random key per call with WithIdempotency(true), else none. Midaz
+// 4.6 serves the route without honoring the key (a second batch with the same
+// key creates new exceptions with new identifiers), so the batch is sent once
+// with or without a key; on Midaz 4.7 a key reused with another body answers
+// 409/0084.
+//
+// The retry layer never resends either of them (a timeout or a 5xx is not
+// retried); the auth layer, below it, may resend them once after a 401 when the
+// client authenticates with a Bearer token provider, with the refreshed token.
+// Whether to repeat a failed call is the caller's decision: see each method for
+// what a repeat does.
 type accountsV2Facade struct {
 	ledger *genledger.ClientWithResponses
 	// enableIdempotency gates auto-generated X-Idempotency keys on writes; an
@@ -233,11 +240,12 @@ func (f *accountsV2Facade) Close(ctx context.Context, orgID, ledgerID, id string
 //
 // The batch is validated locally first (input.Validate) and nothing is sent
 // when it is refused. Whether an alias exists is left to the server (404/0507).
-// The request carries no X-Idempotency and is sent once: see the type doc.
-// Repeating the call creates NEW exceptions, and after a timeout the ones the
-// first call may have created stay valid until their TTL elapses without the caller
-// holding their identifiers, so prefer a short TTL. A 2xx without the result is
-// an error, never an empty batch.
+// The request carries X-Idempotency by the create rule and is sent once: see
+// the type doc. Repeating the call against Midaz 4.6 creates NEW exceptions,
+// and after a timeout the ones the first call may have created stay valid
+// until their TTL elapses without the caller holding their identifiers, so
+// prefer a short TTL. A 2xx without the result is an error, never an empty
+// batch.
 func (f *accountsV2Facade) CreateBlockExceptions(ctx context.Context, orgID, ledgerID string, input *models.CreateAccountBlockExceptionsInput) (*models.AccountBlockExceptions, error) {
 	const operation = "V2.Accounts.CreateBlockExceptions"
 
@@ -250,7 +258,7 @@ func (f *accountsV2Facade) CreateBlockExceptions(ctx context.Context, orgID, led
 	}
 
 	return writeJSON[models.AccountBlockExceptions](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateAccountBlockExceptionsV2WithBody(ctx, orgID, ledgerID, nil, jsonContentType, body))
+		return readRawResponse(f.ledger.CreateAccountBlockExceptionsV2WithBody(ctx, orgID, ledgerID, nil, jsonContentType, body, idempotencyEditorsOnce(ctx, f.enableIdempotency)...))
 	})
 }
 
