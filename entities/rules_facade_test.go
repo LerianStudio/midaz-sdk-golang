@@ -322,8 +322,7 @@ func TestRulesFacade_CreateExpressionLiteralSendsOnce(t *testing.T) {
 	const detail = `The expression compares with a literal that never matches, or reads a time without a zone. ` +
 		`Detail: getHours() without a time zone reads UTC; pass the zone, e.g. getHours("America/Sao_Paulo")`
 
-	// \u003e is how encoding/json writes >.
-	const wantBody = `{"name":"night-pix","expression":"transaction.timestamp.getHours() \u003e= 22","action":"DENY"}`
+	const wantBody = `{"name":"night-pix","expression":"transaction.timestamp.getHours() >= 22","action":"DENY"}`
 
 	problem, err := json.Marshal(map[string]any{
 		"type": "https://errors.lerian.studio/v1/0606", "title": "Expression Literal", "status": http.StatusBadRequest,
@@ -348,7 +347,7 @@ func TestRulesFacade_CreateExpressionLiteralSendsOnce(t *testing.T) {
 	// One request because the retry layer never resends an HTTP 400; 0606 gets
 	// no special treatment.
 	assert.Equal(t, 1, calls)
-	assert.Equal(t, wantBody, string(body))
+	assert.JSONEq(t, wantBody, string(body))
 
 	var sdkErr *sdkerrors.Error
 	require.ErrorAs(t, err, &sdkErr)
