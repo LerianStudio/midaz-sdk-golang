@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
@@ -784,28 +786,28 @@ func (f *transactionsV2Facade) Commit(ctx context.Context, orgID, ledgerID, tran
 // and never mutates the original. On a member of a cross-ledger group the whole
 // group reverts, and Revert returns the reversal of the addressed member.
 func (f *transactionsV2Facade) Revert(ctx context.Context, orgID, ledgerID, transactionID string) (*models.TransactionV2, error) {
-	return f.revert(ctx, "V2.Transactions.Revert", orgID, ledgerID, transactionID, "")
+	return f.revert(ctx, "V2.Transactions.Revert", orgID, ledgerID, transactionID, models.RevertTransactionV2Input{})
 }
 
 // RevertWithDescription is Revert with a description for the reverse
 // transaction (Midaz 4.7.0 and later); an empty one keeps the original's.
 func (f *transactionsV2Facade) RevertWithDescription(ctx context.Context, orgID, ledgerID, transactionID, description string) (*models.TransactionV2, error) {
-	return f.revert(ctx, "V2.Transactions.RevertWithDescription", orgID, ledgerID, transactionID, description)
+	return f.revert(ctx, "V2.Transactions.RevertWithDescription", orgID, ledgerID, transactionID,
+		models.RevertTransactionV2Input{Description: description})
 }
 
-func (f *transactionsV2Facade) revert(ctx context.Context, operation, orgID, ledgerID, transactionID, description string) (*models.TransactionV2, error) {
+func (f *transactionsV2Facade) revert(ctx context.Context, operation, orgID, ledgerID, transactionID string, input models.RevertTransactionV2Input) (*models.TransactionV2, error) {
 	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "transactionID", transactionID); err != nil {
 		return nil, err
 	}
 
+	raw, err := revertV2Body(operation, input)
+	if err != nil {
+		return nil, err
+	}
+
 	var body io.Reader
-
-	if description != "" {
-		raw, err := json.Marshal(genledger.RevertV2Request{Description: &description})
-		if err != nil {
-			return nil, errors.NewInternalError(operation, err)
-		}
-
+	if raw != nil {
 		body = bytes.NewReader(raw)
 	}
 
@@ -815,6 +817,38 @@ func (f *transactionsV2Facade) revert(ctx context.Context, operation, orgID, led
 	return readLifecycleV2(operation, resp, err, func(tx *models.TransactionV2) bool {
 		return strings.EqualFold(tx.ParentTransactionID, transactionID)
 	})
+}
+
+// revertV2Body builds the optional revert body: nil, so no body at all, when
+// the input fills no field, else the generated RevertV2Request carrying only
+// the filled fields.
+func revertV2Body(operation string, input models.RevertTransactionV2Input) ([]byte, error) {
+	var req genledger.RevertV2Request
+
+	if input.Description != "" {
+		description := input.Description
+		req.Description = &description
+	}
+
+	if input.AccountBlockExceptionID != "" {
+		exceptionID, err := uuid.Parse(input.AccountBlockExceptionID)
+		if err != nil {
+			return nil, errors.NewValidationError(operation, "accountBlockExceptionId must be a valid UUID", err)
+		}
+
+		req.AccountBlockExceptionId = &exceptionID
+	}
+
+	if req.Description == nil && req.AccountBlockExceptionId == nil {
+		return nil, nil
+	}
+
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return nil, errors.NewInternalError(operation, err)
+	}
+
+	return raw, nil
 }
 
 // lifecycleV2Response is a /v2 commit, cancel or revert 201: a TransactionV2, or
