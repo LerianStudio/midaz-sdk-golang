@@ -152,3 +152,80 @@ func TestTracerExcludedWritesHeaderless(t *testing.T) {
 		})
 	}
 }
+
+// tracerKeyedWrites are the Tracer writes Midaz 4.7 declares with X-Idempotency
+// that the SDK stamps by the create rule: Policies.Create, Publish and Revert,
+// Bindings.Create, Rules.Publish and Limits.Publish.
+func tracerKeyedWrites() []struct {
+	name string
+	fire func(ctx context.Context, t *testing.T, srv *httptest.Server, gate bool)
+} {
+	return []struct {
+		name string
+		fire func(ctx context.Context, t *testing.T, srv *httptest.Server, gate bool)
+	}{
+		{"policies.Create", func(ctx context.Context, t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), gate).Create(ctx, &models.CreatePolicyInput{Name: "antifraude"})
+		}},
+		{"policies.Publish", func(ctx context.Context, t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), gate).Publish(ctx, stampID, 4)
+		}},
+		{"policies.Revert", func(ctx context.Context, t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newPoliciesFacade(newTestTracerClient(t, srv), gate).Revert(ctx, stampID, 1)
+		}},
+		{"bindings.Create", func(ctx context.Context, t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newBindingsFacade(newTestTracerClient(t, srv), gate).Create(ctx,
+				models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, models.BindingActionEnforce, models.BindingActionInherit).WithScheme("PIX"))
+		}},
+		{"rules.Publish", func(ctx context.Context, t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newRulesFacade(newTestTracerClient(t, srv), gate).Publish(ctx, stampID, &models.PublishVersionOpts{DraftVersion: 1})
+		}},
+		{"limits.Publish", func(ctx context.Context, t *testing.T, srv *httptest.Server, gate bool) {
+			t.Helper()
+			_, _ = newLimitsFacade(newTestTracerClient(t, srv), gate).Publish(ctx, stampID, &models.PublishVersionOpts{DraftVersion: 1})
+		}},
+	}
+}
+
+// TestTracerKeyedWritesStampIdempotency covers IK-01 to IK-04 on each of the six
+// writes: the context key is sent with the gate off (IK-01); the gate on sends a
+// new random key per call (IK-02); the default sends none (IK-03); and
+// WithoutAutoIdempotency stops the random key (IK-04).
+func TestTracerKeyedWritesStampIdempotency(t *testing.T) {
+	for _, tc := range tracerKeyedWrites() {
+		t.Run(tc.name, func(t *testing.T) {
+			sent := func(ctx context.Context, gate bool) string {
+				t.Helper()
+
+				srv, key := idempotencyCaptureServer()
+				defer srv.Close()
+
+				tc.fire(ctx, t, srv, gate)
+
+				return key()
+			}
+
+			if got := sent(sdkctx.WithIdempotencyKey(context.Background(), "k1"), false); got != "k1" {
+				t.Errorf("IK-01 context key, gate off: X-Idempotency = %q, want k1", got)
+			}
+
+			first, second := sent(context.Background(), true), sent(context.Background(), true)
+			if first == "" || second == "" || first == second {
+				t.Errorf("IK-02 gate on: keys %q and %q, want two different non-empty keys", first, second)
+			}
+
+			if got := sent(context.Background(), false); got != "" {
+				t.Errorf("IK-03 default: X-Idempotency = %q, want none", got)
+			}
+
+			if got := sent(sdkctx.WithoutAutoIdempotency(context.Background()), true); got != "" {
+				t.Errorf("IK-04 gate on, auto key suppressed: X-Idempotency = %q, want none", got)
+			}
+		})
+	}
+}

@@ -87,7 +87,10 @@ func (f *limitsFacade) Update(ctx context.Context, id string, input *models.Upda
 
 // Publish makes the pending draft version current (Midaz 4.7.0 and later) and
 // reports the new revision of every published policy that pins the limit.
-// Each publish adds a revision, so it is sent once and never with X-Idempotency.
+// It sends X-Idempotency as Create does (the context key, or a random one with
+// WithIdempotency(true)); with a key the retry layer may resend it and the Tracer
+// answers the resend with the first outcome instead of adding a revision. A key
+// reused with another request answers 409 with code 0084.
 func (f *limitsFacade) Publish(ctx context.Context, id string, opts *models.PublishVersionOpts) (*models.PublishedVersion, error) {
 	const operation = "Limits.Publish"
 
@@ -103,7 +106,7 @@ func (f *limitsFacade) Publish(ctx context.Context, id string, opts *models.Publ
 	params := &gentracer.PublishLimitVersionParams{DraftVersion: draftVersion}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.tracer.PublishLimitVersion(ctx, id, params)
+	resp, err := f.tracer.PublishLimitVersion(ctx, id, params, idempotencyEditorsTracer(ctx, f.enableIdempotency)...)
 
 	return readOne[models.PublishedVersion](operation, resp, err)
 }

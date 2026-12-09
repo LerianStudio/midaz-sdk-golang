@@ -68,14 +68,8 @@ var unstampedWrites = map[string]string{
 	"DeactivateLimit": "see ActivateLimit",
 	"DraftLimit":      "see ActivateLimit",
 
-	"PublishPolicy":       "each publish adds a revision, so a resent one could add a second; the SDK sends it once",
-	"RevertPolicy":        "see PublishPolicy; each revert adds a revision",
-	"CreatePolicy":        "a resent create answers 409/0589 and hides the first one's success, so the SDK sends it once",
-	"DeletePolicy":        "a resent delete answers 404/0604 after the first one landed, so the SDK sends it once",
-	"PublishRuleVersion":  "each publish adds a revision to every pinning policy, so it is sent once; a second publish of a stale draftVersion answers 409/0603",
-	"PublishLimitVersion": "see PublishRuleVersion",
-	"CreateBinding":       "a resent create adds a binding or answers 409/0592, so the SDK sends it once",
-	"DeleteBinding":       "a resent delete answers 0591 after the first one landed, so the SDK sends it once",
+	"DeletePolicy":  "a resent delete answers 404/0604 after the first one landed, so the SDK sends it once",
+	"DeleteBinding": "a resent delete answers 0591 after the first one landed, so the SDK sends it once",
 
 	"EstimateFeeCalculationV2": "fee estimation computes an answer and creates nothing",
 	"CalculateBillingV2":       "billing calculation computes an answer and creates nothing",

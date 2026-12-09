@@ -16,9 +16,15 @@ import (
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
 
-// bindingsFacade is the Tracer bindings facade (Midaz 4.7.0 and later). Create
-// and Delete never send X-Idempotency, not even from the context: the Tracer
-// ignores it, so a resent create adds a binding (or answers 409/0592 with a Position).
+// bindingsFacade is the Tracer bindings facade (Midaz 4.7.0 and later).
+//
+// Create sends X-Idempotency as the other creates do: the
+// sdkctx.WithIdempotencyKey key, else a new random key per call when the client
+// uses WithIdempotency(true), else none. With a key the retry layer may resend it
+// and the Tracer answers the resend with the first binding; without one it is
+// sent once. A key reused with another body answers 409 with code 0084. Update
+// and Reorder send a key by the same rule. Delete never sends a key and is sent
+// once: a resent delete that landed answers 404/0591.
 type bindingsFacade struct {
 	tracer            *gentracer.ClientWithResponses
 	enableIdempotency bool
@@ -30,7 +36,8 @@ func newBindingsFacade(tracer *gentracer.ClientWithResponses, enableIdempotency 
 }
 
 // Create binds a policy to a ledger (201). A position another binding of the
-// policy holds in the ledger is refused with 409 and code 0592.
+// policy holds in the ledger is refused with 409 and code 0592. X-Idempotency as
+// described on the facade.
 func (f *bindingsFacade) Create(ctx context.Context, input *models.CreateBindingInput) (*models.Binding, error) {
 	const operation = "Bindings.Create"
 
@@ -39,7 +46,7 @@ func (f *bindingsFacade) Create(ctx context.Context, input *models.CreateBinding
 	}
 
 	return writeJSON[models.Binding](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.CreateBindingWithBody(ctx, nil, jsonContentType, body))
+		return readRawResponse(f.tracer.CreateBindingWithBody(ctx, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 

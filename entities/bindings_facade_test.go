@@ -261,18 +261,22 @@ func TestBindingsFacade_RefusesLocally(t *testing.T) {
 	assert.Zero(t, hits)
 }
 
-// TestBindingsFacade_WritesSentOnce proves create and delete are never resent and
-// never carry a key, even with the gate on and a key in the context: the Tracer
-// ignores it, so a resend would add a second binding or hide the first delete.
-func TestBindingsFacade_WritesSentOnce(t *testing.T) {
+// TestBindingsFacade_WriteRetryAndKey proves create sends the context key and is
+// retried with it on a retryable status, while delete is sent once and without a
+// key: a resent delete that landed answers 404/0591.
+func TestBindingsFacade_WriteRetryAndKey(t *testing.T) {
 	ctx := sdkctx.WithIdempotencyKey(context.Background(), "caller-key")
 
-	for name, call := range map[string]func(f *bindingsFacade) error{
-		"create": func(f *bindingsFacade) error {
+	for name, tc := range map[string]struct {
+		call     func(f *bindingsFacade) error
+		wantHits int32
+		wantKey  string
+	}{
+		"create": {call: func(f *bindingsFacade) error {
 			_, err := f.Create(ctx, models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, "ENFORCE", "ENFORCE").WithScheme("PIX"))
 			return err
-		},
-		"delete": func(f *bindingsFacade) error { return f.Delete(ctx, bindingID) },
+		}, wantHits: 1 + tracerTestRetries, wantKey: "caller-key"},
+		"delete": {call: func(f *bindingsFacade) error { return f.Delete(ctx, bindingID) }, wantHits: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var (
@@ -287,9 +291,9 @@ func TestBindingsFacade_WritesSentOnce(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			require.Error(t, call(newBindingsFacade(newRetryingTestTracerClient(t, srv), true)))
-			require.EqualValues(t, 1, atomic.LoadInt32(&hits))
-			require.Empty(t, key.Load())
+			require.Error(t, tc.call(newBindingsFacade(newRetryingTestTracerClient(t, srv), true)))
+			require.EqualValues(t, tc.wantHits, atomic.LoadInt32(&hits))
+			require.Equal(t, tc.wantKey, key.Load())
 		})
 	}
 
@@ -298,4 +302,19 @@ func TestBindingsFacade_WritesSentOnce(t *testing.T) {
 
 		return err
 	})
+}
+
+// TestBindingsFacade_CreateSendsKeyAndTTL is IK-05: a create with a context key
+// and TTL sends X-Idempotency and X-TTL, as the other Tracer creates do.
+func TestBindingsFacade_CreateSendsKeyAndTTL(t *testing.T) {
+	srv, get := idemTTLCaptureServer()
+	defer srv.Close()
+
+	ctx := sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(context.Background(), "k1"), 60)
+	_, _ = newBindingsFacade(newTestTracerClient(t, srv), false).Create(ctx,
+		models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, models.BindingActionEnforce, models.BindingActionInherit).WithScheme("PIX"))
+
+	idem, ttl := get()
+	assert.Equal(t, "k1", idem)
+	assert.Equal(t, "60", ttl)
 }
