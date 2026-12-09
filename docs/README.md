@@ -116,7 +116,8 @@ balance key and asset; Midaz 4.4.0+).
   (ledger-scoped on `/v2` — the family moved from organization scope; package
   `rounding`, billing-package `timezone` and `accounting`, the calculation
   result `timezone` and `sort_order` on the package listings follow the Midaz
-  4.6.0 contract)
+  4.6.0 contract; a fee package update clears the description with
+  `UpdatePackageInput.WithoutDescription`, sent as `null`, Midaz 4.7.0+)
 - `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+).
   On Midaz 4.7.0+ an update can carry `ExpectedVersion` (`WithExpectedVersion`),
   refused by the server with 409 `0559` (`errors.IsAccountPlanVersionConflict`)

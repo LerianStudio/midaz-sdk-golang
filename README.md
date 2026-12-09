@@ -319,6 +319,11 @@ afterward), and each `models.BillingCalculationResult` returns its package's
 `SortDirection` as `sort_order`. A caller that sets none of these sends the same
 bodies and queries as before.
 
+On Midaz 4.7.0 and later, `UpdatePackageInput.WithoutDescription()` (field
+`ClearDescription`) clears a fee package description by sending
+`"description": null`. It cannot be combined with `WithDescription`, and
+`WithDescription("")` still sends the empty string, as before.
+
 ### Server version and fee mode
 
 Midaz v4 applies fees inside the ledger; v3 does not. Ask the ledger which

@@ -867,7 +867,7 @@ Ledger plane, **ledger-scoped**, page-mode paginated (`Pages` advances `Page++` 
 - `All(ctx, organizationID, ledgerID, opts)`
 - `Create(ctx, organizationID, ledgerID, input)`
 - `Get(ctx, organizationID, ledgerID, id)`
-- `Update(ctx, organizationID, ledgerID, id, input)`
+- `Update(ctx, organizationID, ledgerID, id, input)` - `input` is `models.UpdatePackageInput`; only the fields it sets are sent. `WithoutDescription()` (field `ClearDescription`, Midaz 4.7.0+) sends `"description": null` and clears the stored description; it counts as a change, and `Validate` refuses it together with `WithDescription` (field `description`) before the request. `WithDescription("")` still sends `""`, which the server refuses on its own (`400` `0183`). The PATCH follows the package `X-Idempotency` rule unchanged.
 - `Delete(ctx, organizationID, ledgerID, id)`
 
 **Deferrable fees.** `models.Fee.Deferrable` (`*bool`) marks a fee as deferrable: on a `/v2` direct transaction, the share the payer cannot fund opens a fee debt (see `FeeDebts`) instead of refusing the transaction. Nil omits the key, so a caller that never sets it sends the same body as before. On `Update` (fees sent with `WithFees`), nil keeps the stored value, and `true` and `false` turn deferral on and off. The server refuses a fee that is both deductible (`IsDeductibleFrom` true) and deferrable with `422`/`0530`, on create and on update (where it checks the sent fee against the stored one); the SDK does not check it locally and passes the refusal on. The read returns `deferrable` on every fee (`false` when not deferrable), so fees read and sent back on `Update` carry the stored value; nil on read means the server sent no key.
