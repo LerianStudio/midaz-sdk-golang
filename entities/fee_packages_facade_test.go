@@ -20,6 +20,7 @@ import (
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
 
 const (
@@ -344,6 +345,57 @@ func TestFeePackagesFacade_Validation(t *testing.T) {
 	if err == nil {
 		t.Fatal("Update with empty payload must fail validation")
 	}
+}
+
+// TestFeePackagesFacade_UpdateClearDescription pins the description clear on
+// the wire (Midaz 4.7.0+): {"description":null}, a local refusal beside a
+// description, and the X-Idempotency rule of every other package PATCH.
+func TestFeePackagesFacade_UpdateClearDescription(t *testing.T) {
+	const (
+		id       = "33333333-3333-3333-3333-333333333333"
+		response = `{"id":"` + id + `","feeGroupLabel":"Std"}`
+	)
+
+	t.Run("package-limpar-descricao", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, response)
+
+		_, err := newTestFeePackagesFacade(t, srv).Update(context.Background(), feePackagesOrgID, feePackagesLedgerID, id,
+			models.NewUpdatePackageInput().WithoutDescription())
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPatch, req.method)
+		assert.Equal(t, feePackagesBase()+"/"+id, req.path)
+		assert.Equal(t, `{"description":null}`, req.body)
+	})
+
+	t.Run("package-limpeza-e-descricao", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, response)
+
+		pkg, err := newTestFeePackagesFacade(t, srv).Update(context.Background(), feePackagesOrgID, feePackagesLedgerID, id,
+			models.NewUpdatePackageInput().WithDescription("x").WithoutDescription())
+		require.Error(t, err)
+		assert.Nil(t, pkg)
+		assert.True(t, sdkerrors.IsValidationError(err))
+		assert.Contains(t, err.Error(), "description")
+		assert.Empty(t, rec.all())
+	})
+
+	t.Run("package-limpeza-idempotencia", func(t *testing.T) {
+		for name, input := range map[string]*models.UpdatePackageInput{
+			"clear":               models.NewUpdatePackageInput().WithoutDescription(),
+			"other package PATCH": models.NewUpdatePackageInput().WithMaxAmount("5000.00"),
+		} {
+			for _, gate := range []bool{false, true} {
+				rec, srv := newAPServer(t, http.StatusOK, response)
+				ctx := sdkctx.WithIdempotencyKey(context.Background(), "caller-key-1")
+
+				_, err := newFeePackagesFacade(newTestLedgerClient(t, srv), gate).Update(ctx, feePackagesOrgID, feePackagesLedgerID, id, input)
+				require.NoError(t, err, "%s gate=%t", name, gate)
+				assert.Equal(t, []string{"caller-key-1"}, rec.only(t).header.Values("X-Idempotency"), "%s gate=%t", name, gate)
+			}
+		}
+	})
 }
 
 // TestFeePackagesFacade_UpdateMinAmountStringRail is the money-string rail on the
