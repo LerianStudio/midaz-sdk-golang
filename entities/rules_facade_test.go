@@ -6,6 +6,7 @@ package entities
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -16,6 +17,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
@@ -307,6 +311,53 @@ func TestRulesFacade_ValidateBeforeWire(t *testing.T) {
 	if hit {
 		t.Fatalf("validation failures must not contact the server")
 	}
+}
+
+// TestRulesFacade_CreateExpressionLiteralSendsOnce pins the 0606 refusal of
+// Midaz 4.7.0 and later: the create is sent once with the body the SDK always
+// sent, the server detail reaches the caller unchanged, and IsExpressionLiteral
+// names the code on a validation error. The body is the problem+json the
+// Tracer renders for a timestamp getter called without a zone.
+func TestRulesFacade_CreateExpressionLiteralSendsOnce(t *testing.T) {
+	const detail = `The expression compares with a literal that never matches, or reads a time without a zone. ` +
+		`Detail: getHours() without a time zone reads UTC; pass the zone, e.g. getHours("America/Sao_Paulo")`
+
+	// \u003e is how encoding/json writes >.
+	const wantBody = `{"name":"night-pix","expression":"transaction.timestamp.getHours() \u003e= 22","action":"DENY"}`
+
+	problem, err := json.Marshal(map[string]any{
+		"type": "https://errors.lerian.studio/v1/0606", "title": "Expression Literal", "status": http.StatusBadRequest,
+		"detail": detail, "code": "0606", "entityType": "Rule",
+	})
+	require.NoError(t, err)
+
+	var calls int
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write(problem)
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err = newRulesFacade(newRetryingTestTracerClient(t, srv), true).Create(context.Background(),
+		models.NewCreateRuleInput("night-pix", "transaction.timestamp.getHours() >= 22", models.RuleActionDeny))
+	require.Error(t, err)
+	// One request because the retry layer never resends an HTTP 400; 0606 gets
+	// no special treatment.
+	assert.Equal(t, 1, calls)
+	assert.Equal(t, wantBody, string(body))
+
+	var sdkErr *sdkerrors.Error
+	require.ErrorAs(t, err, &sdkErr)
+	assert.True(t, sdkerrors.IsExpressionLiteral(err))
+	assert.Equal(t, sdkerrors.APICodeExpressionLiteral, sdkErr.APICode)
+	assert.Equal(t, sdkerrors.CategoryValidation, sdkErr.Category)
+	assert.True(t, sdkerrors.IsValidationError(err))
+	assert.False(t, sdkErr.Retryable())
+	assert.Contains(t, err.Error(), detail)
 }
 
 func newTestRulesFacade(t *testing.T, srv *httptest.Server) *rulesFacade {
