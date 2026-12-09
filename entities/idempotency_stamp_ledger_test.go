@@ -167,3 +167,38 @@ func TestLedgerWriteIdempotencyGate(t *testing.T) {
 		t.Fatalf("gate off + ctx key: got %q, want explicit-key", got)
 	}
 }
+
+// TestTransactionsV2RevertWithInputStampsOnlyTheContextKey pins the key rule of
+// the /v2 revert with a body: X-Idempotency is the sdkctx key when there is one,
+// and absent otherwise even with the gate on, because the revert never
+// generates a key of its own.
+func TestTransactionsV2RevertWithInputStampsOnlyTheContextKey(t *testing.T) {
+	input := &models.RevertTransactionV2Input{Description: "estorno", AccountBlockExceptionID: stampID}
+
+	for _, tc := range []struct {
+		name   string
+		ctxKey string
+		gate   bool
+	}{
+		{name: "revert-input-com-chave-no-contexto: gate off", ctxKey: "caller-key"},
+		{name: "revert-input-com-chave-no-contexto: gate on", ctxKey: "caller-key", gate: true},
+		{name: "revert-input-sem-chave: gate on", gate: true},
+		{name: "revert-input-sem-chave: gate off"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, key := idempotencyCaptureServer()
+			defer srv.Close()
+
+			ctx := context.Background()
+			if tc.ctxKey != "" {
+				ctx = sdkctx.WithIdempotencyKey(ctx, tc.ctxKey)
+			}
+
+			_, _ = newTransactionsV2Facade(newTestLedgerClient(t, srv), tc.gate).RevertWithInput(ctx, txOrgID, txLedgerID, txID, input)
+
+			if got := key(); got != tc.ctxKey {
+				t.Fatalf("X-Idempotency = %q, want %q", got, tc.ctxKey)
+			}
+		})
+	}
+}

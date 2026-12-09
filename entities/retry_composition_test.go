@@ -722,3 +722,70 @@ func TestTracerBindingReplayReturnsFirst(t *testing.T) {
 		t.Fatalf("keys = %v, want [k1 k1]", keys)
 	}
 }
+
+// TestTransactionsV2RevertWithInputRetry pins the retry of the /v2 revert with a
+// body over a plane that retries 503, on a facade with the idempotency gate on
+// (MIDAZ_IDEMPOTENCY=true): with the context key, the 503 is retried with the
+// same key and the same body; without it, the request carries no key and is sent
+// once, because the revert never generates one.
+func TestTransactionsV2RevertWithInputRetry(t *testing.T) {
+	const unavailable = `{"code":"0567","title":"Service Unavailable","status":503}`
+
+	input := &models.RevertTransactionV2Input{Description: "estorno", AccountBlockExceptionID: stampID}
+
+	for _, tc := range []struct {
+		name     string
+		ctxKey   string
+		attempts int
+	}{
+		{name: "revert-input-com-chave-no-contexto", ctxKey: "k1", attempts: 2},
+		{name: "revert-input-sem-chave", attempts: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+
+			rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+				if calls.Add(1) == 1 {
+					return http.StatusServiceUnavailable, unavailable
+				}
+
+				return http.StatusCreated, `{"id":"` + stampID + `","parentTransactionId":"` + txID + `","status":{"code":"APPROVED"}}`
+			})
+
+			ctx := context.Background()
+			if tc.ctxKey != "" {
+				ctx = sdkctx.WithIdempotencyKey(ctx, tc.ctxKey)
+			}
+
+			planes := newRetryPlanes(t, srv, fastRetryOpts())
+			got, err := newTransactionsV2Facade(planes.Ledger, true).RevertWithInput(ctx, txOrgID, txLedgerID, txID, input)
+
+			reqs := rec.all()
+			if len(reqs) != tc.attempts {
+				t.Fatalf("requests = %d, want %d", len(reqs), tc.attempts)
+			}
+
+			for i, req := range reqs {
+				if k := req.header.Get(idempotencyHeader); k != tc.ctxKey {
+					t.Fatalf("request %d X-Idempotency = %q, want %q", i+1, k, tc.ctxKey)
+				}
+
+				if req.body == "" || req.body != reqs[0].body {
+					t.Fatalf("request %d body = %q, want identical non-empty %q", i+1, req.body, reqs[0].body)
+				}
+			}
+
+			if tc.ctxKey == "" {
+				if sdkerrors.GetStatusCode(err) != http.StatusServiceUnavailable {
+					t.Fatalf("err = %v, want the 503", err)
+				}
+
+				return
+			}
+
+			if err != nil || got == nil || got.ParentTransactionID != txID {
+				t.Fatalf("got %+v, %v; want the reversal of %s", got, err, txID)
+			}
+		})
+	}
+}
