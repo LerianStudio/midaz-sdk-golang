@@ -688,9 +688,11 @@ func WithErrorBodyExposure(enabled bool) Option {
 // transaction create by body. Enable it (or MIDAZ_IDEMPOTENCY=true)
 // to send a random key per create, update and delete request.
 //
-// Exceptions: the V2.AccountPlans writes never send a key, with this option on
-// or with a key in the context, and are never retried automatically; the
-// server ignores the key on those routes.
+// Exceptions: the V2.AccountPlans writes other than Create never send a key,
+// with this option on or with a key in the context. V2.AccountPlans.Create and
+// V2.Accounts.CreateBlockExceptions follow this option like the other creates
+// but are sent once, as are all V2.AccountPlans writes: Midaz 4.6 serves those
+// routes without honoring the key.
 //
 // The fee families are further exceptions: V2.FeeCharges.Charge always sends a
 // key and is refused locally without one (this option supplies a generated
