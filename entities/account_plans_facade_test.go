@@ -1177,6 +1177,7 @@ func TestAccountPlansFacade_UpdateExpectedVersion(t *testing.T) {
 		req := rec.only(t)
 		assert.Equal(t, http.MethodPatch, req.method)
 		assert.Equal(t, apPlanURL, req.path)
+		//nolint:testifylint // byte-exact wire body; JSONEq would ignore key order and spacing.
 		assert.Equal(t, `{"description":"x","expectedVersion":3}`, req.body)
 	})
 
@@ -1186,6 +1187,7 @@ func TestAccountPlansFacade_UpdateExpectedVersion(t *testing.T) {
 		_, err := newTestAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
 			models.NewUpdateAccountPlanInput().WithDescription("x"))
 		require.NoError(t, err)
+		//nolint:testifylint // byte-exact wire body; JSONEq would ignore key order and spacing.
 		assert.Equal(t, apUpdateDescriptionRequest, rec.only(t).body)
 	})
 
@@ -1228,6 +1230,7 @@ func TestAccountPlansFacade_UpdateExpectedVersion(t *testing.T) {
 
 		req := rec.only(t)
 		assert.Empty(t, req.header.Values("X-Idempotency"))
+		//nolint:testifylint // byte-exact wire body; JSONEq would ignore key order and spacing.
 		assert.Equal(t, `{"description":"x","expectedVersion":2}`, req.body)
 	})
 }
