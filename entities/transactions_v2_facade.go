@@ -790,10 +790,38 @@ func (f *transactionsV2Facade) Revert(ctx context.Context, orgID, ledgerID, tran
 }
 
 // RevertWithDescription is Revert with a description for the reverse
-// transaction (Midaz 4.7.0 and later); an empty one keeps the original's.
+// transaction (Midaz 4.7.0 and later); an empty one keeps the original's. It
+// is a shortcut for RevertWithInput with only Description set, and sends the
+// same body.
 func (f *transactionsV2Facade) RevertWithDescription(ctx context.Context, orgID, ledgerID, transactionID, description string) (*models.TransactionV2, error) {
 	return f.revert(ctx, "V2.Transactions.RevertWithDescription", orgID, ledgerID, transactionID,
 		models.RevertTransactionV2Input{Description: description})
+}
+
+// RevertWithInput is Revert with the optional revert body (Midaz 4.7.0 and
+// later): the description of the reverse transaction and a single-use
+// account-block exception that lets the reverse debit a blocked account. Only
+// the filled fields are sent; an input with every field empty sends no body,
+// exactly as Revert. A nil input or a malformed exception ID is refused before
+// any request.
+//
+// Like Revert, it stamps X-Idempotency only when the caller supplied a key
+// through sdkctx.WithIdempotencyKey, never an auto key, and without a key the
+// request is sent once and not retried. When sending an exception, set a key:
+// the exception is consumed on use, and a key lets the retry layer and the
+// server deduplicate a resend after a lost response.
+func (f *transactionsV2Facade) RevertWithInput(ctx context.Context, orgID, ledgerID, transactionID string, input *models.RevertTransactionV2Input) (*models.TransactionV2, error) {
+	const operation = "V2.Transactions.RevertWithInput"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "transactionID", transactionID); err != nil {
+		return nil, err
+	}
+
+	if err := validationErr(operation, input.Validate()); err != nil {
+		return nil, err
+	}
+
+	return f.revert(ctx, operation, orgID, ledgerID, transactionID, *input)
 }
 
 func (f *transactionsV2Facade) revert(ctx context.Context, operation, orgID, ledgerID, transactionID string, input models.RevertTransactionV2Input) (*models.TransactionV2, error) {
