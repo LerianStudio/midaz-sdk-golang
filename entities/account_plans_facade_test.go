@@ -1161,6 +1161,77 @@ func apWrites() []apWrite {
 	}
 }
 
+// TestAccountPlansFacade_UpdateExpectedVersion pins the expected version on the
+// wire (Midaz 4.7.0+), its local refusal, the 409/0559 conflict recognised and
+// the update still sent once, without X-Idempotency, with the gate on.
+func TestAccountPlansFacade_UpdateExpectedVersion(t *testing.T) {
+	const apErrVersionConflict = `{"type":"https://errors.lerian.studio/v1/0559","title":"Account Plan Version Conflict","status":409,"detail":"The account plan version changed.","code":"0559","entityType":"AccountPlan"}`
+
+	t.Run("plan-expected-version-enviada", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, apUpdateDescriptionResponse)
+
+		_, err := newTestAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
+			models.NewUpdateAccountPlanInput().WithDescription("x").WithExpectedVersion(3))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPatch, req.method)
+		assert.Equal(t, apPlanURL, req.path)
+		assert.Equal(t, `{"description":"x","expectedVersion":3}`, req.body)
+	})
+
+	t.Run("plan-sem-expected-version", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, apUpdateDescriptionResponse)
+
+		_, err := newTestAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
+			models.NewUpdateAccountPlanInput().WithDescription("x"))
+		require.NoError(t, err)
+		assert.Equal(t, apUpdateDescriptionRequest, rec.only(t).body)
+	})
+
+	t.Run("plan-expected-version-zero", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, apUpdateDescriptionResponse)
+
+		plan, err := newTestAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
+			models.NewUpdateAccountPlanInput().WithDescription("x").WithExpectedVersion(0))
+		require.Error(t, err)
+		assert.Nil(t, plan)
+		assert.True(t, sdkerrors.IsValidationError(err))
+		assert.Contains(t, err.Error(), "expectedVersion")
+		assert.Empty(t, rec.all())
+	})
+
+	t.Run("plan-conflito-0559", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusConflict, apErrVersionConflict)
+
+		plan, err := newTestAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
+			models.NewUpdateAccountPlanInput().WithDescription("x").WithExpectedVersion(1))
+		require.Error(t, err)
+		assert.Nil(t, plan)
+		assert.True(t, sdkerrors.IsAccountPlanVersionConflict(err))
+
+		var sdkErr *sdkerrors.Error
+		require.ErrorAs(t, err, &sdkErr)
+		assert.Equal(t, "0559", sdkErr.APICode)
+		assert.Equal(t, http.StatusConflict, sdkErr.StatusCode)
+		assert.Equal(t, sdkerrors.CategoryConflict, sdkErr.Category)
+		assert.Len(t, rec.all(), 1)
+	})
+
+	t.Run("plan-update-sem-retry", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusServiceUnavailable, "")
+
+		_, err := newRetryingAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
+			models.NewUpdateAccountPlanInput().WithDescription("x").WithExpectedVersion(2))
+		require.Error(t, err)
+		assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
+
+		req := rec.only(t)
+		assert.Empty(t, req.header.Values("X-Idempotency"))
+		assert.Equal(t, `{"description":"x","expectedVersion":2}`, req.body)
+	})
+}
+
 func TestAccountPlansFacade_WritesSendNoIdempotencyKey(t *testing.T) {
 	configs := []struct {
 		name   string
