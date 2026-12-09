@@ -207,13 +207,10 @@ func (rt *retryRoundTripper) attempt(ctx context.Context, req *http.Request, cod
 		return resp, nil
 	}
 
-	// A write 5xx carrying X-Idempotency-Fenced, whatever its value: the server
-	// says the write may have landed and holds its key, so a replay is never
-	// sent. Checked before the custom policy, which cannot override it, and
-	// before the status set. The untouched response is final, decoded by the
-	// facade as for any other non-retryable status.
-	if isUnsafeMethod(req.Method) && resp.StatusCode >= http.StatusInternalServerError &&
-		len(resp.Header.Values(idempotencyFencedHeader)) > 0 {
+	// Checked before the custom policy, which cannot override it, and before the
+	// status set. The untouched response is final, decoded by the facade as for
+	// any other non-retryable status.
+	if isFencedWrite(req.Method, resp) {
 		return resp, nil
 	}
 
@@ -259,6 +256,14 @@ func (rt *retryRoundTripper) attempt(ctx context.Context, req *http.Request, cod
 	// Non-retryable failure: hand the untouched response back; the caller
 	// (generated client) closes its body.
 	return resp, nil
+}
+
+// isFencedWrite reports whether resp is a write 5xx carrying
+// X-Idempotency-Fenced, whatever its value: the server says the write may have
+// landed and holds its key, so a replay is never sent.
+func isFencedWrite(method string, resp *http.Response) bool {
+	return isUnsafeMethod(method) && resp.StatusCode >= http.StatusInternalServerError &&
+		len(resp.Header.Values(idempotencyFencedHeader)) > 0
 }
 
 // classifyTransportError applies the custom policy to a transport-layer failure
