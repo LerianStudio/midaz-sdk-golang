@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
@@ -127,6 +128,13 @@ func newRetryEnabledTxFacade(t *testing.T, srv *httptest.Server, maxRetries int)
 func newRetryEnabledPlanes(t *testing.T, srv *httptest.Server, maxRetries int) *PlaneClients {
 	t.Helper()
 
+	return newRetryPlanes(t, srv, retryEnabledOptions(maxRetries))
+}
+
+// newRetryPlanes builds the real plane chain with the given retry options.
+func newRetryPlanes(t *testing.T, srv *httptest.Server, opts retry.Options) *PlaneClients {
+	t.Helper()
+
 	planes, err := newPlaneClients(planeClientsConfig{
 		ledgerURL: srv.URL,
 		tracerURL: srv.URL + "/v1",
@@ -134,7 +142,7 @@ func newRetryEnabledPlanes(t *testing.T, srv *httptest.Server, maxRetries int) *
 			tokenProvider: func(context.Context) (string, error) { return "tok-live", nil },
 		},
 		httpClient:   srv.Client(),
-		retryOptions: retryEnabledOptions(maxRetries),
+		retryOptions: opts,
 	})
 	if err != nil {
 		t.Fatalf("newPlaneClients: %v", err)
@@ -457,5 +465,56 @@ func TestFacadeWriteStopsRetryingAfterSlotTTL(t *testing.T) {
 
 	if got := attempts.Load(); got != 1 {
 		t.Fatalf("attempts = %d, want 1", got)
+	}
+}
+
+// TestTracerWriteFencedNotRetried is RS-04: a Tracer create that gets a 500 carrying
+// X-Idempotency-Fenced reaches the server once over a plane that retries 500, and the
+// caller gets that 500 decoded. Policies.Create is the case the spec names; Rules.Create
+// already sends the context key, so it shows the fence, not the keyless gate, stops it.
+func TestTracerWriteFencedNotRetried(t *testing.T) {
+	const problem = `{"code":"0046","title":"Internal Server Error","status":500}`
+
+	for _, tc := range []struct {
+		name   string
+		create func(ctx context.Context, planes *PlaneClients) error
+	}{
+		{name: "Policies.Create", create: func(ctx context.Context, planes *PlaneClients) error {
+			_, err := newPoliciesFacade(planes.Tracer, false).Create(ctx, &models.CreatePolicyInput{Name: "antifraude"})
+
+			return err
+		}},
+		{name: "Rules.Create", create: func(ctx context.Context, planes *PlaneClients) error {
+			_, err := newRulesFacade(planes.Tracer, false).Create(ctx,
+				models.NewCreateRuleInput("block-high-value", "transaction.amount > 1000", models.RuleActionDeny))
+
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var attempts atomic.Int32
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				attempts.Add(1)
+				w.Header().Set("X-Idempotency-Fenced", "true")
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(problem))
+			}))
+			defer srv.Close()
+
+			ctx := sdkctx.WithIdempotencyKey(context.Background(), "caller-key")
+
+			err := tc.create(ctx, newRetryPlanes(t, srv, fastRetryOpts()))
+
+			var sdkErr *sdkerrors.Error
+			if !errors.As(err, &sdkErr) || sdkErr.StatusCode != http.StatusInternalServerError || sdkErr.APICode != "0046" {
+				t.Fatalf("err = %v, want the decoded 500 with code 0046", err)
+			}
+
+			if got := attempts.Load(); got != 1 {
+				t.Fatalf("attempts = %d, want 1", got)
+			}
+		})
 	}
 }
