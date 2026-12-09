@@ -552,6 +552,11 @@ dedupes the rest by body when no key is sent). Any
 other keyless unsafe request is sent once. The SDK generates a key only with
 `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true`.
 
+A write whose 5xx carries `X-Idempotency-Fenced` (any value, including
+`false`) is not retried further: the server says the write may have landed, so
+the caller gets that 5xx, even with `WithCustomRetryPolicy`.
+Reads ignore the header.
+
 ```go
 import "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 

@@ -21,7 +21,7 @@ This map documents the recommended public SDK surface that consumers should use.
 - `midaz.WithTimeout(time.Duration)` - Sets request timeout.
 - `midaz.WithUserAgent(string)` - Sets the SDK user agent header.
 - `midaz.WithRetryOptions(...retry.Option)` - Tune retry behavior. Override-on-conflict semantics: config seeds (`MaxRetries`, `RetryWaitMin`, `RetryWaitMax`) run first; user-supplied options run afterward and the last write wins. Compose with `pkg/retry` options like `retry.WithJitterFactor`, `retry.WithRetryableHTTPCodes`, `retry.WithHighReliability`.
-- `midaz.WithCustomRetryPolicy(func(*http.Response, error) bool)` - Replace the policy with an arbitrary predicate. Returning `true` marks a response/error retryable inside the SDK retry guard; unsafe methods require idempotency protection (a caller-provided key via context/input, an opted-in generated key, or a ledger create deduped by body).
+- `midaz.WithCustomRetryPolicy(func(*http.Response, error) bool)` - Replace the policy with an arbitrary predicate. Returning `true` marks a response/error retryable inside the SDK retry guard; unsafe methods require idempotency protection (a caller-provided key via context/input, an opted-in generated key, or a ledger create deduped by body). A write 5xx carrying `X-Idempotency-Fenced` (any value) is never retried, whatever the policy returns.
 - `midaz.WithoutRetries()` - Disable client retries (sets `MaxRetries=0`). Soft-disable: a subsequent `WithRetryOptions(retry.WithMaxRetries(N))` re-enables.
 - `midaz.WithDebug(bool)` - Enables or disables debug logging.
 - `midaz.WithLogger(*slog.Logger)` - Install a structured logger. Default is silent (`slog.DiscardHandler`).

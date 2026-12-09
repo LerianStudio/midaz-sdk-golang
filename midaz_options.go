@@ -161,6 +161,11 @@ func validateRetryOptions(opts ...retry.Option) error {
 // intended "don't replay, I can't tell if the write landed" escape hatch. A
 // 2xx is never passed to the policy and is never retried.
 //
+// The policy cannot retry a write (POST, PUT, PATCH, DELETE) whose 5xx carries
+// the X-Idempotency-Fenced header, whatever its value: the server says the write
+// may have landed, so the ledger and Tracer plane clients stop retrying and hand
+// that response back, before the policy is asked.
+//
 // Layer note: on the two-plane path the policy runs at the transport layer,
 // BELOW the facade's error parsing. So the error argument carries only the HTTP
 // status (via a StatusCode() int method) on a >=400 response, or the raw
