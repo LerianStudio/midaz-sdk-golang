@@ -24,6 +24,10 @@ const maxAccountFieldLength = 256
 //   - PENDING: The account is awaiting approval or activation
 //
 // ClosedAt is when Midaz closed the account, nil while it is open; closing leaves Status unchanged.
+//
+// Midaz 4.7.0 and later document the alias as not personal data: the ledger logs
+// and traces it in clear and it travels in URL paths, so never put personal data
+// in it (CPF, CNPJ of a person, e-mail, phone).
 type Account struct {
 	ID              string         `json:"id" example:"00000000-0000-0000-0000-000000000000" format:"uuid"`
 	Name            string         `json:"name" example:"Corporate Checking Account" maxLength:"256"`
@@ -142,7 +146,10 @@ type CreateAccountInput struct {
 	Status Status `json:"status"`
 
 	// Alias is an optional human-friendly identifier for the account.
-	// Max length: 100 characters.
+	// Max length: 100 characters. Midaz 4.7.0 and later document the alias as
+	// not personal data: the ledger logs and traces it in clear and it travels
+	// in URL paths, so never put personal data in it (CPF, CNPJ of a person,
+	// e-mail, phone).
 	Alias *string `json:"alias,omitempty"`
 
 	// Type defines the account type (e.g., "deposit", "savings", "external").
