@@ -5,8 +5,10 @@ package entities
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,6 +26,8 @@ const (
 	reversalTxID   = "0199a700-0000-7000-8000-0000000000e1"
 	idsAccountA    = "0199a700-0000-7000-8000-00000000000a"
 	idsAccountB    = "0199a700-0000-7000-8000-00000000000b"
+	idsHolderA     = "0199a700-0000-7000-8000-0000000000a1"
+	idsHolderB     = "0199a700-0000-7000-8000-0000000000b2"
 )
 
 // TestTransactionsV2_GetReversal pins the reversal read: the route, both
@@ -257,6 +261,135 @@ func TestAccountsListByIDs(t *testing.T) {
 			assert.Empty(t, rec.all())
 		})
 	}
+}
+
+// TestHoldersListByIDs pins the holder read by IDs: one request with only ids,
+// comma-separated as given, the server's order and repetition passed through,
+// the local refusals of 0 and 101 IDs and of an empty orgID, and the server
+// refusal of a malformed ID classified with its code.
+func TestHoldersListByIDs(t *testing.T) {
+	path := "/v2/organizations/" + txOrgID + "/holders"
+	listBody := func(ids ...string) string {
+		items := make([]string, 0, len(ids))
+		for _, id := range ids {
+			items = append(items, `{"id":"`+id+`"}`)
+		}
+
+		return `{"items":[` + strings.Join(items, ",") + `],"limit":` + fmt.Sprint(len(ids)) + `}`
+	}
+	holderIDs := func(page *models.ListResponse[models.Holder]) []string {
+		return idsOf(page.Items, func(h models.Holder) string {
+			if h.ID == nil {
+				return ""
+			}
+
+			return h.ID.String()
+		})
+	}
+
+	t.Run("holders-by-ids-envio", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, listBody(idsHolderA, idsHolderB))
+
+		page, err := newTestHoldersFacade(t, srv).ListByIDs(context.Background(), txOrgID, []string{idsHolderA, idsHolderB})
+		require.NoError(t, err)
+		assert.Equal(t, []string{idsHolderA, idsHolderB}, holderIDs(page))
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodGet, req.method)
+		assert.Equal(t, path, req.path)
+		assert.Equal(t, idsHolderA+","+idsHolderB, req.query.Get("ids"))
+		assert.Len(t, req.query, 1, "only ids: no page, limit, cursor, sort_order or filter")
+	})
+
+	t.Run("holders-by-ids-um", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, listBody(idsHolderA))
+
+		page, err := newTestHoldersFacade(t, srv).ListByIDs(context.Background(), txOrgID, []string{idsHolderA})
+		require.NoError(t, err)
+		assert.Equal(t, []string{idsHolderA}, holderIDs(page))
+
+		req := rec.only(t)
+		assert.Equal(t, idsHolderA, req.query.Get("ids"))
+		assert.Len(t, req.query, 1, "only ids")
+	})
+
+	t.Run("holders-by-ids-ordem-do-servidor", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, listBody(idsHolderB, idsHolderA))
+
+		page, err := newTestHoldersFacade(t, srv).ListByIDs(context.Background(), txOrgID, []string{idsHolderA, idsHolderB})
+		require.NoError(t, err)
+		assert.Equal(t, []string{idsHolderB, idsHolderA}, holderIDs(page), "the response order, not the requested one")
+		assert.Equal(t, idsHolderA+","+idsHolderB, rec.only(t).query.Get("ids"))
+	})
+
+	t.Run("holders-by-ids-repetido", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, listBody(idsHolderA))
+
+		page, err := newTestHoldersFacade(t, srv).ListByIDs(context.Background(), txOrgID, []string{idsHolderA, idsHolderA})
+		require.NoError(t, err)
+		assert.Equal(t, []string{idsHolderA}, holderIDs(page), "what the server answered")
+		assert.Equal(t, idsHolderA+","+idsHolderA, rec.only(t).query.Get("ids"), "sent as given, not deduplicated")
+	})
+
+	t.Run("holders-by-ids-100", func(t *testing.T) {
+		ids := make([]string, 100)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("0199a700-0000-7000-8000-%012d", i)
+		}
+
+		rec, srv := newAPServer(t, http.StatusOK, listBody(ids...))
+
+		page, err := newTestHoldersFacade(t, srv).ListByIDs(context.Background(), txOrgID, ids)
+		require.NoError(t, err)
+		assert.Len(t, page.Items, 100)
+		assert.Equal(t, strings.Join(ids, ","), rec.only(t).query.Get("ids"))
+	})
+
+	refusals := []struct {
+		name  string
+		orgID string
+		ids   []string
+	}{
+		{"holders-by-ids-vazio: nil", txOrgID, nil},
+		{"holders-by-ids-vazio: empty", txOrgID, []string{}},
+		{"holders-by-ids-101", txOrgID, make([]string, 101)},
+		{"empty orgID", "", []string{idsHolderA}},
+	}
+
+	for _, tt := range refusals {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, srv := newAPServer(t, http.StatusOK, listBody())
+
+			page, err := newTestHoldersFacade(t, srv).ListByIDs(context.Background(), tt.orgID, tt.ids)
+			require.Error(t, err)
+			assert.Nil(t, page)
+			assert.True(t, sdkerrors.IsValidationError(err))
+			assert.Empty(t, rec.all())
+		})
+	}
+
+	t.Run("holders-by-ids-formato-invalido", func(t *testing.T) {
+		_, srv := newAPServer(t, http.StatusBadRequest,
+			`{"type":"https://errors.lerian.studio/v1/0082","title":"Invalid Query Parameter","status":400,"detail":"One or more query parameters are in an incorrect format.","code":"0082"}`)
+
+		page, err := newTestHoldersFacade(t, srv).ListByIDs(context.Background(), txOrgID, []string{"nope"})
+		require.Error(t, err)
+		assert.Nil(t, page)
+
+		var sdkErr *sdkerrors.Error
+		require.ErrorAs(t, err, &sdkErr)
+		assert.Equal(t, http.StatusBadRequest, sdkErr.StatusCode)
+		assert.Equal(t, "0082", sdkErr.APICode)
+		assert.Equal(t, sdkerrors.CategoryValidation, sdkErr.Category)
+	})
+
+	t.Run("holders-list-legado: List sends no ids", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, listBody(idsHolderA))
+
+		_, err := newTestHoldersFacade(t, srv).List(context.Background(), txOrgID, models.HoldersListOpts{})
+		require.NoError(t, err)
+		assert.False(t, rec.only(t).query.Has("ids"))
+	})
 }
 
 // TestArchivedDayPartialPages pins that every transaction and account-operation
