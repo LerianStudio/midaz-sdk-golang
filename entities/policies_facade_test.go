@@ -323,7 +323,7 @@ func TestPoliciesFacade_WriteRetryAndKey(t *testing.T) {
 			defer srv.Close()
 
 			require.Error(t, tc.call(newPoliciesFacade(newRetryingTestTracerClient(t, srv), true)))
-			require.EqualValues(t, tc.wantHits, atomic.LoadInt32(&hits))
+			require.Equal(t, tc.wantHits, atomic.LoadInt32(&hits))
 			require.Equal(t, tc.wantKey, key.Load())
 		})
 	}

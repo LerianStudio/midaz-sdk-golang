@@ -125,33 +125,59 @@ func TestIdempotencyEditorsOnce(t *testing.T) {
 		{name: "no key", ctx: context.Background()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://example.test/", http.NoBody)
-			if err != nil {
-				t.Fatalf("build request: %v", err)
-			}
+			req := editedOnceRequest(tc.ctx, t, tc.autoGen)
 
-			for _, edit := range idempotencyEditorsOnce(tc.ctx, tc.autoGen) {
-				if err := edit(tc.ctx, req); err != nil {
-					t.Fatalf("editor returned error: %v", err)
-				}
-			}
-
-			got := req.Header.Get(idempotencyHeader)
-			if tc.wantKey == "auto" {
-				if got == "" {
-					t.Error("want a generated X-Idempotency, got none")
-				}
-			} else if got != tc.wantKey {
-				t.Errorf("X-Idempotency = %q, want %q", got, tc.wantKey)
-			}
-
-			if !httpRetriesSuppressed(req.Context()) {
-				t.Error("request context not marked with WithoutHTTPRetries")
-			}
-
-			if httpRetriesSuppressed(tc.ctx) {
-				t.Error("caller context must stay unmarked")
-			}
+			assertOnceKey(t, req.Header.Get(idempotencyHeader), tc.wantKey)
+			assertOnceMark(t, httpRetriesSuppressed(req.Context()), httpRetriesSuppressed(tc.ctx))
 		})
+	}
+}
+
+// editedOnceRequest applies the idempotencyEditorsOnce editors to a new POST.
+func editedOnceRequest(ctx context.Context, t *testing.T, autoGen bool) *http.Request {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://example.test/", http.NoBody)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+
+	for _, edit := range idempotencyEditorsOnce(ctx, autoGen) {
+		if err := edit(ctx, req); err != nil {
+			t.Fatalf("editor returned error: %v", err)
+		}
+	}
+
+	return req
+}
+
+// assertOnceKey checks the X-Idempotency sent: wantKey, or any for "auto".
+func assertOnceKey(t *testing.T, got, wantKey string) {
+	t.Helper()
+
+	if wantKey == "auto" {
+		if got == "" {
+			t.Error("want a generated X-Idempotency, got none")
+		}
+
+		return
+	}
+
+	if got != wantKey {
+		t.Errorf("X-Idempotency = %q, want %q", got, wantKey)
+	}
+}
+
+// assertOnceMark checks the request context is marked with WithoutHTTPRetries
+// and the caller's context is not.
+func assertOnceMark(t *testing.T, requestMarked, callerMarked bool) {
+	t.Helper()
+
+	if !requestMarked {
+		t.Error("request context not marked with WithoutHTTPRetries")
+	}
+
+	if callerMarked {
+		t.Error("caller context must stay unmarked")
 	}
 }
