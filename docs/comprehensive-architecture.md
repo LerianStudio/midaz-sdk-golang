@@ -845,6 +845,8 @@ if err != nil {
 }
 ```
 
+`Holders.ListByIDs(ctx, orgID, ids)` (Midaz 4.7.0+) reads 1 to 100 holders in one response, next to `Accounts.ListByIDs`: it sends only the comma-separated `ids` query, refuses an empty list and more than 100 IDs before sending, and returns the server's order. It is a separate method, not a filter of `HoldersListOpts`; a server older than 4.7.0 may ignore `ids` and answer the unfiltered list.
+
 ### Instruments (formerly Aliases)
 
 The alias accessor is **gone**. Midaz renamed the resource to *instruments* and serves it on /v2 only; the server has no alias route at any version, so the old accessor could only ever 404. `aliasesEntity`, `crmHeaders`, the `crm` URL key, `models.AliasesListOpts` and the alias builders went with it.

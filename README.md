@@ -205,6 +205,8 @@ neither is retried by the retry layer — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#accounts).
 Midaz 4.7.0 and later add `Accounts.ListByIDs` (1 to 100 accounts by id, on
 both surfaces), the ledger setting `Tracer.Flow` and the `c.V2`-only
+`Holders.ListByIDs` (1 to 100 holders by id in one response; a separate method,
+not a filter of `HoldersListOpts`),
 `Transactions.GetReversal` (whether a transaction has been reverted),
 `Transactions.RevertWithInput` (a revert that sets the description of the
 reverse transaction and an account-block exception, `models.RevertTransactionV2Input`)

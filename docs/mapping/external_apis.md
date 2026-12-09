@@ -676,6 +676,7 @@ The server paginates holders by page number, with no `next_cursor` and no total:
 - `Get(ctx, organizationID, holderID)` - Use `sdkctx.WithIncludeDeleted(ctx, true)` to include soft-deleted holders.
 - `Update(ctx, organizationID, holderID, input)`
 - `Delete(ctx, organizationID, holderID)` - Use `sdkctx.WithHardDelete(ctx, true)` for irreversible hard delete.
+- `ListByIDs(ctx, organizationID, ids)` (`V2.Holders.ListByIDs`, Midaz 4.7.0+) - reads 1 to 100 holders in one response, sending only one comma-separated `ids` query value, as given, and no page, limit, cursor, sort order or filter, since the server refuses `ids` together with `page`, `limit` or a metadata filter. It answers each ID once and keeps its own list order rather than the order requested; the SDK neither deduplicates nor reorders. An empty list and more than 100 IDs are refused before sending, unlike `Accounts.ListByIDs`, which refuses only an empty list and leaves the upper bound to the server; the format of each ID is left to the server (`400` `0082`). A server older than 4.7.0 may ignore `ids` and answer the unfiltered list. It is a separate method: `HoldersListOpts` has no `ids` filter, and `List`, `Pages` and `All` never send one.
 
 #### Aliases — removed, renamed to Instruments
 
