@@ -699,9 +699,9 @@ func WithErrorBodyExposure(enabled bool) Option {
 // V2.BillingCharges.Cancel never send one, with this option on or with a key
 // in the context, and are never retried by the retry layer.
 //
-// Tracer exceptions (Midaz 4.7.0+): policy and binding creates and deletes,
-// policy publish and revert, and rule and limit publish never send a key and
-// go out once; the Tracer does not read it on those routes.
+// Tracer exceptions (Midaz 4.7.0+): policy and binding deletes never send a
+// key and go out once. Policy and binding creates, policy publish and revert,
+// and rule and limit publish follow this option like the other creates.
 //
 // Parameters:
 //   - enabled: Whether to enable automatic idempotency-key generation

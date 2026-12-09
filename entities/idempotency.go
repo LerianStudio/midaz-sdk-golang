@@ -158,17 +158,17 @@ func setHeaderTracer(key, value string) gentracer.RequestEditorFn {
 }
 
 // idempotencyEditorsTracer is the gentracer twin of idempotencyEditors, same
-// gate semantics.
-//
-// Nuance (rules/limits/policy updates): the tracer server does NOT honor
-// idempotency today — it neither reads X-Idempotency nor body-dedups these writes. The key is
-// stamped anyway for parity with the legacy path and forward-compat with a
-// future server-side check. The consequence of the retry gate is that a 503
-// arriving AFTER the server committed a rule/limit could latently double-create
-// on replay. This is ACCEPTED: rules and limits are CONFIG, not money — no
-// balance moves — so a rare duplicate config write is a benign, correctable
-// nuisance, unlike a double balance mutation. (validations/reservations are
-// deliberately NOT stamped; they dedup on body identifiers.)
+// gate semantics. Tracer writes stamp through it. No key is sent by policy and
+// binding deletes, by edits that name a version (idempotencyEditorsTracerEdit),
+// or by SetRules and SetLimits.
+// On the creates, the rule, limit and policy publishes and the policy revert,
+// Midaz 4.7 honors the key: a resend with the same key and body answers the
+// first outcome, the same key with another body answers 409/0084, and a 5xx
+// carrying X-Idempotency-Fenced is not retried (see retryRoundTripper.attempt).
+// A key sent here makes the write eligible for the retry layer. Unlike
+// idempotencyEditors it does not mark a minted key, so a 0084 on the Tracer is
+// never retried. (Validations and reservations are deliberately NOT stamped;
+// they dedup on body identifiers.)
 func idempotencyEditorsTracer(ctx context.Context, autoGen bool) []gentracer.RequestEditorFn {
 	key, ttl, _ := resolveIdempotency(ctx, "", autoGen)
 	if key == "" {
