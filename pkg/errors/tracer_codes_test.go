@@ -36,6 +36,7 @@ func tracerCodeCases() []tracerCodeCase {
 		{sdkerrors.APICodeDraftVersionMismatch, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsDraftVersionMismatch},
 		{sdkerrors.APICodePolicyNotFound, http.StatusNotFound, sdkerrors.CategoryNotFound, sdkerrors.IsPolicyNotFound},
 		{sdkerrors.APICodeWriteOutcomeUnknown, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsWriteOutcomeUnknown},
+		{sdkerrors.APICodeExpressionLiteral, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsExpressionLiteral},
 	}
 }
 
@@ -44,7 +45,7 @@ func tracerCodeErr(c tracerCodeCase) error {
 }
 
 // TestTracerCodesPredicateMatrix checks that each predicate accepts its own
-// code and refuses the other sixteen, and refuses nil and a code with a prefix.
+// code and refuses the other seventeen, and refuses nil and a code with a prefix.
 func TestTracerCodesPredicateMatrix(t *testing.T) {
 	cases := tracerCodeCases()
 
@@ -72,6 +73,47 @@ func TestTracerCodesKeepStatusClassification(t *testing.T) {
 			assert.Equal(t, c.category, sdkErr.Category)
 			assert.False(t, sdkErr.Retryable())
 			assert.Equal(t, c.code, sdkErr.APICode)
+		})
+	}
+}
+
+// TestExpressionLiteralWrapped checks that IsExpressionLiteral reaches the
+// 0606 *Error through a %w chain, as the other code predicates do.
+func TestExpressionLiteralWrapped(t *testing.T) {
+	sdkErr := sdkerrors.ErrorFromHTTPResponse(http.StatusBadRequest, "req-1", "tracer error", sdkerrors.APICodeExpressionLiteral, "rule", "")
+
+	assert.True(t, sdkerrors.IsExpressionLiteral(fmt.Errorf("facade: %w", sdkErr)), "single %%w wrap")
+	assert.True(t, sdkerrors.IsExpressionLiteral(fmt.Errorf("outer: %w", fmt.Errorf("facade: %w", sdkErr))), "double %%w wrap")
+	assert.True(t, sdkerrors.IsValidationError(fmt.Errorf("facade: %w", sdkErr)))
+}
+
+// TestExpressionLiteralRefusesOtherExpressionCodes guards that a server which
+// does not emit 0606 is not recognized: the 0340 expression syntax code, and
+// a 0605 answered with HTTP 400, the number this refusal carried in unreleased
+// Midaz builds before it was renumbered. Both stay validation errors, and
+// IsWriteOutcomeUnknown keeps reading the code alone.
+func TestExpressionLiteralRefusesOtherExpressionCodes(t *testing.T) {
+	cases := []struct {
+		name                string
+		code                string
+		writeOutcomeUnknown bool
+	}{
+		{name: "0340 expression syntax", code: "0340", writeOutcomeUnknown: false},
+		{name: "0605 at HTTP 400", code: sdkerrors.APICodeWriteOutcomeUnknown, writeOutcomeUnknown: true},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := sdkerrors.ErrorFromHTTPResponse(http.StatusBadRequest, "req-1", "tracer error", c.code, "rule", "")
+
+			var sdkErr *sdkerrors.Error
+
+			require.ErrorAs(t, err, &sdkErr)
+			assert.False(t, sdkerrors.IsExpressionLiteral(err))
+			assert.Equal(t, sdkerrors.CategoryValidation, sdkErr.Category)
+			assert.False(t, sdkErr.Retryable())
+			assert.True(t, sdkerrors.IsValidationError(err))
+			assert.Equal(t, c.writeOutcomeUnknown, sdkerrors.IsWriteOutcomeUnknown(err))
 		})
 	}
 }

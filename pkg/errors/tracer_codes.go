@@ -77,6 +77,13 @@ const (
 	// earlier request under the same idempotency key may have been applied. Check the resource before
 	// sending again, and never under a new key.
 	APICodeWriteOutcomeUnknown = "0605"
+
+	// APICodeExpressionLiteral (0606, HTTP 400, rule writes): the rule
+	// expression compares scheme, subType or an id with a literal the Tracer
+	// never hands a rule, or reads a timestamp without a zone, so nothing was
+	// written. A stored rule still loads. A Tracer before Midaz 4.7.0-beta.126
+	// does not refuse these expressions and never answers this code.
+	APICodeExpressionLiteral = "0606"
 )
 
 // IsValidationSortArchivedDays reports whether err carries the server's 0588
@@ -173,6 +180,12 @@ func IsDraftVersionMismatch(err error) bool {
 // (HTTP 409). The default retry policy never resends it: check the resource first.
 func IsWriteOutcomeUnknown(err error) bool {
 	return apiCodeOf(err) == APICodeWriteOutcomeUnknown
+}
+
+// IsExpressionLiteral reports whether err carries the server's 0606 code (HTTP
+// 400).
+func IsExpressionLiteral(err error) bool {
+	return apiCodeOf(err) == APICodeExpressionLiteral
 }
 
 // IsPolicyNotFound reports whether err carries the server's 0604 code (HTTP
