@@ -95,6 +95,7 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"account-administrative-operation-in-progress", sdkerrors.APICodeAccountAdministrativeOperationInProgress, srvconst.ErrAccountAdministrativeOperationInProgress},
 		{"fee-debt-record-pending", sdkerrors.APICodeFeeDebtRecordPending, srvconst.ErrFeeDebtRecordPending},
 		{"account-plan-fee-match-ambiguous", sdkerrors.APICodeAccountPlanFeeMatchAmbiguous, srvconst.ErrAccountPlanFeeMatchAmbiguous},
+		{"account-plan-version-conflict", sdkerrors.APICodeAccountPlanVersionConflict, srvconst.ErrAccountPlanVersionConflict},
 		{"overdraft-limit-below-usage", sdkerrors.APICodeOverdraftLimitBelowUsage, srvconst.ErrOverdraftLimitBelowUsage},
 		{"account-status-transaction-restriction", sdkerrors.APICodeAccountStatusTransactionRestriction, srvconst.ErrAccountStatusTransactionRestriction},
 		{"account-blocked", sdkerrors.APICodeAccountBlocked, srvconst.ErrAccountBlocked},

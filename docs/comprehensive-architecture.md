@@ -284,7 +284,12 @@ envelope and have no /v2 twin, while /v2 creates at the top level
 fields and carries two /v1 dropped. A `direct` or `hold` whose legs span more
 than one ledger goes through `CreateDirectCrossLedger` /
 `CreateHoldCrossLedger`, which answer with
-`models.CrossLedgerTransactionGroupV2`.
+`models.CrossLedgerTransactionGroupV2`. A /v2 revert can carry a body (Midaz
+4.7.0+): `RevertWithInput` sends the filled fields of
+`models.RevertTransactionV2Input` (the description of the reverse and a
+single-use account-block exception), and `RevertWithDescription` is its
+description-only shortcut. Like `Revert`, it stamps `X-Idempotency` only from
+`sdkctx.WithIdempotencyKey` and is not retried without a key.
 
 **Every** service field is a concrete unexported `*xFacade` struct over a
 generated plane client. There are no interface-backed services left:
@@ -336,7 +341,7 @@ Two categories of facade sit on the plane clients:
 - `Encryption` — envelope-encryption provisioning (`Provision`, `GetProvisioningStatus`).
 - `Instruments` — CRM instruments under a holder, plus the holder's accounts.
 - `Composition` — opens a holder-owned account and, when instrument fields are present, its instrument in one call.
-- `FeePackages` — ledger-scoped, page-mode fee package CRUD; packages carry an optional `Rounding` (Midaz 4.6.0+) and the listings send `SortDirection` as `sort_order`.
+- `FeePackages` — ledger-scoped, page-mode fee package CRUD; packages carry an optional `Rounding` (Midaz 4.6.0+) and the listings send `SortDirection` as `sort_order`. An update clears the description with `UpdatePackageInput.WithoutDescription` (`ClearDescription`, sent as `"description": null`, Midaz 4.7.0+), refused locally together with `WithDescription`.
 - `FeeEstimates` — dry-run fee estimation (`EstimateFee`).
 - `BillingPackages` — ledger-scoped, page-mode billing package CRUD; packages carry `Timezone` and, on maintenance packages, `Accounting` (Midaz 4.6.0+, fixed at creation), and the listings send `SortDirection` as `sort_order`.
 - `BillingCalculations` — period billing calculation (`CalculateBilling`); each result carries its package's `Timezone` (Midaz 4.6.0+).
@@ -681,7 +686,7 @@ Automatic idempotency applies to unsafe entity HTTP requests. When opted in, the
 
 The HTTP layer sends only the public `X-Idempotency` header. Unsafe retries require `X-Idempotency`; caller-supplied and SDK-generated keys both satisfy this retry gate. A keyless `/v1` annotation, block or unblock create carries a key the SDK derives from the request (SHA-256 of method, path and body), because the ledger's `/v1` keyless slot ignores the action; it counts as SDK-generated. The other exception is a keyless `/v1` json, inflow or outflow create or a keyless `/v2` transaction, holder or instrument create, which the ledger dedupes by body and the SDK therefore retries.
 
-A few writes carry a key and are still sent once: `V2.AccountPlans.Create` and `V2.Accounts.CreateBlockExceptions`, because Midaz 4.6 serves those routes without honoring the key. On the generated planes, the retry layer never resends a write whose `5xx` carries `X-Idempotency-Fenced` (any value), even under `WithCustomRetryPolicy`: the server says the write may have landed.
+A few writes carry a key and are still sent once: `V2.AccountPlans.Create` and `V2.Accounts.CreateBlockExceptions`, because Midaz 4.6 serves those routes without honoring the key. `V2.AccountPlans.Update` is sent once without a key, also when it carries `ExpectedVersion` (Midaz 4.7.0+); a stale version, or another version of the plan created concurrently, answers 409 `0559` (`errors.IsAccountPlanVersionConflict`) with nothing written, and a manual retry after a timeout can get it although the first attempt applied, so re-read the plan first. On the generated planes, the retry layer never resends a write whose `5xx` carries `X-Idempotency-Fenced` (any value), even under `WithCustomRetryPolicy`: the server says the write may have landed.
 
 ## Observability
 
@@ -839,6 +844,8 @@ if err != nil {
     return err
 }
 ```
+
+`Holders.ListByIDs(ctx, orgID, ids)` (Midaz 4.7.0+) reads 1 to 100 holders in one response, next to `Accounts.ListByIDs`: it sends only the comma-separated `ids` query, refuses an empty list and more than 100 IDs before sending, and returns the server's order. It is a separate method, not a filter of `HoldersListOpts`; a server older than 4.7.0 may ignore `ids` and answer the unfiltered list.
 
 ### Instruments (formerly Aliases)
 

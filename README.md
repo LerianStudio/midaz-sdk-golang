@@ -185,6 +185,11 @@ take a ledger ID. `AccountPlans` (per-account fee plans, Midaz 4.4.0+) is
 `X-Idempotency` by the create rule, the other writes send none, and none is
 retried automatically — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#accountplans).
+On Midaz 4.7.0 and later, `models.UpdateAccountPlanInput.ExpectedVersion`
+(`WithExpectedVersion`) applies an update only while the plan is still at that
+version. A stale version, or another version of the plan created concurrently,
+answers 409 `0559` (`errors.IsAccountPlanVersionConflict`) and writes nothing:
+re-read the plan before retrying.
 `FeeCharges`, `BillingCharges` and `FeeDebts` (service fee charges of an
 account, maintenance billing charges, fee debts; the SDK follows the Midaz
 4.6.0 contract) are `c.V2` only too. `FeeCharges.Charge` always sends
@@ -200,9 +205,14 @@ neither is retried by the retry layer — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#accounts).
 Midaz 4.7.0 and later add `Accounts.ListByIDs` (1 to 100 accounts by id, on
 both surfaces), the ledger setting `Tracer.Flow` and the `c.V2`-only
-`Transactions.GetReversal` (whether a transaction has been reverted) and
-`Transactions.RevertWithDescription` (a revert that sets the description of the
-reverse transaction).
+`Holders.ListByIDs` (1 to 100 holders by id in one response; a separate method,
+not a filter of `HoldersListOpts`),
+`Transactions.GetReversal` (whether a transaction has been reverted),
+`Transactions.RevertWithInput` (a revert that sets the description of the
+reverse transaction and an account-block exception, `models.RevertTransactionV2Input`)
+and its shortcut `Transactions.RevertWithDescription` (description only). A
+revert sends `X-Idempotency` only from `sdkctx.WithIdempotencyKey` and is not
+retried without it, so set a key when the revert carries an exception.
 `OrganizationOperationRoutes` and `OrganizationTransactionRoutes` (Midaz 4.1.0+)
 are `c.V2` only: the route CRUD scoped to an organization, with no ledger in the
 path. A route created there comes back with a zero `LedgerID`, and both also
@@ -310,6 +320,11 @@ afterward), and each `models.BillingCalculationResult` returns its package's
 `Timezone`. The `FeePackages` and `BillingPackages` listings send
 `SortDirection` as `sort_order`. A caller that sets none of these sends the same
 bodies and queries as before.
+
+On Midaz 4.7.0 and later, `UpdatePackageInput.WithoutDescription()` (field
+`ClearDescription`) clears a fee package description by sending
+`"description": null`. It cannot be combined with `WithDescription`, and
+`WithDescription("")` still sends the empty string, as before.
 
 ### Server version and fee mode
 

@@ -722,3 +722,78 @@ func TestTracerBindingReplayReturnsFirst(t *testing.T) {
 		t.Fatalf("keys = %v, want [k1 k1]", keys)
 	}
 }
+
+// TestTransactionsV2RevertWithInputRetry pins the retry of the /v2 revert with a
+// body over a plane that retries 503, on a facade with the idempotency gate on
+// (MIDAZ_IDEMPOTENCY=true): with the context key, the 503 is retried with the
+// same key and the same body; without it, the request carries no key and is sent
+// once, because the revert never generates one.
+func TestTransactionsV2RevertWithInputRetry(t *testing.T) {
+	t.Run("revert-input-com-chave-no-contexto", func(t *testing.T) {
+		reqs, got, err := revertWithInputOver503(t, "k1")
+		if err != nil || got == nil || got.ParentTransactionID != txID {
+			t.Fatalf("got %+v, %v; want the reversal of %s", got, err, txID)
+		}
+
+		assertRevertAttempts(t, reqs, 2, "k1")
+	})
+
+	t.Run("revert-input-sem-chave", func(t *testing.T) {
+		reqs, _, err := revertWithInputOver503(t, "")
+		if sdkerrors.GetStatusCode(err) != http.StatusServiceUnavailable {
+			t.Fatalf("err = %v, want the 503", err)
+		}
+
+		assertRevertAttempts(t, reqs, 1, "")
+	})
+}
+
+// revertWithInputOver503 sends a RevertWithInput, with ctxKey in the context
+// when not empty, to a server that answers 503 once and then 201, over a plane
+// that retries 503 and a facade with the idempotency gate on.
+func revertWithInputOver503(t *testing.T, ctxKey string) ([]apRequest, *models.TransactionV2, error) {
+	t.Helper()
+
+	const unavailable = `{"code":"0567","title":"Service Unavailable","status":503}`
+
+	var calls atomic.Int32
+
+	rec, srv := newAPServerFunc(t, func(*http.Request) (int, string) {
+		if calls.Add(1) == 1 {
+			return http.StatusServiceUnavailable, unavailable
+		}
+
+		return http.StatusCreated, `{"id":"` + stampID + `","parentTransactionId":"` + txID + `","status":{"code":"APPROVED"}}`
+	})
+
+	ctx := context.Background()
+	if ctxKey != "" {
+		ctx = sdkctx.WithIdempotencyKey(ctx, ctxKey)
+	}
+
+	input := &models.RevertTransactionV2Input{Description: "estorno", AccountBlockExceptionID: stampID}
+	planes := newRetryPlanes(t, srv, fastRetryOpts())
+	got, err := newTransactionsV2Facade(planes.Ledger, true).RevertWithInput(ctx, txOrgID, txLedgerID, txID, input)
+
+	return rec.all(), got, err
+}
+
+// assertRevertAttempts checks the number of attempts and that every one carries
+// wantKey as X-Idempotency and the same non-empty body as the first.
+func assertRevertAttempts(t *testing.T, reqs []apRequest, wantAttempts int, wantKey string) {
+	t.Helper()
+
+	if len(reqs) != wantAttempts {
+		t.Fatalf("requests = %d, want %d", len(reqs), wantAttempts)
+	}
+
+	for i, req := range reqs {
+		if k := req.header.Get(idempotencyHeader); k != wantKey {
+			t.Fatalf("request %d X-Idempotency = %q, want %q", i+1, k, wantKey)
+		}
+
+		if req.body == "" || req.body != reqs[0].body {
+			t.Fatalf("request %d body = %q, want identical non-empty %q", i+1, req.body, reqs[0].body)
+		}
+	}
+}

@@ -107,7 +107,9 @@ and on-hold amounts and the count of a ledger's non-external balances for one
 balance key and asset; Midaz 4.4.0+).
 
 `Accounts.ListByIDs` (a list of accounts by ID) and the ledger setting
-`Tracer.Flow` are served by both as well (Midaz 4.7.0+).
+`Tracer.Flow` are served by both as well (Midaz 4.7.0+). `V2.Holders.ListByIDs`
+(1 to 100 holders by ID in one response, Midaz 4.7.0+) is `/v2` only, like
+`Holders`, and is a separate method rather than a filter of `HoldersListOpts`.
 
 `c.V2` only, because Midaz removed them from, or never served them on, `/v1`:
 
@@ -116,8 +118,13 @@ balance key and asset; Midaz 4.4.0+).
   (ledger-scoped on `/v2` — the family moved from organization scope; package
   `rounding`, billing-package `timezone` and `accounting`, the calculation
   result `timezone` and `sort_order` on the package listings follow the Midaz
-  4.6.0 contract)
-- `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+)
+  4.6.0 contract; a fee package update clears the description with
+  `UpdatePackageInput.WithoutDescription`, sent as `null`, Midaz 4.7.0+)
+- `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+).
+  On Midaz 4.7.0+ an update can carry `ExpectedVersion` (`WithExpectedVersion`),
+  refused by the server with 409 `0559` (`errors.IsAccountPlanVersionConflict`)
+  for a stale version or another version created concurrently; nothing is
+  written, so re-read the plan before retrying
 - `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
 - `OrganizationOperationRoutes`, `OrganizationTransactionRoutes` (route CRUD
@@ -129,8 +136,10 @@ balance key and asset; Midaz 4.4.0+).
   before sending.
 - `Transactions.GetFees` and the fee list of a `/v2` transaction
   (`models.TransactionV2.Fees`; the SDK follows the Midaz 4.6.0 contract)
-- `V2.Transactions.GetReversal` and `V2.Transactions.RevertWithDescription` (the
-  SDK follows the Midaz 4.7.0 contract)
+- `V2.Transactions.GetReversal`, `V2.Transactions.RevertWithInput`
+  (`models.RevertTransactionV2Input`: the description of the reverse and an
+  account-block exception) and its shortcut `V2.Transactions.RevertWithDescription`
+  (the SDK follows the Midaz 4.7.0 contract)
 - `Accounts.Close` and `Accounts.CreateBlockExceptions`, methods of the
   dual-served `Accounts` that exist on `c.V2` only (closing an account and
   creating single-use block exceptions; the SDK follows the Midaz 4.6.0
