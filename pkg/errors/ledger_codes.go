@@ -1,6 +1,6 @@
 package errors
 
-// Ledger API error codes introduced in Midaz v4.2 to v4.6 (the *Error.APICode
+// Ledger API error codes introduced in Midaz v4.2 to v4.7 (the *Error.APICode
 // field). Values mirror github.com/LerianStudio/midaz/v4/pkg/constant (server
 // source of truth, pinned in contract/drift_test.go). Prefer the predicates
 // below over hardcoding these strings at call sites.
@@ -68,6 +68,13 @@ const (
 	// the account plan matches the transaction. Review the routes and schemes of
 	// the account plan fees.
 	APICodeAccountPlanFeeMatchAmbiguous = "0548"
+
+	// APICodeAccountPlanVersionConflict (0559, HTTP 409; Midaz 4.7.0 and
+	// later): an account plan update carried a stale expectedVersion, or
+	// another version of the plan was created concurrently. Nothing was
+	// written. Re-read the plan before retrying: a manual retry after a timeout
+	// can get 0559 even though the first attempt applied.
+	APICodeAccountPlanVersionConflict = "0559"
 
 	// APICodeOverdraftLimitBelowUsage (0173, HTTP 422): the new overdraft limit
 	// is below the amount currently used. Raise the limit above the current
@@ -137,6 +144,16 @@ func IsFeeDebtRecordPending(err error) bool {
 // retryable: review the routes and schemes of the account plan fees.
 func IsAccountPlanFeeMatchAmbiguous(err error) bool {
 	return apiCodeOf(err) == APICodeAccountPlanFeeMatchAmbiguous
+}
+
+// IsAccountPlanVersionConflict reports whether err carries the server's 0559
+// code (HTTP 409, Midaz 4.7.0 and later: a stale expectedVersion, or another
+// version of the plan created concurrently; nothing was written). The category
+// stays the one of the 409 (CategoryConflict). Not retried by the SDK: re-read
+// the plan, which may already carry this caller's own earlier write, before
+// retrying.
+func IsAccountPlanVersionConflict(err error) bool {
+	return apiCodeOf(err) == APICodeAccountPlanVersionConflict
 }
 
 // IsOverdraftLimitBelowUsage reports whether err carries the server's 0173 code

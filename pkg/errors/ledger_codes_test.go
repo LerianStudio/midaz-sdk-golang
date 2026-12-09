@@ -29,6 +29,7 @@ func ledgerCodeCases() []ledgerCodeCase {
 		{"0526 account administrative operation in progress", sdkerrors.APICodeAccountAdministrativeOperationInProgress, http.StatusConflict, sdkerrors.IsAccountAdministrativeOperationInProgress},
 		{"0529 fee debt record pending", sdkerrors.APICodeFeeDebtRecordPending, http.StatusConflict, sdkerrors.IsFeeDebtRecordPending},
 		{"0548 account plan fee match ambiguous", sdkerrors.APICodeAccountPlanFeeMatchAmbiguous, http.StatusUnprocessableEntity, sdkerrors.IsAccountPlanFeeMatchAmbiguous},
+		{"0559 account plan version conflict", sdkerrors.APICodeAccountPlanVersionConflict, http.StatusConflict, sdkerrors.IsAccountPlanVersionConflict},
 		{"0173 overdraft limit below usage", sdkerrors.APICodeOverdraftLimitBelowUsage, http.StatusUnprocessableEntity, sdkerrors.IsOverdraftLimitBelowUsage},
 	}
 }
@@ -54,7 +55,7 @@ func TestLedgerCodesConstants(t *testing.T) {
 }
 
 // TestLedgerCodesPredicateMatrix checks every predicate against every code:
-// each predicate accepts its own code and refuses the other seven.
+// each predicate accepts its own code and refuses every other code in the table.
 func TestLedgerCodesPredicateMatrix(t *testing.T) {
 	cases := ledgerCodeCases()
 
@@ -172,4 +173,27 @@ func TestLedgerCodesDecodeKeepsStatusClassification(t *testing.T) {
 			assert.Equal(t, bare.Retryable(), sdkErr.Retryable())
 		})
 	}
+}
+
+// TestAccountPlanVersionConflict pins the 0559 pair: the constant, a decoded
+// 409/0559 recognised with the 409 classification kept, and another 409 code
+// not recognised.
+func TestAccountPlanVersionConflict(t *testing.T) {
+	assert.Equal(t, "0559", sdkerrors.APICodeAccountPlanVersionConflict)
+
+	t.Run("plan-conflito-0559", func(t *testing.T) {
+		err := ledgerCodeErr(http.StatusConflict, "0559")
+
+		assert.True(t, sdkerrors.IsAccountPlanVersionConflict(err))
+
+		var sdkErr *sdkerrors.Error
+		require.ErrorAs(t, err, &sdkErr)
+		assert.Equal(t, "0559", sdkErr.APICode)
+		assert.Equal(t, sdkerrors.CategoryConflict, sdkErr.Category)
+		assert.Equal(t, sdkerrors.CodeAlreadyExists, sdkErr.Code)
+	})
+
+	t.Run("plan-outro-409-nao-e-0559", func(t *testing.T) {
+		assert.False(t, sdkerrors.IsAccountPlanVersionConflict(ledgerCodeErr(http.StatusConflict, "0084")))
+	})
 }
