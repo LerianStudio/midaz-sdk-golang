@@ -719,62 +719,90 @@ func TestRetryRoundTripper_IdempotencyFence(t *testing.T) {
 			srv, seenKeys := fenceScriptServer(tc.replies)
 			defer srv.Close()
 
-			var body io.Reader
-			if isUnsafeMethod(tc.method) {
-				body = bytes.NewReader([]byte(`{"x":1}`))
-			}
+			status, got := fenceRoundTrip(t, srv.URL, tc.method, tc.key, tc.policy)
 
-			req, err := http.NewRequest(tc.method, srv.URL, body)
-			if err != nil {
-				t.Fatalf("new request: %v", err)
-			}
+			assertFenceKeys(t, seenKeys(), tc.wantAttempts, tc.key)
+			assertFenceFinal(t, status, got, tc.wantStatus, tc.wantBody)
 
-			if tc.key != "" {
-				req.Header.Set(idempotencyHeader, tc.key)
-			}
-
-			resp, err := newRetryRoundTripper(http.DefaultTransport, fastRetryOpts(), tc.policy).RoundTrip(req)
-			if err != nil {
-				t.Fatalf("RoundTrip: %v", err)
-			}
-			defer resp.Body.Close()
-
-			got, err := io.ReadAll(resp.Body)
-			if err != nil {
-				t.Fatalf("read body: %v", err)
-			}
-
-			keys := seenKeys()
-			if len(keys) != tc.wantAttempts {
-				t.Fatalf("requests = %d, want %d", len(keys), tc.wantAttempts)
-			}
-
-			for i, k := range keys {
-				if k != tc.key {
-					t.Fatalf("request %d X-Idempotency = %q, want %q", i+1, k, tc.key)
-				}
-			}
-
-			if resp.StatusCode != tc.wantStatus || string(got) != tc.wantBody {
-				t.Fatalf("final = %d %s, want %d %s", resp.StatusCode, got, tc.wantStatus, tc.wantBody)
-			}
-
-			if tc.wantCode == "" {
-				return
-			}
-
-			// The facade decodes the handed-back response with DecodeProblemJSON.
-			var sdkErr *sdkerrors.Error
-			if decoded := sdkerrors.DecodeProblemJSON(resp.StatusCode, got, ""); !errors.As(decoded, &sdkErr) ||
-				sdkErr.StatusCode != tc.wantStatus || sdkErr.APICode != tc.wantCode {
-				t.Fatalf("decoded error = %v, want status %d code %s", decoded, tc.wantStatus, tc.wantCode)
-			}
-
-			if tc.wantCode == sdkerrors.APICodeWriteOutcomeUnknown &&
-				!sdkerrors.IsWriteOutcomeUnknown(sdkerrors.DecodeProblemJSON(resp.StatusCode, got, "")) {
-				t.Fatal("IsWriteOutcomeUnknown = false, want true for 0605")
+			if tc.wantCode != "" {
+				assertFenceDecoded(t, status, got, tc.wantStatus, tc.wantCode)
 			}
 		})
+	}
+}
+
+// fenceRoundTrip sends one request (a body on a write, the key when set)
+// through a retry round tripper with the given policy and returns the final
+// status and body.
+func fenceRoundTrip(t *testing.T, url, method, key string, policy func(*http.Response, error) bool) (int, []byte) {
+	t.Helper()
+
+	var body io.Reader
+	if isUnsafeMethod(method) {
+		body = bytes.NewReader([]byte(`{"x":1}`))
+	}
+
+	req, err := http.NewRequest(method, url, body)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	if key != "" {
+		req.Header.Set(idempotencyHeader, key)
+	}
+
+	resp, err := newRetryRoundTripper(http.DefaultTransport, fastRetryOpts(), policy).RoundTrip(req)
+	if err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	defer resp.Body.Close()
+
+	got, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+
+	return resp.StatusCode, got
+}
+
+// assertFenceKeys checks the number of requests and that each carried key.
+func assertFenceKeys(t *testing.T, keys []string, wantAttempts int, key string) {
+	t.Helper()
+
+	if len(keys) != wantAttempts {
+		t.Fatalf("requests = %d, want %d", len(keys), wantAttempts)
+	}
+
+	for i, k := range keys {
+		if k != key {
+			t.Fatalf("request %d X-Idempotency = %q, want %q", i+1, k, key)
+		}
+	}
+}
+
+// assertFenceFinal checks the final status and body handed back.
+func assertFenceFinal(t *testing.T, status int, got []byte, wantStatus int, wantBody string) {
+	t.Helper()
+
+	if status != wantStatus || string(got) != wantBody {
+		t.Fatalf("final = %d %s, want %d %s", status, got, wantStatus, wantBody)
+	}
+}
+
+// assertFenceDecoded checks the error the facade decodes from the handed-back
+// response with DecodeProblemJSON, and IsWriteOutcomeUnknown for 0605.
+func assertFenceDecoded(t *testing.T, status int, got []byte, wantStatus int, wantCode string) {
+	t.Helper()
+
+	var sdkErr *sdkerrors.Error
+	if decoded := sdkerrors.DecodeProblemJSON(status, got, ""); !errors.As(decoded, &sdkErr) ||
+		sdkErr.StatusCode != wantStatus || sdkErr.APICode != wantCode {
+		t.Fatalf("decoded error = %v, want status %d code %s", decoded, wantStatus, wantCode)
+	}
+
+	if wantCode == sdkerrors.APICodeWriteOutcomeUnknown &&
+		!sdkerrors.IsWriteOutcomeUnknown(sdkerrors.DecodeProblemJSON(status, got, "")) {
+		t.Fatal("IsWriteOutcomeUnknown = false, want true for 0605")
 	}
 }
 
