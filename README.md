@@ -185,6 +185,11 @@ take a ledger ID. `AccountPlans` (per-account fee plans, Midaz 4.4.0+) is
 `X-Idempotency` by the create rule, the other writes send none, and none is
 retried automatically — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#accountplans).
+On Midaz 4.7.0 and later, `models.UpdateAccountPlanInput.ExpectedVersion`
+(`WithExpectedVersion`) applies an update only while the plan is still at that
+version. A stale version, or another version of the plan created concurrently,
+answers 409 `0559` (`errors.IsAccountPlanVersionConflict`) and writes nothing:
+re-read the plan before retrying.
 `FeeCharges`, `BillingCharges` and `FeeDebts` (service fee charges of an
 account, maintenance billing charges, fee debts; the SDK follows the Midaz
 4.6.0 contract) are `c.V2` only too. `FeeCharges.Charge` always sends

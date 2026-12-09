@@ -117,7 +117,11 @@ balance key and asset; Midaz 4.4.0+).
   `rounding`, billing-package `timezone` and `accounting`, the calculation
   result `timezone` and `sort_order` on the package listings follow the Midaz
   4.6.0 contract)
-- `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+)
+- `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+).
+  On Midaz 4.7.0+ an update can carry `ExpectedVersion` (`WithExpectedVersion`),
+  refused by the server with 409 `0559` (`errors.IsAccountPlanVersionConflict`)
+  for a stale version or another version created concurrently; nothing is
+  written, so re-read the plan before retrying
 - `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
 - `OrganizationOperationRoutes`, `OrganizationTransactionRoutes` (route CRUD
