@@ -363,6 +363,7 @@ type ReservationActionResponse struct{ ... }
 type ReserveInput struct{ ... }
     func NewReserveInput(transactionID, requestID string, amount decimal.Decimal, ...) *ReserveInput
 type ReserveResponse struct{ ... }
+type RevertTransactionV2Input struct{ ... }
 type Rule struct{ ... }
 type RuleVersion struct{ ... }
 type RulesFilters struct{ ... }

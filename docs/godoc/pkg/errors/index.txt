@@ -187,6 +187,7 @@ func IsAccountBlocked(err error) bool
 func IsAccountClosed(err error) bool
 func IsAccountEligibilityError(err error) bool
 func IsAccountPlanFeeMatchAmbiguous(err error) bool
+func IsAccountPlanVersionConflict(err error) bool
 func IsAccountTransactionRestricted(err error) bool
 func IsAccountingRouteRefusal(err error) bool
 func IsAssetMismatchError(err error) bool
