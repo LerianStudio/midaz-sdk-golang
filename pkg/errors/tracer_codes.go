@@ -35,11 +35,13 @@ const (
 	APICodePolicyLimitVersionConflict = "0594"
 
 	// APICodeRuleReferencedByPolicy (0595, HTTP 409): a policy pins or lists the
-	// rule, so it cannot be deleted. Deactivate it instead.
+	// rule, so it cannot be deleted. Remove it from that policy's draft; if a
+	// published revision pins it, delete that policy first.
 	APICodeRuleReferencedByPolicy = "0595"
 
 	// APICodeLimitReferencedByPolicy (0596, HTTP 409): a policy pins or lists the
-	// limit, so it cannot be deleted. Deactivate it instead.
+	// limit, so it cannot be deleted. Remove it from that policy's draft; if a
+	// published revision pins it, delete that policy first.
 	APICodeLimitReferencedByPolicy = "0596"
 
 	// APICodeInvalidPolicyOrder (0598, HTTP 400): a rule list, limit list or

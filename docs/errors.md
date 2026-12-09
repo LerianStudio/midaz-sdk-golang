@@ -327,8 +327,8 @@ Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and
 | `0592` | `IsBindingPositionTaken` | 409 | `conflict` | Another binding of the policy in the ledger holds the position. Reorder the bindings first. |
 | `0593` | `IsBindingsAmbiguous` | 422 | `unprocessable` | Two bindings of the policy in the ledger have no relative order and can match the same transaction. The message names both. |
 | `0594` | `IsPolicyLimitVersionConflict` | 422 | `unprocessable` | The publication or revert would leave two published policies on different versions of the same limit. The message names the policies and the versions. |
-| `0595` | `IsRuleReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the rule. Deactivate the rule instead of deleting it. |
-| `0596` | `IsLimitReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the limit. Deactivate the limit instead of deleting it. |
+| `0595` | `IsRuleReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the rule, so it cannot be deleted. Remove it from that policy's draft; if a published revision pins it, delete that policy first. |
+| `0596` | `IsLimitReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the limit, so it cannot be deleted. Remove it from that policy's draft; if a published revision pins it, delete that policy first. |
 | `0598` | `IsInvalidPolicyOrder` | 400 | `validation` | The rule list, limit list or binding order does not name each item exactly once. |
 | `0599` | `IsInvalidPolicy` | 400 | `validation` | The policy, revision or binding breaks an invariant of the policy model. |
 | `0600` | `IsPolicyHasBindings` | 409 | `conflict` | Bindings still attach the policy to a ledger. Delete the bindings first. |
