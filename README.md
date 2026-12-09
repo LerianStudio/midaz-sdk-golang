@@ -200,9 +200,12 @@ neither is retried by the retry layer — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#accounts).
 Midaz 4.7.0 and later add `Accounts.ListByIDs` (1 to 100 accounts by id, on
 both surfaces), the ledger setting `Tracer.Flow` and the `c.V2`-only
-`Transactions.GetReversal` (whether a transaction has been reverted) and
-`Transactions.RevertWithDescription` (a revert that sets the description of the
-reverse transaction).
+`Transactions.GetReversal` (whether a transaction has been reverted),
+`Transactions.RevertWithInput` (a revert that sets the description of the
+reverse transaction and an account-block exception, `models.RevertTransactionV2Input`)
+and its shortcut `Transactions.RevertWithDescription` (description only). A
+revert sends `X-Idempotency` only from `sdkctx.WithIdempotencyKey` and is not
+retried without it, so set a key when the revert carries an exception.
 `OrganizationOperationRoutes` and `OrganizationTransactionRoutes` (Midaz 4.1.0+)
 are `c.V2` only: the route CRUD scoped to an organization, with no ledger in the
 path. A route created there comes back with a zero `LedgerID`, and both also

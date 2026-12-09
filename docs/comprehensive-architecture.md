@@ -284,7 +284,12 @@ envelope and have no /v2 twin, while /v2 creates at the top level
 fields and carries two /v1 dropped. A `direct` or `hold` whose legs span more
 than one ledger goes through `CreateDirectCrossLedger` /
 `CreateHoldCrossLedger`, which answer with
-`models.CrossLedgerTransactionGroupV2`.
+`models.CrossLedgerTransactionGroupV2`. A /v2 revert can carry a body (Midaz
+4.7.0+): `RevertWithInput` sends the filled fields of
+`models.RevertTransactionV2Input` (the description of the reverse and a
+single-use account-block exception), and `RevertWithDescription` is its
+description-only shortcut. Like `Revert`, it stamps `X-Idempotency` only from
+`sdkctx.WithIdempotencyKey` and is not retried without a key.
 
 **Every** service field is a concrete unexported `*xFacade` struct over a
 generated plane client. There are no interface-backed services left:
