@@ -412,7 +412,10 @@ for instrument, err := range c.V2.Instruments.ListAll(ctx, orgID, holderID, opts
   `regulatory_fields_participant_document` and `related_party_document`, as
   written. The server matches each one exactly against the stored value
   (case-sensitive, no CPF/CNPJ formatting stripped), so the SDK does not
-  validate or reformat them.
+  validate or reformat them. Midaz 4.7.0 and later match
+  `BankingDetailsAccount` and `BankingDetailsBranch` with or without
+  surrounding spaces; earlier servers, and `BankingDetailsIBAN` on every
+  version, match the stored value exactly.
 - `RelatedPartyRole` is sent as `related_party_role` and MUST be exactly one of
   `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`),
   `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or

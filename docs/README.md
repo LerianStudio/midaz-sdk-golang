@@ -151,7 +151,10 @@ it was issued with (another key is refused with `0082`); see
 `models.InstrumentFilters`: `BankingDetailsAccount`, `BankingDetailsBranch`,
 `BankingDetailsIBAN`, `RegulatoryFieldsParticipantDocument`,
 `RelatedPartyDocument` and `RelatedPartyRole`. The server matches each one
-exactly against the stored value; the SDK sends them as written.
+exactly against the stored value; the SDK sends them as written. Midaz 4.7.0
+and later match `BankingDetailsAccount` and `BankingDetailsBranch` with or
+without surrounding spaces; earlier servers, and `BankingDetailsIBAN` on every
+version, match the stored value exactly.
 `RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or
 `RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`); any other value, a lowercase
 one included, is refused before the request. `Filters.Type` is not a filter:
