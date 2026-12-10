@@ -251,6 +251,7 @@ func RedactSensitiveDetails(details map[string]any) map[string]any
 func RedactSensitiveString(message string) string
 func RedactSensitiveStringSlice(values []string) []string
 func SuggestedHTTPStatus(err error) int
+func TokenRefreshCause(err error) (error, bool)
 type Error struct{ ... }
     func NewAccountEligibilityError(operation, accountID string, err error) *Error
     func NewAssetMismatchError(operation, expected, actual string, err error) *Error

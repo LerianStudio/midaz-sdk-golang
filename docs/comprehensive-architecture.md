@@ -315,7 +315,9 @@ type PlaneClients struct {
 }
 ```
 
-Each plane client wraps the shared pooled transport in an auth round tripper, then a retry round tripper. The Ledger plane always authenticates with the shared Access Manager Bearer; the Tracer plane switches to `X-API-Key` when a Tracer API key is configured, otherwise it reuses the same Bearer. A 401 on either plane triggers one shared token refresh-and-replay.
+Each plane client wraps the shared pooled transport in an auth round tripper, then a retry round tripper. With Access Manager enabled, Ledger and Tracer use Bearer authentication unless a Tracer API key selects `X-API-Key` on that plane. On a Bearer 401 the auth transport refreshes the credential and replays a rewindable request once if the refresh succeeds.
+
+If the refresh fails, its cause travels with that attempt's 401 through retry evaluation. Only the final response reaches the facade decoder. The decoder classifies the resource error and makes its associated cause available through `sdkerrors.TokenRefreshCause`. A successful later attempt discards the earlier diagnostic. If the facade returns a body-read error, that error takes precedence.
 
 The public SDK surface stays hand-written. The `entities/*_facade.go` files (for example `holders_facade.go`, `accountsFacade`, `rulesFacade`) wrap the generated `ClientWithResponses`, layering `models.*` inputs/outputs, `*errors.Error` normalization from RFC 9457 problem-json envelopes, and pagination helpers on top. The facades never expose generated types; the only way to reach them is `Entity.Planes()`, an escape hatch outside the compatibility promise.
 
