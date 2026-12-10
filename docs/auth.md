@@ -47,7 +47,7 @@ func main() {
 2. `Enabled` is auto-set to `true` — you do not touch the field. The act of calling `WithAccessManager` is the opt-in.
 3. The SDK requires an explicit Midaz target when Access Manager is enabled. Set `WithEnvironment`, `WithBaseURL`, or a service-specific URL option so credentials are not paired with default local URLs by accident.
 4. `entities.NewEntityWithConfig` eagerly fetches an initial token from `Address` so misconfigurations surface as construction errors, not as 401s on the first request.
-5. The token is cached in-process and refreshed by the SDK on 401 responses.
+5. The token is cached in-process and refreshed by the SDK on 401 responses. If that refresh fails, the caller gets either the token error (transient Access Manager failure) or the original 401 (definitive refusal); see [Error handling](errors.md).
 
 ### Per-request credentials
 
