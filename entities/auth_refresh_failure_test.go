@@ -269,6 +269,31 @@ func assertTokenFailure(t *testing.T, err error, wantStatus int) {
 
 	assert.False(t, sdkerrors.IsAuthenticationError(err))
 	assert.True(t, sdkerrors.IsInternalError(err))
+
+	assertNoRefreshCause(t, err)
+}
+
+// assertNoRefreshCause checks that a transient refresh failure, which returns
+// the token error itself, carries no TokenRefreshCause.
+func assertNoRefreshCause(t *testing.T, err error) {
+	t.Helper()
+
+	cause, ok := sdkerrors.TokenRefreshCause(err)
+	assert.False(t, ok, "got cause %v", cause)
+	assert.NoError(t, cause)
+}
+
+// assertRefreshCauseStatus checks that a definitive refusal keeps the 401 and
+// carries the Access Manager status in TokenRefreshCause.
+func assertRefreshCauseStatus(t *testing.T, err error, wantStatus int) {
+	t.Helper()
+
+	cause, ok := sdkerrors.TokenRefreshCause(err)
+	require.True(t, ok, "no refresh cause on %v", err)
+
+	var tokenErr *auth.AccessManagerTokenRequestError
+	require.ErrorAs(t, cause, &tokenErr)
+	assert.Equal(t, wantStatus, tokenErr.StatusCode())
 }
 
 // unauthorizedBaseline is the error the same facade returns when the ledger
@@ -358,6 +383,7 @@ func TestAuthRefreshFailure_RetriesOff(t *testing.T) {
 		require.ErrorAs(t, err, &tokenErr, "got %v", err)
 		assert.Zero(t, tokenErr.StatusCode())
 		assert.False(t, sdkerrors.IsAuthenticationError(err))
+		assertNoRefreshCause(t, err)
 		assert.Len(t, stack.ledger.requests(), 1)
 	})
 
@@ -372,6 +398,7 @@ func TestAuthRefreshFailure_RetriesOff(t *testing.T) {
 			assert.True(t, sdkerrors.IsAuthenticationError(err))
 			require.ErrorIs(t, err, sdkerrors.ErrAuth)
 			assert.False(t, auth.IsAccessManagerTokenFetchError(err))
+			assertRefreshCauseStatus(t, err, status)
 
 			var got, want *sdkerrors.Error
 			require.ErrorAs(t, err, &got)
@@ -400,6 +427,7 @@ func TestAuthRefreshFailure_RetriesOff(t *testing.T) {
 		assert.True(t, sdkerrors.IsAuthenticationError(err))
 		assert.False(t, sdkerrors.IsNotFoundError(err))
 		assert.False(t, auth.IsAccessManagerTokenFetchError(err))
+		assertRefreshCauseStatus(t, err, http.StatusNotFound)
 	})
 
 	// The CredentialSource answers until the ledger's 401, then fails from its
@@ -411,10 +439,12 @@ func TestAuthRefreshFailure_RetriesOff(t *testing.T) {
 				calls atomic.Int32
 			)
 
+			sourceErr := stderrors.New("credential source down")
+
 			seq := refreshClientSeq.Add(1)
 			source := auth.CredentialSourceFunc(func(context.Context) (string, string, error) {
 				if armed.Load() && calls.Add(1) >= failFrom {
-					return "", "", stderrors.New("credential source down")
+					return "", "", sourceErr
 				}
 
 				return fmt.Sprintf("refresh-source-%d", seq), "secret", nil
@@ -432,6 +462,10 @@ func TestAuthRefreshFailure_RetriesOff(t *testing.T) {
 			require.Error(t, err)
 			assert.True(t, sdkerrors.IsAuthenticationError(err), "the 401 is kept, got %v", err)
 			assert.False(t, auth.IsAccessManagerTokenFetchError(err))
+
+			cause, ok := sdkerrors.TokenRefreshCause(err)
+			require.True(t, ok, "no refresh cause on %v", err)
+			assert.ErrorIs(t, cause, sourceErr)
 			assert.Len(t, stack.ledger.requests(), 1)
 		})
 	}
