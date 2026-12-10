@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/auth"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 	"github.com/stretchr/testify/assert"
@@ -614,19 +615,29 @@ func TestFacadeTransport_AccessManagerTokenFailure(t *testing.T) {
 	internalCases := []struct {
 		name   string
 		answer func(t *testing.T) string
+		// status is the Access Manager status the typed token error carries
+		// (0 when it did not answer); -1 skips the check.
+		status int
 	}{
 		{"refused", func(t *testing.T) string {
 			t.Helper()
 
 			return closedPortURL(t)
-		}},
+		}, 0},
 		{"bad-answer-500", func(t *testing.T) string {
 			t.Helper()
 
 			return accessManagerSimulator(t, func(w http.ResponseWriter, _ *http.Request, _ <-chan struct{}) {
 				w.WriteHeader(http.StatusInternalServerError)
 			})
-		}},
+		}, 500},
+		{"bad-answer-503", func(t *testing.T) string {
+			t.Helper()
+
+			return accessManagerSimulator(t, func(w http.ResponseWriter, _ *http.Request, _ <-chan struct{}) {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			})
+		}, 503},
 		{"bad-answer-unreadable-token", func(t *testing.T) string {
 			t.Helper()
 
@@ -634,7 +645,7 @@ func TestFacadeTransport_AccessManagerTokenFailure(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte("not a token"))
 			})
-		}},
+		}, -1},
 	}
 
 	for _, tc := range internalCases {
@@ -654,8 +665,54 @@ func TestFacadeTransport_AccessManagerTokenFailure(t *testing.T) {
 				assert.Equal(t, sdkerrors.ErrorSourceSDK, sdkErr.Source)
 				assert.False(t, sdkErr.HTTPRequestSent)
 				assert.Zero(t, ledgerHits.Load())
+
+				// sentinel-antes-da-request: the token failure came before the
+				// request, so the sentinel marks it.
+				assert.True(t, auth.IsAccessManagerTokenFetchError(err), "got %v", err)
+
+				var tokenErr *auth.AccessManagerTokenRequestError
+				require.ErrorAs(t, err, &tokenErr)
+
+				if tc.status >= 0 {
+					assert.Equal(t, tc.status, tokenErr.StatusCode())
+				}
 			})
 		}
+	}
+
+	// Cancellation by the caller while the Access Manager holds the token
+	// request: internal error, no sentinel.
+	for _, call := range accessManagerFacadeCalls {
+		t.Run("cancelamento-durante-o-token/"+call.name, func(t *testing.T) {
+			received := make(chan struct{}, 1)
+			c, ledgerHits := newAccessManagerFacadeClient(t, accessManagerSimulator(t,
+				func(w http.ResponseWriter, r *http.Request, release <-chan struct{}) {
+					select {
+					case received <- struct{}{}:
+					default:
+					}
+
+					silentAccessManager(w, r, release)
+				}))
+
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+
+			go func() {
+				select {
+				case <-received:
+					cancel()
+				case <-ctx.Done():
+				}
+			}()
+
+			err := call.call(ctx, c)
+
+			require.True(t, sdkerrors.IsInternalError(err), "got %v", err)
+			assert.False(t, sdkerrors.IsTimeoutError(err))
+			assert.False(t, auth.IsAccessManagerTokenFetchError(err), "got %v", err)
+			assert.Zero(t, ledgerHits.Load())
+		})
 	}
 
 	deadlineCases := []struct {
@@ -692,6 +749,7 @@ func TestFacadeTransport_AccessManagerTokenFailure(t *testing.T) {
 				assert.True(t, sdkErr.HTTPRequestSent)
 				assert.Equal(t, call.operation, sdkErr.Operation)
 				assert.Zero(t, ledgerHits.Load())
+				assert.False(t, auth.IsAccessManagerTokenFetchError(err), "got %v", err)
 			})
 		}
 	}
