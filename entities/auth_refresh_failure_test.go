@@ -465,7 +465,7 @@ func TestAuthRefreshFailure_RetriesOff(t *testing.T) {
 
 			cause, ok := sdkerrors.TokenRefreshCause(err)
 			require.True(t, ok, "no refresh cause on %v", err)
-			assert.ErrorIs(t, cause, sourceErr)
+			require.ErrorIs(t, cause, sourceErr)
 			assert.Len(t, stack.ledger.requests(), 1)
 		})
 	}

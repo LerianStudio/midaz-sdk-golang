@@ -238,12 +238,12 @@ func (rt *authRefreshRoundTripper) refreshToken(ctx context.Context) (token stri
 			rt.tokenInvalidator(flightCtx)
 		}
 
-		token, tokenErr := rt.tokenProvider(flightCtx)
+		fresh, tokenErr := rt.tokenProvider(flightCtx)
 		if tokenErr != nil {
 			return "", tokenErr
 		}
 
-		return strings.TrimSpace(token), nil
+		return strings.TrimSpace(fresh), nil
 	})
 
 	select {
@@ -258,12 +258,12 @@ func (rt *authRefreshRoundTripper) refreshToken(ctx context.Context) (token stri
 			return "", nil, result.Err
 		}
 
-		token, ok := result.Val.(string)
+		fresh, ok := result.Val.(string)
 		if !ok {
 			return "", nil, nil
 		}
 
-		return token, nil, nil
+		return fresh, nil, nil
 	}
 }
 
