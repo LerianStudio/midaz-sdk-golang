@@ -3,7 +3,6 @@ package entities
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -302,6 +301,22 @@ func unauthorizedTransport(body *trackedBody) *countingRoundTripper {
 // TestAuthRefreshRoundTripper_RefreshFailure covers the post-401 refresh
 // failure: a transient Access Manager failure surfaces the token error, every
 // other failure keeps the original 401.
+// failingRefreshProvider returns a token on its first call and, from the second
+// (the post-401 refresh) on, panics with panicValue when set or returns refreshErr.
+func failingRefreshProvider(calls *int32, refreshErr error, panicValue any) func(context.Context) (string, error) {
+	return func(context.Context) (string, error) {
+		if atomic.AddInt32(calls, 1) == 1 {
+			return "initial-token", nil
+		}
+
+		if panicValue != nil {
+			panic(panicValue)
+		}
+
+		return "", refreshErr
+	}
+}
+
 func TestAuthRefreshRoundTripper_RefreshFailure(t *testing.T) {
 	tokenErr := func(status int, localValidation bool) error {
 		return &auth.AccessManagerTokenRequestError{
@@ -354,19 +369,7 @@ func TestAuthRefreshRoundTripper_RefreshFailure(t *testing.T) {
 
 			var providerCalls int32
 
-			cfg := authRoundTripperConfig{
-				tokenProvider: func(context.Context) (string, error) {
-					if atomic.AddInt32(&providerCalls, 1) == 1 {
-						return "initial-token", nil
-					}
-
-					if tt.panicValue != nil {
-						panic(tt.panicValue)
-					}
-
-					return "", tt.refreshErr
-				},
-			}
+			cfg := authRoundTripperConfig{tokenProvider: failingRefreshProvider(&providerCalls, tt.refreshErr, tt.panicValue)}
 			if tt.keyErr != nil {
 				cfg.refreshKey = func(context.Context) (string, error) { return "", tt.keyErr }
 			}
@@ -392,7 +395,7 @@ func TestAuthRefreshRoundTripper_RefreshFailure(t *testing.T) {
 			assert.Nil(t, resp)
 
 			var tokenReqErr *auth.AccessManagerTokenRequestError
-			require.True(t, errors.As(err, &tokenReqErr))
+			require.ErrorAs(t, err, &tokenReqErr)
 			assert.Equal(t, tt.wantStatus, tokenReqErr.StatusCode())
 			assert.True(t, body.drained(), "the 401 body must be read to the end")
 			assert.True(t, body.closed.Load(), "the 401 body must be closed")
@@ -533,7 +536,7 @@ func TestAuthRefreshRoundTripper_RefreshOwnDeadline(t *testing.T) {
 			waitOrFail(t, returned, "RoundTrip to return on its own context ending")
 
 			require.Error(t, callErr)
-			assert.True(t, errors.Is(callErr, tt.wantErr))
+			require.ErrorIs(t, callErr, tt.wantErr)
 			assert.Nil(t, resp)
 			assert.True(t, body.drained())
 			assert.True(t, body.closed.Load())
@@ -594,7 +597,7 @@ func TestAuthRefreshRoundTripper_RefreshFlightTimeout(t *testing.T) {
 
 	select {
 	case flightErr := <-providerEr:
-		assert.True(t, errors.Is(flightErr, context.DeadlineExceeded))
+		require.ErrorIs(t, flightErr, context.DeadlineExceeded)
 	case <-time.After(5 * time.Second):
 		t.Fatal("provider did not observe the flight deadline")
 	}
@@ -673,7 +676,7 @@ func TestAuthRefreshRoundTripper_RefreshLeaderDeadlineDoesNotLeak(t *testing.T) 
 	go func() {
 		defer wg.Done()
 
-		followerResp, followerErr = rt.RoundTrip(followerReq)
+		followerResp, followerErr = rt.RoundTrip(followerReq) //nolint:bodyclose // closed through defer followerResp.Body.Close() below
 	}()
 
 	waitOrFail(t, followerAtBase, "the follower to reach the base transport")
@@ -713,7 +716,7 @@ func TestAuthRefreshRoundTripper_RefreshLeaderDeadlineDoesNotLeak(t *testing.T) 
 	waitOrFail(t, gate.done, "the exchange to finish")
 
 	require.Error(t, leaderErr)
-	assert.True(t, errors.Is(leaderErr, context.DeadlineExceeded))
+	require.ErrorIs(t, leaderErr, context.DeadlineExceeded)
 	assert.Nil(t, leaderResp)
 
 	require.NoError(t, followerErr)
@@ -726,7 +729,7 @@ func TestAuthRefreshRoundTripper_RefreshLeaderDeadlineDoesNotLeak(t *testing.T) 
 
 	// The shared exchange is detached from the leader's deadline but keeps its
 	// context values (a CredentialSource reads them).
-	assert.NoError(t, gate.providerErrAfter, "the leader's deadline must not reach the shared exchange")
+	require.NoError(t, gate.providerErrAfter, "the leader's deadline must not reach the shared exchange")
 	assert.Equal(t, "leader-credential", gate.invalidatorValue)
 	assert.Equal(t, "leader-credential", gate.providerValue)
 
@@ -734,7 +737,7 @@ func TestAuthRefreshRoundTripper_RefreshLeaderDeadlineDoesNotLeak(t *testing.T) 
 	defer mu.Unlock()
 
 	assert.Contains(t, auths, "Bearer fresh-token", "the follower replay must carry the new token")
-	assert.Equal(t, 1, countOf(auths, "Bearer fresh-token"), fmt.Sprintf("auths=%v", auths))
+	assert.Equal(t, 1, countOf(auths, "Bearer fresh-token"), "auths=%v", auths)
 }
 
 type followerKey struct{}
