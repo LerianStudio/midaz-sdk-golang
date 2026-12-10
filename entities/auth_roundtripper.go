@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"weak"
 
 	"golang.org/x/sync/singleflight"
 
@@ -127,7 +128,7 @@ func (rt *authRefreshRoundTripper) RoundTrip(req *http.Request) (*http.Response,
 		return resp, nil
 	}
 
-	token, surfaceErr := rt.refreshToken(req.Context())
+	token, surfaceErr, causeErr := rt.refreshToken(req.Context())
 	if surfaceErr != nil {
 		// Release the 401 connection before returning a nil response: the
 		// http.Client does not close the body of a nil response.
@@ -136,14 +137,20 @@ func (rt *authRefreshRoundTripper) RoundTrip(req *http.Request) (*http.Response,
 		return nil, surfaceErr
 	}
 
+	if causeErr != nil {
+		// The cause is built here, per waiter, so no waiter receives the
+		// shared singleflight error for editing.
+		return withRefreshCause(req, *resp, newTokenRefreshDiagnostic(causeErr)), nil
+	}
+
 	if token == "" {
 		return resp, nil
 	}
 
 	replay, err := cloneRequestForReplay(req)
+	//nolint:nilerr // unsafe replay falls back to the original 401
 	if err != nil {
-		// Can't safely replay (unbufferable body); surface the original 401.
-		return resp, nil //nolint:nilerr // deliberate: fall back to the original response
+		return resp, nil
 	}
 
 	// Drain and close the 401 response so its connection returns to the pool
@@ -190,19 +197,25 @@ func (rt *authRefreshRoundTripper) injectAuth(ctx context.Context, req *http.Req
 // ([context.WithoutCancel] keeps the values a CredentialSource needs), so the
 // deadline of the request that started it never leaks to the requests that
 // joined it; each request waits on its own ctx. It returns:
-//   - the fresh token and a nil error on success;
-//   - an empty token and a nil error when the original 401 must be kept;
-//   - an empty token and a non-nil error when that error must be surfaced: a
-//     transient Access Manager failure ([isTransientRefreshError]) or the
-//     request's own context ending while it waited.
-func (rt *authRefreshRoundTripper) refreshToken(ctx context.Context) (string, error) {
+//   - the fresh token and two nil errors on success;
+//   - an empty token and two nil errors when the original 401 must be kept
+//     with no refresh cause;
+//   - an empty token and a non-nil surfaceErr when that error must be returned
+//     instead of the 401: a transient Access Manager failure
+//     ([isTransientRefreshError]) or the request's own context ending while it
+//     waited;
+//   - an empty token and a non-nil causeErr when the original 401 must be kept
+//     and the raw failure attached as its refresh cause: a definitive refusal,
+//     local validation, a CredentialSource or refreshKey error, the flight
+//     ceiling or a recovered panic.
+func (rt *authRefreshRoundTripper) refreshToken(ctx context.Context) (token string, surfaceErr, causeErr error) {
 	key := "tokenrefresh"
 
 	if rt.refreshKey != nil {
 		var keyErr error
 
 		if key, keyErr = rt.refreshKey(ctx); keyErr != nil {
-			return "", nil //nolint:nilerr // deliberate: keep the original 401
+			return "", nil, keyErr
 		}
 	}
 
@@ -235,22 +248,22 @@ func (rt *authRefreshRoundTripper) refreshToken(ctx context.Context) (string, er
 
 	select {
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", ctx.Err(), nil
 	case result := <-resultCh:
 		if result.Err != nil {
 			if isTransientRefreshError(result.Err) {
-				return "", result.Err
+				return "", result.Err, nil
 			}
 
-			return "", nil
+			return "", nil, result.Err
 		}
 
 		token, ok := result.Val.(string)
 		if !ok {
-			return "", nil
+			return "", nil, nil
 		}
 
-		return token, nil
+		return token, nil, nil
 	}
 }
 
@@ -297,4 +310,94 @@ func cloneRequestForReplay(req *http.Request) (*http.Request, error) {
 	clone.Body = body
 
 	return clone, nil
+}
+
+// Only this response can recover its cause. A weak identity keeps a callback
+// that retains the request context from also retaining the response and body.
+type tokenRefreshCauseKey struct{ response weak.Pointer[http.Response] }
+
+// withRefreshCause keeps the wire response and its request untouched. The
+// copied response shares the original body and its close responsibility.
+func withRefreshCause(req *http.Request, responseCopy http.Response, cause error) *http.Response {
+	if responseCopy.Request != nil {
+		req = responseCopy.Request
+	}
+
+	responseCopy.Request = req.WithContext(context.WithValue(req.Context(), tokenRefreshCauseKey{response: weak.Make(&responseCopy)}, cause))
+
+	return &responseCopy
+}
+
+func refreshCauseFromResponse(resp *http.Response) error {
+	if resp == nil || resp.StatusCode != http.StatusUnauthorized || resp.Request == nil {
+		return nil
+	}
+
+	cause, ok := resp.Request.Context().Value(tokenRefreshCauseKey{response: weak.Make(resp)}).(error)
+	if !ok {
+		return nil
+	}
+
+	return cause
+}
+
+// newTokenRefreshDiagnostic wraps a refresh failure as a cause. The token
+// request error is found with [errors.As], so it is still seen when the
+// provider wrapped it (for example with the token fetch marker).
+func newTokenRefreshDiagnostic(source error) *tokenRefreshDiagnostic {
+	diagnostic := &tokenRefreshDiagnostic{source: source}
+
+	var requestErr *auth.AccessManagerTokenRequestError
+	if errors.As(source, &requestErr) {
+		diagnostic.requestError = requestErr
+	}
+
+	return diagnostic
+}
+
+// tokenRefreshDiagnostic supports known Go error queries without exposing
+// lower-level text or handing back the shared singleflight result for editing.
+type tokenRefreshDiagnostic struct {
+	source       error
+	requestError *auth.AccessManagerTokenRequestError
+}
+
+// Error renders the diagnostic without the original error text.
+func (e *tokenRefreshDiagnostic) Error() string {
+	if e.requestError != nil {
+		return auth.ErrAccessManagerTokenFetch.Error()
+	}
+
+	return "access manager token refresh failed"
+}
+
+// Format keeps the same text protection for verbose and Go-syntax formatting.
+func (e *tokenRefreshDiagnostic) Format(w fmt.State, verb rune) {
+	if verb == 'q' {
+		_, _ = fmt.Fprintf(w, "%q", e.Error())
+		return
+	}
+
+	_, _ = fmt.Fprint(w, e.Error())
+}
+
+// Is preserves identity queries for the original error and the fetch marker.
+func (e *tokenRefreshDiagnostic) Is(target error) bool {
+	return (e.requestError != nil && target == auth.ErrAccessManagerTokenFetch) || errors.Is(e.source, target)
+}
+
+// As returns a safe copy of the token-response metadata.
+func (e *tokenRefreshDiagnostic) As(target any) bool {
+	out, ok := target.(**auth.AccessManagerTokenRequestError)
+	if !ok || e.requestError == nil {
+		return false
+	}
+
+	*out = &auth.AccessManagerTokenRequestError{
+		StatusCodeValue:       e.requestError.StatusCode(),
+		HTTPRequestSent:       e.requestError.AccessManagerHTTPRequestSent(),
+		LocalValidationFailed: e.requestError.AccessManagerLocalValidationFailed(),
+	}
+
+	return true
 }

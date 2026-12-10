@@ -366,6 +366,9 @@ type Error struct {
 	// redactor — a wrapped *http.Error or similar can carry the full
 	// request body. JSON output must rely on Error() for safety.
 	Err error `json:"-"`
+
+	// tokenRefreshCause is queried separately from Err and the public error chain.
+	tokenRefreshCause error
 }
 
 // MarshalJSON renders only the safe, non-leaky fields of an *Error.

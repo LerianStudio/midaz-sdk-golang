@@ -336,7 +336,7 @@ func (f *transactionsFacade) Cancel(ctx context.Context, orgID, ledgerID, transa
 	}
 
 	if !isSuccess(resp.StatusCode) {
-		return nil, errors.DecodeProblemJSON(resp.StatusCode, body, requestIDOf(resp))
+		return nil, decodeFacadeProblem(resp.StatusCode, body, resp)
 	}
 
 	if isEmptyBody(body) {
@@ -622,10 +622,13 @@ func readCount(resp *http.Response, err error) (int, error) {
 	defer func() { _ = resp.Body.Close() }()
 
 	if !isSuccess(resp.StatusCode) {
-		// A read error here just yields a nil body; DecodeProblemJSON degrades a
-		// nil/empty body to a status-only error, so the true status still surfaces.
-		body, _ := io.ReadAll(resp.Body) //nolint:errcheck // see comment: nil body degrades cleanly.
-		return 0, errors.DecodeProblemJSON(resp.StatusCode, body, requestIDOf(resp))
+		body, readErr := io.ReadAll(resp.Body)
+		if readErr != nil {
+			// Keep the original best-effort HEAD status mapping on read failure.
+			return 0, errors.DecodeProblemJSON(resp.StatusCode, body, requestIDOf(resp))
+		}
+
+		return 0, decodeFacadeProblem(resp.StatusCode, body, resp)
 	}
 
 	count, err := parseTotalCountHeader(resp.Header)
