@@ -972,7 +972,7 @@ func (f *transactionsV2Facade) Cancel(ctx context.Context, orgID, ledgerID, tran
 	}
 
 	if !isSuccess(resp.StatusCode) {
-		return nil, errors.DecodeProblemJSON(resp.StatusCode, body, requestIDOf(resp))
+		return nil, decodeFacadeProblem(resp.StatusCode, body, resp)
 	}
 
 	if isEmptyBody(body) {

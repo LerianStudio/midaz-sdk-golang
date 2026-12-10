@@ -144,7 +144,7 @@ func (f *rulesFacade) Delete(ctx context.Context, id string) error {
 	}
 
 	if !isSuccess(resp.StatusCode) {
-		return errors.DecodeProblemJSON(resp.StatusCode, body, requestIDOf(resp))
+		return decodeFacadeProblem(resp.StatusCode, body, resp)
 	}
 
 	return nil
