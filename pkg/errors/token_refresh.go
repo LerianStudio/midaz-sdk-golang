@@ -24,6 +24,8 @@ func setTokenRefreshCause(err, cause error) {
 // associated with a Ledger or Tracer operation error. It accepts a wrapped
 // operation error and returns (nil, false) when no cause is associated.
 // The refresh cause is kept separate from the operation error's chain.
+//
+//revive:disable-next-line:error-return The error is the value retrieved by this lookup.
 func TokenRefreshCause(err error) (error, bool) {
 	if IsNilInterfaceValue(err) {
 		return nil, false
