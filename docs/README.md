@@ -17,10 +17,11 @@ This directory contains hand-written guides and generated package documentation 
 
 ## API mapping
 
-For a failed Bearer refresh, `pkg/errors.TokenRefreshCause(err)` retrieves the
-credential or token-exchange error associated with the final facade response.
-The example shows how to read the operation status and handle a token request
-that received no HTTP response. [Handling SDK errors](../README.md#errors)
+For a Bearer refresh that was refused (the facade keeps the 401),
+`pkg/errors.TokenRefreshCause(err)` retrieves the credential or token-exchange
+error associated with the final facade response. A transient Access Manager
+failure returns the token error instead, with no cause. The example shows how to
+read the operation status and the token status. [Handling SDK errors](../README.md#errors)
 
 - [External API mapping](./mapping/external_apis.md) - Public SDK constructors, options, services, and model helpers.
 - [Internal API mapping](./mapping/internal_apis.md) - Maintainer-facing map of internal transport and service implementation patterns.

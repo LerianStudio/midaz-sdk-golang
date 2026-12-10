@@ -126,7 +126,7 @@ editors and the shared `*http.Client` built for each plane, **not** on
 - Applies retry behavior for retryable responses and transient network failures.
 - Avoids retrying unsafe methods unless `X-Idempotency` is present or the ledger dedupes the create by body.
 - Converts HTTP failures into `pkg/errors` structured errors, decoding both RFC 9457 problem documents and the /v1 legacy error shape (`message` / `fields` / `entityType`).
-- If a Bearer refresh fails after a wire 401, the auth transport carries the cause on a private copy of that response's request. The retry policy still sees the resource response. When the facade decodes the final response, it associates that attempt's cause with the new SDK error for `TokenRefreshCause`. A body-read failure takes precedence on paths that return it.
+- If a Bearer refresh fails transiently after a wire 401, the auth transport drains the 401 and returns the token error, with no cause. If it is refused for good (or fails locally), the auth transport carries the cause on a private copy of that response's request. The retry policy still sees the resource response. When the facade decodes the final response, it associates that attempt's cause with the new SDK error for `TokenRefreshCause`. A body-read failure takes precedence on paths that return it.
 - Attaches raw, unredacted, truncated upstream 4xx/5xx response bodies to structured errors when error body exposure is enabled.
 - Emits debug logs when `MIDAZ_DEBUG=true` or debug options are enabled.
 - Refuses any cross-origin redirect (`ValidatePlaneRedirect`) and caps a response body at 10 MiB.

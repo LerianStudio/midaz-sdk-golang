@@ -210,7 +210,7 @@ if auth.IsAccessManagerTokenFetchError(err) && errors.As(err, &tokenErr) {
 }
 ```
 
-When the refresh is refused for good (any other Access Manager status, a local validation failure or a `CredentialSource` error), the caller still receives the server's `401` (`IsAuthenticationError`), as before.
+When the refresh is refused for good (any other Access Manager status, a local validation failure or a `CredentialSource` error), the caller still receives the server's `401` (`IsAuthenticationError`), as before, and the refusal is carried in `errors.TokenRefreshCause(err)`. Use `errors.As` on that cause to read the `*auth.AccessManagerTokenRequestError` status, or `errors.Is` to match a `CredentialSource` error. A transient failure has no `TokenRefreshCause`: the returned error is the token error.
 
 Known limit: the refresh can join a token request that another request already started (the in-flight sharing inside `auth.GetTokenFromAccessManager`) and inherit that request's deadline or cancellation. The caller then receives a timeout or internal error that is not retried, even though its own context is still alive.
 
