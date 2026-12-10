@@ -329,6 +329,27 @@ func TestAuthRefreshRoundTripper_RefreshFailure(t *testing.T) {
 		}
 	}
 
+	keyFailure := errors.New("no credential in context")
+	sourceFailure := errors.New("access manager credential source: boom")
+
+	// requireTokenStatus checks that the cause reaches the token request error
+	// with the given status.
+	requireTokenStatus := func(status int) func(*testing.T, error) {
+		return func(t *testing.T, cause error) {
+			t.Helper()
+
+			var reqErr *auth.AccessManagerTokenRequestError
+			require.ErrorAs(t, cause, &reqErr)
+			assert.Equal(t, status, reqErr.StatusCode())
+		}
+	}
+	requireIs := func(target error) func(*testing.T, error) {
+		return func(t *testing.T, cause error) {
+			t.Helper()
+			require.ErrorIs(t, cause, target)
+		}
+	}
+
 	tests := []struct {
 		name        string
 		refreshErr  error
@@ -336,6 +357,8 @@ func TestAuthRefreshRoundTripper_RefreshFailure(t *testing.T) {
 		panicValue  any
 		wantSurface bool
 		wantStatus  int
+		// checkCause inspects the refresh cause of a kept 401.
+		checkCause func(*testing.T, error)
 	}{
 		{name: "AM 503", refreshErr: tokenErr(http.StatusServiceUnavailable, false), wantSurface: true, wantStatus: 503},
 		{name: "AM 408", refreshErr: tokenErr(http.StatusRequestTimeout, false), wantSurface: true, wantStatus: 408},
@@ -351,15 +374,25 @@ func TestAuthRefreshRoundTripper_RefreshFailure(t *testing.T) {
 			},
 			wantSurface: true,
 		},
-		{name: "bare context error from provider", refreshErr: context.DeadlineExceeded},
-		{name: "provider panic", panicValue: "boom"},
+		{name: "bare context error from provider", refreshErr: context.DeadlineExceeded, checkCause: requireIs(context.DeadlineExceeded)},
+		{name: "provider panic", panicValue: "boom", checkCause: func(t *testing.T, cause error) {
+			t.Helper()
+			assert.NotContains(t, cause.Error(), "boom")
+		}},
 		{name: "connection refused", refreshErr: tokenErr(0, false), wantSurface: true, wantStatus: 0},
-		{name: "AM 401", refreshErr: tokenErr(http.StatusUnauthorized, false)},
-		{name: "AM 403", refreshErr: tokenErr(http.StatusForbidden, false)},
-		{name: "AM 404", refreshErr: tokenErr(http.StatusNotFound, false)},
-		{name: "local validation", refreshErr: tokenErr(0, true)},
-		{name: "refreshKey error", keyErr: errors.New("no credential in context")},
-		{name: "credential source error", refreshErr: errors.New("access manager credential source: boom")},
+		{name: "AM 401", refreshErr: tokenErr(http.StatusUnauthorized, false), checkCause: requireTokenStatus(http.StatusUnauthorized)},
+		{name: "AM 403", refreshErr: tokenErr(http.StatusForbidden, false), checkCause: requireTokenStatus(http.StatusForbidden)},
+		{name: "AM 404", refreshErr: tokenErr(http.StatusNotFound, false), checkCause: requireTokenStatus(http.StatusNotFound)},
+		{name: "local validation", refreshErr: tokenErr(0, true), checkCause: func(t *testing.T, cause error) {
+			t.Helper()
+
+			var reqErr *auth.AccessManagerTokenRequestError
+			require.ErrorAs(t, cause, &reqErr)
+			assert.Zero(t, reqErr.StatusCode())
+			assert.True(t, reqErr.AccessManagerLocalValidationFailed())
+		}},
+		{name: "refreshKey error", keyErr: keyFailure, checkCause: requireIs(keyFailure)},
+		{name: "credential source error", refreshErr: sourceFailure, checkCause: requireIs(sourceFailure)},
 	}
 
 	for _, tt := range tests {
@@ -387,6 +420,11 @@ func TestAuthRefreshRoundTripper_RefreshFailure(t *testing.T) {
 				require.NotNil(t, resp)
 				assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 				assert.False(t, body.closed.Load(), "the original 401 is handed to the caller, not closed")
+
+				cause := refreshCauseFromResponse(resp)
+				require.Error(t, cause)
+				require.NotNil(t, tt.checkCause, "every kept-401 row checks its cause")
+				tt.checkCause(t, cause)
 
 				return
 			}
@@ -605,6 +643,10 @@ func TestAuthRefreshRoundTripper_RefreshFlightTimeout(t *testing.T) {
 	require.NoError(t, callErr)
 	require.NotNil(t, resp)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	cause := refreshCauseFromResponse(resp)
+	require.Error(t, cause)
+	require.ErrorIs(t, cause, context.DeadlineExceeded)
 }
 
 // TestAuthRefreshRoundTripper_RefreshLeaderDeadlineDoesNotLeak verifies that
