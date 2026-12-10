@@ -42,22 +42,27 @@ func TestAuthRefreshRoundTripper_TokenRefreshCause(t *testing.T) {
 		name        string
 		tokenStatus int
 		hasRequest  bool
+		surfaced    bool
 	}{
 		{name: "not found", tokenStatus: http.StatusNotFound, hasRequest: true},
-		{name: "throttled", tokenStatus: http.StatusTooManyRequests},
-		{name: "unavailable", tokenStatus: http.StatusServiceUnavailable, hasRequest: true},
-		{name: "without response"},
+		{name: "forbidden", tokenStatus: http.StatusForbidden},
+		{name: "throttled surfaces the token error", tokenStatus: http.StatusTooManyRequests, surfaced: true},
+		{name: "unavailable surfaces the token error", tokenStatus: http.StatusServiceUnavailable, hasRequest: true, surfaced: true},
+		{name: "without response surfaces the token error", surfaced: true},
 		{name: "invalid token document", tokenStatus: http.StatusOK},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			checkAuthRefreshCauseResponse(t, tt.tokenStatus, tt.hasRequest)
+			checkAuthRefreshCauseResponse(t, tt.tokenStatus, tt.hasRequest, tt.surfaced)
 		})
 	}
 }
 
-func checkAuthRefreshCauseResponse(t *testing.T, tokenStatus int, hasRequest bool) {
+// checkAuthRefreshCauseResponse drives a 401 followed by a failed refresh. A
+// definitive failure keeps the 401 and carries the cause; a transient one
+// (surfaced) returns the token error with no response and no cause.
+func checkAuthRefreshCauseResponse(t *testing.T, tokenStatus int, hasRequest, surfaced bool) {
 	t.Helper()
 
 	const (
@@ -121,6 +126,25 @@ func checkAuthRefreshCauseResponse(t *testing.T, tokenStatus int, hasRequest boo
 	req.Header.Set("X-Idempotency", "caller-key")
 	req.Header.Set("X-TTL", "90")
 	resp, err := rt.RoundTrip(req)
+	if surfaced {
+		require.Error(t, err)
+		assert.Nil(t, resp)
+		assert.EqualValues(t, 1, atomic.LoadInt32(&base.calls))
+		assert.Equal(t, 2, exchanges)
+		// The 401 body is drained and closed before the error is returned.
+		assert.Equal(t, 1, body.closes)
+
+		var tokenErr *auth.AccessManagerTokenRequestError
+		require.ErrorAs(t, err, &tokenErr)
+		assert.Equal(t, tokenStatus, tokenErr.StatusCode())
+		if tokenStatus == 0 {
+			require.ErrorIs(t, err, networkErr)
+		}
+		assert.NoError(t, refreshCauseFromResponse(wire))
+
+		return
+	}
+
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		if body.closes == 0 {
@@ -274,7 +298,7 @@ func TestRetryComposesWithAuthReplay_TokenRefreshCauseFollowsLastAttempt(t *test
 	}{
 		{name: "success", finalStatus: http.StatusOK, wantPolicyCalls: 1, wantRefreshes: 1},
 		{name: "transport error", wantPolicyCalls: 2, wantRefreshes: 1},
-		{name: "second refresh error", finalStatus: http.StatusUnauthorized, finalCause: http.StatusServiceUnavailable, wantPolicyCalls: 2, wantRefreshes: 2},
+		{name: "second refresh error", finalStatus: http.StatusUnauthorized, finalCause: http.StatusForbidden, wantPolicyCalls: 2, wantRefreshes: 2},
 		{name: "no second refresh error", finalStatus: http.StatusUnauthorized, wantPolicyCalls: 2, wantRefreshes: 2},
 	}
 	for _, tt := range tests {
@@ -373,7 +397,7 @@ func checkConcurrentTokenRefreshCauses(t *testing.T) {
 
 	credentials := map[string]*credential{
 		"first":  {status: http.StatusNotFound},
-		"second": {status: http.StatusServiceUnavailable},
+		"second": {status: http.StatusForbidden},
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
@@ -465,7 +489,7 @@ func TestRetryComposesWithAuthReplay_TokenRefreshCauseDoesNotFollowReusedContext
 			providerCalls++
 			switch providerCalls {
 			case 2:
-				return "", &auth.AccessManagerTokenRequestError{StatusCodeValue: http.StatusServiceUnavailable}
+				return "", &auth.AccessManagerTokenRequestError{StatusCodeValue: http.StatusForbidden}
 			case 5:
 				return "", nil
 			default:
