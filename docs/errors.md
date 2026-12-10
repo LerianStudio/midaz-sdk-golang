@@ -193,6 +193,23 @@ A transient failure of the token refresh that follows a `401` from the ledger or
 
 Retries follow the usual rules. An Access Manager status is retried only if it is in the configured `RetryableHTTPCodes` (the default set includes all the statuses above). With no status, the error is retried only when its message matches a retryable network error such as "connection refused", "connection reset by peer" or "timeout". An error with a context error in its chain, including the 30 second ceiling, is not retried. This applies to reads and to writes that carry an idempotency key or are deduplicated by the body; a write without a key is sent once.
 
+To tell a token failure from a failure of the ledger or Tracer, use `auth.IsAccessManagerTokenFetchError(err)`. It is `true` when the request failed because the token request to the Access Manager failed, either before the request was sent or in the transient refresh after a `401`. It is `false` for:
+
+- a `CredentialSource` error;
+- a local validation failure, such as an empty client id, which never reached the Access Manager;
+- a token request aborted by the caller's own context, whether canceled or past its deadline (the `WithTimeout` deadline counts as the caller's own deadline);
+- a refresh that is refused for good (the caller gets the `401`).
+
+A real Access Manager answer such as `503` keeps the sentinel even when it arrives close to the deadline. Use `errors.As` to read the Access Manager status; `StatusCode()` is `0` when the Access Manager did not answer, for example when the connection is refused:
+
+```go
+var tokenErr *auth.AccessManagerTokenRequestError
+
+if auth.IsAccessManagerTokenFetchError(err) && errors.As(err, &tokenErr) {
+    log.Printf("access manager answered %d", tokenErr.StatusCode())
+}
+```
+
 When the refresh is refused for good (any other Access Manager status, a local validation failure or a `CredentialSource` error), the caller still receives the server's `401` (`IsAuthenticationError`), as before.
 
 Known limit: the refresh can join a token request that another request already started (the in-flight sharing inside `auth.GetTokenFromAccessManager`) and inherit that request's deadline or cancellation. The caller then receives a timeout or internal error that is not retried, even though its own context is still alive.
