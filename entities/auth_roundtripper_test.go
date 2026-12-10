@@ -3,12 +3,20 @@ package entities
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/auth"
 )
 
 // countingRoundTripper is a controllable base transport for the auth-layer
@@ -257,6 +265,494 @@ func TestAuthRefreshRoundTripper_TokenProviderErrorNoRequest(t *testing.T) {
 	if got := atomic.LoadInt32(&base.calls); got != 0 {
 		t.Fatalf("base RoundTrip calls = %d, want 0 (no request sent on auth failure)", got)
 	}
+}
+
+// trackedBody is an instrumented response body that records whether it was
+// read to the end and closed, so a test can prove the 401 connection is
+// released before the round tripper returns an error.
+type trackedBody struct {
+	reader *strings.Reader
+	closed atomic.Bool
+}
+
+func newTrackedBody(content string) *trackedBody {
+	return &trackedBody{reader: strings.NewReader(content)}
+}
+
+func (b *trackedBody) Read(p []byte) (int, error) { return b.reader.Read(p) }
+
+func (b *trackedBody) Close() error {
+	b.closed.Store(true)
+
+	return nil
+}
+
+// drained reports whether the whole payload was consumed. Call it only after
+// RoundTrip returned (same goroutine, no concurrent reader).
+func (b *trackedBody) drained() bool { return b.reader.Len() == 0 }
+
+// unauthorizedTransport answers every request with a 401 carrying a tracked
+// body and counts the calls.
+func unauthorizedTransport(body *trackedBody) *countingRoundTripper {
+	return &countingRoundTripper{response: func(*http.Request) *http.Response {
+		return &http.Response{StatusCode: http.StatusUnauthorized, Body: body}
+	}}
+}
+
+// TestAuthRefreshRoundTripper_RefreshFailure covers the post-401 refresh
+// failure: a transient Access Manager failure surfaces the token error, every
+// other failure keeps the original 401.
+func TestAuthRefreshRoundTripper_RefreshFailure(t *testing.T) {
+	tokenErr := func(status int, localValidation bool) error {
+		return &auth.AccessManagerTokenRequestError{
+			Operation:             "token",
+			Phase:                 "exchange",
+			StatusCodeValue:       status,
+			LocalValidationFailed: localValidation,
+			HTTPRequestSent:       false,
+			Err:                   errors.New("access manager failure"),
+		}
+	}
+
+	tests := []struct {
+		name        string
+		refreshErr  error
+		keyErr      error
+		panicValue  any
+		wantSurface bool
+		wantStatus  int
+	}{
+		{name: "AM 503", refreshErr: tokenErr(http.StatusServiceUnavailable, false), wantSurface: true, wantStatus: 503},
+		{name: "AM 408", refreshErr: tokenErr(http.StatusRequestTimeout, false), wantSurface: true, wantStatus: 408},
+		{name: "AM 425", refreshErr: tokenErr(http.StatusTooEarly, false), wantSurface: true, wantStatus: 425},
+		{name: "AM 429", refreshErr: tokenErr(http.StatusTooManyRequests, false), wantSurface: true, wantStatus: 429},
+		{name: "AM 500", refreshErr: tokenErr(http.StatusInternalServerError, false), wantSurface: true, wantStatus: 500},
+		{name: "AM 502", refreshErr: tokenErr(http.StatusBadGateway, false), wantSurface: true, wantStatus: 502},
+		{name: "AM 504", refreshErr: tokenErr(http.StatusGatewayTimeout, false), wantSurface: true, wantStatus: 504},
+		{
+			name: "token request ceiling (status 0, deadline in chain)",
+			refreshErr: &auth.AccessManagerTokenRequestError{
+				Operation: "token", Phase: "exchange", Err: context.DeadlineExceeded,
+			},
+			wantSurface: true,
+		},
+		{name: "bare context error from provider", refreshErr: context.DeadlineExceeded},
+		{name: "provider panic", panicValue: "boom"},
+		{name: "connection refused", refreshErr: tokenErr(0, false), wantSurface: true, wantStatus: 0},
+		{name: "AM 401", refreshErr: tokenErr(http.StatusUnauthorized, false)},
+		{name: "AM 403", refreshErr: tokenErr(http.StatusForbidden, false)},
+		{name: "AM 404", refreshErr: tokenErr(http.StatusNotFound, false)},
+		{name: "local validation", refreshErr: tokenErr(0, true)},
+		{name: "refreshKey error", keyErr: errors.New("no credential in context")},
+		{name: "credential source error", refreshErr: errors.New("access manager credential source: boom")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := newTrackedBody("unauthorized-payload")
+			base := unauthorizedTransport(body)
+
+			var providerCalls int32
+
+			cfg := authRoundTripperConfig{
+				tokenProvider: func(context.Context) (string, error) {
+					if atomic.AddInt32(&providerCalls, 1) == 1 {
+						return "initial-token", nil
+					}
+
+					if tt.panicValue != nil {
+						panic(tt.panicValue)
+					}
+
+					return "", tt.refreshErr
+				},
+			}
+			if tt.keyErr != nil {
+				cfg.refreshKey = func(context.Context) (string, error) { return "", tt.keyErr }
+			}
+
+			rt := newAuthRefreshRoundTripper(base, cfg)
+
+			req, err := http.NewRequest(http.MethodGet, "http://example.invalid/v1/x", nil)
+			require.NoError(t, err)
+
+			resp, err := rt.RoundTrip(req) //nolint:bodyclose // closed through the tracked body below
+			assert.EqualValues(t, 1, atomic.LoadInt32(&base.calls), "base transport must be called exactly once")
+
+			if !tt.wantSurface {
+				require.NoError(t, err)
+				require.NotNil(t, resp)
+				assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+				assert.False(t, body.closed.Load(), "the original 401 is handed to the caller, not closed")
+
+				return
+			}
+
+			require.Error(t, err)
+			assert.Nil(t, resp)
+
+			var tokenReqErr *auth.AccessManagerTokenRequestError
+			require.True(t, errors.As(err, &tokenReqErr))
+			assert.Equal(t, tt.wantStatus, tokenReqErr.StatusCode())
+			assert.True(t, body.drained(), "the 401 body must be read to the end")
+			assert.True(t, body.closed.Load(), "the 401 body must be closed")
+		})
+	}
+}
+
+// refreshGate is a token provider whose post-401 exchange blocks until the
+// test releases it. The first call per request (auth injection) returns the
+// stale token; the exchange is detected through the invalidator.
+type refreshGate struct {
+	refreshing atomic.Bool
+	exchanges  atomic.Int32
+
+	// Recorded inside the exchange; read only after done is closed.
+	invalidatorValue any
+	providerValue    any
+	providerErrAfter error
+	started          chan struct{}
+	release          chan struct{}
+	done             chan struct{}
+	once             sync.Once
+	doneOnce         sync.Once
+}
+
+func newRefreshGate() *refreshGate {
+	return &refreshGate{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+		done:    make(chan struct{}),
+	}
+}
+
+func (g *refreshGate) open() { g.once.Do(func() { close(g.release) }) }
+
+func (g *refreshGate) invalidate(ctx context.Context) {
+	g.invalidatorValue = ctx.Value(leaderValueKey{})
+	g.refreshing.Store(true)
+}
+
+func (g *refreshGate) provide(ctx context.Context) (string, error) {
+	if !g.refreshing.Load() {
+		return "stale-token", nil
+	}
+
+	if g.exchanges.Add(1) == 1 {
+		close(g.started)
+	}
+
+	<-g.release
+
+	g.providerValue = ctx.Value(leaderValueKey{})
+	g.providerErrAfter = ctx.Err()
+
+	defer g.doneOnce.Do(func() { close(g.done) })
+
+	return "fresh-token", nil
+}
+
+func waitOrFail(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+
+	select {
+	case <-ch:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for %s", what)
+	}
+}
+
+// TestAuthRefreshRoundTripper_RefreshOwnDeadline verifies that a request whose
+// own deadline expires, or that is cancelled, while it waits for the refresh
+// gets its own context error, with the 401 closed.
+func TestAuthRefreshRoundTripper_RefreshOwnDeadline(t *testing.T) {
+	tests := []struct {
+		name string
+		// newCtx returns the request context and a function that ends it
+		// once the exchange is in flight (nil when the context ends by itself).
+		newCtx  func() (context.Context, context.CancelFunc, func())
+		wantErr error
+	}{
+		{
+			name: "deadline",
+			newCtx: func() (context.Context, context.CancelFunc, func()) {
+				ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+
+				return ctx, cancel, nil
+			},
+			wantErr: context.DeadlineExceeded,
+		},
+		{
+			name: "cancellation",
+			newCtx: func() (context.Context, context.CancelFunc, func()) {
+				ctx, cancel := context.WithCancel(context.Background())
+
+				return ctx, cancel, cancel
+			},
+			wantErr: context.Canceled,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gate := newRefreshGate()
+			t.Cleanup(gate.open)
+
+			body := newTrackedBody("unauthorized-payload")
+			base := unauthorizedTransport(body)
+
+			rt := newAuthRefreshRoundTripper(base, authRoundTripperConfig{
+				tokenProvider:    gate.provide,
+				tokenInvalidator: gate.invalidate,
+			})
+
+			ctx, cancel, end := tt.newCtx()
+			defer cancel()
+
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://example.invalid/v1/x", nil)
+			require.NoError(t, err)
+
+			var (
+				resp    *http.Response
+				callErr error
+			)
+
+			returned := make(chan struct{})
+
+			go func() {
+				defer close(returned)
+
+				resp, callErr = rt.RoundTrip(req) //nolint:bodyclose // closed through the tracked body below
+			}()
+
+			if end != nil {
+				waitOrFail(t, gate.started, "the exchange to start")
+				end()
+			}
+
+			waitOrFail(t, returned, "RoundTrip to return on its own context ending")
+
+			require.Error(t, callErr)
+			assert.True(t, errors.Is(callErr, tt.wantErr))
+			assert.Nil(t, resp)
+			assert.True(t, body.drained())
+			assert.True(t, body.closed.Load())
+			assert.EqualValues(t, 1, atomic.LoadInt32(&base.calls))
+
+			// The shared exchange outlives the waiter; let it finish and wait for it.
+			waitOrFail(t, gate.started, "the exchange to start")
+			gate.open()
+			waitOrFail(t, gate.done, "the exchange to finish")
+		})
+	}
+}
+
+// TestAuthRefreshRoundTripper_RefreshFlightTimeout verifies that the shared
+// exchange is bounded: a provider that only returns on ctx.Done ends with a
+// context error (without the token type), and the original 401 is kept.
+func TestAuthRefreshRoundTripper_RefreshFlightTimeout(t *testing.T) {
+	var (
+		refreshing atomic.Bool
+		providerEr = make(chan error, 1)
+	)
+
+	body := newTrackedBody("unauthorized-payload")
+	base := unauthorizedTransport(body)
+
+	rt := newAuthRefreshRoundTripper(base, authRoundTripperConfig{
+		tokenInvalidator: func(context.Context) { refreshing.Store(true) },
+		tokenProvider: func(ctx context.Context) (string, error) {
+			if !refreshing.Load() {
+				return "stale-token", nil
+			}
+
+			<-ctx.Done()
+			providerEr <- ctx.Err()
+
+			return "", ctx.Err()
+		},
+	})
+	rt.flightTimeout = 20 * time.Millisecond
+
+	req, err := http.NewRequest(http.MethodGet, "http://example.invalid/v1/x", nil)
+	require.NoError(t, err)
+
+	var (
+		resp    *http.Response
+		callErr error
+	)
+
+	returned := make(chan struct{})
+
+	go func() {
+		defer close(returned)
+
+		resp, callErr = rt.RoundTrip(req) //nolint:bodyclose // the 401 is handed back; asserted below
+	}()
+
+	waitOrFail(t, returned, "RoundTrip to return after the flight timeout")
+
+	select {
+	case flightErr := <-providerEr:
+		assert.True(t, errors.Is(flightErr, context.DeadlineExceeded))
+	case <-time.After(5 * time.Second):
+		t.Fatal("provider did not observe the flight deadline")
+	}
+
+	require.NoError(t, callErr)
+	require.NotNil(t, resp)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+}
+
+// TestAuthRefreshRoundTripper_RefreshLeaderDeadlineDoesNotLeak verifies that
+// the deadline of the request that started a shared refresh ends only its own
+// wait: a second request joined to the same exchange still gets the new token.
+func TestAuthRefreshRoundTripper_RefreshLeaderDeadlineDoesNotLeak(t *testing.T) {
+	gate := newRefreshGate()
+	t.Cleanup(gate.open)
+
+	var (
+		mu    sync.Mutex
+		auths []string
+	)
+
+	followerAtKey := make(chan struct{})
+	followerAtBase := make(chan struct{})
+
+	base := &countingRoundTripper{response: func(req *http.Request) *http.Response {
+		mu.Lock()
+		auths = append(auths, req.Header.Get("Authorization"))
+		mu.Unlock()
+
+		if req.Context().Value(followerKey{}) != nil && req.Header.Get("Authorization") == "Bearer stale-token" {
+			// The follower holds its 401 back until the leader's exchange is
+			// in flight, so it joins that exchange instead of starting one.
+			close(followerAtBase)
+
+			select {
+			case <-gate.started:
+			case <-time.After(5 * time.Second):
+			}
+		}
+
+		if req.Header.Get("Authorization") == "Bearer fresh-token" {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("ok"))}
+		}
+
+		return &http.Response{StatusCode: http.StatusUnauthorized, Body: io.NopCloser(strings.NewReader("401"))}
+	}}
+
+	rt := newAuthRefreshRoundTripper(base, authRoundTripperConfig{
+		tokenProvider:    gate.provide,
+		tokenInvalidator: gate.invalidate,
+		refreshKey: func(ctx context.Context) (string, error) {
+			if ctx.Value(followerKey{}) != nil {
+				close(followerAtKey)
+			}
+
+			return "same-credential", nil
+		},
+	})
+
+	var wg sync.WaitGroup
+
+	followerCtx := context.WithValue(context.Background(), followerKey{}, true)
+
+	followerReq, err := http.NewRequestWithContext(followerCtx, http.MethodGet, "http://example.invalid/v1/follower", nil)
+	require.NoError(t, err)
+
+	var (
+		leaderResp, followerResp *http.Response
+		leaderErr, followerErr   error
+	)
+
+	// The follower authenticates first (the provider is not gated yet) and
+	// parks in the base transport; the leader then starts the exchange.
+	wg.Add(1)
+
+	go func() {
+		defer wg.Done()
+
+		followerResp, followerErr = rt.RoundTrip(followerReq)
+	}()
+
+	waitOrFail(t, followerAtBase, "the follower to reach the base transport")
+
+	leaderCtx, cancelLeader := context.WithTimeout(
+		context.WithValue(context.Background(), leaderValueKey{}, "leader-credential"), 200*time.Millisecond)
+	defer cancelLeader()
+
+	leaderReq, err := http.NewRequestWithContext(leaderCtx, http.MethodGet, "http://example.invalid/v1/leader", nil)
+	require.NoError(t, err)
+
+	wg.Add(1)
+
+	go func() {
+		defer wg.Done()
+
+		leaderResp, leaderErr = rt.RoundTrip(leaderReq) //nolint:bodyclose // asserted nil below
+	}()
+
+	// The follower's 401 is released once the leader's exchange is blocked,
+	// so it reaches the shared refresh while that exchange is in flight.
+	waitOrFail(t, gate.started, "the leader's exchange to start")
+	waitOrFail(t, followerAtKey, "the follower to reach the refresh")
+
+	// Wait for the leader to give up on its own deadline, then release.
+	require.Eventually(t, func() bool { return leaderCtx.Err() != nil }, 5*time.Second, time.Millisecond)
+	gate.open()
+
+	allDone := make(chan struct{})
+
+	go func() {
+		wg.Wait()
+		close(allDone)
+	}()
+
+	waitOrFail(t, allDone, "both requests to return")
+	waitOrFail(t, gate.done, "the exchange to finish")
+
+	require.Error(t, leaderErr)
+	assert.True(t, errors.Is(leaderErr, context.DeadlineExceeded))
+	assert.Nil(t, leaderResp)
+
+	require.NoError(t, followerErr)
+	require.NotNil(t, followerResp)
+
+	defer followerResp.Body.Close()
+
+	assert.Equal(t, http.StatusOK, followerResp.StatusCode)
+	assert.EqualValues(t, 1, gate.exchanges.Load(), "both requests must share one exchange")
+
+	// The shared exchange is detached from the leader's deadline but keeps its
+	// context values (a CredentialSource reads them).
+	assert.NoError(t, gate.providerErrAfter, "the leader's deadline must not reach the shared exchange")
+	assert.Equal(t, "leader-credential", gate.invalidatorValue)
+	assert.Equal(t, "leader-credential", gate.providerValue)
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	assert.Contains(t, auths, "Bearer fresh-token", "the follower replay must carry the new token")
+	assert.Equal(t, 1, countOf(auths, "Bearer fresh-token"), fmt.Sprintf("auths=%v", auths))
+}
+
+type followerKey struct{}
+
+// leaderValueKey carries a value on the leader request context, standing in for
+// what a CredentialSource reads from it.
+type leaderValueKey struct{}
+
+func countOf(values []string, want string) int {
+	n := 0
+
+	for _, v := range values {
+		if v == want {
+			n++
+		}
+	}
+
+	return n
 }
 
 // TestEntity_Planes_NilSafe pins the nil-receiver contract on the Planes
