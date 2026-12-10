@@ -679,9 +679,12 @@ func TestFacadeTransport_AccessManagerTokenFailure(t *testing.T) {
 			})
 		}
 	}
+}
 
-	// Cancellation by the caller while the Access Manager holds the token
-	// request: internal error, no sentinel.
+// TestFacadeTransport_AccessManagerTokenFailureCanceled covers cancellation by
+// the caller while the Access Manager holds the token request: internal error,
+// no sentinel.
+func TestFacadeTransport_AccessManagerTokenFailureCanceled(t *testing.T) {
 	for _, call := range accessManagerFacadeCalls {
 		t.Run("cancelamento-durante-o-token/"+call.name, func(t *testing.T) {
 			received := make(chan struct{}, 1)
@@ -714,7 +717,11 @@ func TestFacadeTransport_AccessManagerTokenFailure(t *testing.T) {
 			assert.Zero(t, ledgerHits.Load())
 		})
 	}
+}
 
+// TestFacadeTransport_AccessManagerTokenFailureDeadline covers
+// prazo-estourado-durante-o-token (see TestFacadeTransport_AccessManagerTokenFailure).
+func TestFacadeTransport_AccessManagerTokenFailureDeadline(t *testing.T) {
 	deadlineCases := []struct {
 		name    string
 		options []Option
