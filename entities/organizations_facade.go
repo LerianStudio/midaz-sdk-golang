@@ -409,7 +409,7 @@ func decodeOne[T any](operation string, status int, body []byte, httpResp *http.
 	// must read as success, not a spurious error — the same 2xx tolerance the
 	// money path gets from readRawResponse.
 	if !isSuccess(status) {
-		return nil, errors.DecodeProblemJSON(status, body, requestIDOf(httpResp))
+		return nil, decodeFacadeProblem(status, body, httpResp)
 	}
 
 	if isEmptyBody(body) {

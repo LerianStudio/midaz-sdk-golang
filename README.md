@@ -535,6 +535,33 @@ if errors.As(err, &sdkErr) {
 `Category`. Use it instead of re-implementing a category switch in
 consumer code.
 
+When a Ledger or Tracer facade returns an error after a Bearer refresh failed,
+inspect the operation and the exchange separately. For example, Payments can
+distinguish a missing account from a 404 on the token endpoint:
+
+```go
+// err is the error returned by the facade. errors is the standard library package.
+if status, ok := sdkerrors.ActualHTTPStatus(err); ok {
+    log.Printf("account request: HTTP %d", status)
+}
+if cause, ok := sdkerrors.TokenRefreshCause(err); ok {
+    var tokenErr *auth.AccessManagerTokenRequestError // pkg/auth
+    if errors.As(cause, &tokenErr) {
+        if status := tokenErr.StatusCode(); status != 0 {
+            log.Printf("Access Manager token response: HTTP %d", status)
+        } else {
+            log.Print("Access Manager token request received no HTTP response")
+        }
+    }
+} else if sdkerrors.IsNotFoundError(err) {
+    log.Print("account not found")
+}
+```
+
+A 401 from the resource can accompany a 404, 429, or 503 from Access Manager. A 200 from Access Manager
+can also carry an invalid token document. A local credential-source failure is
+recognizable with `errors.Is(cause, sourceErr)`.
+
 `sdkerrors.IsPartnerRefusal(err)` and `sdkerrors.GetPartnerRefusalReason(err)`
 tell you the Ledger refused the partner a call was relayed for (`AUT-1016` to
 `AUT-1019`), and why. See [`docs/errors.md`](docs/errors.md#domain-specific-error-predicates).
