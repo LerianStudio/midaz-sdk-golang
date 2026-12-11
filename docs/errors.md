@@ -185,6 +185,35 @@ These pre-response failures still come back as an internal error (`IsInternalErr
 - The Access Manager token request fails because the connection is refused or the Access Manager gives a bad answer. The facade request never left the client. An expired deadline during the token request is the exception: it is reported as `IsTimeoutError`, as described above.
 - The server closes the connection cleanly without a response (`EOF`).
 
+A transient failure of the token refresh that follows a `401` from the ledger or Tracer is surfaced as the token error instead of the `401`. It counts as transient when the Access Manager answers the refresh with `408`, `425`, `429`, `500`, `502`, `503` or `504`, or when there is no answer (a network failure, or the 30 second ceiling of the token request). The caller sees one of these variants:
+
+- Internal (`IsInternalError`, `Source` `sdk`, `HTTPRequestSent` `false`), with `errors.As` reaching the `*auth.AccessManagerTokenRequestError`. `HTTPRequestSent` is `false` even though the request reached the ledger and got the `401`, and the `401` request id and code do not appear.
+- Timeout (`IsTimeoutError`) when the token error carries `context.DeadlineExceeded`, such as the 30 second ceiling. It follows the timeout rule above (`Source` `transport`, `HTTPRequestSent` `true`).
+- When the deadline or cancellation of the request's own context ends while it waits for the refresh, the caller receives that context error, without the token type: `IsTimeoutError` for a deadline, `IsInternalError` for a cancellation.
+
+Retries follow the usual rules of the retry layer. With the default policy, an Access Manager status in the configured `RetryableHTTPCodes` is retried (the default set includes all the statuses above), and an error with no status is retried when its message matches a retryable network error such as "connection refused", "connection reset by peer" or "timeout". A `retry.WithErrorPredicate` predicate is asked first and can retry an error those checks would not. A `WithCustomRetryPolicy` policy replaces those checks and decides alone. In every case an error with `context.Canceled` or `context.DeadlineExceeded` in its chain, including the 30 second ceiling, is not retried. Which writes are resent does not change: reads, writes that carry an idempotency key (including the key the SDK derives for a keyless `/v1` annotation, block or unblock create) and the creates the ledger dedupes by body are resent, every other write is sent once, and `V2.AccountPlans.Create` and `V2.Accounts.CreateBlockExceptions` are sent once even with a key. See [Retry behavior](#retry-behavior).
+
+To tell a token failure from a failure of the ledger or Tracer, use `auth.IsAccessManagerTokenFetchError(err)`. It is `true` when the request failed because the token request to the Access Manager failed, either before the request was sent or in the transient refresh after a `401`. It is `false` for:
+
+- a `CredentialSource` error;
+- a local validation failure, such as an empty client id, which never reached the Access Manager;
+- a token request aborted by the caller's own context, whether canceled or past its deadline (the `WithTimeout` deadline counts as the caller's own deadline);
+- a refresh that is refused for good (the caller gets the `401`).
+
+A real Access Manager answer such as `503` keeps the sentinel even when it arrives close to the deadline. Use `errors.As` to read the Access Manager status; `StatusCode()` is `0` when the Access Manager did not answer, for example when the connection is refused:
+
+```go
+var tokenErr *auth.AccessManagerTokenRequestError
+
+if auth.IsAccessManagerTokenFetchError(err) && errors.As(err, &tokenErr) {
+    log.Printf("access manager answered %d", tokenErr.StatusCode())
+}
+```
+
+When the refresh is refused for good (any other Access Manager status, a local validation failure or a `CredentialSource` error), the caller still receives the server's `401` (`IsAuthenticationError`), as before, and the refusal is carried in `errors.TokenRefreshCause(err)`. Use `errors.As` on that cause to read the `*auth.AccessManagerTokenRequestError` status, or `errors.Is` to match a `CredentialSource` error. A transient failure has no `TokenRefreshCause`: the returned error is the token error.
+
+Known limit: the refresh can join a token request that another request already started (the in-flight sharing inside `auth.GetTokenFromAccessManager`) and inherit that request's deadline or cancellation. The caller then receives a timeout or internal error that is not retried, even though its own context is still alive.
+
 Known limit: a TLS handshake timeout is not reported as `IsTimeoutError`; it comes back as `IsInternalError`.
 
 `Retryable()` returns `true` for network, timeout and internal errors, and the SDK retry engine makes the same attempts as before. `HTTPRequestSent` is now `true` on these errors, also on a refused connection where nothing reached the server: a write that fails after the request was sent may already have taken effect, so replay it only with a stable idempotency key (`sdkctx.WithIdempotencyKey`).
@@ -210,8 +239,10 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | `IsAccountAdministrativeOperationInProgress(err)` | `0526` | 409 | Another operation on the account is in progress (not a closing). |
 | `IsFeeDebtRecordPending(err)` | `0529` | 409 | The pending fee debts the transaction touches have not finished being recorded. Nothing moved and nothing is reapplied. |
 | `IsAccountPlanFeeMatchAmbiguous(err)` | `0548` | 422 | More than one fee of the account plan matches the transaction. |
+| `IsAccountPlanVersionConflict(err)` | `0559` | 409 | Midaz 4.7.0 and later: a stale `expectedVersion`, or another version of the account plan created concurrently. Nothing was written. |
 | `IsOverdraftLimitBelowUsage(err)` | `0173` | 422 | The new overdraft limit is below the amount currently used. |
 | `IsAccountBlocked(err)` | `0502` | 422 | A source or destination account of the transaction is blocked. The code does not say which leg. |
+| `IsPolicyNotFound(err)` and the other Tracer policy predicates | `0588` to `0604`, as listed below | 400, 404, 409, 422 | Midaz 4.7.0 and later: Tracer policy, binding and version refusals. See the Tracer policy and validation codes subsection below. |
 | `IsAccountTransactionRestricted(err)` | `0024` | 422 | The send or receive permission of a balance of the transaction refuses the movement. Not an account block. |
 | `IsAccountClosed(err)` | `0519` | 422 | An account of the operation is closed. Unblocking it does not reopen it. |
 | `IsAccountingRouteRefusal(err)` | `0101`–`0106`, `0114`–`0117`, `0152`, `0155`, `0157`, `0158`, `0492` | 400, 404 or 422 | An accounting route refused the transaction. Family predicate over a closed list of 15 codes. |
@@ -242,22 +273,23 @@ if stderrors.As(err, &sdkErr) && sdkerrors.APICodeSuffix(sdkErr.APICode) == "008
 
 Retryability note: midaz emits `0177`, `0531`, `0532` and `0535` only as a 422 (`UnprocessableOperationError`), which the SDK's retry transport does not retry. The others need no retryability override either: `0490`/`0491` (422) and `CRM-0006` (404) are already classified non-retryable by the SDK's HTTP-status→category mapping. The predicates are ergonomic — they let callers branch on the specific business condition — not a money-path concern.
 
-The ledger codes from Midaz 4.2 to 4.6 have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. The SDK's retry transport resends a `POST`, `PUT`, `PATCH` or `DELETE` when the request carries `X-Idempotency`. The one exception is a keyless `POST` to a create the ledger dedupes by a hash of the body, which is resent without a key: the `/v1` transaction creates (`json`, `inflow`, `outflow`, `annotation`, `block`, `unblock`), the `/v2` transaction creates (`direct`, `hold`, `block`, `unblock`, `batch`), and the holder and instrument creates (`bodyDedupedCreate` in `entities/idempotency.go`, pinned by `TestKeylessRetryOnlyWhereLedgerDedupesByBody`). Every other write is sent once without `X-Idempotency`. With its default retry policy the SDK does not resend these 400, 409 and 422 codes.
+The ledger codes from Midaz 4.2 to 4.7 have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. The SDK's retry transport resends a `POST`, `PUT`, `PATCH` or `DELETE` when the request carries `X-Idempotency`. The one exception is a keyless `POST` to a create the ledger dedupes by a hash of the body, which is resent without a key: the `/v1` transaction creates (`json`, `inflow`, `outflow`, `annotation`, `block`, `unblock`), the `/v2` transaction creates (`direct`, `hold`, `block`, `unblock`, `batch`), and the holder and instrument creates (`bodyDedupedCreate` in `entities/idempotency.go`, pinned by `TestKeylessRetryOnlyWhereLedgerDedupesByBody`). Every other write is sent once without `X-Idempotency`. With its default retry policy the SDK does not resend these 400, 409 and 422 codes.
 
 | Code | Predicate | HTTP status | Category | `Retryable()` | Resent by the SDK | What the caller does |
 | --- | --- | --- | --- | --- | --- | --- |
 | `0542` | `IsBalanceStateUnavailable` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | Retry shortly. On a write the SDK retried, treat it as possibly applied (see below). |
 | `0567` | `IsDependencyUnavailable` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | Retry shortly. On a write the SDK retried, treat it as possibly applied (see below). |
-| `0570` | `IsTransactionOutcomeUncertain` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | The transaction may have been applied. Resend it with the same idempotency key and the same body within the key's retention (`X-TTL`, 300 seconds by default, at most 604800) to receive the recorded result; past that window the ledger decides the resend as a new transaction. While the original request is still being decided, the resend answers `0084` (409, `IsIdempotencyError`): that is not a second post, so wait and check the transaction state. Past the window, or without a key, check the transaction state before your application sends it again; on a create the ledger dedupes by body the SDK may already have resent it. |
+| `0570` | `IsTransactionOutcomeUncertain` | 503 | `network` | `true` | Yes; a write with `X-Idempotency`, or a keyless create the ledger dedupes by body | The transaction may have been applied. Resend it with the same idempotency key and the same body to receive the recorded result while the ledger holds the key, `X-TTL` (300 seconds by default, at most 604800); past that window the ledger decides the resend as a new transaction. While the original request is still being decided, the resend answers `0084` (409, `IsIdempotencyError`): that is not a second post, so wait and check the transaction state. Past the window, or without a key, check the transaction state before your application sends it again; on a create the ledger dedupes by body the SDK may already have resent it. |
 | `0515` | `IsTransactionBatchInputLegsLimitExceeded` | 400 | `validation` | `false` | No | Reduce the number of legs in the batch. |
 | `0526` | `IsAccountAdministrativeOperationInProgress` | 409 | `conflict` | `false` | No | The server says a retry is valid once the operation in progress concludes; the SDK does not resend it with its default retry policy. |
 | `0529` | `IsFeeDebtRecordPending` | 409 | `conflict` | `false` | No | The server says a retry is valid once the fee debt record catches up; the SDK does not resend it with its default retry policy. |
 | `0548` | `IsAccountPlanFeeMatchAmbiguous` | 422 | `unprocessable` | `false` | No | Review the routes and schemes of the account plan fees. |
+| `0559` | `IsAccountPlanVersionConflict` | 409 | `conflict` | `false` | No | Midaz 4.7.0 and later. Nothing was written: re-read the plan before retrying; after a timeout the first attempt may already have applied. |
 | `0173` | `IsOverdraftLimitBelowUsage` | 422 | `unprocessable` | `false` | No | Raise the limit above the current usage, or repay the outstanding amount before reducing it. |
 
 `0570` is the one to handle with care: `Retryable()` being `true` does not mean the write did not happen. A final `0542` or `0567` on a write does not prove it either. The SDK returns only the last attempt's answer, so when it retried a write (one with `X-Idempotency`, or a keyless create the ledger dedupes by body) and an earlier attempt of the same call answered `0570` or lost its response, the final error can be `0542` or `0567` although the write happened. Treat any final 503 on a write the SDK retried as possibly applied. For a read, or a write sent once, the server's meaning stands: `0542` means the balance state is temporarily unavailable, and `0567` means a store refused the connection and nothing reached it.
 
-To resend a write that may have been applied, reuse the same idempotency key (`sdkctx.WithIdempotencyKey`) and the same body within the key's retention: the ledger holds the key for `X-TTL` seconds (`sdkctx.WithIdempotencyTTL`), 300 seconds by default and at most 604800 seconds (7 days; a larger `X-TTL` is capped without an error), and answers a resend in that window with the recorded result. While the original request is still in flight, the resend answers `0084` (409, `IsIdempotencyError`) instead: nothing was posted twice, so wait and check the transaction state. Past that window the ledger decides the resend as a new transaction, so check the transaction state instead, as you would for a write sent without a key. A key the SDK generates (`midaz.WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`) stays inside the SDK, and a new call mints a new one: supply your own stable key with `sdkctx.WithIdempotencyKey` (or the input's `IdempotencyKey` field) when you may need to resend.
+To resend a write that may have been applied, reuse the same idempotency key (`sdkctx.WithIdempotencyKey`) and the same body within the key's retention: the ledger holds the key for `X-TTL` seconds (`sdkctx.WithIdempotencyTTL`), 300 seconds by default and at most 604800 seconds (7 days; a larger `X-TTL` is capped without an error), and answers a resend in that window with the recorded result. While the original request is still in flight, the resend answers `0084` (409, `IsIdempotencyError`) instead: nothing was posted twice, so wait and check the transaction state. Past that window the ledger decides the resend of an approved request as a new transaction, so check the transaction state instead, as you would for a write sent without a key. From Midaz 4.7.0 the ledger may keep the key up to 24 hours after a single-ledger create (not `/v2` batch) it could not resolve itself; that does not cover a create it completed whose answer you never received, nor the PostgreSQL engine, so rely on `X-TTL` and, past it, check the transaction state before sending again. A key the SDK generates (`midaz.WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`) stays inside the SDK, and a new call mints a new one: supply your own stable key with `sdkctx.WithIdempotencyKey` (or the input's `IdempotencyKey` field) when you may need to resend.
 
 The refusal codes, with which the ledger refuses a posting because of the account, the balance or the accounting route, have no override either: the SDK classifies them by HTTP status alone, and their predicates do not change any classification or retry. None of them is retryable, and the SDK does not resend them with its default retry policy. Sending the same request again gets the same refusal until the account, the balance or the route configuration changes. The four refusal predicates read only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and do not check the HTTP status; a caller that wants to set aside other statuses checks them on top.
 
@@ -312,6 +344,33 @@ if sdkerrors.IsPendingTransactionLocked(err) || sdkerrors.IsStatusPreconditionEr
 ```
 
 `0511` is declared by the server for a commit or cancel that finds the opposite transition already applied. The current ledger does not emit it: it has had no production emitter since Midaz v4.1.0, although the server still declares the constant and maps it to 409. The constant and the predicate exist so that a caller does not compare the string by hand if a server version emits it again; against the current ledger, `IsTransactionAlreadyTransitioned` does not report `true`.
+
+### Tracer policy and validation codes (Midaz 4.7.0 and later)
+
+Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and `0604` (listed below), the validation list code `0588`, the create-idempotency code `0605` that the ledger and the Tracer both answer, and `0606`, the refusal of a rule write whose expression can never behave as written. Each has a constant (`APICode...`) and a predicate, and each predicate reads only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and does not check the HTTP status. The SDK classifies them by HTTP status alone, so none is retryable and the SDK does not resend them with its default retry policy. That includes `0601` (`IsPolicyWriteConflict`): the Tracer wrote nothing, so the same call can be sent again; the SDK never resends it, so the caller decides when.
+
+| Code | Predicate | HTTP status | Category | What the caller does |
+| --- | --- | --- | --- | --- |
+| `0588` | `IsValidationSortArchivedDays` | 422 | `unprocessable` | Sort the validation list by `created_at`, or narrow the window to days the history archive does not hold. The refusal applies to a list sorted by `processing_time_ms`. |
+| `0589` | `IsPolicyNameAlreadyExists` | 409 | `conflict` | Choose a policy name that no other policy holds. |
+| `0590` | `IsPolicyRevisionNotFound` | 404 | `not_found` | List the policy revisions. |
+| `0591` | `IsBindingNotFound` | 404 | `not_found` | The binding id names no binding. |
+| `0592` | `IsBindingPositionTaken` | 409 | `conflict` | Another binding of the policy in the ledger holds the position. Reorder the bindings first. |
+| `0593` | `IsBindingsAmbiguous` | 422 | `unprocessable` | Two bindings of the policy in the ledger have no relative order and can match the same transaction. The message names both. |
+| `0594` | `IsPolicyLimitVersionConflict` | 422 | `unprocessable` | The publication or revert would leave two published policies on different versions of the same limit. The message names the policies and the versions. |
+| `0595` | `IsRuleReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the rule, so it cannot be deleted. Remove it from that policy's draft; if a published revision pins it, delete that policy first. |
+| `0596` | `IsLimitReferencedByPolicy` | 409 | `conflict` | A policy pins or lists the limit, so it cannot be deleted. Remove it from that policy's draft; if a published revision pins it, delete that policy first. |
+| `0598` | `IsInvalidPolicyOrder` | 400 | `validation` | The rule list, limit list or binding order does not name each item exactly once. |
+| `0599` | `IsInvalidPolicy` | 400 | `validation` | The policy, revision or binding breaks an invariant of the policy model. |
+| `0600` | `IsPolicyHasBindings` | 409 | `conflict` | Bindings still attach the policy to a ledger. Delete the bindings first. |
+| `0601` | `IsPolicyWriteConflict` | 409 | `conflict` | A concurrent write won and nothing was written, so the same call can be sent again. The SDK does not resend it; the caller decides when. |
+| `0602` | `IsDraftVersionPending` | 409 | `conflict` | A draft version is pending, so a content change cannot apply at once. Publish the draft or edit it as a draft. |
+| `0603` | `IsDraftVersionMismatch` | 409 | `conflict` | The pending draft is not the version the caller reviewed and nothing was published. Review the current draft and send again. |
+| `0604` | `IsPolicyNotFound` | 404 | `not_found` | The policy id names no policy, or the policy was deleted. |
+| `0605` | `IsWriteOutcomeUnknown` | 409 | `conflict` | An earlier request under the same idempotency key may have been applied. Check the resource before sending again, and never under a new key. |
+| `0606` | `IsExpressionLiteral` | 400 | `validation` | A rule create, update, draft edit or version edit compares `scheme`, `subType` or an id with a literal the Tracer never hands a rule, or reads a timestamp without a zone, and nothing was written. The message names the literal or the getter. Fix the expression and send again. A stored rule still loads. |
+
+`0422` (504) is answered by `POST /v1/validations` and `POST /v1/validations/rules-only` (`Validations.Evaluate`, `Validations.EvaluateRulesOnly`) since Midaz 4.7.0 when the rule and limit work outlasts 2 seconds: no verdict was given, nothing was recorded, and a resend with the same `requestId` is evaluated again. `0564` (504) is unchanged: it is the request budget on both planes, a write cut by it may or may not have been applied, and a resend may replay a recorded verdict.
 
 ### Feature-availability sentinel
 

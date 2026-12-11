@@ -47,7 +47,7 @@ func (f *rulesFacade) Create(ctx context.Context, input *models.CreateRuleInput)
 	}
 
 	return writeJSON[models.Rule](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.CreateRuleWithBody(ctx, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.CreateRuleWithBody(ctx, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 
@@ -65,7 +65,8 @@ func (f *rulesFacade) Get(ctx context.Context, id string) (*models.Rule, error) 
 	return readOne[models.Rule](operation, resp, err)
 }
 
-// Update patches a rule by ID (PATCH, 200).
+// Update patches a rule by ID (PATCH, 200). With input.Draft the content change
+// is written as the draft version (Midaz 4.7.0 and later).
 func (f *rulesFacade) Update(ctx context.Context, id string, input *models.UpdateRuleInput) (*models.Rule, error) {
 	const operation = "Rules.Update"
 
@@ -78,8 +79,53 @@ func (f *rulesFacade) Update(ctx context.Context, id string, input *models.Updat
 	}
 
 	return writeJSON[models.Rule](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.UpdateRuleWithBody(ctx, id, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.UpdateRuleWithBody(ctx, id, &gentracer.UpdateRuleParams{Draft: draftQuery(input.Draft), DraftVersion: editBaseQuery(input.DraftVersion)}, jsonContentType, body, idempotencyEditorsTracerEdit(ctx, f.enableIdempotency, input.DraftVersion)...))
 	})
+}
+
+// Publish makes the pending draft version current (Midaz 4.7.0 and later) and
+// reports the new revision of every published policy that pins the rule.
+// It sends X-Idempotency as Create does (the context key, or a random one with
+// WithIdempotency(true)); with a key the retry layer may resend it and the Tracer
+// answers the resend with the first outcome instead of adding a revision. A key
+// reused with another request answers 409 with code 0084.
+func (f *rulesFacade) Publish(ctx context.Context, id string, opts *models.PublishVersionOpts) (*models.PublishedVersion, error) {
+	const operation = "Rules.Publish"
+
+	if err := requirePathIDs(operation, "id", id); err != nil {
+		return nil, err
+	}
+
+	draftVersion, err := publishDraftVersion(operation, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	params := &gentracer.PublishRuleVersionParams{DraftVersion: draftVersion}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.PublishRuleVersion(ctx, id, params, idempotencyEditorsTracer(ctx, f.enableIdempotency)...)
+
+	return readOne[models.PublishedVersion](operation, resp, err)
+}
+
+// ListVersions returns every version of a rule, oldest first (Midaz 4.7.0 and later).
+func (f *rulesFacade) ListVersions(ctx context.Context, id string) ([]models.RuleVersion, error) {
+	const operation = "Rules.ListVersions"
+
+	if err := requirePathIDs(operation, "id", id); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.ListRuleVersions(ctx, id)
+
+	list, err := readOne[versionList[models.RuleVersion]](operation, resp, err)
+	if err != nil {
+		return nil, err
+	}
+
+	return list.Items, nil
 }
 
 // Delete removes a rule by ID. The server returns 204 with no body, so there is
@@ -98,7 +144,7 @@ func (f *rulesFacade) Delete(ctx context.Context, id string) error {
 	}
 
 	if !isSuccess(resp.StatusCode) {
-		return errors.DecodeProblemJSON(resp.StatusCode, body, requestIDOf(resp))
+		return decodeFacadeProblem(resp.StatusCode, body, resp)
 	}
 
 	return nil

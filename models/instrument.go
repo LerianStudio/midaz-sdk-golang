@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -410,29 +411,42 @@ func (input *UpdateInstrumentInput) validateNullFields(errs *validation.FieldErr
 
 // InstrumentsListOpts is the typed options struct for listing instruments and
 // its All/Pages iterators. Mirrors HoldersListOpts: embeds CursorListOpts for
-// the shared cursor/sort fields and attaches an InstrumentFilters sub-struct
-// with only the filters the endpoint honors.
+// the shared limit/sort fields and attaches an InstrumentFilters sub-struct
+// carrying the endpoint's filter fields. Type is deprecated: the endpoint does
+// not apply it, so Validate refuses a set value.
 //
 // InstrumentsListOpts is a value type. Concurrent-safe by construction — the
 // entity layer never mutates a caller's opts.
 //
-// IMPORTANT: This is a CURSOR-PAGINATED endpoint. The struct does NOT expose
-// Page or Offset fields. Seed Cursor to resume a mid-stream page, or read the
-// NextCursor from the previous response's Pagination to fetch the next page.
-// v3 compile-time prevents the v2 footgun where setting WithPage on a cursor
-// endpoint silently dropped the value (audit finding 5.5). The endpoint has no
-// start_date/end_date slot, so Validate REJECTS any date filter rather than
-// shipping a silently-ignored one.
+// IMPORTANT: the server paginates this endpoint by PAGE NUMBER. It answers
+// with no next_cursor and no total. Set Page to fetch a given page; ListPages
+// and ListAll start at Page (or page 1) and advance it while each page comes
+// back full. The promoted Cursor field is still sent as the cursor query
+// param, as before, but the server does not use it on this route: use Page
+// instead. The endpoint has no start_date/end_date slot, so Validate REJECTS
+// any date filter rather than shipping a silently-ignored one.
 type InstrumentsListOpts struct {
 	CursorListOpts
+
+	// Page is the 1-indexed page number. Zero means "first page" and is not
+	// sent. Validate rejects a negative value.
+	Page int
 
 	// Filters narrows the result set. Zero value means no narrowing.
 	Filters InstrumentFilters
 }
 
 // InstrumentFilters is the typed filter set for the instruments endpoint.
+// Document and the banking details, regulatory and related party filters narrow
+// the result; IncludeDeleted widens it to soft-deleted instruments. Type stays
+// declared for compatibility only and is refused by Validate.
 type InstrumentFilters struct {
-	// Type narrows by instrument type.
+	// Type was meant to narrow by instrument type.
+	//
+	// Deprecated: Midaz does not apply this filter on the instruments list, so it
+	// adds no narrowing. InstrumentsListOpts.Validate refuses a set value; clear it
+	// and keep Document or the banking details, regulatory and related party
+	// filters, or filter client-side on the returned Type.
 	Type string
 
 	// Document narrows by instrument document.
@@ -442,13 +456,15 @@ type InstrumentFilters struct {
 	IncludeDeleted bool
 
 	// BankingDetailsAccount narrows by banking details account number (sent as
-	// banking_details_account). The server matches the stored value exactly,
-	// case-sensitive; the SDK sends it as written.
+	// banking_details_account). Midaz 4.7.0 and later match the value with or
+	// without surrounding spaces, case-sensitive; earlier servers match the
+	// stored value exactly, case-sensitive. The SDK sends it as written.
 	BankingDetailsAccount string
 
 	// BankingDetailsBranch narrows by banking details branch (sent as
-	// banking_details_branch). The server matches the stored value exactly,
-	// case-sensitive; the SDK sends it as written.
+	// banking_details_branch). Midaz 4.7.0 and later match the value with or
+	// without surrounding spaces, case-sensitive; earlier servers match the
+	// stored value exactly, case-sensitive. The SDK sends it as written.
 	BankingDetailsBranch string
 
 	// BankingDetailsIBAN narrows by banking details IBAN (sent as
@@ -477,12 +493,18 @@ type InstrumentFilters struct {
 	RelatedPartyRole string
 }
 
-// Validate enforces the shared cursor-list preconditions (limit bounds, sort
-// direction) and REJECTS any date filter: the generated ListInstrumentsParams has
-// no start_date/end_date slot, so a date would validate then silently drop,
-// returning the full unfiltered set. It also refuses a Filters.RelatedPartyRole
-// that is not exactly one of the three known roles. The other filters are free
-// text and pass through unchanged.
+// Validate enforces the shared list preconditions (limit bounds, sort
+// direction), rejects a negative Page, and REJECTS any date filter: the
+// generated ListInstrumentsParams has no start_date/end_date slot, so a date
+// would validate then silently drop, returning the full unfiltered set. It
+// also refuses a Filters.RelatedPartyRole
+// that is not exactly one of the three known roles.
+//
+// After those checks it REJECTS a set Filters.Type: the ledger ignores it, so it
+// adds no narrowing and the caller would read the result as narrowed by type
+// when it is not. Inputs that already failed the earlier checks keep
+// returning the same error. The other filters are free text and pass through
+// unchanged.
 func (o InstrumentsListOpts) Validate() error {
 	const operation = "InstrumentsListOpts.Validate"
 
@@ -490,7 +512,32 @@ func (o InstrumentsListOpts) Validate() error {
 		return err
 	}
 
-	return validateRelatedPartyRoleFilter(operation, o.Filters.RelatedPartyRole)
+	if err := validatePageNonNegative(operation, o.Page); err != nil {
+		return err
+	}
+
+	if err := validateRelatedPartyRoleFilter(operation, o.Filters.RelatedPartyRole); err != nil {
+		return err
+	}
+
+	return refuseIgnoredInstrumentTypeFilter(operation, o.Filters.Type)
+}
+
+// refuseIgnoredInstrumentTypeFilter rejects a set Filters.Type, which the
+// instruments list does not apply. Deliberately NOT TrimSpace: a value that is
+// only whitespace is still a value the caller SET, and the ledger would ignore
+// it like any other.
+func refuseIgnoredInstrumentTypeFilter(operation, instrumentType string) error {
+	if instrumentType == "" {
+		return nil
+	}
+
+	return sdkerrors.NewValidationError(operation,
+		"the instruments list does not narrow by Filters.Type; the ledger ignores it, so it adds "+
+			"no narrowing. Clear it and keep the filters the list applies (Filters.Document, the "+
+			"banking details, regulatory and related party filters), or filter client-side on the "+
+			"returned Type",
+		nil)
 }
 
 // validateRelatedPartyRoleFilter refuses a role filter that is not exactly one
@@ -509,14 +556,16 @@ func validateRelatedPartyRoleFilter(operation, role string) error {
 }
 
 // ToQueryParams renders an InstrumentsListOpts into the wire query map.
+// Filters.Type is never rendered: the endpoint does not apply it and Validate
+// refuses a set value.
 //
 // Exported because the entity layer in package entities calls it. Treat as an
 // internal contract; not part of the user-facing API.
 func (o InstrumentsListOpts) ToQueryParams() map[string]string {
 	params := CursorQueryParams(o.CursorListOpts)
 
-	if o.Filters.Type != "" {
-		params["type"] = o.Filters.Type
+	if o.Page > 0 {
+		params[QueryParamPage] = strconv.Itoa(o.Page)
 	}
 
 	if o.Filters.Document != "" {

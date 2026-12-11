@@ -240,6 +240,19 @@ func ValidatePageListOpts(operation string, o PageListOpts) error {
 	return validateDateRange(operation, o.StartDate, o.EndDate)
 }
 
+// validatePageNonNegative rejects a negative page number with the same error
+// ValidatePageListOpts returns. It backs the list options that carry a Page
+// field without embedding PageListOpts (HoldersListOpts, InstrumentsListOpts).
+func validatePageNonNegative(operation string, page int) error {
+	if page < 0 {
+		return errors.NewValidationError(operation,
+			"page must be non-negative",
+			fmt.Errorf("got %d", page))
+	}
+
+	return nil
+}
+
 // PageQueryParams renders the shared pagination/sort/date-range fields
 // of PageListOpts into the wire query parameter map. Per-entity
 // toQueryParams methods call this first, then layer in their own

@@ -166,7 +166,7 @@ func (s *apServer) only(t *testing.T) apRequest {
 func newTestAccountPlansFacade(t *testing.T, srv *httptest.Server) *accountPlansFacade {
 	t.Helper()
 
-	return newAccountPlansFacade(newTestLedgerClient(t, srv))
+	return newAccountPlansFacade(newTestLedgerClient(t, srv), false)
 }
 
 func apCreateRoundingInput() *models.CreateAccountPlanInput {
@@ -1161,6 +1161,80 @@ func apWrites() []apWrite {
 	}
 }
 
+// TestAccountPlansFacade_UpdateExpectedVersion pins the expected version on the
+// wire (Midaz 4.7.0+), its local refusal, the 409/0559 conflict recognised and
+// the update still sent once, without X-Idempotency, with the gate on.
+func TestAccountPlansFacade_UpdateExpectedVersion(t *testing.T) {
+	const apErrVersionConflict = `{"type":"https://errors.lerian.studio/v1/0559","title":"Account Plan Version Conflict","status":409,"detail":"The account plan version changed.","code":"0559","entityType":"AccountPlan"}`
+
+	t.Run("plan-expected-version-enviada", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, apUpdateDescriptionResponse)
+
+		_, err := newTestAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
+			models.NewUpdateAccountPlanInput().WithDescription("x").WithExpectedVersion(3))
+		require.NoError(t, err)
+
+		req := rec.only(t)
+		assert.Equal(t, http.MethodPatch, req.method)
+		assert.Equal(t, apPlanURL, req.path)
+		//nolint:testifylint // byte-exact wire body; JSONEq would ignore key order and spacing.
+		assert.Equal(t, `{"description":"x","expectedVersion":3}`, req.body)
+	})
+
+	t.Run("plan-sem-expected-version", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, apUpdateDescriptionResponse)
+
+		_, err := newTestAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
+			models.NewUpdateAccountPlanInput().WithDescription("x"))
+		require.NoError(t, err)
+		//nolint:testifylint // byte-exact wire body; JSONEq would ignore key order and spacing.
+		assert.Equal(t, apUpdateDescriptionRequest, rec.only(t).body)
+	})
+
+	t.Run("plan-expected-version-zero", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusOK, apUpdateDescriptionResponse)
+
+		plan, err := newTestAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
+			models.NewUpdateAccountPlanInput().WithDescription("x").WithExpectedVersion(0))
+		require.Error(t, err)
+		assert.Nil(t, plan)
+		assert.True(t, sdkerrors.IsValidationError(err))
+		assert.Contains(t, err.Error(), "expectedVersion")
+		assert.Empty(t, rec.all())
+	})
+
+	t.Run("plan-conflito-0559", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusConflict, apErrVersionConflict)
+
+		plan, err := newTestAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
+			models.NewUpdateAccountPlanInput().WithDescription("x").WithExpectedVersion(1))
+		require.Error(t, err)
+		assert.Nil(t, plan)
+		assert.True(t, sdkerrors.IsAccountPlanVersionConflict(err))
+
+		var sdkErr *sdkerrors.Error
+		require.ErrorAs(t, err, &sdkErr)
+		assert.Equal(t, "0559", sdkErr.APICode)
+		assert.Equal(t, http.StatusConflict, sdkErr.StatusCode)
+		assert.Equal(t, sdkerrors.CategoryConflict, sdkErr.Category)
+		assert.Len(t, rec.all(), 1)
+	})
+
+	t.Run("plan-update-sem-retry", func(t *testing.T) {
+		rec, srv := newAPServer(t, http.StatusServiceUnavailable, "")
+
+		_, err := newRetryingAccountPlansFacade(t, srv).Update(context.Background(), apOrgID, apLedgerID, apPlanID,
+			models.NewUpdateAccountPlanInput().WithDescription("x").WithExpectedVersion(2))
+		require.Error(t, err)
+		assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
+
+		req := rec.only(t)
+		assert.Empty(t, req.header.Values("X-Idempotency"))
+		//nolint:testifylint // byte-exact wire body; JSONEq would ignore key order and spacing.
+		assert.Equal(t, `{"description":"x","expectedVersion":2}`, req.body)
+	})
+}
+
 func TestAccountPlansFacade_WritesSendNoIdempotencyKey(t *testing.T) {
 	configs := []struct {
 		name   string
@@ -1200,6 +1274,10 @@ func TestAccountPlansFacade_WritesSendNoIdempotencyKey(t *testing.T) {
 
 	for _, cfg := range configs {
 		for _, write := range apWrites() {
+			if write.name == "Create" {
+				continue // Create sends the key by the create rule: TestAccountPlansFacade_CreateSendsKeyOnce.
+			}
+
 			t.Run(cfg.name+"/"+write.name, func(t *testing.T) {
 				rec, srv := newAPServer(t, write.status, write.body)
 
@@ -1248,7 +1326,7 @@ func TestAccountPlansFacade_WriteRetryIsNotAttempted(t *testing.T) {
 			err := write.call(sdkctx.WithIdempotencyKey(context.Background(), "caller-key-1"), newRetryingAccountPlansFacade(t, srv))
 			require.Error(t, err)
 			assert.Equal(t, http.StatusServiceUnavailable, sdkerrors.GetStatusCode(err))
-			assert.Len(t, rec.all(), 1, "a keyless account plan write is sent exactly once")
+			assert.Len(t, rec.all(), 1, "an account plan write is sent exactly once")
 		})
 	}
 }
@@ -1461,4 +1539,84 @@ func TestAccountPlansFacade_ServerRefusalOfARetroactiveUpdate(t *testing.T) {
 	assert.Equal(t, http.StatusUnprocessableEntity, sdkerrors.GetStatusCode(err))
 	assert.Equal(t, "0553", sdkErr.APICode)
 	assert.JSONEq(t, apUpdateRetroactiveRequest, rec.only(t).body, "the request the server refused, as captured")
+}
+
+// retryingV2Services builds the /v2 services over a ledger client whose retry
+// engine is ENABLED (it retries 500 and 503), with the given idempotency gate.
+func retryingV2Services(t *testing.T, srv *httptest.Server, gate bool) V2Services {
+	t.Helper()
+
+	planes, err := newPlaneClients(planeClientsConfig{
+		ledgerURL: srv.URL,
+		tracerURL: srv.URL + "/v1",
+		auth: authRoundTripperConfig{
+			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
+		},
+		httpClient:   srv.Client(),
+		retryOptions: fastRetryOpts(),
+	})
+	require.NoError(t, err)
+
+	return newV2Services(planes.Ledger, gate)
+}
+
+// keyOnceConfig is one key configuration of a write that sends X-Idempotency by
+// the create rule but is sent once: wantKey is the key expected on the wire,
+// "auto" for a generated one, "" for none.
+type keyOnceConfig struct {
+	name    string
+	ctx     context.Context //nolint:containedctx // table-driven test
+	gate    bool
+	wantKey string
+	wantTTL string
+}
+
+func keyOnceConfigs() []keyOnceConfig {
+	return []keyOnceConfig{
+		{name: "context key", ctx: sdkctx.WithIdempotencyTTL(sdkctx.WithIdempotencyKey(context.Background(), "k2"), 600), wantKey: "k2", wantTTL: "600"},
+		{name: "generated key", ctx: context.Background(), gate: true, wantKey: "auto"},
+		{name: "default without key", ctx: context.Background()},
+		{name: "generated key suppressed", ctx: sdkctx.WithoutAutoIdempotency(context.Background()), gate: true},
+	}
+}
+
+// assertKeyOnce fires call against a server answering status without
+// X-Idempotency-Fenced, over a retrying client, and asserts one request, the
+// key the configuration expects, and the error of that status.
+func assertKeyOnce(t *testing.T, cfg keyOnceConfig, status int, call func(ctx context.Context, v2 V2Services) error) {
+	t.Helper()
+
+	rec, srv := newAPServer(t, status, `{"code":"0046","title":"Server Error","status":`+strconv.Itoa(status)+`}`)
+
+	err := call(cfg.ctx, retryingV2Services(t, srv, cfg.gate))
+	require.Error(t, err)
+	assert.Equal(t, status, sdkerrors.GetStatusCode(err))
+
+	req := rec.only(t)
+
+	switch got := req.header.Get("X-Idempotency"); cfg.wantKey {
+	case "auto":
+		assert.NotEmpty(t, got, "a generated X-Idempotency is expected")
+	default:
+		assert.Equal(t, cfg.wantKey, got)
+	}
+
+	assert.Equal(t, cfg.wantTTL, req.header.Get("X-TTL"))
+}
+
+// TestAccountPlansFacade_CreateSendsKeyOnce covers IK-12 and IK-13 for Create
+// (and the context key): X-Idempotency follows the create rule, and the create
+// is sent once on a 503 or a 500 without fence, since Midaz 4.6 serves the
+// route without honoring the key.
+func TestAccountPlansFacade_CreateSendsKeyOnce(t *testing.T) {
+	for _, cfg := range keyOnceConfigs() {
+		for _, status := range []int{http.StatusServiceUnavailable, http.StatusInternalServerError} {
+			t.Run(cfg.name+"/"+strconv.Itoa(status), func(t *testing.T) {
+				assertKeyOnce(t, cfg, status, func(ctx context.Context, v2 V2Services) error {
+					_, err := v2.AccountPlans.Create(ctx, apOrgID, apLedgerID, apCreateRoundingInput())
+					return err
+				})
+			})
+		}
+	}
 }

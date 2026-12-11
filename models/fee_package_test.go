@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 )
 
 // fieldError reports whether the error carries a FieldErrors entry for the exact
@@ -95,6 +97,77 @@ func TestUpdatePackageInput_Wire(t *testing.T) {
 			t.Fatalf("wire = %s, unset field %s must be omitted", got, bad)
 		}
 	}
+}
+
+// TestUpdatePackageInput_ClearDescription pins the description clear (Midaz
+// 4.7.0+): sent as null, a change on its own, refused beside a description, and
+// a set description, the empty one included, sent as before.
+func TestUpdatePackageInput_ClearDescription(t *testing.T) {
+	wire := []struct {
+		name  string
+		input *UpdatePackageInput
+		want  string
+	}{
+		{"package-limpar-descricao", NewUpdatePackageInput().WithoutDescription(), `{"description":null}`},
+		{"package-limpar-descricao: through the field", &UpdatePackageInput{ClearDescription: true}, `{"description":null}`},
+		{"package-limpar-com-outro-campo", NewUpdatePackageInput().WithoutDescription().WithEnable(false), `{"description":null,"enable":false}`},
+		{"package-descricao-string", NewUpdatePackageInput().WithDescription("nova"), `{"description":"nova"}`},
+		{"package-descricao-vazia", NewUpdatePackageInput().WithDescription(""), `{"description":""}`},
+		{"package-sem-descricao", NewUpdatePackageInput().WithEnable(true), `{"enable":true}`},
+	}
+
+	for _, tt := range wire {
+		t.Run(tt.name, func(t *testing.T) {
+			// Exact bytes: the legacy bodies must stay byte-identical.
+			require.Equal(t, tt.want, marshalFeeInput(t, tt.input))
+		})
+	}
+
+	t.Run("package-so-limpeza-valida", func(t *testing.T) {
+		require.NoError(t, NewUpdatePackageInput().WithoutDescription().Validate())
+	})
+
+	t.Run("package-limpeza-e-descricao", func(t *testing.T) {
+		for _, input := range []*UpdatePackageInput{
+			NewUpdatePackageInput().WithDescription("x").WithoutDescription(),
+			NewUpdatePackageInput().WithoutDescription().WithDescription(""),
+		} {
+			err := input.Validate()
+			require.Error(t, err)
+
+			var fieldErrs *validation.FieldErrors
+			require.ErrorAs(t, err, &fieldErrs)
+			require.Len(t, fieldErrs.Errs(), 1)
+			require.Equal(t, "description", fieldErrs.Errs()[0].Field)
+			require.Contains(t, fieldErrs.Errs()[0].Message, "cannot be set and cleared")
+		}
+	})
+
+	t.Run("package-limpeza-e-descricao: MarshalJSON refuses the conflict", func(t *testing.T) {
+		for _, input := range []*UpdatePackageInput{
+			NewUpdatePackageInput().WithDescription("x").WithoutDescription(),
+			NewUpdatePackageInput().WithoutDescription().WithDescription("x"),
+		} {
+			body, err := json.Marshal(input)
+			require.Error(t, err)
+			require.Nil(t, body)
+
+			var fieldErrs *validation.FieldErrors
+			require.ErrorAs(t, err, &fieldErrs)
+			require.Equal(t, "description", fieldErrs.Errs()[0].Field)
+		}
+	})
+
+	t.Run("package-descricao-vazia: Validate unchanged", func(t *testing.T) {
+		require.NoError(t, NewUpdatePackageInput().WithDescription("").Validate())
+		require.EqualError(t, NewUpdatePackageInput().Validate(), "empty update payload not allowed")
+	})
+
+	t.Run("builder on nil", func(t *testing.T) {
+		var input *UpdatePackageInput
+
+		require.Nil(t, input.WithoutDescription())
+	})
 }
 
 // requireNoLedgerIDOnWire marshals a fee/billing request input and fails if the

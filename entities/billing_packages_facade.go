@@ -21,7 +21,7 @@ import (
 // full CRUD.
 //
 // Billing packages are organization-scoped (no ledger path segment) and PAGE-mode
-// paginated: unlike the cursor facades (holders/transactions/routes) that stop on
+// paginated: unlike the cursor facades (transactions/routes) that stop on
 // an empty NextCursor, ListPages advances Page++ and stops on !HasMore(). The
 // page-mode envelope emits no cursor, so an empty-cursor stop would drop page 2.
 //
@@ -132,7 +132,7 @@ func (f *billingPackagesFacade) Create(ctx context.Context, orgID, ledgerID stri
 	}
 
 	return writeJSON[models.BillingPackage](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateBillingPackageV2WithBody(ctx, orgID, ledgerID, jsonContentType, body, idempotencyEditors(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.ledger.CreateBillingPackageV2WithBody(ctx, orgID, ledgerID, nil, jsonContentType, body, idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }
 

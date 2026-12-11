@@ -7,17 +7,17 @@ go 1.27.0
 require (
 	github.com/LerianStudio/midaz-sdk-golang/v6 v6.0.0
 	github.com/LerianStudio/midaz/v3 v3.8.5
-	github.com/LerianStudio/midaz/v4 v4.6.0
+	github.com/LerianStudio/midaz/v4 v4.7.0-beta.148
 	github.com/google/uuid v1.6.0
 	github.com/stretchr/testify v1.12.1
 )
 
 require (
 	github.com/LerianStudio/lib-commons/v5 v5.10.0 // indirect
-	github.com/LerianStudio/lib-commons/v7 v7.38.4 // indirect
+	github.com/LerianStudio/lib-commons/v7 v7.45.0-beta.2 // indirect
 	github.com/LerianStudio/lib-observability v1.1.0 // indirect
 	github.com/LerianStudio/lib-observability/v3 v3.2.0 // indirect
-	github.com/LerianStudio/lib-observability/v4 v4.10.1 // indirect
+	github.com/LerianStudio/lib-observability/v4 v4.13.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
@@ -68,9 +68,9 @@ require (
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/mock v0.6.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/grpc v1.85.0 // indirect

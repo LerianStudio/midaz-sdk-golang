@@ -9,7 +9,7 @@
 //     non-HTTP work like database calls or RPC clients.
 //   - The HTTP-specific entry points ([DoHTTPRequest], [DoHTTP]),
 //     which understand HTTP semantics — retryable status codes (5xx,
-//     408, 425, 429), Retry-After headers, and the 'safe to retry'
+//     408, 425, 429) and the 'safe to retry'
 //     question for unsafe methods.
 //
 // # Default policy

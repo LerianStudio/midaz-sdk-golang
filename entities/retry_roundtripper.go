@@ -14,6 +14,11 @@ import (
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 )
 
+// idempotencyFencedHeader is set by Midaz 4.7 on a write failure after which the
+// write may have landed. Its presence, with any value, stops the retry of that
+// write (see attempt).
+const idempotencyFencedHeader = "X-Idempotency-Fenced"
+
 // retryRoundTripper is the OUTERMOST transport layer on the two generated plane
 // clients (Ledger + Tracer). The composed chain is:
 //
@@ -27,6 +32,8 @@ import (
 //     key is present or the ledger dedupes the create by body
 //     (ledgerDedupesByBody). Any other keyless write is tried exactly once — a
 //     retried keyless write could be a second balance mutation.
+//   - A write whose 5xx carries X-Idempotency-Fenced (any value) is never
+//     retried, even under a custom policy: the server says it may have landed.
 //   - Every attempt carries the IDENTICAL request headers (idempotency key
 //     included) and an identical, freshly-rewound body, so a retry is a
 //     byte-for-byte replay of the same operation.
@@ -168,8 +175,10 @@ func (rt *retryRoundTripper) resolveOptions(req *http.Request) retry.Options {
 //   - (buffered, retrySignal)            on a retryable status or custom-policy
 //     retry — the body is preserved so an exhausted retry still yields a
 //     decodable response.
-//   - (resp, nil)                        on success or a non-retryable status —
-//     the untouched response, whose body the caller closes.
+//   - (resp, nil)                        on success, a non-retryable status, or
+//     a write 5xx carrying X-Idempotency-Fenced (checked here, not in
+//     resolveOptions, because it needs the response; and before the custom
+//     policy) — the untouched response, whose body the caller closes.
 func (rt *retryRoundTripper) attempt(ctx context.Context, req *http.Request, codes []int) (*http.Response, error) {
 	attemptReq := req.Clone(ctx)
 
@@ -195,6 +204,13 @@ func (rt *retryRoundTripper) attempt(ctx context.Context, req *http.Request, cod
 	// replayed (parity with legacy handleRetryAttemptResponse, which returns nil
 	// for status < 400 before the policy is reached).
 	if resp.StatusCode < http.StatusBadRequest {
+		return resp, nil
+	}
+
+	// Checked before the custom policy, which cannot override it, and before the
+	// status set. The untouched response is final, decoded by the facade as for
+	// any other non-retryable status.
+	if isFencedWrite(req.Method, resp) {
 		return resp, nil
 	}
 
@@ -240,6 +256,14 @@ func (rt *retryRoundTripper) attempt(ctx context.Context, req *http.Request, cod
 	// Non-retryable failure: hand the untouched response back; the caller
 	// (generated client) closes its body.
 	return resp, nil
+}
+
+// isFencedWrite reports whether resp is a write 5xx carrying
+// X-Idempotency-Fenced, whatever its value: the server says the write may have
+// landed and holds its key, so a replay is never sent.
+func isFencedWrite(method string, resp *http.Response) bool {
+	return isUnsafeMethod(method) && resp.StatusCode >= http.StatusInternalServerError &&
+		len(resp.Header.Values(idempotencyFencedHeader)) > 0
 }
 
 // classifyTransportError applies the custom policy to a transport-layer failure

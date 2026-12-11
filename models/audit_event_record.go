@@ -50,7 +50,9 @@ type AuditEventRecord struct {
 	// EventID is the record identity (UUID).
 	EventID string `json:"eventId"`
 
-	// EventType is the audited event kind (e.g. TRANSACTION_VALIDATED, RULE_CREATED).
+	// EventType is the audited event kind (e.g. TRANSACTION_VALIDATED, RULE_CREATED;
+	// Midaz 4.7.0 and later adds BINDING_*, POLICY_CREATED, POLICY_UPDATED,
+	// POLICY_PUBLISHED, POLICY_REVERTED and POLICY_DELETED).
 	EventType string `json:"eventType"`
 
 	// Action is the audited action (VALIDATE, CREATE, UPDATE, ...).
@@ -59,7 +61,8 @@ type AuditEventRecord struct {
 	// Result is the outcome (SUCCESS, FAILED, ALLOW, DENY, REVIEW).
 	Result string `json:"result"`
 
-	// ResourceType is the audited resource kind (transaction, rule, limit, reservation).
+	// ResourceType is the audited resource kind (transaction, rule, limit, reservation;
+	// Midaz 4.7.0 and later adds binding, policy).
 	ResourceType string `json:"resourceType"`
 
 	// ResourceID is the audited resource identity.

@@ -20,7 +20,7 @@ import (
 // models.FeePackage + *errors.Error + the List/Pages/All trinaldo + full CRUD.
 //
 // Fee packages are organization-scoped (no ledger path segment) and PAGE-mode
-// paginated: unlike the cursor facades (holders/transactions/routes) that stop on
+// paginated: unlike the cursor facades (transactions/routes) that stop on
 // an empty NextCursor, Pages advances Page++ and stops on the first short page.
 // The page-mode envelope emits no cursor, so an empty-cursor stop would drop page 2.
 //
@@ -122,7 +122,7 @@ func (f *feePackagesFacade) Create(ctx context.Context, orgID, ledgerID string, 
 	}
 
 	return writeJSON[models.FeePackage](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreatePackageV2WithBody(ctx, orgID, ledgerID, jsonContentType, body, idempotencyEditors(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.ledger.CreatePackageV2WithBody(ctx, orgID, ledgerID, nil, jsonContentType, body, idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }
 

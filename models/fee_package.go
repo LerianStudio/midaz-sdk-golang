@@ -327,6 +327,13 @@ type UpdatePackageInput struct {
 	// Rounding replaces the stored rounding whole. An update cannot remove a
 	// stored rounding. Requires Midaz 4.6.0 or later.
 	Rounding *FeeRounding `json:"-"`
+
+	// ClearDescription clears the stored description: the update sends
+	// "description": null (Midaz 4.7.0 and later). It counts as a change, and
+	// Validate refuses it together with Description. Use WithoutDescription to
+	// set it. An empty Description is not a clear: it is still sent as "", which
+	// the server refuses on its own with 400 0183.
+	ClearDescription bool `json:"-"`
 }
 
 // NewUpdatePackageInput builds an empty fee-package update payload.
@@ -446,6 +453,18 @@ func (input *UpdatePackageInput) WithRounding(rounding FeeRounding) *UpdatePacka
 	return input
 }
 
+// WithoutDescription clears the stored description; it is sent as null
+// (Midaz 4.7.0 and later). It cannot be combined with WithDescription.
+func (input *UpdatePackageInput) WithoutDescription() *UpdatePackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.ClearDescription = true
+
+	return input
+}
+
 func (input *UpdatePackageInput) hasChanges() bool {
 	if input == nil {
 		return false
@@ -460,11 +479,13 @@ func (input *UpdatePackageInput) hasChanges() bool {
 		input.WaivedAccounts != nil ||
 		input.Fee != nil ||
 		input.Enable != nil ||
-		input.Rounding != nil
+		input.Rounding != nil ||
+		input.ClearDescription
 }
 
 // Validate rejects an empty PATCH, since an empty update payload is a no-op
-// round trip, and, when set, checks the rounding scale and mode.
+// round trip, a description both set and cleared (Description with
+// ClearDescription), and, when set, checks the rounding scale and mode.
 func (input *UpdatePackageInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -476,6 +497,8 @@ func (input *UpdatePackageInput) Validate() error {
 
 	var errs validation.FieldErrors
 
+	input.appendDescriptionConflict(&errs)
+
 	if input.Rounding != nil {
 		validateFeeRounding(&errs, *input.Rounding)
 	}
@@ -483,10 +506,28 @@ func (input *UpdatePackageInput) Validate() error {
 	return errs.OrNil()
 }
 
-// MarshalJSON emits only the fields that were set, under their server wire names.
+// appendDescriptionConflict records a description both set (Description) and
+// cleared (ClearDescription), which no single request can express.
+func (input *UpdatePackageInput) appendDescriptionConflict(errs *validation.FieldErrors) {
+	if input.ClearDescription && input.Description != nil {
+		errs.Append("description", "cannot be set and cleared in the same request")
+	}
+}
+
+// MarshalJSON emits only the fields that were set, under their server wire
+// names. ClearDescription emits "description": null. A description both set
+// and cleared is refused with the same field error Validate returns.
 func (input *UpdatePackageInput) MarshalJSON() ([]byte, error) {
 	if input == nil {
 		return []byte("null"), nil
+	}
+
+	var conflict validation.FieldErrors
+
+	input.appendDescriptionConflict(&conflict)
+
+	if err := conflict.OrNil(); err != nil {
+		return nil, err
 	}
 
 	payload := map[string]any{}
@@ -497,6 +538,10 @@ func (input *UpdatePackageInput) MarshalJSON() ([]byte, error) {
 
 	if input.Description != nil {
 		payload["description"] = input.Description
+	}
+
+	if input.ClearDescription {
+		payload["description"] = nil
 	}
 
 	if input.SegmentID != nil {

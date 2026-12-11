@@ -443,12 +443,13 @@ func TestCursorQueryParams_EmitsOnlyServerSupportedKeys(t *testing.T) {
 	assert.False(t, hasOffset, "cursor opts must not emit offset= on the wire")
 }
 
-// TestPageListOpts_TypedShape_AllPageBased covers H26: every typed
-// page-based ListOpts must construct cleanly, validate cleanly when
-// Limit is at the cap, and reject Limit=MaxLimit+1. This is parametrized
-// across all 11 page-based opts so a regression in any of them surfaces
-// here. It also doubles as the H29 limit-clamping coverage for the 10
-// page-based entities not previously tested for over-limit behavior.
+// TestPageListOpts_TypedShape_AllPageBased covers H26 for the limit bounds
+// shared by the typed ListOpts that embed PageListOpts: each must construct
+// cleanly, validate cleanly when Limit is at the cap, and reject
+// Limit=MaxLimit+1, so a regression in any of them surfaces here.
+// AccountTypesListOpts embeds PageListOpts too, although the server pages
+// account types by cursor. It also doubles as the H29 limit-clamping coverage
+// for the entities not previously tested for over-limit behavior.
 //
 // The contract under test is: validators ERROR on Limit > MaxLimit (no
 // silent clamp). If this changes to clamp-and-continue, this test will
@@ -514,10 +515,12 @@ func TestPageListOpts_TypedShape_AllPageBased(t *testing.T) {
 }
 
 // TestCursorListOpts_TypedShape_AllCursorBased mirrors
-// TestPageListOpts_TypedShape_AllPageBased for the 5 cursor-based opts.
-// AssetRatesListOpts is already covered by an existing test in this
-// file; including it here ensures the shape-consistency regression
-// stays intact.
+// TestPageListOpts_TypedShape_AllPageBased for the limit bounds shared by the
+// opts that embed CursorListOpts. HoldersListOpts and InstrumentsListOpts embed
+// it too, although the server paginates holders and instruments by page number;
+// with Page unset they emit no page param. AssetRatesListOpts is already covered
+// by an existing test in this file; including it here ensures the
+// shape-consistency regression stays intact.
 func TestCursorListOpts_TypedShape_AllCursorBased(t *testing.T) {
 	type validator interface {
 		Validate() error
@@ -575,12 +578,203 @@ func TestCursorListOpts_TypedShape_AllCursorBased(t *testing.T) {
 	}
 }
 
-// TestHoldersInstrumentsListOpts_RejectDates proves the two CRM cursor endpoints
-// use the NoDates validator: their generated params (ListHoldersParams,
+// TestHoldersListOpts_RefusesIgnoredFilters proves Validate refuses the two
+// HoldersFilters fields the ledger does not apply (Name, Status) with ONE
+// validation error naming every set field and pointing to the filters that do
+// narrow, and that ToQueryParams never renders them. Whitespace counts as set:
+// the ledger would ignore it like any other value.
+func TestHoldersListOpts_RefusesIgnoredFilters(t *testing.T) {
+	tests := []struct {
+		name      string
+		filters   HoldersFilters
+		wantNamed []string
+		notNamed  []string
+	}{
+		// holders-name-recusado
+		{"name", HoldersFilters{Name: "Ana"}, []string{"Filters.Name"}, []string{"Filters.Status"}},
+		// holders-status-recusado
+		{"status", HoldersFilters{Status: "ACTIVE"}, []string{"Filters.Status"}, []string{"Filters.Name"}},
+		// holders-name-status-erro-unico
+		{"name and status", HoldersFilters{Name: "Ana", Status: "ACTIVE"}, []string{"Filters.Name", "Filters.Status"}, nil},
+		// espaco-em-branco-recusado
+		{"whitespace-only name", HoldersFilters{Name: "   "}, []string{"Filters.Name"}, []string{"Filters.Status"}},
+		{"whitespace-only status", HoldersFilters{Status: "\t\n"}, []string{"Filters.Status"}, []string{"Filters.Name"}},
+		// Valid filters set alongside do not hide the refusal.
+		{"name with valid filters", HoldersFilters{Name: "Ana", Document: "123", ExternalID: "ext-1", IncludeDeleted: true}, []string{"Filters.Name"}, []string{"Filters.Status"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := HoldersListOpts{Filters: tt.filters}
+
+			err := opts.Validate()
+			require.Error(t, err, "a filter the ledger ignores must be refused, not sent")
+
+			// erro-classificavel-validacao
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+
+			msg := err.Error()
+			for _, field := range tt.wantNamed {
+				assert.Contains(t, msg, field, "the refusal must name every set field")
+			}
+
+			for _, field := range tt.notNamed {
+				assert.NotContains(t, msg, field, "the refusal must not name a field the caller left empty")
+			}
+
+			// holders-name-status-erro-unico: one error, fields in declaration order.
+			if len(tt.wantNamed) == 2 {
+				assert.Less(t, strings.Index(msg, tt.wantNamed[0]), strings.Index(msg, tt.wantNamed[1]),
+					"fields must be named in declaration order")
+			}
+
+			// holders-erro-aponta-alternativas
+			assert.Contains(t, msg, "Filters.Document")
+			assert.Contains(t, msg, "Filters.ExternalID")
+
+			params := opts.ToQueryParams()
+			assert.NotContains(t, params, "name", "ToQueryParams must not render a filter the ledger ignores")
+			assert.NotContains(t, params, "status", "ToQueryParams must not render a filter the ledger ignores")
+		})
+	}
+}
+
+// TestHoldersListOpts_ExistingValidationRunsFirst proves the refusal of
+// Name/Status runs AFTER the pre-existing cursor checks, so an input that
+// already failed keeps returning the same error (validacoes-existentes-preservadas).
+func TestHoldersListOpts_ExistingValidationRunsFirst(t *testing.T) {
+	tests := []struct {
+		name string
+		opts HoldersListOpts
+		want string
+	}{
+		{
+			name: "date with name",
+			opts: HoldersListOpts{CursorListOpts: CursorListOpts{StartDate: "2026-01-01"}, Filters: HoldersFilters{Name: "Ana"}},
+			want: "date filtering is not supported",
+		},
+		{
+			name: "limit over max with name and status",
+			opts: HoldersListOpts{CursorListOpts: CursorListOpts{Limit: MaxLimit + 1}, Filters: HoldersFilters{Name: "Ana", Status: "ACTIVE"}},
+			want: "limit exceeds maximum",
+		},
+		{
+			name: "negative page with name",
+			opts: HoldersListOpts{Page: -1, Filters: HoldersFilters{Name: "Ana"}},
+			want: "page must be non-negative",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			withoutIgnored := tt.opts
+			withoutIgnored.Filters = HoldersFilters{}
+			baseline := withoutIgnored.Validate()
+			require.Error(t, baseline)
+
+			err := tt.opts.Validate()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.want)
+			assert.Equal(t, baseline.Error(), err.Error(), "the pre-existing error must win over the refusal")
+			assert.NotContains(t, err.Error(), "Filters.Name")
+		})
+	}
+}
+
+// TestInstrumentsListOpts_RefusesTypeFilter proves Validate refuses
+// Filters.Type, which the ledger does not apply, with a validation error that
+// names it and points to the filters that do narrow, and that ToQueryParams
+// never renders it. Whitespace counts as set.
+func TestInstrumentsListOpts_RefusesTypeFilter(t *testing.T) {
+	tests := []struct {
+		name    string
+		filters InstrumentFilters
+	}{
+		// instr-type-recusado
+		{"type", InstrumentFilters{Type: "CHECKING"}},
+		// espaco-em-branco-recusado
+		{"whitespace-only type", InstrumentFilters{Type: "   "}},
+		// Valid filters set alongside do not hide the refusal.
+		{"type with valid filters", InstrumentFilters{
+			Type: "CHECKING", Document: "DOC-1", IncludeDeleted: true,
+			BankingDetailsAccount: "111111", RelatedPartyRole: RelatedPartyRolePrimaryHolder,
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := InstrumentsListOpts{Filters: tt.filters}
+
+			err := opts.Validate()
+			require.Error(t, err, "a filter the ledger ignores must be refused, not sent")
+
+			// erro-classificavel-validacao
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+
+			msg := err.Error()
+			assert.Contains(t, msg, "Filters.Type", "the refusal must name the field")
+
+			// instr-erro-aponta-alternativas
+			assert.Contains(t, msg, "Filters.Document")
+
+			assert.NotContains(t, opts.ToQueryParams(), "type", "ToQueryParams must not render a filter the ledger ignores")
+		})
+	}
+}
+
+// TestInstrumentsListOpts_ExistingValidationRunsFirst proves the refusal of
+// Type runs AFTER the pre-existing cursor/date and role checks, so an input
+// that already failed keeps returning the same error
+// (validacoes-existentes-preservadas).
+func TestInstrumentsListOpts_ExistingValidationRunsFirst(t *testing.T) {
+	tests := []struct {
+		name string
+		opts InstrumentsListOpts
+		want string
+	}{
+		{
+			name: "date with type",
+			opts: InstrumentsListOpts{CursorListOpts: CursorListOpts{StartDate: "2026-01-01"}, Filters: InstrumentFilters{Type: "CHECKING"}},
+			want: "date filtering is not supported",
+		},
+		{
+			name: "limit over max with type",
+			opts: InstrumentsListOpts{CursorListOpts: CursorListOpts{Limit: MaxLimit + 1}, Filters: InstrumentFilters{Type: "CHECKING"}},
+			want: "limit exceeds maximum",
+		},
+		{
+			name: "negative page with type",
+			opts: InstrumentsListOpts{Page: -1, Filters: InstrumentFilters{Type: "CHECKING"}},
+			want: "page must be non-negative",
+		},
+		{
+			name: "invalid role with type",
+			opts: InstrumentsListOpts{Filters: InstrumentFilters{RelatedPartyRole: "BOGUS", Type: "CHECKING"}},
+			want: "Filters.RelatedPartyRole",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			withoutType := tt.opts
+			withoutType.Filters.Type = ""
+			baseline := withoutType.Validate()
+			require.Error(t, baseline)
+
+			err := tt.opts.Validate()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.want)
+			assert.Equal(t, baseline.Error(), err.Error(), "the pre-existing error must win over the refusal")
+			assert.NotContains(t, err.Error(), "Filters.Type")
+		})
+	}
+}
+
+// TestHoldersInstrumentsListOpts_RejectDates proves the two page-numbered CRM
+// endpoints use the NoDates validator: their generated params (ListHoldersParams,
 // ListInstrumentsParams) have no start_date/end_date slot, so a date filter must
 // fail loud rather than validate-then-silently-drop and return the full
-// unfiltered set. Cursor pagination is honored (proven by the wire tests); dates
-// are not.
+// unfiltered set. Page is honored (proven by the wire tests); dates are not.
 func TestHoldersInstrumentsListOpts_RejectDates(t *testing.T) {
 	tests := []struct {
 		name string
@@ -598,6 +792,116 @@ func TestHoldersInstrumentsListOpts_RejectDates(t *testing.T) {
 			assert.Contains(t, err.Error(), "date filtering is not supported")
 		})
 	}
+}
+
+// TestHoldersInstrumentsListOpts_Page pins the Page field the two CRM listings
+// gained: the server paginates both by page number. A negative Page is refused
+// by Validate with the same validation error ValidatePageListOpts returns
+// (page-negativo-recusado-antes-do-envio); zero and positive pages pass.
+func TestHoldersInstrumentsListOpts_Page(t *testing.T) {
+	tests := []struct {
+		name    string
+		opts    interface{ Validate() error }
+		wantErr bool
+	}{
+		{"HoldersListOpts Page -1 is rejected", HoldersListOpts{Page: -1}, true},
+		{"HoldersListOpts Page 0 is valid", HoldersListOpts{Page: 0}, false},
+		{"HoldersListOpts Page 2 is valid", HoldersListOpts{CursorListOpts: CursorListOpts{Limit: 2}, Page: 2}, false},
+		{"InstrumentsListOpts Page -1 is rejected", InstrumentsListOpts{Page: -1}, true},
+		{"InstrumentsListOpts Page 0 is valid", InstrumentsListOpts{Page: 0}, false},
+		{"InstrumentsListOpts Page 2 is valid", InstrumentsListOpts{CursorListOpts: CursorListOpts{Limit: 2}, Page: 2}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.opts.Validate()
+			if !tt.wantErr {
+				require.NoError(t, err)
+				return
+			}
+
+			require.Error(t, err)
+			assert.True(t, sdkerrors.IsValidationError(err), "want a validation error, got %v", err)
+			assert.Contains(t, err.Error(), "page must be non-negative")
+		})
+	}
+}
+
+// TestHoldersInstrumentsListOpts_ToQueryParamsPage proves ToQueryParams emits
+// page only when Page > 0, and that with Page unset the map is exactly the one
+// rendered before the field existed (cursor included). The deprecated
+// Name/Status (holders) and Type (instruments) are left unset: Validate refuses
+// them and ToQueryParams never renders them.
+func TestHoldersInstrumentsListOpts_ToQueryParamsPage(t *testing.T) {
+	base := CursorListOpts{Limit: 2, Cursor: "c-1", SortDirection: SortAscending}
+
+	t.Run("HoldersListOpts", func(t *testing.T) {
+		filters := HoldersFilters{Document: "123", ExternalID: "ext-1", IncludeDeleted: true}
+		unchanged := map[string]string{
+			"limit": "2", "cursor": "c-1", "sort_order": "asc",
+			"document": "123", "external_id": "ext-1", "include_deleted": "true",
+		}
+
+		assert.Equal(t, unchanged, HoldersListOpts{CursorListOpts: base, Filters: filters}.ToQueryParams(),
+			"Page unset must render the pre-existing map")
+
+		withPage := map[string]string{"page": "2"}
+		for k, v := range unchanged {
+			withPage[k] = v
+		}
+
+		assert.Equal(t, withPage, HoldersListOpts{CursorListOpts: base, Page: 2, Filters: filters}.ToQueryParams())
+	})
+
+	t.Run("InstrumentsListOpts", func(t *testing.T) {
+		filters := InstrumentFilters{Document: "DOC-1", IncludeDeleted: true}
+		unchanged := map[string]string{
+			"limit": "2", "cursor": "c-1", "sort_order": "asc",
+			"document": "DOC-1", "include_deleted": "true",
+		}
+
+		assert.Equal(t, unchanged, InstrumentsListOpts{CursorListOpts: base, Filters: filters}.ToQueryParams(),
+			"Page unset must render the pre-existing map")
+
+		withPage := map[string]string{"page": "2"}
+		for k, v := range unchanged {
+			withPage[k] = v
+		}
+
+		assert.Equal(t, withPage, InstrumentsListOpts{CursorListOpts: base, Page: 2, Filters: filters}.ToQueryParams())
+	})
+}
+
+// TestAccountTypesListOpts_Cursor pins the Cursor field account types gained:
+// the server paginates the route by cursor. Validate accepts any cursor (it is
+// an opaque server token), ToQueryParams emits it only when set, and with
+// Cursor unset the map is exactly the one rendered before the field existed
+// (page included, as before).
+func TestAccountTypesListOpts_Cursor(t *testing.T) {
+	base := PageListOpts{Limit: 2, Page: 2, SortDirection: SortAscending}
+	filters := AccountTypesFilters{Name: "Deposit", KeyValue: "deposit", IncludeDeleted: true}
+	unchanged := map[string]string{
+		"limit": "2", "page": "2", "sort_order": "asc",
+		"name": "Deposit", "key_value": "deposit", "include_deleted": "true",
+	}
+
+	t.Run("Validate accepts a cursor", func(t *testing.T) {
+		require.NoError(t, AccountTypesListOpts{PageListOpts: base, Cursor: "eyJpZCI6IngifQ=="}.Validate())
+		require.NoError(t, AccountTypesListOpts{Cursor: ""}.Validate())
+	})
+
+	t.Run("Cursor unset renders the pre-existing map", func(t *testing.T) {
+		assert.Equal(t, unchanged, AccountTypesListOpts{PageListOpts: base, Filters: filters}.ToQueryParams())
+	})
+
+	t.Run("Cursor set adds cursor", func(t *testing.T) {
+		want := map[string]string{"cursor": "c-1"}
+		for k, v := range unchanged {
+			want[k] = v
+		}
+
+		assert.Equal(t, want, AccountTypesListOpts{PageListOpts: base, Cursor: "c-1", Filters: filters}.ToQueryParams())
+	})
 }
 
 // TestTypedListOpts_ToQueryParams_FilterEncoding pins the wire encoding
@@ -646,20 +950,18 @@ func TestTypedListOpts_ToQueryParams_FilterEncoding(t *testing.T) {
 	t.Run("HoldersListOpts filters", func(t *testing.T) {
 		opts := HoldersListOpts{
 			Filters: HoldersFilters{
-				Name:           "Alice",
 				Document:       "123456789",
-				Status:         "ACTIVE",
 				ExternalID:     "ext-1",
 				IncludeDeleted: true,
 			},
 		}
 		require.NoError(t, opts.Validate())
 		params := opts.ToQueryParams()
-		assert.Equal(t, "Alice", params["name"])
 		assert.Equal(t, "123456789", params["document"])
-		assert.Equal(t, "ACTIVE", params["status"])
 		assert.Equal(t, "ext-1", params["external_id"])
 		assert.Equal(t, "true", params["include_deleted"])
+		assert.NotContains(t, params, "name")
+		assert.NotContains(t, params, "status")
 	})
 
 	t.Run("LedgersListOpts filters", func(t *testing.T) {

@@ -181,9 +181,15 @@ transaction metrics of a window and the daily volume series; see
 `FeePackages`, `FeeEstimates`, `BillingCalculations`. The billing family is also
 **ledger-scoped** on `/v2` (it moved from organization scope), so its methods
 take a ledger ID. `AccountPlans` (per-account fee plans, Midaz 4.4.0+) is
-`c.V2` only as well: it was never served on `/v1`. Its writes send no
-`X-Idempotency` and are not retried — see
+`c.V2` only as well: it was never served on `/v1`. Its `Create` sends
+`X-Idempotency` by the create rule, the other writes send none, and none is
+retried automatically — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#accountplans).
+On Midaz 4.7.0 and later, `models.UpdateAccountPlanInput.ExpectedVersion`
+(`WithExpectedVersion`) applies an update only while the plan is still at that
+version. A stale version, or another version of the plan created concurrently,
+answers 409 `0559` (`errors.IsAccountPlanVersionConflict`) and writes nothing:
+re-read the plan before retrying.
 `FeeCharges`, `BillingCharges` and `FeeDebts` (service fee charges of an
 account, maintenance billing charges, fee debts; the SDK follows the Midaz
 4.6.0 contract) are `c.V2` only too. `FeeCharges.Charge` always sends
@@ -193,9 +199,20 @@ the two cancels never send one and are not retried by the retry layer — see
 On the dual-served `c.V2.Accounts`, `Close` (closing an account; the closing
 instant is read back as `ClosedAt` through `Get`) and `CreateBlockExceptions`
 (single-use exceptions that authorize one debit from a blocked account) are
-`c.V2` only, following the Midaz 4.6.0 contract. Like the two cancels, they
-send no `X-Idempotency` and are not retried by the retry layer — see
+`c.V2` only, following the Midaz 4.6.0 contract. `Close` sends no
+`X-Idempotency`, `CreateBlockExceptions` sends one by the create rule, and
+neither is retried by the retry layer — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#accounts).
+Midaz 4.7.0 and later add `Accounts.ListByIDs` (1 to 100 accounts by id, on
+both surfaces), the ledger setting `Tracer.Flow` and the `c.V2`-only
+`Holders.ListByIDs` (1 to 100 holders by id in one response; a separate method,
+not a filter of `HoldersListOpts`),
+`Transactions.GetReversal` (whether a transaction has been reverted),
+`Transactions.RevertWithInput` (a revert that sets the description of the
+reverse transaction and an account-block exception, `models.RevertTransactionV2Input`)
+and its shortcut `Transactions.RevertWithDescription` (description only). A
+revert sends `X-Idempotency` only from `sdkctx.WithIdempotencyKey` and is not
+retried without it, so set a key when the revert carries an exception.
 `OrganizationOperationRoutes` and `OrganizationTransactionRoutes` (Midaz 4.1.0+)
 are `c.V2` only: the route CRUD scoped to an organization, with no ledger in the
 path. A route created there comes back with a zero `LedgerID`, and both also
@@ -239,6 +256,9 @@ contract a `/v2` transaction also carries the fees the ledger evaluated for it,
 in `Fees`; `c.V2.Transactions.GetFees` reads only that list, and
 `sdkctx.WithoutTransactionFees(ctx)` reads a transaction without it — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#the-fee-list-of-a-v2-transaction).
+The transactions of a batch or cross-ledger group answer also carry their
+logical `Order` (on a batch, the order each item declared, not its array
+index), and every member of a cross-ledger group carries its `GroupID`.
 `c.V2.Accounts` also does not re-expose the account-scoped balance and
 operation reads: `/v1` spells each on two accessors, `/v2` spells each once, on
 `c.V2.Balances` and `c.V2.Operations`.
@@ -248,8 +268,10 @@ base URL is bare, and a `/v1` or `/v2` suffix on it is rejected at construction.
 
 Tracer-plane services are **not** version-grouped — the Tracer serves one
 surface and carries its version in the base URL — so they stay flat on the
-client: `c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`,
-`c.AuditEvents`, `c.TracerDashboards`.
+client: `c.Rules`, `c.Limits`, `c.Bindings`, `c.Validations`, `c.Reservations`,
+`c.AuditEvents`, `c.TracerDashboards`, `c.Policies`.
+Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
+`Publish` and `ListVersions` on `c.Rules` and `c.Limits`.
 
 `c.Reservations` is **deprecated**: the Tracer stopped serving its routes in
 4.2.0, so against a Tracer from 4.2.0 on every call returns the server's 404.
@@ -257,7 +279,10 @@ It is kept unchanged for older Tracers and is planned for removal in the 7.0
 major. To read the holds a validation placed, use
 `c.Validations.ListReservations(ctx, validationID)` (Tracer 4.6.0+). See the
 [mapping](docs/mapping/external_apis.md) for the Tracer 4.6.0 read fields and
-the `scheme` and `transaction_id` list filters.
+the `scheme` and `transaction_id` list filters. With Midaz 4.7.0 and later,
+`c.Validations.Evaluate` takes `Checks` and `LedgerID`,
+`c.Validations.EvaluateProjection` sends the full projection body, and
+`Validations.EvaluateRulesOnly` is deprecated in favor of `Checks` `[rules]`.
 
 ### Settlement waits
 
@@ -295,6 +320,11 @@ afterward), and each `models.BillingCalculationResult` returns its package's
 `Timezone`. The `FeePackages` and `BillingPackages` listings send
 `SortDirection` as `sort_order`. A caller that sets none of these sends the same
 bodies and queries as before.
+
+On Midaz 4.7.0 and later, `UpdatePackageInput.WithoutDescription()` (field
+`ClearDescription`) clears a fee package description by sending
+`"description": null`. It cannot be combined with `WithDescription`, and
+`WithDescription("")` still sends the empty string, as before.
 
 ### Server version and fee mode
 
@@ -399,7 +429,10 @@ for instrument, err := range c.V2.Instruments.ListAll(ctx, orgID, holderID, opts
   `regulatory_fields_participant_document` and `related_party_document`, as
   written. The server matches each one exactly against the stored value
   (case-sensitive, no CPF/CNPJ formatting stripped), so the SDK does not
-  validate or reformat them.
+  validate or reformat them. Midaz 4.7.0 and later match
+  `BankingDetailsAccount` and `BankingDetailsBranch` with or without
+  surrounding spaces; earlier servers, and `BankingDetailsIBAN` on every
+  version, match the stored value exactly.
 - `RelatedPartyRole` is sent as `related_party_role` and MUST be exactly one of
   `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`),
   `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or
@@ -409,6 +442,21 @@ for instrument, err := range c.V2.Instruments.ListAll(ctx, orgID, holderID, opts
   them before the request with a validation error (`errors.IsValidationError`).
 - An unset filter is not sent; all set filters travel together and on every
   page of `ListAll` / `ListPages`.
+- `Type` is not a filter: the ledger does not apply it, so it adds no
+  narrowing, and the SDK refuses a set `Filters.Type` before the request with a
+  validation error (`errors.IsValidationError`). Clear it and keep `Document` or
+  the six filters above, or filter client-side on the returned `Type`.
+
+The holders list of an organization (`c.V2.Holders`) narrows by two fields on
+`models.HoldersFilters`:
+
+- `Document` and `ExternalID` are sent as `document` and `external_id`;
+  `IncludeDeleted` adds soft-deleted holders.
+- Name and status are not filters: the ledger ignores both, so they add no
+  narrowing, and the SDK refuses a set `Filters.Name` or `Filters.Status`
+  before the request with a validation error (`errors.IsValidationError`), on
+  `All` and `Pages` too. Clear only those two and keep `Document` and
+  `ExternalID`.
 
 ### Idempotency
 
@@ -487,6 +535,36 @@ if errors.As(err, &sdkErr) {
 `Category`. Use it instead of re-implementing a category switch in
 consumer code.
 
+When a Ledger or Tracer facade returns the 401 after a Bearer refresh was
+refused, inspect the operation and the exchange separately. For example,
+Payments can distinguish a missing account from a 404 on the token endpoint:
+
+```go
+// err is the error returned by the facade. errors is the standard library package.
+if status, ok := sdkerrors.ActualHTTPStatus(err); ok {
+    log.Printf("account request: HTTP %d", status)
+}
+if cause, ok := sdkerrors.TokenRefreshCause(err); ok {
+    var tokenErr *auth.AccessManagerTokenRequestError // pkg/auth
+    if errors.As(cause, &tokenErr) {
+        if status := tokenErr.StatusCode(); status != 0 {
+            log.Printf("Access Manager token response: HTTP %d", status)
+        } else {
+            log.Print("Access Manager token request failed before any HTTP response")
+        }
+    }
+} else if sdkerrors.IsNotFoundError(err) {
+    log.Print("account not found")
+}
+```
+
+A 401 from the resource can accompany a 401, 403, or 404 from Access Manager, a definitive refusal. A 200 from Access Manager
+can also carry an invalid token document. A local credential-source failure is
+recognizable with `errors.Is(cause, sourceErr)`. A 429, a 503 or a token request
+with no HTTP response surfaces as the token error itself
+(`auth.IsAccessManagerTokenFetchError(err)` is true and `TokenRefreshCause` is
+false); see [`docs/errors.md`](docs/errors.md).
+
 `sdkerrors.IsPartnerRefusal(err)` and `sdkerrors.GetPartnerRefusalReason(err)`
 tell you the Ledger refused the partner a call was relayed for (`AUT-1016` to
 `AUT-1019`), and why. See [`docs/errors.md`](docs/errors.md#domain-specific-error-predicates).
@@ -520,6 +598,11 @@ instrument create (the SDK derives a key for `/v1` annotation, block and unblock
 dedupes the rest by body when no key is sent). Any
 other keyless unsafe request is sent once. The SDK generates a key only with
 `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true`.
+
+A write whose 5xx carries `X-Idempotency-Fenced` (any value, including
+`false`) is not retried further: the server says the write may have landed, so
+the caller gets that 5xx, even with `WithCustomRetryPolicy`.
+Reads ignore the header.
 
 ```go
 import "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"

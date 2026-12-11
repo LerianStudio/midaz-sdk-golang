@@ -121,7 +121,7 @@ func (f *organizationsFacade) Create(ctx context.Context, input *models.CreateOr
 	}
 
 	return writeJSON[models.Organization](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateOrganizationWithBody(ctx, jsonContentType, body,
+		return readRawResponse(f.ledger.CreateOrganizationWithBody(ctx, nil, jsonContentType, body,
 			idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }
@@ -409,7 +409,7 @@ func decodeOne[T any](operation string, status int, body []byte, httpResp *http.
 	// must read as success, not a spurious error — the same 2xx tolerance the
 	// money path gets from readRawResponse.
 	if !isSuccess(status) {
-		return nil, errors.DecodeProblemJSON(status, body, requestIDOf(httpResp))
+		return nil, decodeFacadeProblem(status, body, httpResp)
 	}
 
 	if isEmptyBody(body) {

@@ -51,7 +51,8 @@ func TestValidationContracts(t *testing.T) {
 		// it, but "liability" is.
 		require.NoError(t, ValidateAccountType("liability"))
 		require.Error(t, ValidateAccountType("custom_liability"))
-		require.Error(t, ValidateAccountType("external"))
+		require.NoError(t, ValidateAccountType("external"))
+		require.Nil(t, EnhancedValidateAccountType("external"))
 	})
 
 	t.Run("metadata allows Midaz numeric and key limits", func(t *testing.T) {

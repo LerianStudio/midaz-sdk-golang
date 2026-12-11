@@ -91,7 +91,7 @@ func (f *organizationOperationRoutesV2Facade) Create(ctx context.Context, orgID 
 	}
 
 	return writeJSON[models.OperationRoute](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateOrganizationOperationRouteV2WithBody(ctx, orgID, jsonContentType, body,
+		return readRawResponse(f.ledger.CreateOrganizationOperationRouteV2WithBody(ctx, orgID, nil, jsonContentType, body,
 			idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }

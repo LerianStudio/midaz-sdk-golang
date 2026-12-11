@@ -138,14 +138,25 @@ func TestCreateAccountInputValidate(t *testing.T) {
 			errContains: "account type is required",
 		},
 		{
-			name: "reserved account type",
+			name: "external type with its own alias",
 			input: &CreateAccountInput{
-				Name:      "Test Account",
-				AssetCode: "USD",
+				Name:      "Conta PI",
+				AssetCode: "BRL",
+				Type:      "external",
+				Alias:     stringPtr("@pi_12345678"),
+			},
+			expectError: false,
+		},
+		{
+			// The server requires an alias for an external account; the SDK leaves
+			// that rule to the server instead of copying it.
+			name: "external type without alias is left to the server",
+			input: &CreateAccountInput{
+				Name:      "Conta PI",
+				AssetCode: "BRL",
 				Type:      "external",
 			},
-			expectError: true,
-			errContains: "type cannot be external",
+			expectError: false,
 		},
 		{
 			name: "valid alias",

@@ -10,6 +10,7 @@ import (
 	"iter"
 	"net/http"
 
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/errordiagnostics"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 )
@@ -41,6 +42,17 @@ import (
 // endpoints; these helpers do the same for the delete, single-object, list and
 // bare-array shapes, which is every remaining response shape the ledger serves.
 
+// decodeFacadeProblem attaches the refresh cause from the final wire response.
+// The problem decoder still chooses the operation's status and classification.
+func decodeFacadeProblem(status int, body []byte, resp *http.Response) error {
+	err := errors.DecodeProblemJSON(status, body, requestIDOf(resp))
+	if cause := refreshCauseFromResponse(resp); cause != nil {
+		errordiagnostics.SetTokenRefreshCause(err, cause)
+	}
+
+	return err
+}
+
 // deleteResource maps a DELETE response to success or a unified error.
 //
 // A 2xx is success regardless of what the response carries: a delete has nothing
@@ -55,7 +67,7 @@ func deleteResource(operation string, resp *http.Response, err error) error {
 	}
 
 	if !isSuccess(httpResp.StatusCode) {
-		return errors.DecodeProblemJSON(httpResp.StatusCode, body, requestIDOf(httpResp))
+		return decodeFacadeProblem(httpResp.StatusCode, body, httpResp)
 	}
 
 	return nil
@@ -114,7 +126,7 @@ func readOne[T any](operation string, resp *http.Response, err error) (*T, error
 // here, and that distinction matters — see the note there.
 func guardListBody(operation string, status int, body []byte, httpResp *http.Response) error {
 	if !isSuccess(status) {
-		return errors.DecodeProblemJSON(status, body, requestIDOf(httpResp))
+		return decodeFacadeProblem(status, body, httpResp)
 	}
 
 	if isEmptyBody(body) {
@@ -178,7 +190,7 @@ func readSlice[T any](operation string, resp *http.Response, err error) ([]T, er
 	}
 
 	if !isSuccess(httpResp.StatusCode) {
-		return nil, errors.DecodeProblemJSON(httpResp.StatusCode, body, requestIDOf(httpResp))
+		return nil, decodeFacadeProblem(httpResp.StatusCode, body, httpResp)
 	}
 
 	var out []T

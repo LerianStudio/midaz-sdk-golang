@@ -27,17 +27,26 @@ import (
 // 4.6.0; see models.AccountPlanTriggerDirectionReceived for the rollout note.
 // The facade does not check the server version before calling.
 //
-// # No X-Idempotency, no automatic retry
+// # X-Idempotency and automatic retry
 //
-// The server ignores X-Idempotency on these routes: the same key with the same
-// body answers 409/0543 on a create rather than replaying the first answer. The
-// writes (Create, Update, Delete, Assign, Unassign) therefore never send the
-// header — not by default, not with WithIdempotency(true) and not with a key in
-// the context — and, being keyless, the SDK sends each of them exactly once:
-// a timeout or a 5xx is not retried. Retrying would be unsafe here, because an
-// update that sets fees or rounding creates a new plan version each time it
-// lands. Assign is idempotent on the server (assigning the active plan again
-// changes nothing), so a caller may safely repeat it after an unknown outcome.
+// Create sends X-Idempotency as the other creates do: the
+// sdkctx.WithIdempotencyKey key (with X-TTL from sdkctx.WithIdempotencyTTL),
+// else a new random key per call with WithIdempotency(true), else none. It is
+// still sent once, with or without a key: a timeout or a 5xx is not retried,
+// because Midaz 4.6 serves the route without honoring the key (the same key and
+// body answer 409/0543 instead of replaying the first answer). On Midaz 4.7 a
+// key reused with another body answers 409/0084.
+//
+// Update, Delete, Assign and Unassign never send the header — not by default,
+// not with WithIdempotency(true) and not with a key in the context — and, being
+// keyless, are sent once too. Retrying would be unsafe here, because an update
+// that sets fees or rounding creates a new plan version each time it lands.
+// Assign is idempotent on the server (assigning the active plan again changes
+// nothing), so a caller may safely repeat it after an unknown outcome.
+//
+// The auth layer, below the retry layer, may resend any of these writes once
+// after a 401 when the client authenticates with a Bearer token provider, with
+// the refreshed token.
 //
 // # Pagination
 //
@@ -47,17 +56,20 @@ import (
 // the server echoes, like feePackagesFacade.Pages.
 type accountPlansFacade struct {
 	ledger *genledger.ClientWithResponses
+	// enableIdempotency gates the generated X-Idempotency key on Create only; a
+	// context key stamps regardless. The other writes never send one.
+	enableIdempotency bool
 }
 
-// newAccountPlansFacade wires the facade over a ledger plane client. It takes
-// no idempotency gate: see the type doc.
-func newAccountPlansFacade(ledger *genledger.ClientWithResponses) *accountPlansFacade {
-	return &accountPlansFacade{ledger: ledger}
+// newAccountPlansFacade wires the facade over a ledger plane client.
+func newAccountPlansFacade(ledger *genledger.ClientWithResponses, enableIdempotency bool) *accountPlansFacade {
+	return &accountPlansFacade{ledger: ledger, enableIdempotency: enableIdempotency}
 }
 
 // Create creates an account plan in a ledger and returns it with the version
 // in effect. The body carries only the fields the input sets, always with
-// enable. It is sent once, without X-Idempotency: see the type doc.
+// enable. It sends X-Idempotency by the create rule and is sent once: see the
+// type doc.
 func (f *accountPlansFacade) Create(ctx context.Context, orgID, ledgerID string, input *models.CreateAccountPlanInput) (*models.AccountPlanView, error) {
 	const operation = "AccountPlans.Create"
 
@@ -70,7 +82,7 @@ func (f *accountPlansFacade) Create(ctx context.Context, orgID, ledgerID string,
 	}
 
 	return writeJSON[models.AccountPlanView](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateAccountPlanV2WithBody(ctx, orgID, ledgerID, jsonContentType, body))
+		return readRawResponse(f.ledger.CreateAccountPlanV2WithBody(ctx, orgID, ledgerID, nil, jsonContentType, body, idempotencyEditorsOnce(ctx, f.enableIdempotency)...))
 	})
 }
 

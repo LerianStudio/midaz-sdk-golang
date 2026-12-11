@@ -3,16 +3,47 @@ package entities
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
+	"weak"
 
 	"golang.org/x/sync/singleflight"
+
+	obslog "github.com/LerianStudio/lib-observability/v3/log"
+	obsruntime "github.com/LerianStudio/lib-observability/v3/runtime"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/auth"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 )
 
 // errUnrewindableBody marks a request whose body cannot be replayed (GetBody
 // is nil). The round tripper falls back to the original 401 response rather
 // than risk re-sending a request whose body would be empty on replay.
 var errUnrewindableBody = errors.New("request body is not rewindable for auth replay")
+
+// accessManagerTokenRequestCeiling mirrors the ceiling of the Access Manager
+// token request (accessManagerTokenRequestTimeout in pkg/auth, not exported).
+const accessManagerTokenRequestCeiling = 30 * time.Second
+
+// refreshFlightTimeout bounds the shared post-401 refresh flight, including the
+// CredentialSource calls that run outside the HTTP request. It is the token
+// request ceiling plus a margin, so that ceiling (which yields the typed,
+// transient token error) always ends first; the flight ceiling only catches a
+// slow or stuck CredentialSource.
+const refreshFlightTimeout = accessManagerTokenRequestCeiling + 5*time.Second
+
+// transientRefreshStatuses is a private copy of the SDK default retryable
+// status set. The set is fixed on purpose (design D1): the classification says
+// what the Access Manager answered, independent of the caller's configured
+// retry codes.
+var transientRefreshStatuses = slices.Clone(retry.DefaultRetryableHTTPCodes)
+
+// runtimeNopLogger feeds obsruntime.HandlePanicValue: the SDK logs nothing of
+// its own, and the panic still reaches the metrics, the span and the error
+// reporter the host configured.
+var runtimeNopLogger = obslog.NewNop() //nolint:forbidigo // lib-observability/runtime requires a lib-observability logger.
 
 // authRoundTripperConfig carries the per-plane auth wiring for
 // [newAuthRefreshRoundTripper].
@@ -63,6 +94,9 @@ type authRefreshRoundTripper struct {
 	refreshKey       func(context.Context) (string, error)
 	apiKey           string
 	refreshGroup     singleflight.Group
+
+	// flightTimeout bounds the shared refresh flight; tests shorten it.
+	flightTimeout time.Duration
 }
 
 // newAuthRefreshRoundTripper wraps base with the auth + 401-refresh layer.
@@ -78,6 +112,7 @@ func newAuthRefreshRoundTripper(base http.RoundTripper, cfg authRoundTripperConf
 		tokenInvalidator: cfg.tokenInvalidator,
 		refreshKey:       cfg.refreshKey,
 		apiKey:           cfg.apiKey,
+		flightTimeout:    refreshFlightTimeout,
 	}
 }
 
@@ -100,15 +135,29 @@ func (rt *authRefreshRoundTripper) RoundTrip(req *http.Request) (*http.Response,
 		return resp, nil
 	}
 
-	token, refreshed := rt.refreshToken(req.Context())
-	if !refreshed {
+	token, surfaceErr, causeErr := rt.refreshToken(req.Context())
+	if surfaceErr != nil {
+		// Release the 401 connection before returning a nil response: the
+		// http.Client does not close the body of a nil response.
+		drainAndCloseResponseBody(nil, resp)
+
+		return nil, surfaceErr
+	}
+
+	if causeErr != nil {
+		// The cause is built here, per waiter, so no waiter receives the
+		// shared singleflight error for editing.
+		return withRefreshCause(req, *resp, newTokenRefreshDiagnostic(causeErr)), nil
+	}
+
+	if token == "" {
 		return resp, nil
 	}
 
 	replay, err := cloneRequestForReplay(req)
+	//nolint:nilerr // unsafe replay falls back to the original 401
 	if err != nil {
-		// Can't safely replay (unbufferable body); surface the original 401.
-		return resp, nil //nolint:nilerr // deliberate: fall back to the original response
+		return resp, nil
 	}
 
 	// Drain and close the 401 response so its connection returns to the pool
@@ -149,40 +198,102 @@ func (rt *authRefreshRoundTripper) injectAuth(ctx context.Context, req *http.Req
 
 // refreshToken invalidates the cached token and fetches a fresh one, funneling
 // concurrent post-401 refreshers through a singleflight so the underlying
-// exchange runs once. Returns the fresh token and true on success.
-func (rt *authRefreshRoundTripper) refreshToken(ctx context.Context) (string, bool) {
+// exchange runs once.
+//
+// The shared exchange runs on a context detached from cancellation
+// ([context.WithoutCancel] keeps the values a CredentialSource needs), so the
+// deadline of the request that started it never leaks to the requests that
+// joined it; each request waits on its own ctx. It returns:
+//   - the fresh token and two nil errors on success;
+//   - an empty token and two nil errors when the original 401 must be kept
+//     with no refresh cause;
+//   - an empty token and a non-nil surfaceErr when that error must be returned
+//     instead of the 401: a transient Access Manager failure
+//     ([isTransientRefreshError]) or the request's own context ending while it
+//     waited;
+//   - an empty token and a non-nil causeErr when the original 401 must be kept
+//     and the raw failure attached as its refresh cause: a definitive refusal,
+//     local validation, a CredentialSource or refreshKey error, the flight
+//     ceiling or a recovered panic.
+func (rt *authRefreshRoundTripper) refreshToken(ctx context.Context) (token string, surfaceErr, causeErr error) {
 	key := "tokenrefresh"
 
 	if rt.refreshKey != nil {
 		var keyErr error
 
 		if key, keyErr = rt.refreshKey(ctx); keyErr != nil {
-			return "", false
+			return "", nil, keyErr
 		}
 	}
 
-	result, err, _ := rt.refreshGroup.Do(key, func() (any, error) {
+	resultCh := rt.refreshGroup.DoChan(key, func() (result any, err error) {
+		// A panic here (for example from a CredentialSource) would otherwise
+		// escape the singleflight goroutine and crash the process. It goes
+		// through the lib-observability runtime and is reported as a plain
+		// error, so the original 401 is kept.
+		defer func() {
+			if r := recover(); r != nil {
+				obsruntime.HandlePanicValue(ctx, runtimeNopLogger, r, "midaz-sdk", "auth.token_refresh")
+
+				result, err = "", fmt.Errorf("token refresh panicked: %v", r)
+			}
+		}()
+
+		// Detach from the initiator's cancellation (values are kept for the
+		// CredentialSource) and bound the flight so it always ends.
+		flightCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rt.flightTimeout)
+		defer cancel()
+
 		if rt.tokenInvalidator != nil {
-			rt.tokenInvalidator(ctx)
+			rt.tokenInvalidator(flightCtx)
 		}
 
-		token, tokenErr := rt.tokenProvider(ctx)
+		fresh, tokenErr := rt.tokenProvider(flightCtx)
 		if tokenErr != nil {
 			return "", tokenErr
 		}
 
-		return strings.TrimSpace(token), nil
+		return strings.TrimSpace(fresh), nil
 	})
-	if err != nil {
-		return "", false
+
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err(), nil
+	case result := <-resultCh:
+		if result.Err != nil {
+			if isTransientRefreshError(result.Err) {
+				return "", result.Err, nil
+			}
+
+			return "", nil, result.Err
+		}
+
+		fresh, ok := result.Val.(string)
+		if !ok {
+			return "", nil, nil
+		}
+
+		return fresh, nil, nil
+	}
+}
+
+// isTransientRefreshError reports whether a failed post-401 token refresh came
+// from the Access Manager token request and is worth surfacing: its status is
+// in the fixed default retryable set, or there is no status (network failure
+// or the token request's own ceiling) and the failure was not local validation.
+// Everything else keeps the original 401.
+func isTransientRefreshError(err error) bool {
+	var tokenErr *auth.AccessManagerTokenRequestError
+	if !errors.As(err, &tokenErr) {
+		return false
 	}
 
-	token, ok := result.(string)
-	if !ok || token == "" {
-		return "", false
+	status := tokenErr.StatusCode()
+	if status == 0 {
+		return !tokenErr.AccessManagerLocalValidationFailed()
 	}
 
-	return token, true
+	return slices.Contains(transientRefreshStatuses, status)
 }
 
 // cloneRequestForReplay builds a fresh *http.Request that re-issues the same
@@ -209,4 +320,94 @@ func cloneRequestForReplay(req *http.Request) (*http.Request, error) {
 	clone.Body = body
 
 	return clone, nil
+}
+
+// Only this response can recover its cause. A weak identity keeps a callback
+// that retains the request context from also retaining the response and body.
+type tokenRefreshCauseKey struct{ response weak.Pointer[http.Response] }
+
+// withRefreshCause keeps the wire response and its request untouched. The
+// copied response shares the original body and its close responsibility.
+func withRefreshCause(req *http.Request, responseCopy http.Response, cause error) *http.Response {
+	if responseCopy.Request != nil {
+		req = responseCopy.Request
+	}
+
+	responseCopy.Request = req.WithContext(context.WithValue(req.Context(), tokenRefreshCauseKey{response: weak.Make(&responseCopy)}, cause))
+
+	return &responseCopy
+}
+
+func refreshCauseFromResponse(resp *http.Response) error {
+	if resp == nil || resp.StatusCode != http.StatusUnauthorized || resp.Request == nil {
+		return nil
+	}
+
+	cause, ok := resp.Request.Context().Value(tokenRefreshCauseKey{response: weak.Make(resp)}).(error)
+	if !ok {
+		return nil
+	}
+
+	return cause
+}
+
+// newTokenRefreshDiagnostic wraps a refresh failure as a cause. The token
+// request error is found with [errors.As], so it is still seen when the
+// provider wrapped it (for example with the token fetch marker).
+func newTokenRefreshDiagnostic(source error) *tokenRefreshDiagnostic {
+	diagnostic := &tokenRefreshDiagnostic{source: source}
+
+	var requestErr *auth.AccessManagerTokenRequestError
+	if errors.As(source, &requestErr) {
+		diagnostic.requestError = requestErr
+	}
+
+	return diagnostic
+}
+
+// tokenRefreshDiagnostic supports known Go error queries without exposing
+// lower-level text or handing back the shared singleflight result for editing.
+type tokenRefreshDiagnostic struct {
+	source       error
+	requestError *auth.AccessManagerTokenRequestError
+}
+
+// Error renders the diagnostic without the original error text.
+func (e *tokenRefreshDiagnostic) Error() string {
+	if e.requestError != nil {
+		return auth.ErrAccessManagerTokenFetch.Error()
+	}
+
+	return "access manager token refresh failed"
+}
+
+// Format keeps the same text protection for verbose and Go-syntax formatting.
+func (e *tokenRefreshDiagnostic) Format(w fmt.State, verb rune) {
+	if verb == 'q' {
+		_, _ = fmt.Fprintf(w, "%q", e.Error())
+		return
+	}
+
+	_, _ = fmt.Fprint(w, e.Error())
+}
+
+// Is preserves identity queries for the original error and the fetch marker.
+func (e *tokenRefreshDiagnostic) Is(target error) bool {
+	return (e.requestError != nil && target == auth.ErrAccessManagerTokenFetch) || errors.Is(e.source, target)
+}
+
+// As returns a safe copy of the token-response metadata.
+func (e *tokenRefreshDiagnostic) As(target any) bool {
+	out, ok := target.(**auth.AccessManagerTokenRequestError)
+	if !ok || e.requestError == nil {
+		return false
+	}
+
+	*out = &auth.AccessManagerTokenRequestError{
+		StatusCodeValue:       e.requestError.StatusCode(),
+		HTTPRequestSent:       e.requestError.AccessManagerHTTPRequestSent(),
+		LocalValidationFailed: e.requestError.AccessManagerLocalValidationFailed(),
+	}
+
+	return true
 }

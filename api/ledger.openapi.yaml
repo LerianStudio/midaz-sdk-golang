@@ -1480,6 +1480,7 @@ components:
       additionalProperties: false
       properties:
         alias:
+          description: "Unique, client-chosen identifier of the account. It is not personal data: the ledger logs and traces it in clear and it travels in URL paths, so never put personal data in it (CPF, CNPJ of a person, e-mail, phone)"
           examples:
             - "@treasury_checking"
           maxLength: 100
@@ -1708,6 +1709,7 @@ components:
           type: string
         metadata:
           additionalProperties: {}
+          description: "Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text."
           type: object
         operationRouteAlias:
           description: Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
@@ -1790,6 +1792,7 @@ components:
       additionalProperties: false
       properties:
         alias:
+          description: "Unique, client-chosen identifier of the account. It is not personal data: the ledger logs and traces it in clear and it travels in URL paths, so never put personal data in it (CPF, CNPJ of a person, e-mail, phone)"
           examples:
             - "@treasury_checking"
           maxLength: 100
@@ -2300,6 +2303,7 @@ components:
           type: string
         metadata:
           additionalProperties: {}
+          description: "Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text."
           type: object
         operationRouteAlias:
           description: Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
@@ -2926,6 +2930,7 @@ components:
         feeLabel:
           examples:
             - TED enviada
+          maxLength: 256
           type: string
         freeQuota:
           description: Units per period charged nothing. Defaults to 0.
@@ -4095,6 +4100,7 @@ components:
           description: Plan name, unique among the ledger's plans that are not deleted.
           examples:
             - Essential PF
+          maxLength: 256
           type: string
         rounding:
           $ref: "#/components/schemas/FeeRounding"
@@ -4232,10 +4238,11 @@ components:
         feeGroupLabel:
           examples:
             - Pacote Padrão
+          maxLength: 256
           type: string
         fees:
           additionalProperties:
-            $ref: "#/components/schemas/Fee"
+            $ref: "#/components/schemas/FeeRequest"
           description: Fees keyed by fee key. A key must match ^[a-z][a-zA-Z0-9]*$ (a lowercase ASCII letter, then ASCII letters and digits) and is stored and returned verbatim; any other key is refused with 400.
           type: object
         maximumAmount:
@@ -4564,7 +4571,7 @@ components:
             - "@cliente_x"
           type: string
         accountId:
-          description: Source account the fee was evaluated for. Present only when source is account_plan.
+          description: Account the fee was evaluated for (the paying source for a sent fee, the receiving destination for a received fee). Present only when source is account_plan.
           examples:
             - 00000000-0000-0000-0000-000000000000
           format: uuid
@@ -4867,6 +4874,13 @@ components:
           type:
             - boolean
             - "null"
+        expectedVersion:
+          description: Current plan version the caller built the update on. When it is not the plan's current version, the update is refused with 409 0559 and nothing is written. Omit it to apply over whatever version is current.
+          format: int64
+          minimum: 1
+          type:
+            - integer
+            - "null"
         fees:
           additionalProperties:
             $ref: "#/components/schemas/FeeAccountPlanFeePatch"
@@ -4954,6 +4968,55 @@ components:
         - start
         - end
       type: object
+    FeeRequest:
+      additionalProperties: false
+      properties:
+        calculationModel:
+          $ref: "#/components/schemas/FeeCalculationModel"
+        creditAccount:
+          examples:
+            - conta_receita_taxas_adm
+          type: string
+        deferrable:
+          description: Whether the share of this fee the payer cannot fund becomes a fee debt, settled by the payer's next credits, instead of refusing the transaction. It applies only to /v2 direct transactions; /v1 and /v2 hold/commit still refuse. Only a fee whose isDeductibleFrom is false can be deferrable. Defaults to false.
+          examples:
+            - false
+          type: boolean
+        feeLabel:
+          examples:
+            - Taxa Administrativa
+          maxLength: 256
+          type: string
+        isDeductibleFrom:
+          examples:
+            - true
+          type:
+            - boolean
+            - "null"
+        priority:
+          examples:
+            - 1
+          format: int64
+          type: integer
+        referenceAmount:
+          examples:
+            - originalAmount
+          type: string
+        routeFrom:
+          examples:
+            - taxa_débito
+          type: string
+        routeTo:
+          examples:
+            - taxa_crédito
+          type: string
+      required:
+        - feeLabel
+        - calculationModel
+        - referenceAmount
+        - isDeductibleFrom
+        - creditAccount
+      type: object
     FeeRounding:
       additionalProperties: false
       properties:
@@ -4981,9 +5044,12 @@ components:
       additionalProperties: false
       properties:
         description:
+          description: Replaces the description. null clears it; an empty or blank string leaves it unchanged, as does omitting the field.
           examples:
             - Pacote de taxas administrativas padrão
-          type: string
+          type:
+            - string
+            - "null"
         enable:
           examples:
             - true
@@ -6602,6 +6668,22 @@ components:
         - deletedAt
         - operations
       type: object
+    RevertV2Request:
+      additionalProperties: false
+      properties:
+        accountBlockExceptionId:
+          description: Single-use account-block exception identifier. Authorizes one debit of an exact amount out of a blocked source account, and is consumed on use. Rejected on the hold action.
+          examples:
+            - 00000000-0000-0000-0000-000000000000
+          format: uuid
+          type: string
+        description:
+          description: Description of the reverse transaction. When omitted or empty the reverse keeps the original transaction's description.
+          examples:
+            - Estorno de transferência
+          maxLength: 256
+          type: string
+      type: object
     Segment:
       additionalProperties: false
       properties:
@@ -6796,6 +6878,10 @@ components:
           examples:
             - closed
           type: string
+        flow:
+          examples:
+            - reserve
+          type: string
         mode:
           examples:
             - "off"
@@ -6809,6 +6895,7 @@ components:
         - mode
         - failPosture
         - timeoutMs
+        - flow
       type: object
     TracerSettingsInput:
       additionalProperties: false
@@ -6816,6 +6903,10 @@ components:
         failPosture:
           examples:
             - closed
+          type: string
+        flow:
+          examples:
+            - reserve
           type: string
         mode:
           examples:
@@ -7019,6 +7110,23 @@ components:
           type: string
       required:
         - send
+      type: object
+    TransactionReversalV2:
+      additionalProperties: false
+      properties:
+        reversalTransactionId:
+          description: The reversal's transaction ID. Present whenever reverted is true.
+          examples:
+            - 0199a700-0000-7000-8000-0000000000e1
+          format: uuid
+          type: string
+        reverted:
+          description: Whether a reversal of the transaction exists, whether or not the transaction lists have caught up with it. True exactly when reverting it again would be refused as already reverted.
+          examples:
+            - true
+          type: boolean
+      required:
+        - reverted
       type: object
     TransactionRoute:
       additionalProperties: false
@@ -7767,7 +7875,7 @@ components:
           type: string
         metadata:
           additionalProperties: {}
-          description: Optional flat key-value attributes stored on the operation this leg produces. Keys up to 100 bytes, values up to 2000 bytes, no nested objects or arrays. The fee keys the ledger reserves, such as feeLeg and feeDeferPair, are refused with 400 (code 0512).
+          description: "Optional flat key-value attributes stored on the operation this leg produces. Keys up to 100 bytes, values up to 2000 bytes, no nested objects or arrays. A number with more than 15 significant digits can lose precision (it may come back rounded): send long codes as text. The fee keys the ledger reserves, such as feeLeg and feeDeferPair, are refused with 400 (code 0512)."
           type: object
         operationRouteAlias:
           description: Optional alias of this leg's operation route link in the transaction route, the alternative to the leg's operationRouteId. It overrides the request-level operation route for this leg and is resolved inside the transaction route named by routeId or routeAlias, which is then required. Send operationRouteId or operationRouteAlias, not both.
@@ -7939,6 +8047,12 @@ paths:
     post:
       deprecated: true
       operationId: createOrganization
+      parameters:
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -8080,7 +8194,7 @@ paths:
         - Organizations (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateOrganization
       parameters:
         - description: Organization ID (UUID)
@@ -8234,6 +8348,11 @@ paths:
           required: true
           schema:
             description: Organization ID (UUID)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -8400,7 +8519,7 @@ paths:
         - Ledgers (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateLedger
       parameters:
         - description: Organization ID (UUID)
@@ -8576,6 +8695,11 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -8721,7 +8845,7 @@ paths:
         - Account Types (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAccountType
       parameters:
         - description: Organization ID (UUID)
@@ -8800,6 +8924,17 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+          explode: false
+          in: query
+          name: ids
+          schema:
+            description: Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+            items:
+              type: string
+            type:
+              - array
+              - "null"
         - description: Filter accounts by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
           explode: false
           in: query
@@ -8966,6 +9101,11 @@ paths:
           name: Authorization
           schema:
             description: Bearer token (forwarded to the service)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -9386,7 +9526,7 @@ paths:
         - Accounts (v1)
     patch:
       deprecated: true
-      description: "The closing instant is output only: a body naming closedAt or closed_at at its root is refused with 400 whatever the value it carries, and the stored instant is only ever written by the close command. Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "The closing instant is output only: a body naming closedAt or closed_at at its root is refused with 400 whatever the value it carries, and the stored instant is only ever written by the close command. Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAccount
       parameters:
         - description: Organization ID (UUID)
@@ -9563,6 +9703,11 @@ paths:
           schema:
             description: Account ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -9669,6 +9814,7 @@ paths:
   /v1/organizations/{organization_id}/ledgers/{ledger_id}/accounts/{account_id}/operations:
     get:
       deprecated: true
+      description: "Days the history archive holds are listed with the same rows, in the same order, as days still in the database. When a page reaches archived days and the request runs short of time, it answers the rows found so far, fewer than limit or none, with next_cursor (prev_cursor when the request sent a previous-page cursor); the next request with that cursor continues from where the page stopped. Only a response without that cursor ends the list. A transactions page that holds limit rows, or whose walk reached the end of the list, reads the legs of its rows in one read that runs to the request timeout and answers 504 when it does not fit; that read opens up to 16 archive units at once. The list follows the database: after a timeout, a transaction the ledger accepted can be missing from the transaction and operation lists for minutes until recovery completes it, while balances and the get by id already show it. Recover a lost answer by resending with the same idempotency key while it is still held (within X-TTL; a repeat after X-TTL posts again) or, when you hold the transaction id, by get by id, never under a new key."
       operationId: getAllOperationsByAccount
       parameters:
         - description: Organization ID (UUID)
@@ -10190,6 +10336,11 @@ paths:
           schema:
             description: Bearer token (forwarded to the service)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -10270,7 +10421,7 @@ paths:
   /v1/organizations/{organization_id}/ledgers/{ledger_id}/assets/{asset_id}:
     delete:
       deprecated: true
-      description: Deletes an asset together with its external account and that account's balances. An asset whose external balance is not exactly zero, available or on hold, is refused with 422 (0012).
+      description: Deletes an asset together with its external account and that account's balances. An asset whose external balance is not exactly zero, available or on hold, is refused with 422 (0012); one that another administrative operation holds is refused with 409 (0526).
       operationId: deleteAsset
       parameters:
         - description: Organization ID (UUID)
@@ -10377,7 +10528,7 @@ paths:
         - Assets (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAsset
       parameters:
         - description: Organization ID (UUID)
@@ -11125,6 +11276,11 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11270,7 +11426,7 @@ paths:
         - Operation Routes (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateOperationRoute
       parameters:
         - description: Organization ID (UUID)
@@ -11452,6 +11608,11 @@ paths:
           required: true
           schema:
             description: Ledger ID (UUID)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -11639,7 +11800,7 @@ paths:
         - Portfolios (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updatePortfolio
       parameters:
         - description: Organization ID (UUID)
@@ -11807,6 +11968,11 @@ paths:
           required: true
           schema:
             description: Ledger ID (UUID)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -11994,7 +12160,7 @@ paths:
         - Segments (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateSegment
       parameters:
         - description: Organization ID (UUID)
@@ -12260,6 +12426,11 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -12405,7 +12576,7 @@ paths:
         - Transaction Routes (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateTransactionRoute
       parameters:
         - description: Organization ID (UUID)
@@ -12468,6 +12639,7 @@ paths:
   /v1/organizations/{organization_id}/ledgers/{ledger_id}/transactions:
     get:
       deprecated: true
+      description: "Days the history archive holds are listed with the same rows, in the same order, as days still in the database. When a page reaches archived days and the request runs short of time, it answers the rows found so far, fewer than limit or none, with next_cursor (prev_cursor when the request sent a previous-page cursor); the next request with that cursor continues from where the page stopped. Only a response without that cursor ends the list. A transactions page that holds limit rows, or whose walk reached the end of the list, reads the legs of its rows in one read that runs to the request timeout and answers 504 when it does not fit; that read opens up to 16 archive units at once. The list follows the database: after a timeout, a transaction the ledger accepted can be missing from the transaction and operation lists for minutes until recovery completes it, while balances and the get by id already show it. Recover a lost answer by resending with the same idempotency key while it is still held (within X-TTL; a repeat after X-TTL posts again) or, when you hold the transaction id, by get by id, never under a new key."
       operationId: getAllTransactions
       parameters:
         - description: Organization ID (UUID)
@@ -12619,6 +12791,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -12631,6 +12816,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: "On the Lua engine, a 503 (0567) whose idempotency claim could not be released carries Retry-After, the claim's remaining lifetime in seconds: nothing was applied, but a retry with the same key answers 409 (0084) until then."
+          headers:
+            Retry-After:
+              description: Seconds until the idempotency claim frees.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -12668,11 +12864,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
             type: string
       requestBody:
         content:
@@ -12691,6 +12887,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -12703,6 +12912,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: "On the Lua engine, a 503 (0567) whose idempotency claim could not be released carries Retry-After, the claim's remaining lifetime in seconds: nothing was applied, but a retry with the same key answers 409 (0084) until then."
+          headers:
+            Retry-After:
+              description: Seconds until the idempotency claim frees.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -12740,11 +12960,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
             type: string
       requestBody:
         content:
@@ -12763,6 +12983,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -12775,6 +13008,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: "On the Lua engine, a 503 (0567) whose idempotency claim could not be released carries Retry-After, the claim's remaining lifetime in seconds: nothing was applied, but a retry with the same key answers 409 (0084) until then."
+          headers:
+            Retry-After:
+              description: Seconds until the idempotency claim frees.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -12812,11 +13056,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
             type: string
       requestBody:
         content:
@@ -12835,6 +13079,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -12847,6 +13104,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: "On the Lua engine, a 503 (0567) whose idempotency claim could not be released carries Retry-After, the claim's remaining lifetime in seconds: nothing was applied, but a retry with the same key answers 409 (0084) until then."
+          headers:
+            Retry-After:
+              description: Seconds until the idempotency claim frees.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -12953,11 +13221,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
             type: string
       requestBody:
         content:
@@ -12976,6 +13244,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -12988,6 +13269,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: "On the Lua engine, a 503 (0567) whose idempotency claim could not be released carries Retry-After, the claim's remaining lifetime in seconds: nothing was applied, but a retry with the same key answers 409 (0084) until then."
+          headers:
+            Retry-After:
+              description: Seconds until the idempotency claim frees.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -13025,11 +13317,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again."
             type: string
       requestBody:
         content:
@@ -13048,6 +13340,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -13060,6 +13365,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: "On the Lua engine, a 503 (0567) whose idempotency claim could not be released carries Retry-After, the claim's remaining lifetime in seconds: nothing was applied, but a retry with the same key answers 409 (0084) until then."
+          headers:
+            Retry-After:
+              description: Seconds until the idempotency claim frees.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -13133,7 +13449,7 @@ paths:
         - Transactions (v1)
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
       operationId: updateTransaction
       parameters:
         - description: Organization ID (UUID)
@@ -13227,6 +13543,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Transaction"
           description: Created
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -13239,6 +13568,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -13284,6 +13624,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Transaction"
           description: Created
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -13296,6 +13649,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -13310,7 +13674,7 @@ paths:
   /v1/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/operations/{operation_id}:
     patch:
       deprecated: true
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null deletes every key the client wrote. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
       operationId: updateOperation
       parameters:
         - description: Organization ID (UUID)
@@ -13415,6 +13779,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/json:
@@ -13427,6 +13804,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/LegacyError"
           description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyError"
+          description: "On the Lua engine, a 503 (0567) whose idempotency claim could not be released carries Retry-After, the claim's remaining lifetime in seconds: nothing was applied, but a retry with the same key answers 409 (0084) until then."
+          headers:
+            Retry-After:
+              description: Seconds until the idempotency claim frees.
+              schema:
+                type: integer
         default:
           content:
             application/json:
@@ -13495,6 +13883,11 @@ paths:
           required: true
           schema:
             description: Entity name (organization, ledger, segment, account, portfolio, asset, account_type, transaction, operation, operation_route, transaction_route)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -13683,6 +14076,12 @@ paths:
         - Organizations (v2)
     post:
       operationId: createOrganizationV2
+      parameters:
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -13820,7 +14219,7 @@ paths:
       tags:
         - Organizations (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateOrganizationV2
       parameters:
         - description: Organization ID (UUID)
@@ -14026,6 +14425,13 @@ paths:
           schema:
             description: Filter holders by document
             type: string
+        - description: Filter holders by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; holders follow the usual list order, not the requested order.
+          explode: false
+          in: query
+          name: ids
+          schema:
+            description: Filter holders by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; holders follow the usual list order, not the requested order.
+            type: string
       responses:
         "200":
           content:
@@ -14094,6 +14500,19 @@ paths:
           headers:
             X-Idempotency-Replayed:
               schema:
+                type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
                 type: string
         "422":
           content:
@@ -14224,7 +14643,7 @@ paths:
       tags:
         - Holders (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateHolderV2
       parameters:
         - description: Organization ID (UUID)
@@ -14401,6 +14820,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -14544,7 +14976,7 @@ paths:
       tags:
         - Instruments (v2)
     patch:
-      description: "Updates an instrument as an RFC 7396 merge patch. A change to bankId, branch or account that leaves the instrument holding a bank account already registered to another live instrument of the organization is refused with 409 (CRM-0043). Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Updates an instrument as an RFC 7396 merge patch. A change to bankId, branch or account that leaves the instrument holding a bank account already registered to another live instrument of the organization is refused with 409 (CRM-0043). Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateInstrumentV2
       parameters:
         - description: Organization ID (UUID)
@@ -14736,19 +15168,19 @@ paths:
           schema:
             description: Filter instrument by document
             type: string
-        - description: Filter instruments by banking details branch (exact, case-sensitive match on the stored value)
+        - description: Filter instruments by banking details branch (case-sensitive; matches the value with or without surrounding spaces)
           explode: false
           in: query
           name: banking_details_branch
           schema:
-            description: Filter instruments by banking details branch (exact, case-sensitive match on the stored value)
+            description: Filter instruments by banking details branch (case-sensitive; matches the value with or without surrounding spaces)
             type: string
-        - description: Filter instruments by banking details account number (exact, case-sensitive match on the stored value)
+        - description: Filter instruments by banking details account number (case-sensitive; matches the value with or without surrounding spaces)
           explode: false
           in: query
           name: banking_details_account
           schema:
-            description: Filter instruments by banking details account number (exact, case-sensitive match on the stored value)
+            description: Filter instruments by banking details account number (case-sensitive; matches the value with or without surrounding spaces)
             type: string
         - description: Filter instruments by banking details IBAN (exact, case-sensitive match on the stored value)
           explode: false
@@ -14915,6 +15347,11 @@ paths:
           schema:
             description: Organization ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -15076,7 +15513,7 @@ paths:
       tags:
         - Ledgers (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateLedgerV2
       parameters:
         - description: Organization ID (UUID)
@@ -15215,6 +15652,11 @@ paths:
           required: true
           schema:
             description: Ledger ID (UUID)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -15687,6 +16129,11 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -15829,7 +16276,7 @@ paths:
       tags:
         - Account Types (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAccountTypeV2
       parameters:
         - description: Organization ID (UUID)
@@ -15907,6 +16354,17 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+          explode: false
+          in: query
+          name: ids
+          schema:
+            description: Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+            items:
+              type: string
+            type:
+              - array
+              - "null"
         - description: Filter accounts by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
           explode: false
           in: query
@@ -16073,6 +16531,11 @@ paths:
           schema:
             description: Bearer token (forwarded to the service)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -16238,6 +16701,11 @@ paths:
           required: true
           schema:
             description: Ledger ID (UUID)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -16539,7 +17007,7 @@ paths:
       tags:
         - Accounts (v2)
     patch:
-      description: "The closing instant is output only: a body naming closedAt or closed_at at its root is refused with 400 whatever the value it carries, and the stored instant is only ever written by the close command. Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "The closing instant is output only: a body naming closedAt or closed_at at its root is refused with 400 whatever the value it carries, and the stored instant is only ever written by the close command. Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAccountV2
       parameters:
         - description: Organization ID (UUID)
@@ -16945,6 +17413,11 @@ paths:
           schema:
             description: Account ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -17225,6 +17698,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -17237,6 +17723,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -17373,6 +17870,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -17385,6 +17889,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -17398,6 +17913,7 @@ paths:
         - Fee Charges (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/accounts/{account_id}/operations:
     get:
+      description: "Days the history archive holds are listed with the same rows, in the same order, as days still in the database. When a page reaches archived days and the request runs short of time, it answers the rows found so far, fewer than limit or none, with next_cursor (prev_cursor when the request sent a previous-page cursor); the next request with that cursor continues from where the page stopped. Only a response without that cursor ends the list. A transactions page that holds limit rows, or whose walk reached the end of the list, reads the legs of its rows in one read that runs to the request timeout and answers 504 when it does not fit; that read opens up to 16 archive units at once. The list follows the database: after a timeout, a transaction the ledger accepted can be missing from the transaction and operation lists for minutes until recovery completes it, while balances and the get by id already show it. Recover a lost answer by resending with the same idempotency key while it is still held (within X-TTL; a repeat after X-TTL posts again) or, when you hold the transaction id, by get by id, never under a new key."
       operationId: getAllOperationsByAccountV2
       parameters:
         - description: Organization ID (UUID)
@@ -17703,6 +18219,11 @@ paths:
           schema:
             description: Bearer token (forwarded to the service)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -17781,7 +18302,7 @@ paths:
         - Assets (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/assets/{asset_id}:
     delete:
-      description: Deletes an asset together with its external account and that account's balances. An asset whose external balance is not exactly zero, available or on hold, is refused with 422 (0012).
+      description: Deletes an asset together with its external account and that account's balances. An asset whose external balance is not exactly zero, available or on hold, is refused with 422 (0012); one that another administrative operation holds is refused with 409 (0526).
       operationId: deleteAssetV2
       parameters:
         - description: Organization ID (UUID)
@@ -17886,7 +18407,7 @@ paths:
       tags:
         - Assets (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateAssetV2
       parameters:
         - description: Organization ID (UUID)
@@ -18415,6 +18936,11 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -18726,6 +19252,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -18869,6 +19406,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -18881,6 +19425,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -19287,6 +19842,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -19299,6 +19867,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -19425,6 +20004,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -19547,6 +20139,11 @@ paths:
           required: true
           schema:
             description: Ledger ID (UUID)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -19690,7 +20287,7 @@ paths:
       tags:
         - Operation Routes (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateOperationRouteV2
       parameters:
         - description: Organization ID (UUID)
@@ -19856,6 +20453,11 @@ paths:
           required: true
           schema:
             description: Ledger ID (UUID)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -20181,6 +20783,11 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -20363,7 +20970,7 @@ paths:
       tags:
         - Portfolios (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updatePortfolioV2
       parameters:
         - description: Organization ID (UUID)
@@ -20529,6 +21136,11 @@ paths:
           required: true
           schema:
             description: Ledger ID (UUID)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -20712,7 +21324,7 @@ paths:
       tags:
         - Segments (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateSegmentV2
       parameters:
         - description: Organization ID (UUID)
@@ -20981,6 +21593,11 @@ paths:
           schema:
             description: Ledger ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -21123,7 +21740,7 @@ paths:
       tags:
         - Transaction Routes (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. operationRoutes (required links) and optionalOperationRoutes (links a transaction may leave unused) are each applied as a JSON merge patch: an absent or null list keeps the stored links, a present list replaces them and an empty list removes them. The resulting links are validated as a create: a route in both lists, fewer than two links, or no required source or destination is refused."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. operationRoutes (required links) and optionalOperationRoutes (links a transaction may leave unused) are each applied as a JSON merge patch: an absent or null list keeps the stored links, a present list replaces them and an empty list removes them. The resulting links are validated as a create: a route in both lists, fewer than two links, or no required source or destination is refused."
       operationId: updateTransactionRouteV2
       parameters:
         - description: Organization ID (UUID)
@@ -21185,6 +21802,7 @@ paths:
         - Transaction Routes (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/transactions:
     get:
+      description: "Days the history archive holds are listed with the same rows, in the same order, as days still in the database. When a page reaches archived days and the request runs short of time, it answers the rows found so far, fewer than limit or none, with next_cursor (prev_cursor when the request sent a previous-page cursor); the next request with that cursor continues from where the page stopped. Only a response without that cursor ends the list. A transactions page that holds limit rows, or whose walk reached the end of the list, reads the legs of its rows in one read that runs to the request timeout and answers 504 when it does not fit; that read opens up to 16 archive units at once. The list follows the database: after a timeout, a transaction the ledger accepted can be missing from the transaction and operation lists for minutes until recovery completes it, while balances and the get by id already show it. Recover a lost answer by resending with the same idempotency key while it is still held (within X-TTL; a repeat after X-TTL posts again) or, when you hold the transaction id, by get by id, never under a new key."
       operationId: getAllTransactionsV2
       parameters:
         - description: Organization ID (UUID)
@@ -21422,7 +22040,7 @@ paths:
       tags:
         - Transactions (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
       operationId: updateTransactionV2
       parameters:
         - description: Organization ID (UUID)
@@ -21517,6 +22135,19 @@ paths:
                   - $ref: "#/components/schemas/TransactionV2"
                   - $ref: "#/components/schemas/CrossLedgerTransactionGroupV2"
           description: Created
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -21529,6 +22160,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -21580,6 +22222,19 @@ paths:
                   - $ref: "#/components/schemas/TransactionV2"
                   - $ref: "#/components/schemas/CrossLedgerTransactionGroupV2"
           description: Created
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -21592,6 +22247,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -21661,7 +22327,7 @@ paths:
         - Transactions (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/operations/{operation_id}:
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. A change to a transaction or operation dated in a period the history archive has frozen is refused with 422 (0563). Archived periods exist only where the history archive is enabled."
       operationId: updateOperationV2
       parameters:
         - description: Organization ID (UUID)
@@ -21728,6 +22394,62 @@ paths:
       summary: Update an Operation
       tags:
         - Operations (v2)
+  /v2/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/reversal:
+    get:
+      description: "Answers reverted true, with the reversal's transaction ID, as soon as a revert of the transaction is applied, before the transaction lists show it: exactly when reverting it again would be refused as already reverted. Answers reverted false when nothing reverts it. A transaction the ledger does not hold answers not found, as its retrieve does. On the PostgreSQL engine a tenant not yet drained to it answers 503 (0542). When a source cannot be read it answers an error, never reverted false; retry the read. Requires the transactions:get permission."
+      operationId: getTransactionReversalV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Ledger ID (UUID)
+          in: path
+          name: ledger_id
+          required: true
+          schema:
+            description: Ledger ID (UUID)
+            type: string
+        - description: Transaction ID (UUID)
+          in: path
+          name: transaction_id
+          required: true
+          schema:
+            description: Transaction ID (UUID)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionReversalV2"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Get whether a Transaction has been reverted
+      tags:
+        - Transactions (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/revert:
     post:
       description: "A revert whose pending fees have not finished being recorded is refused with 409 (0529); nothing moves, and a later retry may succeed. A revert of a transaction dated before the start of the archive window is refused with 422 (0562). The archive window exists only where the history archive is enabled. In a cross-ledger group, one member dated before the window start refuses the whole group. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
@@ -21758,7 +22480,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/LifecycleV2Input"
+              $ref: "#/components/schemas/RevertV2Request"
       responses:
         "201":
           content:
@@ -21772,6 +22494,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "422":
           content:
             application/problem+json:
@@ -21784,6 +22519,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -21882,6 +22628,11 @@ paths:
           required: true
           schema:
             description: Organization ID (UUID)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -22011,7 +22762,7 @@ paths:
       tags:
         - Operation Routes (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text."
       operationId: updateOrganizationOperationRouteV2
       parameters:
         - description: Organization ID (UUID)
@@ -22262,6 +23013,11 @@ paths:
           schema:
             description: Organization ID (UUID)
             type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -22390,7 +23146,7 @@ paths:
       tags:
         - Transaction Routes (v2)
     patch:
-      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. operationRoutes (required links) and optionalOperationRoutes (links a transaction may leave unused) are each applied as a JSON merge patch: an absent or null list keeps the stored links, a present list replaces them and an empty list removes them. The resulting links are validated as a create: a route in both lists, fewer than two links, or no required source or destination is refused."
+      description: "Metadata is applied as an RFC 7396 merge patch: a body without metadata, or with an empty metadata object, leaves the stored metadata as it is; a key sent as null is deleted; any other key is added or replaced; metadata sent as null also leaves the stored metadata as it is, so keys are deleted one at a time. A metadata number with more than 15 significant digits can lose precision: it may be stored and returned rounded. Send long codes (document numbers, card or account codes) as text. operationRoutes (required links) and optionalOperationRoutes (links a transaction may leave unused) are each applied as a JSON merge patch: an absent or null list keeps the stored links, a present list replaces them and an empty list removes them. The resulting links are validated as a create: a route in both lists, fewer than two links, or no required source or destination is refused."
       operationId: updateOrganizationTransactionRouteV2
       parameters:
         - description: Organization ID (UUID)
@@ -22498,6 +23254,11 @@ paths:
           required: true
           schema:
             description: Entity name (organization, ledger, segment, account, portfolio, asset, account_type, transaction, operation, operation_route, transaction_route)
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
             type: string
       requestBody:
         content:
@@ -22613,6 +23374,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "413":
           content:
             application/problem+json:
@@ -22631,6 +23405,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -22653,11 +23438,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
             type: string
       requestBody:
         content:
@@ -22675,6 +23460,19 @@ paths:
           headers:
             X-Idempotency-Replayed:
               schema:
+                type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
                 type: string
         "413":
           content:
@@ -22694,6 +23492,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -22716,11 +23525,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
             type: string
       requestBody:
         content:
@@ -22741,6 +23550,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "413":
           content:
             application/problem+json:
@@ -22759,6 +23581,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -22781,11 +23614,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
             type: string
       requestBody:
         content:
@@ -22806,6 +23639,19 @@ paths:
             X-Idempotency-Replayed:
               schema:
                 type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
+                type: string
         "413":
           content:
             application/problem+json:
@@ -22824,6 +23670,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:
@@ -22846,11 +23703,11 @@ paths:
           schema:
             description: Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
             type: string
-        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+        - description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
           in: header
           name: X-TTL
           schema:
-            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again"
+            description: "Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones."
             type: string
       requestBody:
         content:
@@ -22868,6 +23725,19 @@ paths:
           headers:
             X-Idempotency-Replayed:
               schema:
+                type: string
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Conflict
+          headers:
+            X-Idempotency-Held:
+              description: "true when an earlier attempt still holds the idempotency key: send the same request again later."
+              schema:
+                enum:
+                  - "true"
                 type: string
         "413":
           content:
@@ -22887,6 +23757,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Service Unavailable
+          headers:
+            Retry-After:
+              description: Seconds to wait before sending the request again.
+              schema:
+                type: integer
         default:
           content:
             application/problem+json:

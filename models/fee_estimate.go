@@ -227,10 +227,11 @@ type FeeAdjustedDistribute struct {
 // FeeAdjustedFromTo is one read-side source/destination entry of a fee-adjusted
 // transaction. Amount.Value is string (never float) — the money third rail.
 //
-// AccountAlias mirrors the leg identity the fee engine returns: its response
-// projects the same DTO the request carries (feeshared/model.FeeEstimateResult
-// over pkg/mtransaction.Transaction, whose FromTo exposes accountAlias only), so
-// there is no account key to read on either side.
+// It mirrors the leg the fee engine returns (feeshared/model.FeeEstimateResult
+// over pkg/mtransaction.Transaction, whose FromTo is the leg). The SDK reads
+// accountAlias, amount, share, remaining, rate, description, metadata, routeId
+// and chartOfAccounts. It leaves out on purpose the leg keys balanceKey, isFrom
+// and route.
 type FeeAdjustedFromTo struct {
 	AccountAlias string            `json:"accountAlias,omitempty"`
 	Amount       FeeAdjustedAmount `json:"amount"`
@@ -240,6 +241,10 @@ type FeeAdjustedFromTo struct {
 	Description  string            `json:"description,omitempty"`
 	Metadata     map[string]any    `json:"metadata,omitempty"`
 	RouteID      *string           `json:"routeId,omitempty"`
+
+	// ChartOfAccounts is the chart of accounts of the leg. The server always
+	// sends the key, empty when the leg has none.
+	ChartOfAccounts string `json:"chartOfAccounts"`
 }
 
 // FeeAdjustedAmount is a read-side amount. Value is string (never float) so a

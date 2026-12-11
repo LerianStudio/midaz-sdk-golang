@@ -314,7 +314,8 @@ func TestAccountsFacade_ListBalances(t *testing.T) {
 		if r.URL.Query().Get("cursor") == "cur-2" {
 			_, _ = w.Write([]byte(`{"items":[{"id":"b2","accountId":"` + accountsAcctID + `","assetCode":"USD","available":"20"}],"limit":1}`))
 		} else {
-			_, _ = w.Write([]byte(`{"items":[{"id":"b1","accountId":"` + accountsAcctID + `","assetCode":"USD","available":"10"}],"limit":1,"next_cursor":"cur-2"}`))
+			_, _ = w.Write([]byte(`{"items":[{"id":"b1","accountId":"` + accountsAcctID + `","assetCode":"USD","available":"10",` +
+				`"overdraftUsed":"37.50","position":{"available":"-27.50","onHold":"2","overdraftLimitAvailable":"62.50"}}],"limit":1,"next_cursor":"cur-2"}`))
 		}
 	}))
 	defer srv.Close()
@@ -332,6 +333,7 @@ func TestAccountsFacade_ListBalances(t *testing.T) {
 	if !first.Items[0].Available.Equal(decimal.NewFromInt(10)) {
 		t.Fatalf("ListBalances page 1 available = %s, want 10", first.Items[0].Available)
 	}
+	assertBalanceReadFields(t, first.Items[0].OverdraftUsed, first.Items[0].Position, "37.50", "-27.50", "2", "62.50")
 
 	all, err := CollectAll(facade.ListBalancesAll(context.Background(), accountsOrgID, accountsLedgerID, accountsAcctID, models.CursorListOpts{Limit: 1}))
 	if err != nil {
@@ -607,7 +609,10 @@ func TestAccountsFacade_BalancesAtTimestamp(t *testing.T) {
 		// The generated point-in-time Parse decodes into typed openapi_types.UUID
 		// id/accountId fields (it validates before the facade re-decodes into the
 		// SDK model), so these must be valid UUIDs — a real server sends UUIDs here.
-		_, _ = w.Write([]byte(`[{"id":"44444444-4444-4444-4444-444444444444","accountId":"` + accountsAcctID + `","assetCode":"USD","available":"5"}]`))
+		// The non-zero overdraftUsed and position values pin the decode; today's Midaz
+		// point-in-time reads serve overdraftUsed "0" and a zero limit.
+		_, _ = w.Write([]byte(`[{"id":"44444444-4444-4444-4444-444444444444","accountId":"` + accountsAcctID + `","assetCode":"USD","available":"5",` +
+			`"overdraftUsed":"12","position":{"available":"-7","onHold":"1","overdraftLimitAvailable":"0"}}]`))
 	}))
 	defer srv.Close()
 
@@ -625,6 +630,7 @@ func TestAccountsFacade_BalancesAtTimestamp(t *testing.T) {
 	if !got[0].Available.Equal(decimal.NewFromInt(5)) {
 		t.Fatalf("BalancesAtTimestamp available = %s, want 5", got[0].Available)
 	}
+	assertBalanceReadFields(t, got[0].OverdraftUsed, got[0].Position, "12", "-7", "1", "0")
 }
 
 // TestAccountsFacade_ErrorDecodes asserts RFC 9457 decode with request-ID on

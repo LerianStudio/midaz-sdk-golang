@@ -996,8 +996,9 @@ func createGenerationReport(ctx context.Context, c *midaz.Client, results []txpk
 	// This stays BEST-EFFORT, and the reason is the metric, not the risk of a
 	// false positive.
 	//
-	// The checker's InternalNetTotal deliberately EXCLUDES every account whose
-	// alias starts with "@external/" (integrity.updateInternalNetTotal), so it
+	// The checker's InternalNetTotal deliberately EXCLUDES every external
+	// account (type "external", or an alias starting with "@external/")
+	// (integrity.updateInternalNetTotal), so it
 	// measures net value injected into the ledger from outside it — not whether
 	// the ledger balances. Across ALL accounts a double-entry ledger nets to
 	// zero by construction; once the external account is removed from the sum,

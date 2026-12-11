@@ -26,8 +26,10 @@ import (
 //   - The response carries uuid.UUID IDs (models.AccountType.ID et al.); they
 //     decode straight from the JSON body via json.Unmarshal, so nothing special
 //     is needed on the read path.
-//   - ListAccountTypesParams exposes both Page and Cursor. This facade is
-//     page-based (like the exemplar): it sets Page and never touches Cursor.
+//   - ListAccountTypesParams exposes both Page and Cursor. The server
+//     paginates this route by cursor and ignores page: Cursor carries
+//     opts.Cursor, and Page is still sent when the caller sets it, as before,
+//     although it has no effect on the server.
 type accountTypesFacade struct {
 	ledger *genledger.ClientWithResponses
 	// enableIdempotency gates auto-generated X-Idempotency keys on writes; an
@@ -41,7 +43,8 @@ func newAccountTypesFacade(ledger *genledger.ClientWithResponses, enableIdempote
 }
 
 // List retrieves one page of account types under an org+ledger, normalized into
-// the public model.
+// the public model. opts.Cursor selects the page (empty means the first page
+// and is not sent).
 func (f *accountTypesFacade) List(ctx context.Context, orgID, ledgerID string, opts models.AccountTypesListOpts) (*models.ListResponse[models.AccountType], error) {
 	const operation = "AccountTypes.List"
 
@@ -59,41 +62,19 @@ func (f *accountTypesFacade) List(ctx context.Context, orgID, ledgerID string, o
 	return readList[models.AccountType](operation, resp, err)
 }
 
-// Pages yields one full page per iteration, advancing while the response reports
-// more results.
+// Pages yields one cursor page per iteration, starting at opts.Cursor (the
+// first page when empty) and advancing by the response next_cursor until it is
+// empty or repeats the cursor just sent. Every request carries the same
+// filters, and page only when the caller set opts.Page.
 func (f *accountTypesFacade) Pages(ctx context.Context, orgID, ledgerID string, opts models.AccountTypesListOpts) iter.Seq2[*models.ListResponse[models.AccountType], error] {
-	return func(yield func(*models.ListResponse[models.AccountType], error) bool) {
-		current := opts
-		if current.Page == 0 {
-			current.Page = 1
-		}
-
-		for {
-			if ctx.Err() != nil {
-				yield(nil, ctx.Err())
-				return
-			}
-
-			page, err := f.List(ctx, orgID, ledgerID, current)
-			if err != nil {
-				yield(nil, err)
-				return
-			}
-
-			if !yield(page, nil) {
-				return
-			}
-
-			if !page.Pagination.HasMore() {
-				return
-			}
-
-			current.Page++
-		}
-	}
+	return cursorSeq(ctx, opts,
+		func(o *models.AccountTypesListOpts) *string { return &o.Cursor },
+		func(current models.AccountTypesListOpts) (*models.ListResponse[models.AccountType], error) {
+			return f.List(ctx, orgID, ledgerID, current)
+		})
 }
 
-// All yields every account type across pages, transparently advancing
+// All yields every account type across cursor pages, transparently advancing
 // pagination.
 func (f *accountTypesFacade) All(ctx context.Context, orgID, ledgerID string, opts models.AccountTypesListOpts) iter.Seq2[models.AccountType, error] {
 	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
@@ -113,7 +94,7 @@ func (f *accountTypesFacade) Create(ctx context.Context, orgID, ledgerID string,
 	}
 
 	return writeJSON[models.AccountType](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateAccountTypeWithBody(ctx, orgID, ledgerID, jsonContentType, body,
+		return readRawResponse(f.ledger.CreateAccountTypeWithBody(ctx, orgID, ledgerID, nil, jsonContentType, body,
 			idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }
@@ -168,8 +149,10 @@ func (f *accountTypesFacade) Delete(ctx context.Context, orgID, ledgerID, id str
 
 // listAccountTypesParams renders the pagination/sort/date fields plus the one
 // filter (key_value) that has a slot in the generated ListAccountTypesParams.
-// Page-based: Page is set, Cursor is left nil. The name and include_deleted
-// filters have no slot and are carried by listAccountTypesReqEditors instead.
+// Cursor is set when opts.Cursor is non-empty (the server paginates by cursor);
+// Page is still set when opts.Page > 0, as before, although the server ignores
+// it. The name and include_deleted filters have no slot and are carried by
+// listAccountTypesReqEditors instead.
 func listAccountTypesParams(opts models.AccountTypesListOpts) *genledger.ListAccountTypesParams {
 	params := &genledger.ListAccountTypesParams{}
 
@@ -179,6 +162,10 @@ func listAccountTypesParams(opts models.AccountTypesListOpts) *genledger.ListAcc
 
 	if opts.Page > 0 {
 		params.Page = strPtr(strconv.Itoa(opts.Page))
+	}
+
+	if opts.Cursor != "" {
+		params.Cursor = strPtr(opts.Cursor)
 	}
 
 	if opts.SortDirection != "" {

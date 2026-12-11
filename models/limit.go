@@ -88,6 +88,13 @@ type Limit struct {
 	// carries it.
 	ResetTime *string `json:"resetTime,omitempty"`
 
+	// CurrentVersion is the version evaluation reads (Midaz 4.7.0 and later).
+	CurrentVersion *int64 `json:"currentVersion,omitempty"`
+
+	// DraftVersion is the pending unpublished version, when there is one (Midaz
+	// 4.7.0 and later).
+	DraftVersion *int64 `json:"draftVersion,omitempty"`
+
 	// CreatedAt is the creation timestamp.
 	CreatedAt time.Time `json:"createdAt"`
 
@@ -242,6 +249,21 @@ type UpdateLimitInput struct {
 	ActiveTimeEnd   *string          `json:"-"`
 	CustomStartDate *string          `json:"-"`
 	CustomEndDate   *string          `json:"-"`
+
+	// Draft writes the change as the draft version instead of applying it at once
+	// (Midaz 4.7.0 and later), sent as the draft query parameter. A Tracer older
+	// than 4.7.0 applies it at once: a nil DraftVersion in the answer means so.
+	Draft bool `json:"-"`
+
+	// DraftVersion is the version the edit was built on: the pending draft, else
+	// the current version (Midaz 4.7.0 and later). When a change of the limit fields
+	// would build on another one, the server answers 409 (0603) and writes
+	// nothing. Name and description are not versioned and change whatever this
+	// says, and a Tracer without the check (older than 4.7.0, including its
+	// release candidates up to rc.3) ignores it and applies the edit. An edit that
+	// carries it is sent once, never resent by the retry layer. Zero builds on
+	// whatever is pending.
+	DraftVersion int64 `json:"-"`
 }
 
 // NewUpdateLimitInput builds an empty limit update payload.
@@ -313,6 +335,17 @@ func (input *UpdateLimitInput) WithCustomDateRange(start, end string) *UpdateLim
 
 	input.CustomStartDate = &start
 	input.CustomEndDate = &end
+
+	return input
+}
+
+// AsDraft writes the content change as a draft version (Midaz 4.7.0 and later).
+func (input *UpdateLimitInput) AsDraft() *UpdateLimitInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Draft = true
 
 	return input
 }

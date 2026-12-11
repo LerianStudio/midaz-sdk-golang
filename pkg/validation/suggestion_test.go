@@ -172,7 +172,7 @@ func TestGetCommonSuggestions(t *testing.T) {
 			field:        "account_type",
 			value:        "invalid",
 			suggType:     Enumeration,
-			wantContains: []string{"deployment-defined", "external"},
+			wantContains: []string{"deployment-defined", "case-sensitive"},
 			wantMinLen:   2,
 		},
 		{
@@ -574,18 +574,16 @@ func TestGetEnumerationSuggestions(t *testing.T) {
 	})
 
 	t.Run("Account type returns valid options", func(t *testing.T) {
-		suggestions := getEnumerationSuggestions("account_type", "external")
-
-		found := false
+		// "External" is what reaches these suggestions now: "external" passes
+		// ValidateAccountType, and the allowlist is case-sensitive.
+		suggestions := getEnumerationSuggestions("account_type", "External")
 
 		for _, s := range suggestions {
-			if containsIgnoreCase(s, "external") {
-				found = true
-				break
-			}
+			assert.NotContains(t, s, "reserved")
+			assert.NotContains(t, s, "alias", "an alias cannot clear an account type error")
 		}
 
-		assert.True(t, found, "Should explain custom account type rules")
+		assert.Contains(t, suggestions, "Account types are case-sensitive: use one of the values the error lists")
 	})
 }
 

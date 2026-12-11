@@ -30,7 +30,7 @@
 //
 // Tracer accessors are not version-grouped — the Tracer serves one surface and
 // versions itself in its base URL — so they stay flat: c.Rules, c.Limits,
-// c.Validations, c.Reservations, c.AuditEvents, c.TracerDashboards.
+// c.Bindings, c.Validations, c.Reservations, c.AuditEvents, c.TracerDashboards, c.Policies.
 // c.Reservations is deprecated: the Tracer stopped serving its routes in 4.2.0
 // and the accessor is planned for removal in the 7.0 major; read the holds of a
 // validation with c.Validations.ListReservations (Tracer 4.6.0+).
@@ -84,12 +84,18 @@
 // Random auto-idempotency is off by default (a keyless /v1 annotation, block or
 // unblock create sends a key derived from the request; the ledger dedupes other transaction, holder and instrument creates by body); with
 // [WithIdempotency](true) the SDK emits a random X-Idempotency header per create,
-// update and delete request, except the V2.AccountPlans writes, which never send
-// a key and are never retried automatically. V2.FeeCharges.Charge always sends a
+// update and delete request, except the V2.AccountPlans writes other than
+// Create, which never send a key. V2.AccountPlans.Create and
+// V2.Accounts.CreateBlockExceptions follow the option, and they and every
+// V2.AccountPlans write are never retried automatically. V2.FeeCharges.Charge always sends a
 // key and is refused locally without one (the option supplies a generated key,
 // new per call); V2.FeeDebts.Collect sends one only when supplied or generated;
 // V2.BillingCharges.Charge and the two fee cancels never send one, not even a
-// context key, and are never retried by the retry layer. Override per-call via
+// context key, and are never retried by the retry layer. Tracer policy create,
+// publish and revert, binding create and rule and limit publish follow the
+// option and are retried when they carry a key; Tracer policy and binding
+// deletes, SetRules and SetLimits, and edits that name a version never send one
+// and go out once. Override per-call via
 // [github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx.WithIdempotencyKey]
 // (caller-supplied key) or
 // [github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx.WithoutAutoIdempotency]
@@ -141,8 +147,8 @@ const Version = version.Version
 // is a fact about Midaz, which keeps both ledger surfaces alive and does not
 // mirror every resource across them — see [entities.V1Services] and
 // [entities.V2Services]. The Tracer serves a single surface and stays flat:
-// c.Rules, c.Limits, c.Validations, c.Reservations (deprecated; see
-// c.Validations.ListReservations), c.AuditEvents, c.TracerDashboards. The
+// c.Rules, c.Limits, c.Bindings, c.Validations, c.Reservations (deprecated; see
+// c.Validations.ListReservations), c.AuditEvents, c.TracerDashboards, c.Policies. The
 // embedded pointer is also reachable as c.Entity.
 //
 // Client wraps a small subset of Entity methods (SetObservability,

@@ -16,6 +16,10 @@ import (
 // accountTypesV2Facade serves the /v2 account-type surface — the
 // classification an account carries and the balance keys it may hold.
 //
+// The server paginates the list by cursor and ignores page: Pages follows
+// next_cursor via cursorSeq. opts.Page is still sent when the caller sets it,
+// as before, but has no effect on the server.
+//
 // There is no count endpoint on either version, so this facade has no Count.
 type accountTypesV2Facade struct {
 	ledger *genledger.ClientWithResponses
@@ -29,7 +33,8 @@ func newAccountTypesV2Facade(ledger *genledger.ClientWithResponses, enableIdempo
 	return &accountTypesV2Facade{ledger: ledger, enableIdempotency: enableIdempotency}
 }
 
-// List retrieves one page of account types under an org+ledger.
+// List retrieves one page of account types under an org+ledger. opts.Cursor
+// selects the page (empty means the first page and is not sent).
 func (f *accountTypesV2Facade) List(ctx context.Context, orgID, ledgerID string, opts models.AccountTypesListOpts) (*models.ListResponse[models.AccountType], error) {
 	const operation = "V2.AccountTypes.List"
 
@@ -47,16 +52,19 @@ func (f *accountTypesV2Facade) List(ctx context.Context, orgID, ledgerID string,
 	return readList[models.AccountType](operation, resp, err)
 }
 
-// Pages yields one full page per iteration, advancing by page number.
+// Pages yields one cursor page per iteration, starting at opts.Cursor (the
+// first page when empty) and advancing by the response next_cursor until it is
+// empty or repeats the cursor just sent. Every request carries the same
+// filters, and page only when the caller set opts.Page.
 func (f *accountTypesV2Facade) Pages(ctx context.Context, orgID, ledgerID string, opts models.AccountTypesListOpts) iter.Seq2[*models.ListResponse[models.AccountType], error] {
-	return pageSeq(ctx, opts,
-		func(o *models.AccountTypesListOpts) *int { return &o.Page },
+	return cursorSeq(ctx, opts,
+		func(o *models.AccountTypesListOpts) *string { return &o.Cursor },
 		func(current models.AccountTypesListOpts) (*models.ListResponse[models.AccountType], error) {
 			return f.List(ctx, orgID, ledgerID, current)
 		})
 }
 
-// All yields every account type across pages.
+// All yields every account type across cursor pages.
 func (f *accountTypesV2Facade) All(ctx context.Context, orgID, ledgerID string, opts models.AccountTypesListOpts) iter.Seq2[models.AccountType, error] {
 	return flattenPages(f.Pages(ctx, orgID, ledgerID, opts))
 }
@@ -74,7 +82,7 @@ func (f *accountTypesV2Facade) Create(ctx context.Context, orgID, ledgerID strin
 	}
 
 	return writeJSON[models.AccountType](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateAccountTypeV2WithBody(ctx, orgID, ledgerID, jsonContentType, body,
+		return readRawResponse(f.ledger.CreateAccountTypeV2WithBody(ctx, orgID, ledgerID, nil, jsonContentType, body,
 			idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }

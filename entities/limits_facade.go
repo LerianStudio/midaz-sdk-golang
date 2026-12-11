@@ -47,7 +47,7 @@ func (f *limitsFacade) Create(ctx context.Context, input *models.CreateLimitInpu
 	}
 
 	return writeJSON[models.Limit](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.CreateLimitWithBody(ctx, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.CreateLimitWithBody(ctx, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 
@@ -67,6 +67,8 @@ func (f *limitsFacade) Get(ctx context.Context, id string) (*models.Limit, error
 
 // Update patches a limit by ID (PATCH, 200). LimitType and Asset are immutable
 // and structurally absent from UpdateLimitInput, so the body never carries them.
+// With input.Draft the content change is written as the draft version (Midaz
+// 4.7.0 and later).
 func (f *limitsFacade) Update(ctx context.Context, id string, input *models.UpdateLimitInput) (*models.Limit, error) {
 	const operation = "Limits.Update"
 
@@ -79,8 +81,53 @@ func (f *limitsFacade) Update(ctx context.Context, id string, input *models.Upda
 	}
 
 	return writeJSON[models.Limit](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.UpdateLimitWithBody(ctx, id, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.UpdateLimitWithBody(ctx, id, &gentracer.UpdateLimitParams{Draft: draftQuery(input.Draft), DraftVersion: editBaseQuery(input.DraftVersion)}, jsonContentType, body, idempotencyEditorsTracerEdit(ctx, f.enableIdempotency, input.DraftVersion)...))
 	})
+}
+
+// Publish makes the pending draft version current (Midaz 4.7.0 and later) and
+// reports the new revision of every published policy that pins the limit.
+// It sends X-Idempotency as Create does (the context key, or a random one with
+// WithIdempotency(true)); with a key the retry layer may resend it and the Tracer
+// answers the resend with the first outcome instead of adding a revision. A key
+// reused with another request answers 409 with code 0084.
+func (f *limitsFacade) Publish(ctx context.Context, id string, opts *models.PublishVersionOpts) (*models.PublishedVersion, error) {
+	const operation = "Limits.Publish"
+
+	if err := requirePathIDs(operation, "id", id); err != nil {
+		return nil, err
+	}
+
+	draftVersion, err := publishDraftVersion(operation, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	params := &gentracer.PublishLimitVersionParams{DraftVersion: draftVersion}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.PublishLimitVersion(ctx, id, params, idempotencyEditorsTracer(ctx, f.enableIdempotency)...)
+
+	return readOne[models.PublishedVersion](operation, resp, err)
+}
+
+// ListVersions returns every version of a limit, oldest first (Midaz 4.7.0 and later).
+func (f *limitsFacade) ListVersions(ctx context.Context, id string) ([]models.LimitVersion, error) {
+	const operation = "Limits.ListVersions"
+
+	if err := requirePathIDs(operation, "id", id); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.ListLimitVersions(ctx, id)
+
+	list, err := readOne[versionList[models.LimitVersion]](operation, resp, err)
+	if err != nil {
+		return nil, err
+	}
+
+	return list.Items, nil
 }
 
 // Delete removes a limit by ID. The server returns 204 with no body, so there is
@@ -99,7 +146,7 @@ func (f *limitsFacade) Delete(ctx context.Context, id string) error {
 	}
 
 	if !isSuccess(resp.StatusCode) {
-		return errors.DecodeProblemJSON(resp.StatusCode, body, requestIDOf(resp))
+		return decodeFacadeProblem(resp.StatusCode, body, resp)
 	}
 
 	return nil

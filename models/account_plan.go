@@ -603,6 +603,19 @@ type UpdateAccountPlanInput struct {
 	// fee and must carry every required field; a nil entry removes the fee.
 	// Use WithFeePatch and WithoutFee to fill it.
 	Fees map[string]*AccountPlanFeePatch `json:"-"`
+
+	// ExpectedVersion makes the update apply only while the plan's current
+	// version is this one (Midaz 4.7.0 and later), usually the
+	// AccountPlanView.CurrentVersion the caller read. Sent as expectedVersion
+	// only when set, and it MUST be 1 or greater. It is not a change on its own:
+	// an update carrying only ExpectedVersion is still an empty update.
+	//
+	// The server answers 409 with code 0559 (errors.IsAccountPlanVersionConflict)
+	// for a stale expectedVersion, or when another version of the plan was
+	// created concurrently (also without ExpectedVersion, on a fee or rounding
+	// change); nothing was written. Re-read the plan before retrying: a manual
+	// retry after a timeout can get 0559 even though the first attempt applied.
+	ExpectedVersion *int `json:"-"`
 }
 
 // AccountPlanFeePatch is a partial change to one account plan fee. Every field
@@ -743,6 +756,21 @@ func (input *UpdateAccountPlanInput) WithoutFee(key string) *UpdateAccountPlanIn
 	return input
 }
 
+// WithExpectedVersion makes the update apply only while the plan's current
+// version is version (Midaz 4.7.0 and later). See ExpectedVersion for the 0559
+// conflict and why to re-read the plan before trying again.
+func (input *UpdateAccountPlanInput) WithExpectedVersion(version int) *UpdateAccountPlanInput {
+	if input == nil {
+		return nil
+	}
+
+	input.ExpectedVersion = &version
+
+	return input
+}
+
+// hasChanges reports whether the update changes anything. ExpectedVersion is a
+// precondition, not a change, so it does not count.
 func (input *UpdateAccountPlanInput) hasChanges() bool {
 	if input == nil {
 		return false
@@ -761,7 +789,8 @@ func (input *UpdateAccountPlanInput) hasChanges() bool {
 // declares for the fields that were set: the rounding scale and mode, each fee
 // key format, the accepted trigger type and direction, and a non-negative free
 // quota. It also refuses a fee patch that sets no field, which the server would
-// treat as a removal.
+// treat as a removal, and an ExpectedVersion lower than 1. ExpectedVersion
+// alone is not a change, so an update carrying only it is refused as empty.
 func (input *UpdateAccountPlanInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -784,6 +813,10 @@ func (input *UpdateAccountPlanInput) Validate() error {
 		if patch := input.Fees[key]; patch != nil {
 			validateAccountPlanFeePatch(&errs, prefix, *patch)
 		}
+	}
+
+	if input.ExpectedVersion != nil && *input.ExpectedVersion < 1 {
+		errs.Append("expectedVersion", "must be 1 or greater")
 	}
 
 	return errs.OrNil()
@@ -841,6 +874,10 @@ func (input *UpdateAccountPlanInput) MarshalJSON() ([]byte, error) {
 
 	if len(input.Fees) > 0 {
 		payload["fees"] = input.Fees
+	}
+
+	if input.ExpectedVersion != nil {
+		payload["expectedVersion"] = input.ExpectedVersion
 	}
 
 	return json.Marshal(payload)

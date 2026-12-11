@@ -29,7 +29,7 @@ import "github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 //
 // The Tracer plane is NOT grouped: it versions itself in its base URL, serves one
 // surface, and its accessors stay flat on [Entity] (Rules, Limits, Validations,
-// Reservations, AuditEvents, TracerDashboards).
+// Bindings, Reservations, AuditEvents, TracerDashboards, Policies).
 
 // V1Services is the Midaz /v1 ledger surface: deprecated server-side but alive,
 // and still the only version that serves asset rates and the legacy transaction
@@ -219,7 +219,8 @@ type V2Services struct {
 
 	// AccountPlans manages per-account fee plans, their versions, their
 	// assignment to accounts and the free-quota usage. /v2 only, Midaz 4.4.0+.
-	// Its writes never send X-Idempotency and are never retried automatically.
+	// Create sends X-Idempotency by the create rule; the other writes send none.
+	// None of them is retried automatically.
 	// Full reference: docs/mapping/external_apis.md, section AccountPlans.
 	AccountPlans *accountPlansFacade
 
@@ -300,7 +301,7 @@ func newV2Services(ledger *genledger.ClientWithResponses, enableIdempotency bool
 		FeePackages:                   newFeePackagesFacade(ledger, enableIdempotency),
 		FeeEstimates:                  newFeeEstimateFacade(ledger),
 		BillingCalculations:           newBillingCalculateFacade(ledger),
-		AccountPlans:                  newAccountPlansFacade(ledger),
+		AccountPlans:                  newAccountPlansFacade(ledger, enableIdempotency),
 		FeeDebts:                      newFeeDebtsFacade(ledger, enableIdempotency),
 		FeeCharges:                    newFeeChargesFacade(ledger, enableIdempotency),
 		BillingCharges:                newBillingChargesFacade(ledger),

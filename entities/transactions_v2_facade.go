@@ -4,12 +4,16 @@
 package entities
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"iter"
 	"net/http"
 	"strings"
+
+	"github.com/google/uuid"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
@@ -782,18 +786,97 @@ func (f *transactionsV2Facade) Commit(ctx context.Context, orgID, ledgerID, tran
 // and never mutates the original. On a member of a cross-ledger group the whole
 // group reverts, and Revert returns the reversal of the addressed member.
 func (f *transactionsV2Facade) Revert(ctx context.Context, orgID, ledgerID, transactionID string) (*models.TransactionV2, error) {
-	const operation = "V2.Transactions.Revert"
+	return f.revert(ctx, "V2.Transactions.Revert", orgID, ledgerID, transactionID, models.RevertTransactionV2Input{})
+}
+
+// RevertWithDescription is Revert with a description for the reverse
+// transaction (Midaz 4.7.0 and later); an empty one keeps the original's. It
+// is a shortcut for RevertWithInput with only Description set, and sends the
+// same body.
+func (f *transactionsV2Facade) RevertWithDescription(ctx context.Context, orgID, ledgerID, transactionID, description string) (*models.TransactionV2, error) {
+	return f.revert(ctx, "V2.Transactions.RevertWithDescription", orgID, ledgerID, transactionID,
+		models.RevertTransactionV2Input{Description: description})
+}
+
+// RevertWithInput is Revert with the optional revert body (Midaz 4.7.0 and
+// later): the description of the reverse transaction and a single-use
+// account-block exception that lets the reverse debit a blocked account. Only
+// the filled fields are sent; an input with every field empty sends no body,
+// exactly as Revert. A nil input or a malformed exception ID is refused before
+// any request.
+//
+// Like Revert, it stamps X-Idempotency only when the caller supplied a key
+// through sdkctx.WithIdempotencyKey, never an auto key, and without a key the
+// request is sent once and not retried. When sending an exception, set a key:
+// the exception is consumed on use, and a key lets the retry layer and the
+// server deduplicate a resend after a lost response.
+func (f *transactionsV2Facade) RevertWithInput(ctx context.Context, orgID, ledgerID, transactionID string, input *models.RevertTransactionV2Input) (*models.TransactionV2, error) {
+	const operation = "V2.Transactions.RevertWithInput"
 
 	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "transactionID", transactionID); err != nil {
 		return nil, err
 	}
 
+	if err := validationErr(operation, input.Validate()); err != nil {
+		return nil, err
+	}
+
+	return f.revert(ctx, operation, orgID, ledgerID, transactionID, *input)
+}
+
+func (f *transactionsV2Facade) revert(ctx context.Context, operation, orgID, ledgerID, transactionID string, input models.RevertTransactionV2Input) (*models.TransactionV2, error) {
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "transactionID", transactionID); err != nil {
+		return nil, err
+	}
+
+	raw, err := revertV2Body(operation, input)
+	if err != nil {
+		return nil, err
+	}
+
+	var body io.Reader
+	if raw != nil {
+		body = bytes.NewReader(raw)
+	}
+
 	//nolint:bodyclose // readLifecycleV2 drains and closes the body via readRawResponse.
-	resp, err := f.ledger.RevertTransactionV2WithBody(ctx, orgID, ledgerID, transactionID, jsonContentType, nil, actionIdempotencyEditors(ctx)...)
+	resp, err := f.ledger.RevertTransactionV2WithBody(ctx, orgID, ledgerID, transactionID, jsonContentType, body, actionIdempotencyEditors(ctx)...)
 
 	return readLifecycleV2(operation, resp, err, func(tx *models.TransactionV2) bool {
 		return strings.EqualFold(tx.ParentTransactionID, transactionID)
 	})
+}
+
+// revertV2Body builds the optional revert body: nil, so no body at all, when
+// the input fills no field, else the generated RevertV2Request carrying only
+// the filled fields.
+func revertV2Body(operation string, input models.RevertTransactionV2Input) ([]byte, error) {
+	var req genledger.RevertV2Request
+
+	if input.Description != "" {
+		description := input.Description
+		req.Description = &description
+	}
+
+	if input.AccountBlockExceptionID != "" {
+		exceptionID, err := uuid.Parse(input.AccountBlockExceptionID)
+		if err != nil {
+			return nil, errors.NewValidationError(operation, "accountBlockExceptionId must be a valid UUID", err)
+		}
+
+		req.AccountBlockExceptionId = &exceptionID
+	}
+
+	if req.Description == nil && req.AccountBlockExceptionId == nil {
+		return nil, nil
+	}
+
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return nil, errors.NewInternalError(operation, err)
+	}
+
+	return raw, nil
 }
 
 // lifecycleV2Response is a /v2 commit, cancel or revert 201: a TransactionV2, or
@@ -889,7 +972,7 @@ func (f *transactionsV2Facade) Cancel(ctx context.Context, orgID, ledgerID, tran
 	}
 
 	if !isSuccess(resp.StatusCode) {
-		return nil, errors.DecodeProblemJSON(resp.StatusCode, body, requestIDOf(resp))
+		return nil, decodeFacadeProblem(resp.StatusCode, body, resp)
 	}
 
 	if isEmptyBody(body) {

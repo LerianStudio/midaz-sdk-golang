@@ -979,6 +979,7 @@ type CreateAccountBlockExceptionsInput struct {
 
 // CreateAccountInput defines model for CreateAccountInput.
 type CreateAccountInput struct {
+	// Alias Unique, client-chosen identifier of the account. It is not personal data: the ledger logs and traces it in clear and it travels in URL paths, so never put personal data in it (CPF, CNPJ of a person, e-mail, phone)
 	Alias           *string                 `json:"alias,omitempty"`
 	AssetCode       string                  `json:"assetCode"`
 	Blocked         *bool                   `json:"blocked,omitempty"`
@@ -1046,7 +1047,9 @@ type CreateAtomicTransactionBatchV2ItemRequest struct {
 	Credits     []V2LegInput                                    `json:"credits"`
 	Debits      []V2LegInput                                    `json:"debits"`
 	Description *string                                         `json:"description,omitempty"`
-	Metadata    *map[string]interface{}                         `json:"metadata,omitempty"`
+
+	// Metadata Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text.
+	Metadata *map[string]interface{} `json:"metadata,omitempty"`
 
 	// OperationRouteAlias Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
 	OperationRouteAlias *string             `json:"operationRouteAlias,omitempty"`
@@ -1084,6 +1087,7 @@ type CreateAtomicTransactionBatchV2Response struct {
 
 // CreateHolderAccountInput defines model for CreateHolderAccountInput.
 type CreateHolderAccountInput struct {
+	// Alias Unique, client-chosen identifier of the account. It is not personal data: the ledger logs and traces it in clear and it travels in URL paths, so never put personal data in it (CPF, CNPJ of a person, e-mail, phone)
 	Alias            *string                 `json:"alias,omitempty"`
 	AssetCode        string                  `json:"assetCode"`
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
@@ -1247,14 +1251,16 @@ type CreateTransactionRouteInputV2_OperationRoutes_Item struct {
 // CreateTransactionV2Input Transaction request body. `debits` and `credits` are the two required, non-empty leg arrays of the transaction; one debit paired with many credits, or the reverse, is a valid request. Every leg names the `organizationId` and `ledgerId` its account belongs to. The direct and hold actions accept multiple enabled ledgers and return an atomic group; block and unblock still require every leg to name the same pair. `asset`, `amount`, `description`, `code`, `routeId`, `operationRouteId` and `metadata` sit alongside the two leg arrays, and `amount` is the transaction total that the legs' `share` expressions divide. Each leg array holds at most 500 legs. `routeAlias` and `operationRouteAlias` name the routes by alias instead of `routeId` and `operationRouteId`; each level takes the ID or the alias, not both.
 type CreateTransactionV2Input struct {
 	// AccountBlockExceptionId Single-use account-block exception identifier. Authorizes one debit of an exact amount out of a blocked source account, and is consumed on use. Rejected on the hold action.
-	AccountBlockExceptionId *openapi_types.UUID     `json:"accountBlockExceptionId,omitempty"`
-	Amount                  string                  `json:"amount"`
-	Asset                   string                  `json:"asset"`
-	Code                    *string                 `json:"code,omitempty"`
-	Credits                 []V2LegInput            `json:"credits"`
-	Debits                  []V2LegInput            `json:"debits"`
-	Description             *string                 `json:"description,omitempty"`
-	Metadata                *map[string]interface{} `json:"metadata,omitempty"`
+	AccountBlockExceptionId *openapi_types.UUID `json:"accountBlockExceptionId,omitempty"`
+	Amount                  string              `json:"amount"`
+	Asset                   string              `json:"asset"`
+	Code                    *string             `json:"code,omitempty"`
+	Credits                 []V2LegInput        `json:"credits"`
+	Debits                  []V2LegInput        `json:"debits"`
+	Description             *string             `json:"description,omitempty"`
+
+	// Metadata Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text.
+	Metadata *map[string]interface{} `json:"metadata,omitempty"`
 
 	// OperationRouteAlias Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
 	OperationRouteAlias *string             `json:"operationRouteAlias,omitempty"`
@@ -2014,8 +2020,8 @@ type FeeCreatePackageInput struct {
 	FeeGroupLabel string  `json:"feeGroupLabel"`
 
 	// Fees Fees keyed by fee key. A key must match ^[a-z][a-zA-Z0-9]*$ (a lowercase ASCII letter, then ASCII letters and digits) and is stored and returned verbatim; any other key is refused with 400.
-	Fees          map[string]Fee `json:"fees"`
-	MaximumAmount string         `json:"maximumAmount"`
+	Fees          map[string]FeeRequest `json:"fees"`
+	MaximumAmount string                `json:"maximumAmount"`
 
 	// MetadataSelector Metadata pairs a transaction must all carry for this package to apply, each matching only a string metadata value equal to it. Each pair counts one toward package specificity. Omit it to apply the package whatever the metadata.
 	MetadataSelector *map[string]string `json:"metadataSelector,omitempty"`
@@ -2149,7 +2155,7 @@ type FeeItem struct {
 	// AccountAlias Alias of that account. Present only when source is account_plan.
 	AccountAlias *string `json:"accountAlias,omitempty"`
 
-	// AccountId Source account the fee was evaluated for. Present only when source is account_plan.
+	// AccountId Account the fee was evaluated for (the paying source for a sent fee, the receiving destination for a received fee). Present only when source is account_plan.
 	AccountId *openapi_types.UUID `json:"accountId,omitempty"`
 
 	// AccountPlanId Account plan the fee belongs to. Present only when source is account_plan.
@@ -2265,6 +2271,9 @@ type FeePatchAccountPlanInput struct {
 	EffectiveFrom *string `json:"effectiveFrom,omitempty"`
 	Enable        *bool   `json:"enable,omitempty"`
 
+	// ExpectedVersion Current plan version the caller built the update on. When it is not the plan's current version, the update is refused with 409 0559 and nothing is written. Omit it to apply over whatever version is current.
+	ExpectedVersion *int64 `json:"expectedVersion,omitempty"`
+
 	// Fees Fee patches keyed by fee key. An entry naming a stored key replaces the fields it sets on that fee, or removes the fee when it sets no field. Any other key adds a fee and must carry every required field. Sending fees or rounding creates a new plan version with the full resulting fee map.
 	Fees     *map[string]FeeAccountPlanFeePatch `json:"fees,omitempty"`
 	Label    *string                            `json:"label,omitempty"`
@@ -2298,6 +2307,21 @@ type FeeQuotaUsagePeriod struct {
 	Start time.Time `json:"start"`
 }
 
+// FeeRequest defines model for FeeRequest.
+type FeeRequest struct {
+	CalculationModel FeeCalculationModel `json:"calculationModel"`
+	CreditAccount    string              `json:"creditAccount"`
+
+	// Deferrable Whether the share of this fee the payer cannot fund becomes a fee debt, settled by the payer's next credits, instead of refusing the transaction. It applies only to /v2 direct transactions; /v1 and /v2 hold/commit still refuse. Only a fee whose isDeductibleFrom is false can be deferrable. Defaults to false.
+	Deferrable       *bool   `json:"deferrable,omitempty"`
+	FeeLabel         string  `json:"feeLabel"`
+	IsDeductibleFrom *bool   `json:"isDeductibleFrom"`
+	Priority         *int64  `json:"priority,omitempty"`
+	ReferenceAmount  string  `json:"referenceAmount"`
+	RouteFrom        *string `json:"routeFrom,omitempty"`
+	RouteTo          *string `json:"routeTo,omitempty"`
+}
+
 // FeeRounding defines model for FeeRounding.
 type FeeRounding struct {
 	// Mode How each fee total is rounded: floor rounds down, halfUp rounds half away from zero. Each payer's share rounds toward zero and the largest payer takes the remainder, so the shares sum to the total.
@@ -2312,6 +2336,7 @@ type FeeRoundingMode string
 
 // FeeUpdatePackageInput defines model for FeeUpdatePackageInput.
 type FeeUpdatePackageInput struct {
+	// Description Replaces the description. null clears it; an empty or blank string leaves it unchanged, as does omitting the field.
 	Description   *string `json:"description,omitempty"`
 	Enable        *bool   `json:"enable,omitempty"`
 	FeeGroupLabel *string `json:"feeGroupLabel,omitempty"`
@@ -2788,6 +2813,15 @@ type RetrievedTransactionV2 struct {
 	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
+// RevertV2Request defines model for RevertV2Request.
+type RevertV2Request struct {
+	// AccountBlockExceptionId Single-use account-block exception identifier. Authorizes one debit of an exact amount out of a blocked source account, and is consumed on use. Rejected on the hold action.
+	AccountBlockExceptionId *openapi_types.UUID `json:"accountBlockExceptionId,omitempty"`
+
+	// Description Description of the reverse transaction. When omitted or empty the reverse keeps the original transaction's description.
+	Description *string `json:"description,omitempty"`
+}
+
 // Segment defines model for Segment.
 type Segment struct {
 	CreatedAt      time.Time               `json:"createdAt"`
@@ -2856,6 +2890,7 @@ type StatusRequestCode string
 // TracerSettings defines model for TracerSettings.
 type TracerSettings struct {
 	FailPosture string `json:"failPosture"`
+	Flow        string `json:"flow"`
 	Mode        string `json:"mode"`
 	TimeoutMs   int64  `json:"timeoutMs"`
 }
@@ -2863,6 +2898,7 @@ type TracerSettings struct {
 // TracerSettingsInput defines model for TracerSettingsInput.
 type TracerSettingsInput struct {
 	FailPosture *string `json:"failPosture,omitempty"`
+	Flow        *string `json:"flow,omitempty"`
 	Mode        *string `json:"mode,omitempty"`
 	TimeoutMs   *int64  `json:"timeoutMs,omitempty"`
 }
@@ -2916,6 +2952,15 @@ type TransactionInput struct {
 	RouteId                  *openapi_types.UUID     `json:"routeId,omitempty"`
 	Send                     Send                    `json:"send"`
 	TransactionDate          *time.Time              `json:"transactionDate,omitempty"`
+}
+
+// TransactionReversalV2 defines model for TransactionReversalV2.
+type TransactionReversalV2 struct {
+	// ReversalTransactionId The reversal's transaction ID. Present whenever reverted is true.
+	ReversalTransactionId *openapi_types.UUID `json:"reversalTransactionId,omitempty"`
+
+	// Reverted Whether a reversal of the transaction exists, whether or not the transaction lists have caught up with it. True exactly when reverting it again would be refused as already reverted.
+	Reverted bool `json:"reverted"`
 }
 
 // TransactionRoute defines model for TransactionRoute.
@@ -3183,7 +3228,7 @@ type V2LegInput struct {
 	Description *string            `json:"description,omitempty"`
 	LedgerId    openapi_types.UUID `json:"ledgerId"`
 
-	// Metadata Optional flat key-value attributes stored on the operation this leg produces. Keys up to 100 bytes, values up to 2000 bytes, no nested objects or arrays. The fee keys the ledger reserves, such as feeLeg and feeDeferPair, are refused with 400 (code 0512).
+	// Metadata Optional flat key-value attributes stored on the operation this leg produces. Keys up to 100 bytes, values up to 2000 bytes, no nested objects or arrays. A number with more than 15 significant digits can lose precision (it may come back rounded): send long codes as text. The fee keys the ledger reserves, such as feeLeg and feeDeferPair, are refused with 400 (code 0512).
 	Metadata *map[string]interface{} `json:"metadata,omitempty"`
 
 	// OperationRouteAlias Optional alias of this leg's operation route link in the transaction route, the alternative to the leg's operationRouteId. It overrides the request-level operation route for this leg and is resolved inside the transaction route named by routeId or routeAlias, which is then required. Send operationRouteId or operationRouteAlias, not both.
@@ -3235,6 +3280,12 @@ type ListOrganizationsParams struct {
 	LegalDocument *string `form:"legal_document,omitempty" json:"legal_document,omitempty"`
 }
 
+// CreateOrganizationParams defines parameters for CreateOrganization.
+type CreateOrganizationParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // ListLedgersParams defines parameters for ListLedgers.
 type ListLedgersParams struct {
 	// Metadata Filter ledgers by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
@@ -3260,6 +3311,12 @@ type ListLedgersParams struct {
 
 	// Status Filter ledgers by status (ACTIVE, INACTIVE)
 	Status *string `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// CreateLedgerParams defines parameters for CreateLedger.
+type CreateLedgerParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // ListAccountTypesParams defines parameters for ListAccountTypes.
@@ -3289,8 +3346,17 @@ type ListAccountTypesParams struct {
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
 }
 
+// CreateAccountTypeParams defines parameters for CreateAccountType.
+type CreateAccountTypeParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // ListAccountsParams defines parameters for ListAccounts.
 type ListAccountsParams struct {
+	// Ids Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+	Ids *[]string `form:"ids,omitempty" json:"ids,omitempty"`
+
 	// Metadata Filter accounts by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
 	Metadata *string `form:"metadata,omitempty" json:"metadata,omitempty"`
 
@@ -3344,6 +3410,9 @@ type ListAccountsParams struct {
 type CreateAccountParams struct {
 	// Authorization Bearer token (forwarded to the service)
 	Authorization *string `json:"Authorization,omitempty"`
+
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // DeleteAccountParams defines parameters for DeleteAccount.
@@ -3368,6 +3437,12 @@ type GetAllBalancesByAccountIDParams struct {
 
 	// Cursor Opaque cursor token for pagination
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// CreateAdditionalBalanceParams defines parameters for CreateAdditionalBalance.
+type CreateAdditionalBalanceParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // GetAccountBalancesAtTimestampParams defines parameters for GetAccountBalancesAtTimestamp.
@@ -3458,6 +3533,9 @@ type ListAssetsParams struct {
 type CreateAssetParams struct {
 	// Authorization Bearer token (forwarded to the service)
 	Authorization *string `json:"Authorization,omitempty"`
+
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // GetAllBalancesParams defines parameters for GetAllBalances.
@@ -3535,6 +3613,12 @@ type ListOperationRoutesParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// CreateOperationRouteParams defines parameters for CreateOperationRoute.
+type CreateOperationRouteParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // ListPortfoliosParams defines parameters for ListPortfolios.
 type ListPortfoliosParams struct {
 	// Metadata Filter portfolios by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
@@ -3562,6 +3646,12 @@ type ListPortfoliosParams struct {
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
 }
 
+// CreatePortfolioParams defines parameters for CreatePortfolio.
+type CreatePortfolioParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // ListSegmentsParams defines parameters for ListSegments.
 type ListSegmentsParams struct {
 	// Metadata Filter segments by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
@@ -3583,6 +3673,12 @@ type ListSegmentsParams struct {
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
 }
 
+// CreateSegmentParams defines parameters for CreateSegment.
+type CreateSegmentParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // UpdateLedgerSettingsJSONBody defines parameters for UpdateLedgerSettings.
 type UpdateLedgerSettingsJSONBody map[string]interface{}
 
@@ -3602,6 +3698,12 @@ type ListTransactionRoutesParams struct {
 
 	// Cursor Opaque cursor token for pagination
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// CreateTransactionRouteParams defines parameters for CreateTransactionRoute.
+type CreateTransactionRouteParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // GetAllTransactionsParams defines parameters for GetAllTransactions.
@@ -3645,7 +3747,7 @@ type CreateTransactionBlockParams struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -3654,7 +3756,7 @@ type CreateTransactionInflowParams struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -3663,7 +3765,7 @@ type CreateTransactionJSONParams struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -3687,7 +3789,7 @@ type CreateTransactionOutflowParams struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -3696,7 +3798,7 @@ type CreateTransactionUnblockParams struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -3704,6 +3806,12 @@ type CreateTransactionUnblockParams struct {
 type GetAllMetadataIndexesParams struct {
 	// EntityName Optional entity name filter
 	EntityName *string `form:"entity_name,omitempty" json:"entity_name,omitempty"`
+}
+
+// CreateMetadataIndexParams defines parameters for CreateMetadataIndex.
+type CreateMetadataIndexParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // ListOrganizationsV2Params defines parameters for ListOrganizationsV2.
@@ -3737,6 +3845,12 @@ type ListOrganizationsV2Params struct {
 
 	// LegalDocument Filter by legal document (exact match)
 	LegalDocument *string `form:"legal_document,omitempty" json:"legal_document,omitempty"`
+}
+
+// CreateOrganizationV2Params defines parameters for CreateOrganizationV2.
+type CreateOrganizationV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // ProvisionEncryptionV2Params defines parameters for ProvisionEncryptionV2.
@@ -3773,6 +3887,9 @@ type ListHoldersV2Params struct {
 
 	// Document Filter holders by document
 	Document *string `form:"document,omitempty" json:"document,omitempty"`
+
+	// Ids Filter holders by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; holders follow the usual list order, not the requested order.
+	Ids *string `form:"ids,omitempty" json:"ids,omitempty"`
 }
 
 // CreateHolderV2Params defines parameters for CreateHolderV2.
@@ -3861,10 +3978,10 @@ type ListInstrumentsV2Params struct {
 	// Document Filter instrument by document
 	Document *string `form:"document,omitempty" json:"document,omitempty"`
 
-	// BankingDetailsBranch Filter instruments by banking details branch (exact, case-sensitive match on the stored value)
+	// BankingDetailsBranch Filter instruments by banking details branch (case-sensitive; matches the value with or without surrounding spaces)
 	BankingDetailsBranch *string `form:"banking_details_branch,omitempty" json:"banking_details_branch,omitempty"`
 
-	// BankingDetailsAccount Filter instruments by banking details account number (exact, case-sensitive match on the stored value)
+	// BankingDetailsAccount Filter instruments by banking details account number (case-sensitive; matches the value with or without surrounding spaces)
 	BankingDetailsAccount *string `form:"banking_details_account,omitempty" json:"banking_details_account,omitempty"`
 
 	// BankingDetailsIban Filter instruments by banking details IBAN (exact, case-sensitive match on the stored value)
@@ -3907,6 +4024,12 @@ type ListLedgersV2Params struct {
 	Status *string `form:"status,omitempty" json:"status,omitempty"`
 }
 
+// CreateLedgerV2Params defines parameters for CreateLedgerV2.
+type CreateLedgerV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // GetAllAccountPlansV2Params defines parameters for GetAllAccountPlansV2.
 type GetAllAccountPlansV2Params struct {
 	// Enable Filter by enabled flag (true, false)
@@ -3917,6 +4040,12 @@ type GetAllAccountPlansV2Params struct {
 
 	// Page Page number (default 1)
 	Page *string `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// CreateAccountPlanV2Params defines parameters for CreateAccountPlanV2.
+type CreateAccountPlanV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // ListAccountPlanAccountsV2Params defines parameters for ListAccountPlanAccountsV2.
@@ -3967,8 +4096,17 @@ type ListAccountTypesV2Params struct {
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
 }
 
+// CreateAccountTypeV2Params defines parameters for CreateAccountTypeV2.
+type CreateAccountTypeV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // ListAccountsV2Params defines parameters for ListAccountsV2.
 type ListAccountsV2Params struct {
+	// Ids Filter accounts by 1 to 100 comma-separated UUIDs; repeated keys are joined, duplicate IDs appear once, and page, limit and metadata filters cannot be combined with ids. The response limit is the number of IDs sent; accounts follow the usual list order, not the requested order.
+	Ids *[]string `form:"ids,omitempty" json:"ids,omitempty"`
+
 	// Metadata Filter accounts by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
 	Metadata *string `form:"metadata,omitempty" json:"metadata,omitempty"`
 
@@ -4022,6 +4160,15 @@ type ListAccountsV2Params struct {
 type CreateAccountV2Params struct {
 	// Authorization Bearer token (forwarded to the service)
 	Authorization *string `json:"Authorization,omitempty"`
+
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// CreateAccountBlockExceptionsV2Params defines parameters for CreateAccountBlockExceptionsV2.
+type CreateAccountBlockExceptionsV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // DeleteAccountV2Params defines parameters for DeleteAccountV2.
@@ -4052,6 +4199,12 @@ type GetAllBalancesByAccountIDV2Params struct {
 
 	// Cursor Opaque cursor token for pagination
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// CreateAdditionalBalanceV2Params defines parameters for CreateAdditionalBalanceV2.
+type CreateAdditionalBalanceV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // GetAccountBalancesAtTimestampV2Params defines parameters for GetAccountBalancesAtTimestampV2.
@@ -4139,6 +4292,9 @@ type ListAssetsV2Params struct {
 type CreateAssetV2Params struct {
 	// Authorization Bearer token (forwarded to the service)
 	Authorization *string `json:"Authorization,omitempty"`
+
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // GetAllBalancesV2Params defines parameters for GetAllBalancesV2.
@@ -4187,6 +4343,12 @@ type GetAllBillingPackagesV2Params struct {
 
 	// SortOrder Sort direction by creation time (asc, desc; default desc)
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
+}
+
+// CreateBillingPackageV2Params defines parameters for CreateBillingPackageV2.
+type CreateBillingPackageV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // ListBillingChargesV2Params defines parameters for ListBillingChargesV2.
@@ -4288,6 +4450,12 @@ type ListOperationRoutesV2Params struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// CreateOperationRouteV2Params defines parameters for CreateOperationRouteV2.
+type CreateOperationRouteV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // GetAllPackagesV2Params defines parameters for GetAllPackagesV2.
 type GetAllPackagesV2Params struct {
 	// SegmentId Filter by segment ID (UUID)
@@ -4307,6 +4475,12 @@ type GetAllPackagesV2Params struct {
 
 	// SortOrder Sort direction by creation time (asc, desc; default desc)
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
+}
+
+// CreatePackageV2Params defines parameters for CreatePackageV2.
+type CreatePackageV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // ListPortfoliosV2Params defines parameters for ListPortfoliosV2.
@@ -4336,6 +4510,12 @@ type ListPortfoliosV2Params struct {
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
 }
 
+// CreatePortfolioV2Params defines parameters for CreatePortfolioV2.
+type CreatePortfolioV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // ListSegmentsV2Params defines parameters for ListSegmentsV2.
 type ListSegmentsV2Params struct {
 	// Metadata Filter segments by metadata with one or more metadata.<key>=<value> parameters; a bare metadata parameter is ignored
@@ -4355,6 +4535,12 @@ type ListSegmentsV2Params struct {
 
 	// SortOrder Sort direction (asc, desc)
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
+}
+
+// CreateSegmentV2Params defines parameters for CreateSegmentV2.
+type CreateSegmentV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // UpdateLedgerSettingsV2JSONBody defines parameters for UpdateLedgerSettingsV2.
@@ -4379,6 +4565,12 @@ type ListTransactionRoutesV2Params struct {
 
 	// Alias Keep only the transaction route whose alias is exactly this value, case included
 	Alias *string `form:"alias,omitempty" json:"alias,omitempty"`
+}
+
+// CreateTransactionRouteV2Params defines parameters for CreateTransactionRouteV2.
+type CreateTransactionRouteV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // GetAllTransactionsV2Params defines parameters for GetAllTransactionsV2.
@@ -4462,6 +4654,12 @@ type ListOrganizationOperationRoutesV2Params struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// CreateOrganizationOperationRouteV2Params defines parameters for CreateOrganizationOperationRouteV2.
+type CreateOrganizationOperationRouteV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // GetAuditEventsV2Params defines parameters for GetAuditEventsV2.
 type GetAuditEventsV2Params struct {
 	// Limit Maximum number of events to return (default 20)
@@ -4513,10 +4711,22 @@ type ListOrganizationTransactionRoutesV2Params struct {
 	Alias *string `form:"alias,omitempty" json:"alias,omitempty"`
 }
 
+// CreateOrganizationTransactionRouteV2Params defines parameters for CreateOrganizationTransactionRouteV2.
+type CreateOrganizationTransactionRouteV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // GetAllMetadataIndexesV2Params defines parameters for GetAllMetadataIndexesV2.
 type GetAllMetadataIndexesV2Params struct {
 	// EntityName Optional entity name filter
 	EntityName *string `form:"entity_name,omitempty" json:"entity_name,omitempty"`
+}
+
+// CreateMetadataIndexV2Params defines parameters for CreateMetadataIndexV2.
+type CreateMetadataIndexV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
 // CreateAtomicTransactionBatchV2Params defines parameters for CreateAtomicTransactionBatchV2.
@@ -4533,7 +4743,7 @@ type CreateTransactionBlockV2Params struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -4542,7 +4752,7 @@ type CreateTransactionDirectV2Params struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -4556,7 +4766,7 @@ type CreateTransactionHoldV2Params struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -4570,7 +4780,7 @@ type CreateTransactionUnblockV2Params struct {
 	// XIdempotency Idempotency key to safely retry the request. A retry after the first request completes replays its outcome; a different request under the same key, or a retry while the first request is still executing, answers 409 (0084)
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 
-	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat posts again
+	// XTTL Idempotency slot TTL in seconds: default 300, at most 604800 (a larger value is capped); a missing, malformed or non-positive value falls back to 300 without an error. Within X-TTL a repeat of an approved request returns its first outcome; a refused request keeps nothing, so its repeat runs again; after X-TTL a repeat of an approved request posts again. When a request fails or times out after it may already have been applied, the key is normally kept for 24 hours (longer when X-TTL is longer): a repeat with the same key and body returns the transaction while its record is still available, and answers 409 (0084) otherwise, without posting it again. This applies to single-ledger creates, not to cross-ledger ones.
 	XTTL *string `json:"X-TTL,omitempty"`
 }
 
@@ -4797,7 +5007,7 @@ type CommitTransactionV2JSONRequestBody = LifecycleV2Input
 type UpdateOperationV2JSONRequestBody = OperationUpdateOperationInput
 
 // RevertTransactionV2JSONRequestBody defines body for RevertTransactionV2 for application/json ContentType.
-type RevertTransactionV2JSONRequestBody = LifecycleV2Input
+type RevertTransactionV2JSONRequestBody = RevertV2Request
 
 // CreateOrganizationOperationRouteV2JSONRequestBody defines body for CreateOrganizationOperationRouteV2 for application/json ContentType.
 type CreateOrganizationOperationRouteV2JSONRequestBody = CreateOperationRouteInput
@@ -5513,9 +5723,9 @@ type ClientInterface interface {
 	ListOrganizations(ctx context.Context, params *ListOrganizationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateOrganizationWithBody request with any body
-	CreateOrganizationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOrganizationWithBody(ctx context.Context, params *CreateOrganizationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateOrganization(ctx context.Context, body CreateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOrganization(ctx context.Context, params *CreateOrganizationParams, body CreateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CountOrganizations request
 	CountOrganizations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5535,9 +5745,9 @@ type ClientInterface interface {
 	ListLedgers(ctx context.Context, organizationId string, params *ListLedgersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateLedgerWithBody request with any body
-	CreateLedgerWithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateLedgerWithBody(ctx context.Context, organizationId string, params *CreateLedgerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateLedger(ctx context.Context, organizationId string, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateLedger(ctx context.Context, organizationId string, params *CreateLedgerParams, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CountLedgers request
 	CountLedgers(ctx context.Context, organizationId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5557,9 +5767,9 @@ type ClientInterface interface {
 	ListAccountTypes(ctx context.Context, organizationId string, ledgerId string, params *ListAccountTypesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAccountTypeWithBody request with any body
-	CreateAccountTypeWithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAccountTypeWithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateAccountType(ctx context.Context, organizationId string, ledgerId string, body CreateAccountTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAccountType(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeParams, body CreateAccountTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteAccountType request
 	DeleteAccountType(ctx context.Context, organizationId string, ledgerId string, accountTypeId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5610,9 +5820,9 @@ type ClientInterface interface {
 	GetAllBalancesByAccountID(ctx context.Context, organizationId string, ledgerId string, accountId string, params *GetAllBalancesByAccountIDParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAdditionalBalanceWithBody request with any body
-	CreateAdditionalBalanceWithBody(ctx context.Context, organizationId string, ledgerId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAdditionalBalanceWithBody(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateAdditionalBalance(ctx context.Context, organizationId string, ledgerId string, accountId string, body CreateAdditionalBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAdditionalBalance(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceParams, body CreateAdditionalBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAccountBalancesAtTimestamp request
 	GetAccountBalancesAtTimestamp(ctx context.Context, organizationId string, ledgerId string, accountId string, params *GetAccountBalancesAtTimestampParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5689,9 +5899,9 @@ type ClientInterface interface {
 	ListOperationRoutes(ctx context.Context, organizationId string, ledgerId string, params *ListOperationRoutesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateOperationRouteWithBody request with any body
-	CreateOperationRouteWithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOperationRouteWithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateOperationRoute(ctx context.Context, organizationId string, ledgerId string, body CreateOperationRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOperationRoute(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteParams, body CreateOperationRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteOperationRoute request
 	DeleteOperationRoute(ctx context.Context, organizationId string, ledgerId string, operationRouteId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5708,9 +5918,9 @@ type ClientInterface interface {
 	ListPortfolios(ctx context.Context, organizationId string, ledgerId string, params *ListPortfoliosParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreatePortfolioWithBody request with any body
-	CreatePortfolioWithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreatePortfolioWithBody(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreatePortfolio(ctx context.Context, organizationId string, ledgerId string, body CreatePortfolioJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreatePortfolio(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioParams, body CreatePortfolioJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CountPortfolios request
 	CountPortfolios(ctx context.Context, organizationId string, ledgerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5730,9 +5940,9 @@ type ClientInterface interface {
 	ListSegments(ctx context.Context, organizationId string, ledgerId string, params *ListSegmentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateSegmentWithBody request with any body
-	CreateSegmentWithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateSegmentWithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateSegment(ctx context.Context, organizationId string, ledgerId string, body CreateSegmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateSegment(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentParams, body CreateSegmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CountSegments request
 	CountSegments(ctx context.Context, organizationId string, ledgerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5760,9 +5970,9 @@ type ClientInterface interface {
 	ListTransactionRoutes(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateTransactionRouteWithBody request with any body
-	CreateTransactionRouteWithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateTransactionRouteWithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateTransactionRoute(ctx context.Context, organizationId string, ledgerId string, body CreateTransactionRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateTransactionRoute(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteParams, body CreateTransactionRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteTransactionRoute request
 	DeleteTransactionRoute(ctx context.Context, organizationId string, ledgerId string, transactionRouteId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5837,9 +6047,9 @@ type ClientInterface interface {
 	GetAllMetadataIndexes(ctx context.Context, params *GetAllMetadataIndexesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateMetadataIndexWithBody request with any body
-	CreateMetadataIndexWithBody(ctx context.Context, entityName string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateMetadataIndexWithBody(ctx context.Context, entityName string, params *CreateMetadataIndexParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateMetadataIndex(ctx context.Context, entityName string, body CreateMetadataIndexJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateMetadataIndex(ctx context.Context, entityName string, params *CreateMetadataIndexParams, body CreateMetadataIndexJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteMetadataIndex request
 	DeleteMetadataIndex(ctx context.Context, entityName string, indexKey string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5848,9 +6058,9 @@ type ClientInterface interface {
 	ListOrganizationsV2(ctx context.Context, params *ListOrganizationsV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateOrganizationV2WithBody request with any body
-	CreateOrganizationV2WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOrganizationV2WithBody(ctx context.Context, params *CreateOrganizationV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateOrganizationV2(ctx context.Context, body CreateOrganizationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOrganizationV2(ctx context.Context, params *CreateOrganizationV2Params, body CreateOrganizationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CountOrganizationsV2 request
 	CountOrganizationsV2(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5922,9 +6132,9 @@ type ClientInterface interface {
 	ListLedgersV2(ctx context.Context, organizationId string, params *ListLedgersV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateLedgerV2WithBody request with any body
-	CreateLedgerV2WithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateLedgerV2WithBody(ctx context.Context, organizationId string, params *CreateLedgerV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateLedgerV2(ctx context.Context, organizationId string, body CreateLedgerV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateLedgerV2(ctx context.Context, organizationId string, params *CreateLedgerV2Params, body CreateLedgerV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CountLedgersV2 request
 	CountLedgersV2(ctx context.Context, organizationId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5944,9 +6154,9 @@ type ClientInterface interface {
 	GetAllAccountPlansV2(ctx context.Context, organizationId string, ledgerId string, params *GetAllAccountPlansV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAccountPlanV2WithBody request with any body
-	CreateAccountPlanV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAccountPlanV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountPlanV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateAccountPlanV2(ctx context.Context, organizationId string, ledgerId string, body CreateAccountPlanV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAccountPlanV2(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountPlanV2Params, body CreateAccountPlanV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteAccountPlanV2 request
 	DeleteAccountPlanV2(ctx context.Context, organizationId string, ledgerId string, accountPlanId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5969,9 +6179,9 @@ type ClientInterface interface {
 	ListAccountTypesV2(ctx context.Context, organizationId string, ledgerId string, params *ListAccountTypesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAccountTypeV2WithBody request with any body
-	CreateAccountTypeV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAccountTypeV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateAccountTypeV2(ctx context.Context, organizationId string, ledgerId string, body CreateAccountTypeV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAccountTypeV2(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeV2Params, body CreateAccountTypeV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteAccountTypeV2 request
 	DeleteAccountTypeV2(ctx context.Context, organizationId string, ledgerId string, accountTypeId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5999,9 +6209,9 @@ type ClientInterface interface {
 	GetBalancesByAliasV2(ctx context.Context, organizationId string, ledgerId string, alias string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAccountBlockExceptionsV2WithBody request with any body
-	CreateAccountBlockExceptionsV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAccountBlockExceptionsV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountBlockExceptionsV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateAccountBlockExceptionsV2(ctx context.Context, organizationId string, ledgerId string, body CreateAccountBlockExceptionsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAccountBlockExceptionsV2(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountBlockExceptionsV2Params, body CreateAccountBlockExceptionsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAccountExternalByCodeV2 request
 	GetAccountExternalByCodeV2(ctx context.Context, organizationId string, ledgerId string, code string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6041,9 +6251,9 @@ type ClientInterface interface {
 	GetAllBalancesByAccountIDV2(ctx context.Context, organizationId string, ledgerId string, accountId string, params *GetAllBalancesByAccountIDV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAdditionalBalanceV2WithBody request with any body
-	CreateAdditionalBalanceV2WithBody(ctx context.Context, organizationId string, ledgerId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAdditionalBalanceV2WithBody(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateAdditionalBalanceV2(ctx context.Context, organizationId string, ledgerId string, accountId string, body CreateAdditionalBalanceV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateAdditionalBalanceV2(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceV2Params, body CreateAdditionalBalanceV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAccountBalancesAtTimestampV2 request
 	GetAccountBalancesAtTimestampV2(ctx context.Context, organizationId string, ledgerId string, accountId string, params *GetAccountBalancesAtTimestampV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6117,9 +6327,9 @@ type ClientInterface interface {
 	GetAllBillingPackagesV2(ctx context.Context, organizationId string, ledgerId string, params *GetAllBillingPackagesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateBillingPackageV2WithBody request with any body
-	CreateBillingPackageV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateBillingPackageV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateBillingPackageV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateBillingPackageV2(ctx context.Context, organizationId string, ledgerId string, body CreateBillingPackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateBillingPackageV2(ctx context.Context, organizationId string, ledgerId string, params *CreateBillingPackageV2Params, body CreateBillingPackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteBillingPackageV2 request
 	DeleteBillingPackageV2(ctx context.Context, organizationId string, ledgerId string, billingPackageId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6182,9 +6392,9 @@ type ClientInterface interface {
 	ListOperationRoutesV2(ctx context.Context, organizationId string, ledgerId string, params *ListOperationRoutesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateOperationRouteV2WithBody request with any body
-	CreateOperationRouteV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOperationRouteV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateOperationRouteV2(ctx context.Context, organizationId string, ledgerId string, body CreateOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOperationRouteV2(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteV2Params, body CreateOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteOperationRouteV2 request
 	DeleteOperationRouteV2(ctx context.Context, organizationId string, ledgerId string, operationRouteId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6201,9 +6411,9 @@ type ClientInterface interface {
 	GetAllPackagesV2(ctx context.Context, organizationId string, ledgerId string, params *GetAllPackagesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreatePackageV2WithBody request with any body
-	CreatePackageV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreatePackageV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreatePackageV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreatePackageV2(ctx context.Context, organizationId string, ledgerId string, body CreatePackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreatePackageV2(ctx context.Context, organizationId string, ledgerId string, params *CreatePackageV2Params, body CreatePackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeletePackageV2 request
 	DeletePackageV2(ctx context.Context, organizationId string, ledgerId string, packageId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6220,9 +6430,9 @@ type ClientInterface interface {
 	ListPortfoliosV2(ctx context.Context, organizationId string, ledgerId string, params *ListPortfoliosV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreatePortfolioV2WithBody request with any body
-	CreatePortfolioV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreatePortfolioV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreatePortfolioV2(ctx context.Context, organizationId string, ledgerId string, body CreatePortfolioV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreatePortfolioV2(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioV2Params, body CreatePortfolioV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CountPortfoliosV2 request
 	CountPortfoliosV2(ctx context.Context, organizationId string, ledgerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6242,9 +6452,9 @@ type ClientInterface interface {
 	ListSegmentsV2(ctx context.Context, organizationId string, ledgerId string, params *ListSegmentsV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateSegmentV2WithBody request with any body
-	CreateSegmentV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateSegmentV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateSegmentV2(ctx context.Context, organizationId string, ledgerId string, body CreateSegmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateSegmentV2(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentV2Params, body CreateSegmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CountSegmentsV2 request
 	CountSegmentsV2(ctx context.Context, organizationId string, ledgerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6272,9 +6482,9 @@ type ClientInterface interface {
 	ListTransactionRoutesV2(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateTransactionRouteV2WithBody request with any body
-	CreateTransactionRouteV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateTransactionRouteV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateTransactionRouteV2(ctx context.Context, organizationId string, ledgerId string, body CreateTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateTransactionRouteV2(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteV2Params, body CreateTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteTransactionRouteV2 request
 	DeleteTransactionRouteV2(ctx context.Context, organizationId string, ledgerId string, transactionRouteId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6317,6 +6527,9 @@ type ClientInterface interface {
 
 	UpdateOperationV2(ctx context.Context, organizationId string, ledgerId string, transactionId string, operationId string, body UpdateOperationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetTransactionReversalV2 request
+	GetTransactionReversalV2(ctx context.Context, organizationId string, ledgerId string, transactionId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RevertTransactionV2WithBody request with any body
 	RevertTransactionV2WithBody(ctx context.Context, organizationId string, ledgerId string, transactionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -6326,9 +6539,9 @@ type ClientInterface interface {
 	ListOrganizationOperationRoutesV2(ctx context.Context, organizationId string, params *ListOrganizationOperationRoutesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateOrganizationOperationRouteV2WithBody request with any body
-	CreateOrganizationOperationRouteV2WithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOrganizationOperationRouteV2WithBody(ctx context.Context, organizationId string, params *CreateOrganizationOperationRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateOrganizationOperationRouteV2(ctx context.Context, organizationId string, body CreateOrganizationOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOrganizationOperationRouteV2(ctx context.Context, organizationId string, params *CreateOrganizationOperationRouteV2Params, body CreateOrganizationOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteOrganizationOperationRouteV2 request
 	DeleteOrganizationOperationRouteV2(ctx context.Context, organizationId string, operationRouteId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6348,9 +6561,9 @@ type ClientInterface interface {
 	ListOrganizationTransactionRoutesV2(ctx context.Context, organizationId string, params *ListOrganizationTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateOrganizationTransactionRouteV2WithBody request with any body
-	CreateOrganizationTransactionRouteV2WithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOrganizationTransactionRouteV2WithBody(ctx context.Context, organizationId string, params *CreateOrganizationTransactionRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateOrganizationTransactionRouteV2(ctx context.Context, organizationId string, body CreateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateOrganizationTransactionRouteV2(ctx context.Context, organizationId string, params *CreateOrganizationTransactionRouteV2Params, body CreateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteOrganizationTransactionRouteV2 request
 	DeleteOrganizationTransactionRouteV2(ctx context.Context, organizationId string, transactionRouteId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6367,9 +6580,9 @@ type ClientInterface interface {
 	GetAllMetadataIndexesV2(ctx context.Context, params *GetAllMetadataIndexesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateMetadataIndexV2WithBody request with any body
-	CreateMetadataIndexV2WithBody(ctx context.Context, entityName string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateMetadataIndexV2WithBody(ctx context.Context, entityName string, params *CreateMetadataIndexV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateMetadataIndexV2(ctx context.Context, entityName string, body CreateMetadataIndexV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateMetadataIndexV2(ctx context.Context, entityName string, params *CreateMetadataIndexV2Params, body CreateMetadataIndexV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteMetadataIndexV2 request
 	DeleteMetadataIndexV2(ctx context.Context, entityName string, indexKey string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6412,8 +6625,8 @@ func (c *Client) ListOrganizations(ctx context.Context, params *ListOrganization
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOrganizationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOrganizationRequestWithBody(c.Server, contentType, body)
+func (c *Client) CreateOrganizationWithBody(ctx context.Context, params *CreateOrganizationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrganizationRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6424,8 +6637,8 @@ func (c *Client) CreateOrganizationWithBody(ctx context.Context, contentType str
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOrganization(ctx context.Context, body CreateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOrganizationRequest(c.Server, body)
+func (c *Client) CreateOrganization(ctx context.Context, params *CreateOrganizationParams, body CreateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrganizationRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6508,8 +6721,8 @@ func (c *Client) ListLedgers(ctx context.Context, organizationId string, params 
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateLedgerWithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateLedgerRequestWithBody(c.Server, organizationId, contentType, body)
+func (c *Client) CreateLedgerWithBody(ctx context.Context, organizationId string, params *CreateLedgerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLedgerRequestWithBody(c.Server, organizationId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6520,8 +6733,8 @@ func (c *Client) CreateLedgerWithBody(ctx context.Context, organizationId string
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateLedger(ctx context.Context, organizationId string, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateLedgerRequest(c.Server, organizationId, body)
+func (c *Client) CreateLedger(ctx context.Context, organizationId string, params *CreateLedgerParams, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLedgerRequest(c.Server, organizationId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6604,8 +6817,8 @@ func (c *Client) ListAccountTypes(ctx context.Context, organizationId string, le
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAccountTypeWithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAccountTypeRequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateAccountTypeWithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAccountTypeRequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6616,8 +6829,8 @@ func (c *Client) CreateAccountTypeWithBody(ctx context.Context, organizationId s
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAccountType(ctx context.Context, organizationId string, ledgerId string, body CreateAccountTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAccountTypeRequest(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateAccountType(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeParams, body CreateAccountTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAccountTypeRequest(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6832,8 +7045,8 @@ func (c *Client) GetAllBalancesByAccountID(ctx context.Context, organizationId s
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAdditionalBalanceWithBody(ctx context.Context, organizationId string, ledgerId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAdditionalBalanceRequestWithBody(c.Server, organizationId, ledgerId, accountId, contentType, body)
+func (c *Client) CreateAdditionalBalanceWithBody(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAdditionalBalanceRequestWithBody(c.Server, organizationId, ledgerId, accountId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6844,8 +7057,8 @@ func (c *Client) CreateAdditionalBalanceWithBody(ctx context.Context, organizati
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAdditionalBalance(ctx context.Context, organizationId string, ledgerId string, accountId string, body CreateAdditionalBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAdditionalBalanceRequest(c.Server, organizationId, ledgerId, accountId, body)
+func (c *Client) CreateAdditionalBalance(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceParams, body CreateAdditionalBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAdditionalBalanceRequest(c.Server, organizationId, ledgerId, accountId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7168,8 +7381,8 @@ func (c *Client) ListOperationRoutes(ctx context.Context, organizationId string,
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOperationRouteWithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOperationRouteRequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateOperationRouteWithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOperationRouteRequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7180,8 +7393,8 @@ func (c *Client) CreateOperationRouteWithBody(ctx context.Context, organizationI
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOperationRoute(ctx context.Context, organizationId string, ledgerId string, body CreateOperationRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOperationRouteRequest(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateOperationRoute(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteParams, body CreateOperationRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOperationRouteRequest(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7252,8 +7465,8 @@ func (c *Client) ListPortfolios(ctx context.Context, organizationId string, ledg
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreatePortfolioWithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreatePortfolioRequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreatePortfolioWithBody(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePortfolioRequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7264,8 +7477,8 @@ func (c *Client) CreatePortfolioWithBody(ctx context.Context, organizationId str
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreatePortfolio(ctx context.Context, organizationId string, ledgerId string, body CreatePortfolioJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreatePortfolioRequest(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreatePortfolio(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioParams, body CreatePortfolioJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePortfolioRequest(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7348,8 +7561,8 @@ func (c *Client) ListSegments(ctx context.Context, organizationId string, ledger
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateSegmentWithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateSegmentRequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateSegmentWithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSegmentRequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7360,8 +7573,8 @@ func (c *Client) CreateSegmentWithBody(ctx context.Context, organizationId strin
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateSegment(ctx context.Context, organizationId string, ledgerId string, body CreateSegmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateSegmentRequest(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateSegment(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentParams, body CreateSegmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSegmentRequest(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7480,8 +7693,8 @@ func (c *Client) ListTransactionRoutes(ctx context.Context, organizationId strin
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateTransactionRouteWithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateTransactionRouteRequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateTransactionRouteWithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTransactionRouteRequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7492,8 +7705,8 @@ func (c *Client) CreateTransactionRouteWithBody(ctx context.Context, organizatio
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateTransactionRoute(ctx context.Context, organizationId string, ledgerId string, body CreateTransactionRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateTransactionRouteRequest(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateTransactionRoute(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteParams, body CreateTransactionRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTransactionRouteRequest(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7828,8 +8041,8 @@ func (c *Client) GetAllMetadataIndexes(ctx context.Context, params *GetAllMetada
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateMetadataIndexWithBody(ctx context.Context, entityName string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateMetadataIndexRequestWithBody(c.Server, entityName, contentType, body)
+func (c *Client) CreateMetadataIndexWithBody(ctx context.Context, entityName string, params *CreateMetadataIndexParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMetadataIndexRequestWithBody(c.Server, entityName, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7840,8 +8053,8 @@ func (c *Client) CreateMetadataIndexWithBody(ctx context.Context, entityName str
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateMetadataIndex(ctx context.Context, entityName string, body CreateMetadataIndexJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateMetadataIndexRequest(c.Server, entityName, body)
+func (c *Client) CreateMetadataIndex(ctx context.Context, entityName string, params *CreateMetadataIndexParams, body CreateMetadataIndexJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMetadataIndexRequest(c.Server, entityName, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7876,8 +8089,8 @@ func (c *Client) ListOrganizationsV2(ctx context.Context, params *ListOrganizati
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOrganizationV2WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOrganizationV2RequestWithBody(c.Server, contentType, body)
+func (c *Client) CreateOrganizationV2WithBody(ctx context.Context, params *CreateOrganizationV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrganizationV2RequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7888,8 +8101,8 @@ func (c *Client) CreateOrganizationV2WithBody(ctx context.Context, contentType s
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOrganizationV2(ctx context.Context, body CreateOrganizationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOrganizationV2Request(c.Server, body)
+func (c *Client) CreateOrganizationV2(ctx context.Context, params *CreateOrganizationV2Params, body CreateOrganizationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrganizationV2Request(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8200,8 +8413,8 @@ func (c *Client) ListLedgersV2(ctx context.Context, organizationId string, param
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateLedgerV2WithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateLedgerV2RequestWithBody(c.Server, organizationId, contentType, body)
+func (c *Client) CreateLedgerV2WithBody(ctx context.Context, organizationId string, params *CreateLedgerV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLedgerV2RequestWithBody(c.Server, organizationId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8212,8 +8425,8 @@ func (c *Client) CreateLedgerV2WithBody(ctx context.Context, organizationId stri
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateLedgerV2(ctx context.Context, organizationId string, body CreateLedgerV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateLedgerV2Request(c.Server, organizationId, body)
+func (c *Client) CreateLedgerV2(ctx context.Context, organizationId string, params *CreateLedgerV2Params, body CreateLedgerV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLedgerV2Request(c.Server, organizationId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8296,8 +8509,8 @@ func (c *Client) GetAllAccountPlansV2(ctx context.Context, organizationId string
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAccountPlanV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAccountPlanV2RequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateAccountPlanV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountPlanV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAccountPlanV2RequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8308,8 +8521,8 @@ func (c *Client) CreateAccountPlanV2WithBody(ctx context.Context, organizationId
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAccountPlanV2(ctx context.Context, organizationId string, ledgerId string, body CreateAccountPlanV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAccountPlanV2Request(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateAccountPlanV2(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountPlanV2Params, body CreateAccountPlanV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAccountPlanV2Request(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8404,8 +8617,8 @@ func (c *Client) ListAccountTypesV2(ctx context.Context, organizationId string, 
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAccountTypeV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAccountTypeV2RequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateAccountTypeV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAccountTypeV2RequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8416,8 +8629,8 @@ func (c *Client) CreateAccountTypeV2WithBody(ctx context.Context, organizationId
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAccountTypeV2(ctx context.Context, organizationId string, ledgerId string, body CreateAccountTypeV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAccountTypeV2Request(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateAccountTypeV2(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeV2Params, body CreateAccountTypeV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAccountTypeV2Request(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8536,8 +8749,8 @@ func (c *Client) GetBalancesByAliasV2(ctx context.Context, organizationId string
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAccountBlockExceptionsV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAccountBlockExceptionsV2RequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateAccountBlockExceptionsV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountBlockExceptionsV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAccountBlockExceptionsV2RequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8548,8 +8761,8 @@ func (c *Client) CreateAccountBlockExceptionsV2WithBody(ctx context.Context, org
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAccountBlockExceptionsV2(ctx context.Context, organizationId string, ledgerId string, body CreateAccountBlockExceptionsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAccountBlockExceptionsV2Request(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateAccountBlockExceptionsV2(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountBlockExceptionsV2Params, body CreateAccountBlockExceptionsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAccountBlockExceptionsV2Request(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8716,8 +8929,8 @@ func (c *Client) GetAllBalancesByAccountIDV2(ctx context.Context, organizationId
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAdditionalBalanceV2WithBody(ctx context.Context, organizationId string, ledgerId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAdditionalBalanceV2RequestWithBody(c.Server, organizationId, ledgerId, accountId, contentType, body)
+func (c *Client) CreateAdditionalBalanceV2WithBody(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAdditionalBalanceV2RequestWithBody(c.Server, organizationId, ledgerId, accountId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8728,8 +8941,8 @@ func (c *Client) CreateAdditionalBalanceV2WithBody(ctx context.Context, organiza
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateAdditionalBalanceV2(ctx context.Context, organizationId string, ledgerId string, accountId string, body CreateAdditionalBalanceV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateAdditionalBalanceV2Request(c.Server, organizationId, ledgerId, accountId, body)
+func (c *Client) CreateAdditionalBalanceV2(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceV2Params, body CreateAdditionalBalanceV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAdditionalBalanceV2Request(c.Server, organizationId, ledgerId, accountId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9040,8 +9253,8 @@ func (c *Client) GetAllBillingPackagesV2(ctx context.Context, organizationId str
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateBillingPackageV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateBillingPackageV2RequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateBillingPackageV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateBillingPackageV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateBillingPackageV2RequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9052,8 +9265,8 @@ func (c *Client) CreateBillingPackageV2WithBody(ctx context.Context, organizatio
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateBillingPackageV2(ctx context.Context, organizationId string, ledgerId string, body CreateBillingPackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateBillingPackageV2Request(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateBillingPackageV2(ctx context.Context, organizationId string, ledgerId string, params *CreateBillingPackageV2Params, body CreateBillingPackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateBillingPackageV2Request(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9328,8 +9541,8 @@ func (c *Client) ListOperationRoutesV2(ctx context.Context, organizationId strin
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOperationRouteV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOperationRouteV2RequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateOperationRouteV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOperationRouteV2RequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9340,8 +9553,8 @@ func (c *Client) CreateOperationRouteV2WithBody(ctx context.Context, organizatio
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOperationRouteV2(ctx context.Context, organizationId string, ledgerId string, body CreateOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOperationRouteV2Request(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateOperationRouteV2(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteV2Params, body CreateOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOperationRouteV2Request(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9412,8 +9625,8 @@ func (c *Client) GetAllPackagesV2(ctx context.Context, organizationId string, le
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreatePackageV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreatePackageV2RequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreatePackageV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreatePackageV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePackageV2RequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9424,8 +9637,8 @@ func (c *Client) CreatePackageV2WithBody(ctx context.Context, organizationId str
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreatePackageV2(ctx context.Context, organizationId string, ledgerId string, body CreatePackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreatePackageV2Request(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreatePackageV2(ctx context.Context, organizationId string, ledgerId string, params *CreatePackageV2Params, body CreatePackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePackageV2Request(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9496,8 +9709,8 @@ func (c *Client) ListPortfoliosV2(ctx context.Context, organizationId string, le
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreatePortfolioV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreatePortfolioV2RequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreatePortfolioV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePortfolioV2RequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9508,8 +9721,8 @@ func (c *Client) CreatePortfolioV2WithBody(ctx context.Context, organizationId s
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreatePortfolioV2(ctx context.Context, organizationId string, ledgerId string, body CreatePortfolioV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreatePortfolioV2Request(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreatePortfolioV2(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioV2Params, body CreatePortfolioV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePortfolioV2Request(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9592,8 +9805,8 @@ func (c *Client) ListSegmentsV2(ctx context.Context, organizationId string, ledg
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateSegmentV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateSegmentV2RequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateSegmentV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSegmentV2RequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9604,8 +9817,8 @@ func (c *Client) CreateSegmentV2WithBody(ctx context.Context, organizationId str
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateSegmentV2(ctx context.Context, organizationId string, ledgerId string, body CreateSegmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateSegmentV2Request(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateSegmentV2(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentV2Params, body CreateSegmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSegmentV2Request(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9724,8 +9937,8 @@ func (c *Client) ListTransactionRoutesV2(ctx context.Context, organizationId str
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateTransactionRouteV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateTransactionRouteV2RequestWithBody(c.Server, organizationId, ledgerId, contentType, body)
+func (c *Client) CreateTransactionRouteV2WithBody(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTransactionRouteV2RequestWithBody(c.Server, organizationId, ledgerId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9736,8 +9949,8 @@ func (c *Client) CreateTransactionRouteV2WithBody(ctx context.Context, organizat
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateTransactionRouteV2(ctx context.Context, organizationId string, ledgerId string, body CreateTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateTransactionRouteV2Request(c.Server, organizationId, ledgerId, body)
+func (c *Client) CreateTransactionRouteV2(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteV2Params, body CreateTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTransactionRouteV2Request(c.Server, organizationId, ledgerId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9928,6 +10141,18 @@ func (c *Client) UpdateOperationV2(ctx context.Context, organizationId string, l
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetTransactionReversalV2(ctx context.Context, organizationId string, ledgerId string, transactionId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTransactionReversalV2Request(c.Server, organizationId, ledgerId, transactionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) RevertTransactionV2WithBody(ctx context.Context, organizationId string, ledgerId string, transactionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevertTransactionV2RequestWithBody(c.Server, organizationId, ledgerId, transactionId, contentType, body)
 	if err != nil {
@@ -9964,8 +10189,8 @@ func (c *Client) ListOrganizationOperationRoutesV2(ctx context.Context, organiza
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOrganizationOperationRouteV2WithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOrganizationOperationRouteV2RequestWithBody(c.Server, organizationId, contentType, body)
+func (c *Client) CreateOrganizationOperationRouteV2WithBody(ctx context.Context, organizationId string, params *CreateOrganizationOperationRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrganizationOperationRouteV2RequestWithBody(c.Server, organizationId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9976,8 +10201,8 @@ func (c *Client) CreateOrganizationOperationRouteV2WithBody(ctx context.Context,
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOrganizationOperationRouteV2(ctx context.Context, organizationId string, body CreateOrganizationOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOrganizationOperationRouteV2Request(c.Server, organizationId, body)
+func (c *Client) CreateOrganizationOperationRouteV2(ctx context.Context, organizationId string, params *CreateOrganizationOperationRouteV2Params, body CreateOrganizationOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrganizationOperationRouteV2Request(c.Server, organizationId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10060,8 +10285,8 @@ func (c *Client) ListOrganizationTransactionRoutesV2(ctx context.Context, organi
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOrganizationTransactionRouteV2WithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOrganizationTransactionRouteV2RequestWithBody(c.Server, organizationId, contentType, body)
+func (c *Client) CreateOrganizationTransactionRouteV2WithBody(ctx context.Context, organizationId string, params *CreateOrganizationTransactionRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrganizationTransactionRouteV2RequestWithBody(c.Server, organizationId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10072,8 +10297,8 @@ func (c *Client) CreateOrganizationTransactionRouteV2WithBody(ctx context.Contex
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateOrganizationTransactionRouteV2(ctx context.Context, organizationId string, body CreateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateOrganizationTransactionRouteV2Request(c.Server, organizationId, body)
+func (c *Client) CreateOrganizationTransactionRouteV2(ctx context.Context, organizationId string, params *CreateOrganizationTransactionRouteV2Params, body CreateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrganizationTransactionRouteV2Request(c.Server, organizationId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10144,8 +10369,8 @@ func (c *Client) GetAllMetadataIndexesV2(ctx context.Context, params *GetAllMeta
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateMetadataIndexV2WithBody(ctx context.Context, entityName string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateMetadataIndexV2RequestWithBody(c.Server, entityName, contentType, body)
+func (c *Client) CreateMetadataIndexV2WithBody(ctx context.Context, entityName string, params *CreateMetadataIndexV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMetadataIndexV2RequestWithBody(c.Server, entityName, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10156,8 +10381,8 @@ func (c *Client) CreateMetadataIndexV2WithBody(ctx context.Context, entityName s
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateMetadataIndexV2(ctx context.Context, entityName string, body CreateMetadataIndexV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateMetadataIndexV2Request(c.Server, entityName, body)
+func (c *Client) CreateMetadataIndexV2(ctx context.Context, entityName string, params *CreateMetadataIndexV2Params, body CreateMetadataIndexV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMetadataIndexV2Request(c.Server, entityName, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10463,18 +10688,18 @@ func NewListOrganizationsRequest(server string, params *ListOrganizationsParams)
 }
 
 // NewCreateOrganizationRequest calls the generic CreateOrganization builder with application/json body
-func NewCreateOrganizationRequest(server string, body CreateOrganizationJSONRequestBody) (*http.Request, error) {
+func NewCreateOrganizationRequest(server string, params *CreateOrganizationParams, body CreateOrganizationJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateOrganizationRequestWithBody(server, "application/json", bodyReader)
+	return NewCreateOrganizationRequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewCreateOrganizationRequestWithBody generates requests for CreateOrganization with any type of body
-func NewCreateOrganizationRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateOrganizationRequestWithBody(server string, params *CreateOrganizationParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -10498,6 +10723,21 @@ func NewCreateOrganizationRequestWithBody(server string, contentType string, bod
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -10790,18 +11030,18 @@ func NewListLedgersRequest(server string, organizationId string, params *ListLed
 }
 
 // NewCreateLedgerRequest calls the generic CreateLedger builder with application/json body
-func NewCreateLedgerRequest(server string, organizationId string, body CreateLedgerJSONRequestBody) (*http.Request, error) {
+func NewCreateLedgerRequest(server string, organizationId string, params *CreateLedgerParams, body CreateLedgerJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateLedgerRequestWithBody(server, organizationId, "application/json", bodyReader)
+	return NewCreateLedgerRequestWithBody(server, organizationId, params, "application/json", bodyReader)
 }
 
 // NewCreateLedgerRequestWithBody generates requests for CreateLedger with any type of body
-func NewCreateLedgerRequestWithBody(server string, organizationId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateLedgerRequestWithBody(server string, organizationId string, params *CreateLedgerParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -10832,6 +11072,21 @@ func NewCreateLedgerRequestWithBody(server string, organizationId string, conten
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -11159,18 +11414,18 @@ func NewListAccountTypesRequest(server string, organizationId string, ledgerId s
 }
 
 // NewCreateAccountTypeRequest calls the generic CreateAccountType builder with application/json body
-func NewCreateAccountTypeRequest(server string, organizationId string, ledgerId string, body CreateAccountTypeJSONRequestBody) (*http.Request, error) {
+func NewCreateAccountTypeRequest(server string, organizationId string, ledgerId string, params *CreateAccountTypeParams, body CreateAccountTypeJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateAccountTypeRequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateAccountTypeRequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateAccountTypeRequestWithBody generates requests for CreateAccountType with any type of body
-func NewCreateAccountTypeRequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateAccountTypeRequestWithBody(server string, organizationId string, ledgerId string, params *CreateAccountTypeParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -11208,6 +11463,21 @@ func NewCreateAccountTypeRequestWithBody(server string, organizationId string, l
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -11410,6 +11680,18 @@ func NewListAccountsRequest(server string, organizationId string, ledgerId strin
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Ids != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "ids", *params.Ids, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.Metadata != nil {
 
@@ -11679,6 +11961,17 @@ func NewCreateAccountRequestWithBody(server string, organizationId string, ledge
 			}
 
 			req.Header.Set("Authorization", headerParam0)
+		}
+
+		if params.XIdempotency != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam1)
 		}
 
 	}
@@ -12215,18 +12508,18 @@ func NewGetAllBalancesByAccountIDRequest(server string, organizationId string, l
 }
 
 // NewCreateAdditionalBalanceRequest calls the generic CreateAdditionalBalance builder with application/json body
-func NewCreateAdditionalBalanceRequest(server string, organizationId string, ledgerId string, accountId string, body CreateAdditionalBalanceJSONRequestBody) (*http.Request, error) {
+func NewCreateAdditionalBalanceRequest(server string, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceParams, body CreateAdditionalBalanceJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateAdditionalBalanceRequestWithBody(server, organizationId, ledgerId, accountId, "application/json", bodyReader)
+	return NewCreateAdditionalBalanceRequestWithBody(server, organizationId, ledgerId, accountId, params, "application/json", bodyReader)
 }
 
 // NewCreateAdditionalBalanceRequestWithBody generates requests for CreateAdditionalBalance with any type of body
-func NewCreateAdditionalBalanceRequestWithBody(server string, organizationId string, ledgerId string, accountId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateAdditionalBalanceRequestWithBody(server string, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -12271,6 +12564,21 @@ func NewCreateAdditionalBalanceRequestWithBody(server string, organizationId str
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -13027,6 +13335,17 @@ func NewCreateAssetRequestWithBody(server string, organizationId string, ledgerI
 			}
 
 			req.Header.Set("Authorization", headerParam0)
+		}
+
+		if params.XIdempotency != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam1)
 		}
 
 	}
@@ -14002,18 +14321,18 @@ func NewListOperationRoutesRequest(server string, organizationId string, ledgerI
 }
 
 // NewCreateOperationRouteRequest calls the generic CreateOperationRoute builder with application/json body
-func NewCreateOperationRouteRequest(server string, organizationId string, ledgerId string, body CreateOperationRouteJSONRequestBody) (*http.Request, error) {
+func NewCreateOperationRouteRequest(server string, organizationId string, ledgerId string, params *CreateOperationRouteParams, body CreateOperationRouteJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateOperationRouteRequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateOperationRouteRequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateOperationRouteRequestWithBody generates requests for CreateOperationRoute with any type of body
-func NewCreateOperationRouteRequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateOperationRouteRequestWithBody(server string, organizationId string, ledgerId string, params *CreateOperationRouteParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -14051,6 +14370,21 @@ func NewCreateOperationRouteRequestWithBody(server string, organizationId string
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -14365,18 +14699,18 @@ func NewListPortfoliosRequest(server string, organizationId string, ledgerId str
 }
 
 // NewCreatePortfolioRequest calls the generic CreatePortfolio builder with application/json body
-func NewCreatePortfolioRequest(server string, organizationId string, ledgerId string, body CreatePortfolioJSONRequestBody) (*http.Request, error) {
+func NewCreatePortfolioRequest(server string, organizationId string, ledgerId string, params *CreatePortfolioParams, body CreatePortfolioJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreatePortfolioRequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreatePortfolioRequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreatePortfolioRequestWithBody generates requests for CreatePortfolio with any type of body
-func NewCreatePortfolioRequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreatePortfolioRequestWithBody(server string, organizationId string, ledgerId string, params *CreatePortfolioParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -14414,6 +14748,21 @@ func NewCreatePortfolioRequestWithBody(server string, organizationId string, led
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -14745,18 +15094,18 @@ func NewListSegmentsRequest(server string, organizationId string, ledgerId strin
 }
 
 // NewCreateSegmentRequest calls the generic CreateSegment builder with application/json body
-func NewCreateSegmentRequest(server string, organizationId string, ledgerId string, body CreateSegmentJSONRequestBody) (*http.Request, error) {
+func NewCreateSegmentRequest(server string, organizationId string, ledgerId string, params *CreateSegmentParams, body CreateSegmentJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateSegmentRequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateSegmentRequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateSegmentRequestWithBody generates requests for CreateSegment with any type of body
-func NewCreateSegmentRequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateSegmentRequestWithBody(server string, organizationId string, ledgerId string, params *CreateSegmentParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -14794,6 +15143,21 @@ func NewCreateSegmentRequestWithBody(server string, organizationId string, ledge
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -15208,18 +15572,18 @@ func NewListTransactionRoutesRequest(server string, organizationId string, ledge
 }
 
 // NewCreateTransactionRouteRequest calls the generic CreateTransactionRoute builder with application/json body
-func NewCreateTransactionRouteRequest(server string, organizationId string, ledgerId string, body CreateTransactionRouteJSONRequestBody) (*http.Request, error) {
+func NewCreateTransactionRouteRequest(server string, organizationId string, ledgerId string, params *CreateTransactionRouteParams, body CreateTransactionRouteJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateTransactionRouteRequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateTransactionRouteRequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateTransactionRouteRequestWithBody generates requests for CreateTransactionRoute with any type of body
-func NewCreateTransactionRouteRequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateTransactionRouteRequestWithBody(server string, organizationId string, ledgerId string, params *CreateTransactionRouteParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -15257,6 +15621,21 @@ func NewCreateTransactionRouteRequestWithBody(server string, organizationId stri
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -16530,18 +16909,18 @@ func NewGetAllMetadataIndexesRequest(server string, params *GetAllMetadataIndexe
 }
 
 // NewCreateMetadataIndexRequest calls the generic CreateMetadataIndex builder with application/json body
-func NewCreateMetadataIndexRequest(server string, entityName string, body CreateMetadataIndexJSONRequestBody) (*http.Request, error) {
+func NewCreateMetadataIndexRequest(server string, entityName string, params *CreateMetadataIndexParams, body CreateMetadataIndexJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateMetadataIndexRequestWithBody(server, entityName, "application/json", bodyReader)
+	return NewCreateMetadataIndexRequestWithBody(server, entityName, params, "application/json", bodyReader)
 }
 
 // NewCreateMetadataIndexRequestWithBody generates requests for CreateMetadataIndex with any type of body
-func NewCreateMetadataIndexRequestWithBody(server string, entityName string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateMetadataIndexRequestWithBody(server string, entityName string, params *CreateMetadataIndexParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -16572,6 +16951,21 @@ func NewCreateMetadataIndexRequestWithBody(server string, entityName string, con
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -16780,18 +17174,18 @@ func NewListOrganizationsV2Request(server string, params *ListOrganizationsV2Par
 }
 
 // NewCreateOrganizationV2Request calls the generic CreateOrganizationV2 builder with application/json body
-func NewCreateOrganizationV2Request(server string, body CreateOrganizationV2JSONRequestBody) (*http.Request, error) {
+func NewCreateOrganizationV2Request(server string, params *CreateOrganizationV2Params, body CreateOrganizationV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateOrganizationV2RequestWithBody(server, "application/json", bodyReader)
+	return NewCreateOrganizationV2RequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewCreateOrganizationV2RequestWithBody generates requests for CreateOrganizationV2 with any type of body
-func NewCreateOrganizationV2RequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateOrganizationV2RequestWithBody(server string, params *CreateOrganizationV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -16815,6 +17209,21 @@ func NewCreateOrganizationV2RequestWithBody(server string, contentType string, b
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -17182,6 +17591,18 @@ func NewListHoldersV2Request(server string, organizationId string, params *ListH
 		if params.Document != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "document", *params.Document, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Ids != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "ids", *params.Ids, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -18293,18 +18714,18 @@ func NewListLedgersV2Request(server string, organizationId string, params *ListL
 }
 
 // NewCreateLedgerV2Request calls the generic CreateLedgerV2 builder with application/json body
-func NewCreateLedgerV2Request(server string, organizationId string, body CreateLedgerV2JSONRequestBody) (*http.Request, error) {
+func NewCreateLedgerV2Request(server string, organizationId string, params *CreateLedgerV2Params, body CreateLedgerV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateLedgerV2RequestWithBody(server, organizationId, "application/json", bodyReader)
+	return NewCreateLedgerV2RequestWithBody(server, organizationId, params, "application/json", bodyReader)
 }
 
 // NewCreateLedgerV2RequestWithBody generates requests for CreateLedgerV2 with any type of body
-func NewCreateLedgerV2RequestWithBody(server string, organizationId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateLedgerV2RequestWithBody(server string, organizationId string, params *CreateLedgerV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -18335,6 +18756,21 @@ func NewCreateLedgerV2RequestWithBody(server string, organizationId string, cont
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -18602,18 +19038,18 @@ func NewGetAllAccountPlansV2Request(server string, organizationId string, ledger
 }
 
 // NewCreateAccountPlanV2Request calls the generic CreateAccountPlanV2 builder with application/json body
-func NewCreateAccountPlanV2Request(server string, organizationId string, ledgerId string, body CreateAccountPlanV2JSONRequestBody) (*http.Request, error) {
+func NewCreateAccountPlanV2Request(server string, organizationId string, ledgerId string, params *CreateAccountPlanV2Params, body CreateAccountPlanV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateAccountPlanV2RequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateAccountPlanV2RequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateAccountPlanV2RequestWithBody generates requests for CreateAccountPlanV2 with any type of body
-func NewCreateAccountPlanV2RequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateAccountPlanV2RequestWithBody(server string, organizationId string, ledgerId string, params *CreateAccountPlanV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -18651,6 +19087,21 @@ func NewCreateAccountPlanV2RequestWithBody(server string, organizationId string,
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -19151,18 +19602,18 @@ func NewListAccountTypesV2Request(server string, organizationId string, ledgerId
 }
 
 // NewCreateAccountTypeV2Request calls the generic CreateAccountTypeV2 builder with application/json body
-func NewCreateAccountTypeV2Request(server string, organizationId string, ledgerId string, body CreateAccountTypeV2JSONRequestBody) (*http.Request, error) {
+func NewCreateAccountTypeV2Request(server string, organizationId string, ledgerId string, params *CreateAccountTypeV2Params, body CreateAccountTypeV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateAccountTypeV2RequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateAccountTypeV2RequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateAccountTypeV2RequestWithBody generates requests for CreateAccountTypeV2 with any type of body
-func NewCreateAccountTypeV2RequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateAccountTypeV2RequestWithBody(server string, organizationId string, ledgerId string, params *CreateAccountTypeV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -19200,6 +19651,21 @@ func NewCreateAccountTypeV2RequestWithBody(server string, organizationId string,
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -19402,6 +19868,18 @@ func NewListAccountsV2Request(server string, organizationId string, ledgerId str
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Ids != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "ids", *params.Ids, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.Metadata != nil {
 
@@ -19673,6 +20151,17 @@ func NewCreateAccountV2RequestWithBody(server string, organizationId string, led
 			req.Header.Set("Authorization", headerParam0)
 		}
 
+		if params.XIdempotency != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam1)
+		}
+
 	}
 
 	return req, nil
@@ -19775,18 +20264,18 @@ func NewGetBalancesByAliasV2Request(server string, organizationId string, ledger
 }
 
 // NewCreateAccountBlockExceptionsV2Request calls the generic CreateAccountBlockExceptionsV2 builder with application/json body
-func NewCreateAccountBlockExceptionsV2Request(server string, organizationId string, ledgerId string, body CreateAccountBlockExceptionsV2JSONRequestBody) (*http.Request, error) {
+func NewCreateAccountBlockExceptionsV2Request(server string, organizationId string, ledgerId string, params *CreateAccountBlockExceptionsV2Params, body CreateAccountBlockExceptionsV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateAccountBlockExceptionsV2RequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateAccountBlockExceptionsV2RequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateAccountBlockExceptionsV2RequestWithBody generates requests for CreateAccountBlockExceptionsV2 with any type of body
-func NewCreateAccountBlockExceptionsV2RequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateAccountBlockExceptionsV2RequestWithBody(server string, organizationId string, ledgerId string, params *CreateAccountBlockExceptionsV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -19824,6 +20313,21 @@ func NewCreateAccountBlockExceptionsV2RequestWithBody(server string, organizatio
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -20493,18 +20997,18 @@ func NewGetAllBalancesByAccountIDV2Request(server string, organizationId string,
 }
 
 // NewCreateAdditionalBalanceV2Request calls the generic CreateAdditionalBalanceV2 builder with application/json body
-func NewCreateAdditionalBalanceV2Request(server string, organizationId string, ledgerId string, accountId string, body CreateAdditionalBalanceV2JSONRequestBody) (*http.Request, error) {
+func NewCreateAdditionalBalanceV2Request(server string, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceV2Params, body CreateAdditionalBalanceV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateAdditionalBalanceV2RequestWithBody(server, organizationId, ledgerId, accountId, "application/json", bodyReader)
+	return NewCreateAdditionalBalanceV2RequestWithBody(server, organizationId, ledgerId, accountId, params, "application/json", bodyReader)
 }
 
 // NewCreateAdditionalBalanceV2RequestWithBody generates requests for CreateAdditionalBalanceV2 with any type of body
-func NewCreateAdditionalBalanceV2RequestWithBody(server string, organizationId string, ledgerId string, accountId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateAdditionalBalanceV2RequestWithBody(server string, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -20549,6 +21053,21 @@ func NewCreateAdditionalBalanceV2RequestWithBody(server string, organizationId s
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -21401,6 +21920,17 @@ func NewCreateAssetV2RequestWithBody(server string, organizationId string, ledge
 			req.Header.Set("Authorization", headerParam0)
 		}
 
+		if params.XIdempotency != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam1)
+		}
+
 	}
 
 	return req, nil
@@ -22137,18 +22667,18 @@ func NewGetAllBillingPackagesV2Request(server string, organizationId string, led
 }
 
 // NewCreateBillingPackageV2Request calls the generic CreateBillingPackageV2 builder with application/json body
-func NewCreateBillingPackageV2Request(server string, organizationId string, ledgerId string, body CreateBillingPackageV2JSONRequestBody) (*http.Request, error) {
+func NewCreateBillingPackageV2Request(server string, organizationId string, ledgerId string, params *CreateBillingPackageV2Params, body CreateBillingPackageV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateBillingPackageV2RequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateBillingPackageV2RequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateBillingPackageV2RequestWithBody generates requests for CreateBillingPackageV2 with any type of body
-func NewCreateBillingPackageV2RequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateBillingPackageV2RequestWithBody(server string, organizationId string, ledgerId string, params *CreateBillingPackageV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -22186,6 +22716,21 @@ func NewCreateBillingPackageV2RequestWithBody(server string, organizationId stri
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -23357,18 +23902,18 @@ func NewListOperationRoutesV2Request(server string, organizationId string, ledge
 }
 
 // NewCreateOperationRouteV2Request calls the generic CreateOperationRouteV2 builder with application/json body
-func NewCreateOperationRouteV2Request(server string, organizationId string, ledgerId string, body CreateOperationRouteV2JSONRequestBody) (*http.Request, error) {
+func NewCreateOperationRouteV2Request(server string, organizationId string, ledgerId string, params *CreateOperationRouteV2Params, body CreateOperationRouteV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateOperationRouteV2RequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateOperationRouteV2RequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateOperationRouteV2RequestWithBody generates requests for CreateOperationRouteV2 with any type of body
-func NewCreateOperationRouteV2RequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateOperationRouteV2RequestWithBody(server string, organizationId string, ledgerId string, params *CreateOperationRouteV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -23406,6 +23951,21 @@ func NewCreateOperationRouteV2RequestWithBody(server string, organizationId stri
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -23696,18 +24256,18 @@ func NewGetAllPackagesV2Request(server string, organizationId string, ledgerId s
 }
 
 // NewCreatePackageV2Request calls the generic CreatePackageV2 builder with application/json body
-func NewCreatePackageV2Request(server string, organizationId string, ledgerId string, body CreatePackageV2JSONRequestBody) (*http.Request, error) {
+func NewCreatePackageV2Request(server string, organizationId string, ledgerId string, params *CreatePackageV2Params, body CreatePackageV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreatePackageV2RequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreatePackageV2RequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreatePackageV2RequestWithBody generates requests for CreatePackageV2 with any type of body
-func NewCreatePackageV2RequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreatePackageV2RequestWithBody(server string, organizationId string, ledgerId string, params *CreatePackageV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -23745,6 +24305,21 @@ func NewCreatePackageV2RequestWithBody(server string, organizationId string, led
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -24059,18 +24634,18 @@ func NewListPortfoliosV2Request(server string, organizationId string, ledgerId s
 }
 
 // NewCreatePortfolioV2Request calls the generic CreatePortfolioV2 builder with application/json body
-func NewCreatePortfolioV2Request(server string, organizationId string, ledgerId string, body CreatePortfolioV2JSONRequestBody) (*http.Request, error) {
+func NewCreatePortfolioV2Request(server string, organizationId string, ledgerId string, params *CreatePortfolioV2Params, body CreatePortfolioV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreatePortfolioV2RequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreatePortfolioV2RequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreatePortfolioV2RequestWithBody generates requests for CreatePortfolioV2 with any type of body
-func NewCreatePortfolioV2RequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreatePortfolioV2RequestWithBody(server string, organizationId string, ledgerId string, params *CreatePortfolioV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -24108,6 +24683,21 @@ func NewCreatePortfolioV2RequestWithBody(server string, organizationId string, l
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -24439,18 +25029,18 @@ func NewListSegmentsV2Request(server string, organizationId string, ledgerId str
 }
 
 // NewCreateSegmentV2Request calls the generic CreateSegmentV2 builder with application/json body
-func NewCreateSegmentV2Request(server string, organizationId string, ledgerId string, body CreateSegmentV2JSONRequestBody) (*http.Request, error) {
+func NewCreateSegmentV2Request(server string, organizationId string, ledgerId string, params *CreateSegmentV2Params, body CreateSegmentV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateSegmentV2RequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateSegmentV2RequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateSegmentV2RequestWithBody generates requests for CreateSegmentV2 with any type of body
-func NewCreateSegmentV2RequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateSegmentV2RequestWithBody(server string, organizationId string, ledgerId string, params *CreateSegmentV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -24488,6 +25078,21 @@ func NewCreateSegmentV2RequestWithBody(server string, organizationId string, led
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -24914,18 +25519,18 @@ func NewListTransactionRoutesV2Request(server string, organizationId string, led
 }
 
 // NewCreateTransactionRouteV2Request calls the generic CreateTransactionRouteV2 builder with application/json body
-func NewCreateTransactionRouteV2Request(server string, organizationId string, ledgerId string, body CreateTransactionRouteV2JSONRequestBody) (*http.Request, error) {
+func NewCreateTransactionRouteV2Request(server string, organizationId string, ledgerId string, params *CreateTransactionRouteV2Params, body CreateTransactionRouteV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateTransactionRouteV2RequestWithBody(server, organizationId, ledgerId, "application/json", bodyReader)
+	return NewCreateTransactionRouteV2RequestWithBody(server, organizationId, ledgerId, params, "application/json", bodyReader)
 }
 
 // NewCreateTransactionRouteV2RequestWithBody generates requests for CreateTransactionRouteV2 with any type of body
-func NewCreateTransactionRouteV2RequestWithBody(server string, organizationId string, ledgerId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateTransactionRouteV2RequestWithBody(server string, organizationId string, ledgerId string, params *CreateTransactionRouteV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -24963,6 +25568,21 @@ func NewCreateTransactionRouteV2RequestWithBody(server string, organizationId st
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -25741,6 +26361,54 @@ func NewUpdateOperationV2RequestWithBody(server string, organizationId string, l
 	return req, nil
 }
 
+// NewGetTransactionReversalV2Request generates requests for GetTransactionReversalV2
+func NewGetTransactionReversalV2Request(server string, organizationId string, ledgerId string, transactionId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ledger_id", ledgerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "transaction_id", transactionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/ledgers/%s/transactions/%s/reversal", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRevertTransactionV2Request calls the generic RevertTransactionV2 builder with application/json body
 func NewRevertTransactionV2Request(server string, organizationId string, ledgerId string, transactionId string, body RevertTransactionV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -25912,18 +26580,18 @@ func NewListOrganizationOperationRoutesV2Request(server string, organizationId s
 }
 
 // NewCreateOrganizationOperationRouteV2Request calls the generic CreateOrganizationOperationRouteV2 builder with application/json body
-func NewCreateOrganizationOperationRouteV2Request(server string, organizationId string, body CreateOrganizationOperationRouteV2JSONRequestBody) (*http.Request, error) {
+func NewCreateOrganizationOperationRouteV2Request(server string, organizationId string, params *CreateOrganizationOperationRouteV2Params, body CreateOrganizationOperationRouteV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateOrganizationOperationRouteV2RequestWithBody(server, organizationId, "application/json", bodyReader)
+	return NewCreateOrganizationOperationRouteV2RequestWithBody(server, organizationId, params, "application/json", bodyReader)
 }
 
 // NewCreateOrganizationOperationRouteV2RequestWithBody generates requests for CreateOrganizationOperationRouteV2 with any type of body
-func NewCreateOrganizationOperationRouteV2RequestWithBody(server string, organizationId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateOrganizationOperationRouteV2RequestWithBody(server string, organizationId string, params *CreateOrganizationOperationRouteV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -25954,6 +26622,21 @@ func NewCreateOrganizationOperationRouteV2RequestWithBody(server string, organiz
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -26376,18 +27059,18 @@ func NewListOrganizationTransactionRoutesV2Request(server string, organizationId
 }
 
 // NewCreateOrganizationTransactionRouteV2Request calls the generic CreateOrganizationTransactionRouteV2 builder with application/json body
-func NewCreateOrganizationTransactionRouteV2Request(server string, organizationId string, body CreateOrganizationTransactionRouteV2JSONRequestBody) (*http.Request, error) {
+func NewCreateOrganizationTransactionRouteV2Request(server string, organizationId string, params *CreateOrganizationTransactionRouteV2Params, body CreateOrganizationTransactionRouteV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateOrganizationTransactionRouteV2RequestWithBody(server, organizationId, "application/json", bodyReader)
+	return NewCreateOrganizationTransactionRouteV2RequestWithBody(server, organizationId, params, "application/json", bodyReader)
 }
 
 // NewCreateOrganizationTransactionRouteV2RequestWithBody generates requests for CreateOrganizationTransactionRouteV2 with any type of body
-func NewCreateOrganizationTransactionRouteV2RequestWithBody(server string, organizationId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateOrganizationTransactionRouteV2RequestWithBody(server string, organizationId string, params *CreateOrganizationTransactionRouteV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -26418,6 +27101,21 @@ func NewCreateOrganizationTransactionRouteV2RequestWithBody(server string, organ
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -26613,18 +27311,18 @@ func NewGetAllMetadataIndexesV2Request(server string, params *GetAllMetadataInde
 }
 
 // NewCreateMetadataIndexV2Request calls the generic CreateMetadataIndexV2 builder with application/json body
-func NewCreateMetadataIndexV2Request(server string, entityName string, body CreateMetadataIndexV2JSONRequestBody) (*http.Request, error) {
+func NewCreateMetadataIndexV2Request(server string, entityName string, params *CreateMetadataIndexV2Params, body CreateMetadataIndexV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateMetadataIndexV2RequestWithBody(server, entityName, "application/json", bodyReader)
+	return NewCreateMetadataIndexV2RequestWithBody(server, entityName, params, "application/json", bodyReader)
 }
 
 // NewCreateMetadataIndexV2RequestWithBody generates requests for CreateMetadataIndexV2 with any type of body
-func NewCreateMetadataIndexV2RequestWithBody(server string, entityName string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateMetadataIndexV2RequestWithBody(server string, entityName string, params *CreateMetadataIndexV2Params, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -26655,6 +27353,21 @@ func NewCreateMetadataIndexV2RequestWithBody(server string, entityName string, c
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -27077,9 +27790,9 @@ type ClientWithResponsesInterface interface {
 	ListOrganizationsWithResponse(ctx context.Context, params *ListOrganizationsParams, reqEditors ...RequestEditorFn) (*ListOrganizationsResp, error)
 
 	// CreateOrganizationWithBodyWithResponse request with any body
-	CreateOrganizationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationResp, error)
+	CreateOrganizationWithBodyWithResponse(ctx context.Context, params *CreateOrganizationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationResp, error)
 
-	CreateOrganizationWithResponse(ctx context.Context, body CreateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationResp, error)
+	CreateOrganizationWithResponse(ctx context.Context, params *CreateOrganizationParams, body CreateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationResp, error)
 
 	// CountOrganizationsWithResponse request
 	CountOrganizationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CountOrganizationsResp, error)
@@ -27099,9 +27812,9 @@ type ClientWithResponsesInterface interface {
 	ListLedgersWithResponse(ctx context.Context, organizationId string, params *ListLedgersParams, reqEditors ...RequestEditorFn) (*ListLedgersResp, error)
 
 	// CreateLedgerWithBodyWithResponse request with any body
-	CreateLedgerWithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLedgerResp, error)
+	CreateLedgerWithBodyWithResponse(ctx context.Context, organizationId string, params *CreateLedgerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLedgerResp, error)
 
-	CreateLedgerWithResponse(ctx context.Context, organizationId string, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLedgerResp, error)
+	CreateLedgerWithResponse(ctx context.Context, organizationId string, params *CreateLedgerParams, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLedgerResp, error)
 
 	// CountLedgersWithResponse request
 	CountLedgersWithResponse(ctx context.Context, organizationId string, reqEditors ...RequestEditorFn) (*CountLedgersResp, error)
@@ -27121,9 +27834,9 @@ type ClientWithResponsesInterface interface {
 	ListAccountTypesWithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListAccountTypesParams, reqEditors ...RequestEditorFn) (*ListAccountTypesResp, error)
 
 	// CreateAccountTypeWithBodyWithResponse request with any body
-	CreateAccountTypeWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountTypeResp, error)
+	CreateAccountTypeWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountTypeResp, error)
 
-	CreateAccountTypeWithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateAccountTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountTypeResp, error)
+	CreateAccountTypeWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeParams, body CreateAccountTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountTypeResp, error)
 
 	// DeleteAccountTypeWithResponse request
 	DeleteAccountTypeWithResponse(ctx context.Context, organizationId string, ledgerId string, accountTypeId string, reqEditors ...RequestEditorFn) (*DeleteAccountTypeResp, error)
@@ -27174,9 +27887,9 @@ type ClientWithResponsesInterface interface {
 	GetAllBalancesByAccountIDWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *GetAllBalancesByAccountIDParams, reqEditors ...RequestEditorFn) (*GetAllBalancesByAccountIDResp, error)
 
 	// CreateAdditionalBalanceWithBodyWithResponse request with any body
-	CreateAdditionalBalanceWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceResp, error)
+	CreateAdditionalBalanceWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceResp, error)
 
-	CreateAdditionalBalanceWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, body CreateAdditionalBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceResp, error)
+	CreateAdditionalBalanceWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceParams, body CreateAdditionalBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceResp, error)
 
 	// GetAccountBalancesAtTimestampWithResponse request
 	GetAccountBalancesAtTimestampWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *GetAccountBalancesAtTimestampParams, reqEditors ...RequestEditorFn) (*GetAccountBalancesAtTimestampResp, error)
@@ -27253,9 +27966,9 @@ type ClientWithResponsesInterface interface {
 	ListOperationRoutesWithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListOperationRoutesParams, reqEditors ...RequestEditorFn) (*ListOperationRoutesResp, error)
 
 	// CreateOperationRouteWithBodyWithResponse request with any body
-	CreateOperationRouteWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOperationRouteResp, error)
+	CreateOperationRouteWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOperationRouteResp, error)
 
-	CreateOperationRouteWithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateOperationRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOperationRouteResp, error)
+	CreateOperationRouteWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteParams, body CreateOperationRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOperationRouteResp, error)
 
 	// DeleteOperationRouteWithResponse request
 	DeleteOperationRouteWithResponse(ctx context.Context, organizationId string, ledgerId string, operationRouteId string, reqEditors ...RequestEditorFn) (*DeleteOperationRouteResp, error)
@@ -27272,9 +27985,9 @@ type ClientWithResponsesInterface interface {
 	ListPortfoliosWithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListPortfoliosParams, reqEditors ...RequestEditorFn) (*ListPortfoliosResp, error)
 
 	// CreatePortfolioWithBodyWithResponse request with any body
-	CreatePortfolioWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortfolioResp, error)
+	CreatePortfolioWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortfolioResp, error)
 
-	CreatePortfolioWithResponse(ctx context.Context, organizationId string, ledgerId string, body CreatePortfolioJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortfolioResp, error)
+	CreatePortfolioWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioParams, body CreatePortfolioJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortfolioResp, error)
 
 	// CountPortfoliosWithResponse request
 	CountPortfoliosWithResponse(ctx context.Context, organizationId string, ledgerId string, reqEditors ...RequestEditorFn) (*CountPortfoliosResp, error)
@@ -27294,9 +28007,9 @@ type ClientWithResponsesInterface interface {
 	ListSegmentsWithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListSegmentsParams, reqEditors ...RequestEditorFn) (*ListSegmentsResp, error)
 
 	// CreateSegmentWithBodyWithResponse request with any body
-	CreateSegmentWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSegmentResp, error)
+	CreateSegmentWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSegmentResp, error)
 
-	CreateSegmentWithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateSegmentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSegmentResp, error)
+	CreateSegmentWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentParams, body CreateSegmentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSegmentResp, error)
 
 	// CountSegmentsWithResponse request
 	CountSegmentsWithResponse(ctx context.Context, organizationId string, ledgerId string, reqEditors ...RequestEditorFn) (*CountSegmentsResp, error)
@@ -27324,9 +28037,9 @@ type ClientWithResponsesInterface interface {
 	ListTransactionRoutesWithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesParams, reqEditors ...RequestEditorFn) (*ListTransactionRoutesResp, error)
 
 	// CreateTransactionRouteWithBodyWithResponse request with any body
-	CreateTransactionRouteWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTransactionRouteResp, error)
+	CreateTransactionRouteWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTransactionRouteResp, error)
 
-	CreateTransactionRouteWithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateTransactionRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTransactionRouteResp, error)
+	CreateTransactionRouteWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteParams, body CreateTransactionRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTransactionRouteResp, error)
 
 	// DeleteTransactionRouteWithResponse request
 	DeleteTransactionRouteWithResponse(ctx context.Context, organizationId string, ledgerId string, transactionRouteId string, reqEditors ...RequestEditorFn) (*DeleteTransactionRouteResp, error)
@@ -27401,9 +28114,9 @@ type ClientWithResponsesInterface interface {
 	GetAllMetadataIndexesWithResponse(ctx context.Context, params *GetAllMetadataIndexesParams, reqEditors ...RequestEditorFn) (*GetAllMetadataIndexesResp, error)
 
 	// CreateMetadataIndexWithBodyWithResponse request with any body
-	CreateMetadataIndexWithBodyWithResponse(ctx context.Context, entityName string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMetadataIndexResp, error)
+	CreateMetadataIndexWithBodyWithResponse(ctx context.Context, entityName string, params *CreateMetadataIndexParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMetadataIndexResp, error)
 
-	CreateMetadataIndexWithResponse(ctx context.Context, entityName string, body CreateMetadataIndexJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMetadataIndexResp, error)
+	CreateMetadataIndexWithResponse(ctx context.Context, entityName string, params *CreateMetadataIndexParams, body CreateMetadataIndexJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMetadataIndexResp, error)
 
 	// DeleteMetadataIndexWithResponse request
 	DeleteMetadataIndexWithResponse(ctx context.Context, entityName string, indexKey string, reqEditors ...RequestEditorFn) (*DeleteMetadataIndexResp, error)
@@ -27412,9 +28125,9 @@ type ClientWithResponsesInterface interface {
 	ListOrganizationsV2WithResponse(ctx context.Context, params *ListOrganizationsV2Params, reqEditors ...RequestEditorFn) (*ListOrganizationsV2Resp, error)
 
 	// CreateOrganizationV2WithBodyWithResponse request with any body
-	CreateOrganizationV2WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationV2Resp, error)
+	CreateOrganizationV2WithBodyWithResponse(ctx context.Context, params *CreateOrganizationV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationV2Resp, error)
 
-	CreateOrganizationV2WithResponse(ctx context.Context, body CreateOrganizationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationV2Resp, error)
+	CreateOrganizationV2WithResponse(ctx context.Context, params *CreateOrganizationV2Params, body CreateOrganizationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationV2Resp, error)
 
 	// CountOrganizationsV2WithResponse request
 	CountOrganizationsV2WithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CountOrganizationsV2Resp, error)
@@ -27486,9 +28199,9 @@ type ClientWithResponsesInterface interface {
 	ListLedgersV2WithResponse(ctx context.Context, organizationId string, params *ListLedgersV2Params, reqEditors ...RequestEditorFn) (*ListLedgersV2Resp, error)
 
 	// CreateLedgerV2WithBodyWithResponse request with any body
-	CreateLedgerV2WithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLedgerV2Resp, error)
+	CreateLedgerV2WithBodyWithResponse(ctx context.Context, organizationId string, params *CreateLedgerV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLedgerV2Resp, error)
 
-	CreateLedgerV2WithResponse(ctx context.Context, organizationId string, body CreateLedgerV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLedgerV2Resp, error)
+	CreateLedgerV2WithResponse(ctx context.Context, organizationId string, params *CreateLedgerV2Params, body CreateLedgerV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLedgerV2Resp, error)
 
 	// CountLedgersV2WithResponse request
 	CountLedgersV2WithResponse(ctx context.Context, organizationId string, reqEditors ...RequestEditorFn) (*CountLedgersV2Resp, error)
@@ -27508,9 +28221,9 @@ type ClientWithResponsesInterface interface {
 	GetAllAccountPlansV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *GetAllAccountPlansV2Params, reqEditors ...RequestEditorFn) (*GetAllAccountPlansV2Resp, error)
 
 	// CreateAccountPlanV2WithBodyWithResponse request with any body
-	CreateAccountPlanV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountPlanV2Resp, error)
+	CreateAccountPlanV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountPlanV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountPlanV2Resp, error)
 
-	CreateAccountPlanV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateAccountPlanV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountPlanV2Resp, error)
+	CreateAccountPlanV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountPlanV2Params, body CreateAccountPlanV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountPlanV2Resp, error)
 
 	// DeleteAccountPlanV2WithResponse request
 	DeleteAccountPlanV2WithResponse(ctx context.Context, organizationId string, ledgerId string, accountPlanId string, reqEditors ...RequestEditorFn) (*DeleteAccountPlanV2Resp, error)
@@ -27533,9 +28246,9 @@ type ClientWithResponsesInterface interface {
 	ListAccountTypesV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListAccountTypesV2Params, reqEditors ...RequestEditorFn) (*ListAccountTypesV2Resp, error)
 
 	// CreateAccountTypeV2WithBodyWithResponse request with any body
-	CreateAccountTypeV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountTypeV2Resp, error)
+	CreateAccountTypeV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountTypeV2Resp, error)
 
-	CreateAccountTypeV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateAccountTypeV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountTypeV2Resp, error)
+	CreateAccountTypeV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeV2Params, body CreateAccountTypeV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountTypeV2Resp, error)
 
 	// DeleteAccountTypeV2WithResponse request
 	DeleteAccountTypeV2WithResponse(ctx context.Context, organizationId string, ledgerId string, accountTypeId string, reqEditors ...RequestEditorFn) (*DeleteAccountTypeV2Resp, error)
@@ -27563,9 +28276,9 @@ type ClientWithResponsesInterface interface {
 	GetBalancesByAliasV2WithResponse(ctx context.Context, organizationId string, ledgerId string, alias string, reqEditors ...RequestEditorFn) (*GetBalancesByAliasV2Resp, error)
 
 	// CreateAccountBlockExceptionsV2WithBodyWithResponse request with any body
-	CreateAccountBlockExceptionsV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountBlockExceptionsV2Resp, error)
+	CreateAccountBlockExceptionsV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountBlockExceptionsV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountBlockExceptionsV2Resp, error)
 
-	CreateAccountBlockExceptionsV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateAccountBlockExceptionsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountBlockExceptionsV2Resp, error)
+	CreateAccountBlockExceptionsV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountBlockExceptionsV2Params, body CreateAccountBlockExceptionsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountBlockExceptionsV2Resp, error)
 
 	// GetAccountExternalByCodeV2WithResponse request
 	GetAccountExternalByCodeV2WithResponse(ctx context.Context, organizationId string, ledgerId string, code string, reqEditors ...RequestEditorFn) (*GetAccountExternalByCodeV2Resp, error)
@@ -27605,9 +28318,9 @@ type ClientWithResponsesInterface interface {
 	GetAllBalancesByAccountIDV2WithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *GetAllBalancesByAccountIDV2Params, reqEditors ...RequestEditorFn) (*GetAllBalancesByAccountIDV2Resp, error)
 
 	// CreateAdditionalBalanceV2WithBodyWithResponse request with any body
-	CreateAdditionalBalanceV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceV2Resp, error)
+	CreateAdditionalBalanceV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceV2Resp, error)
 
-	CreateAdditionalBalanceV2WithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, body CreateAdditionalBalanceV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceV2Resp, error)
+	CreateAdditionalBalanceV2WithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceV2Params, body CreateAdditionalBalanceV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceV2Resp, error)
 
 	// GetAccountBalancesAtTimestampV2WithResponse request
 	GetAccountBalancesAtTimestampV2WithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *GetAccountBalancesAtTimestampV2Params, reqEditors ...RequestEditorFn) (*GetAccountBalancesAtTimestampV2Resp, error)
@@ -27681,9 +28394,9 @@ type ClientWithResponsesInterface interface {
 	GetAllBillingPackagesV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *GetAllBillingPackagesV2Params, reqEditors ...RequestEditorFn) (*GetAllBillingPackagesV2Resp, error)
 
 	// CreateBillingPackageV2WithBodyWithResponse request with any body
-	CreateBillingPackageV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBillingPackageV2Resp, error)
+	CreateBillingPackageV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateBillingPackageV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBillingPackageV2Resp, error)
 
-	CreateBillingPackageV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateBillingPackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBillingPackageV2Resp, error)
+	CreateBillingPackageV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateBillingPackageV2Params, body CreateBillingPackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBillingPackageV2Resp, error)
 
 	// DeleteBillingPackageV2WithResponse request
 	DeleteBillingPackageV2WithResponse(ctx context.Context, organizationId string, ledgerId string, billingPackageId string, reqEditors ...RequestEditorFn) (*DeleteBillingPackageV2Resp, error)
@@ -27746,9 +28459,9 @@ type ClientWithResponsesInterface interface {
 	ListOperationRoutesV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListOperationRoutesV2Params, reqEditors ...RequestEditorFn) (*ListOperationRoutesV2Resp, error)
 
 	// CreateOperationRouteV2WithBodyWithResponse request with any body
-	CreateOperationRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOperationRouteV2Resp, error)
+	CreateOperationRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOperationRouteV2Resp, error)
 
-	CreateOperationRouteV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOperationRouteV2Resp, error)
+	CreateOperationRouteV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteV2Params, body CreateOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOperationRouteV2Resp, error)
 
 	// DeleteOperationRouteV2WithResponse request
 	DeleteOperationRouteV2WithResponse(ctx context.Context, organizationId string, ledgerId string, operationRouteId string, reqEditors ...RequestEditorFn) (*DeleteOperationRouteV2Resp, error)
@@ -27765,9 +28478,9 @@ type ClientWithResponsesInterface interface {
 	GetAllPackagesV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *GetAllPackagesV2Params, reqEditors ...RequestEditorFn) (*GetAllPackagesV2Resp, error)
 
 	// CreatePackageV2WithBodyWithResponse request with any body
-	CreatePackageV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePackageV2Resp, error)
+	CreatePackageV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePackageV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePackageV2Resp, error)
 
-	CreatePackageV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreatePackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePackageV2Resp, error)
+	CreatePackageV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePackageV2Params, body CreatePackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePackageV2Resp, error)
 
 	// DeletePackageV2WithResponse request
 	DeletePackageV2WithResponse(ctx context.Context, organizationId string, ledgerId string, packageId string, reqEditors ...RequestEditorFn) (*DeletePackageV2Resp, error)
@@ -27784,9 +28497,9 @@ type ClientWithResponsesInterface interface {
 	ListPortfoliosV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListPortfoliosV2Params, reqEditors ...RequestEditorFn) (*ListPortfoliosV2Resp, error)
 
 	// CreatePortfolioV2WithBodyWithResponse request with any body
-	CreatePortfolioV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortfolioV2Resp, error)
+	CreatePortfolioV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortfolioV2Resp, error)
 
-	CreatePortfolioV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreatePortfolioV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortfolioV2Resp, error)
+	CreatePortfolioV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioV2Params, body CreatePortfolioV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortfolioV2Resp, error)
 
 	// CountPortfoliosV2WithResponse request
 	CountPortfoliosV2WithResponse(ctx context.Context, organizationId string, ledgerId string, reqEditors ...RequestEditorFn) (*CountPortfoliosV2Resp, error)
@@ -27806,9 +28519,9 @@ type ClientWithResponsesInterface interface {
 	ListSegmentsV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListSegmentsV2Params, reqEditors ...RequestEditorFn) (*ListSegmentsV2Resp, error)
 
 	// CreateSegmentV2WithBodyWithResponse request with any body
-	CreateSegmentV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSegmentV2Resp, error)
+	CreateSegmentV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSegmentV2Resp, error)
 
-	CreateSegmentV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateSegmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSegmentV2Resp, error)
+	CreateSegmentV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentV2Params, body CreateSegmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSegmentV2Resp, error)
 
 	// CountSegmentsV2WithResponse request
 	CountSegmentsV2WithResponse(ctx context.Context, organizationId string, ledgerId string, reqEditors ...RequestEditorFn) (*CountSegmentsV2Resp, error)
@@ -27836,9 +28549,9 @@ type ClientWithResponsesInterface interface {
 	ListTransactionRoutesV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*ListTransactionRoutesV2Resp, error)
 
 	// CreateTransactionRouteV2WithBodyWithResponse request with any body
-	CreateTransactionRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTransactionRouteV2Resp, error)
+	CreateTransactionRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTransactionRouteV2Resp, error)
 
-	CreateTransactionRouteV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTransactionRouteV2Resp, error)
+	CreateTransactionRouteV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteV2Params, body CreateTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTransactionRouteV2Resp, error)
 
 	// DeleteTransactionRouteV2WithResponse request
 	DeleteTransactionRouteV2WithResponse(ctx context.Context, organizationId string, ledgerId string, transactionRouteId string, reqEditors ...RequestEditorFn) (*DeleteTransactionRouteV2Resp, error)
@@ -27881,6 +28594,9 @@ type ClientWithResponsesInterface interface {
 
 	UpdateOperationV2WithResponse(ctx context.Context, organizationId string, ledgerId string, transactionId string, operationId string, body UpdateOperationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOperationV2Resp, error)
 
+	// GetTransactionReversalV2WithResponse request
+	GetTransactionReversalV2WithResponse(ctx context.Context, organizationId string, ledgerId string, transactionId string, reqEditors ...RequestEditorFn) (*GetTransactionReversalV2Resp, error)
+
 	// RevertTransactionV2WithBodyWithResponse request with any body
 	RevertTransactionV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, transactionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevertTransactionV2Resp, error)
 
@@ -27890,9 +28606,9 @@ type ClientWithResponsesInterface interface {
 	ListOrganizationOperationRoutesV2WithResponse(ctx context.Context, organizationId string, params *ListOrganizationOperationRoutesV2Params, reqEditors ...RequestEditorFn) (*ListOrganizationOperationRoutesV2Resp, error)
 
 	// CreateOrganizationOperationRouteV2WithBodyWithResponse request with any body
-	CreateOrganizationOperationRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationOperationRouteV2Resp, error)
+	CreateOrganizationOperationRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, params *CreateOrganizationOperationRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationOperationRouteV2Resp, error)
 
-	CreateOrganizationOperationRouteV2WithResponse(ctx context.Context, organizationId string, body CreateOrganizationOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationOperationRouteV2Resp, error)
+	CreateOrganizationOperationRouteV2WithResponse(ctx context.Context, organizationId string, params *CreateOrganizationOperationRouteV2Params, body CreateOrganizationOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationOperationRouteV2Resp, error)
 
 	// DeleteOrganizationOperationRouteV2WithResponse request
 	DeleteOrganizationOperationRouteV2WithResponse(ctx context.Context, organizationId string, operationRouteId string, reqEditors ...RequestEditorFn) (*DeleteOrganizationOperationRouteV2Resp, error)
@@ -27912,9 +28628,9 @@ type ClientWithResponsesInterface interface {
 	ListOrganizationTransactionRoutesV2WithResponse(ctx context.Context, organizationId string, params *ListOrganizationTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*ListOrganizationTransactionRoutesV2Resp, error)
 
 	// CreateOrganizationTransactionRouteV2WithBodyWithResponse request with any body
-	CreateOrganizationTransactionRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationTransactionRouteV2Resp, error)
+	CreateOrganizationTransactionRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, params *CreateOrganizationTransactionRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationTransactionRouteV2Resp, error)
 
-	CreateOrganizationTransactionRouteV2WithResponse(ctx context.Context, organizationId string, body CreateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationTransactionRouteV2Resp, error)
+	CreateOrganizationTransactionRouteV2WithResponse(ctx context.Context, organizationId string, params *CreateOrganizationTransactionRouteV2Params, body CreateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationTransactionRouteV2Resp, error)
 
 	// DeleteOrganizationTransactionRouteV2WithResponse request
 	DeleteOrganizationTransactionRouteV2WithResponse(ctx context.Context, organizationId string, transactionRouteId string, reqEditors ...RequestEditorFn) (*DeleteOrganizationTransactionRouteV2Resp, error)
@@ -27931,9 +28647,9 @@ type ClientWithResponsesInterface interface {
 	GetAllMetadataIndexesV2WithResponse(ctx context.Context, params *GetAllMetadataIndexesV2Params, reqEditors ...RequestEditorFn) (*GetAllMetadataIndexesV2Resp, error)
 
 	// CreateMetadataIndexV2WithBodyWithResponse request with any body
-	CreateMetadataIndexV2WithBodyWithResponse(ctx context.Context, entityName string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMetadataIndexV2Resp, error)
+	CreateMetadataIndexV2WithBodyWithResponse(ctx context.Context, entityName string, params *CreateMetadataIndexV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMetadataIndexV2Resp, error)
 
-	CreateMetadataIndexV2WithResponse(ctx context.Context, entityName string, body CreateMetadataIndexV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMetadataIndexV2Resp, error)
+	CreateMetadataIndexV2WithResponse(ctx context.Context, entityName string, params *CreateMetadataIndexV2Params, body CreateMetadataIndexV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMetadataIndexV2Resp, error)
 
 	// DeleteMetadataIndexV2WithResponse request
 	DeleteMetadataIndexV2WithResponse(ctx context.Context, entityName string, indexKey string, reqEditors ...RequestEditorFn) (*DeleteMetadataIndexV2Resp, error)
@@ -30409,8 +31125,10 @@ type CreateTransactionAnnotationResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -30442,8 +31160,10 @@ type CreateTransactionBlockResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -30475,8 +31195,10 @@ type CreateTransactionInflowResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -30508,8 +31230,10 @@ type CreateTransactionJSONResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -30570,8 +31294,10 @@ type CreateTransactionOutflowResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -30603,8 +31329,10 @@ type CreateTransactionUnblockResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -30702,8 +31430,10 @@ type CancelTransactionResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -30735,8 +31465,10 @@ type CommitTransactionResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -30801,8 +31533,10 @@ type RevertTransactionResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON201      *Transaction
+	JSON409      *LegacyError
 	JSON422      *LegacyError
 	JSON500      *LegacyError
+	JSON503      *LegacyError
 	JSONDefault  *LegacyError
 }
 
@@ -31224,6 +31958,7 @@ type CreateHolderV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *Holder
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
 	ApplicationproblemJSONDefault *Error
@@ -31388,6 +32123,7 @@ type CreateInstrumentV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *Instrument
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
 	ApplicationproblemJSONDefault *Error
@@ -32824,8 +33560,10 @@ type ChargeServiceFeesV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *FeeCharge
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -32895,6 +33633,7 @@ type CancelFeeChargeV2Resp struct {
 	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -33583,6 +34322,7 @@ type ChargeBillingV2Resp struct {
 	JSON200                       *FeeBillingChargeResult
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -33652,6 +34392,7 @@ type CancelBillingChargeV2Resp struct {
 	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -33848,8 +34589,10 @@ type CollectFeeDebtsV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON200                       *FeeDebtCollectOutput
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -33914,6 +34657,7 @@ type CreateHolderAccountV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *HolderAccountResponse
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
 	ApplicationproblemJSONDefault *Error
@@ -35019,8 +35763,10 @@ type CancelTransactionV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *CancelTransactionV2201JSONResponseBody
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -35052,8 +35798,10 @@ type CommitTransactionV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *CommitTransactionV2201JSONResponseBody
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -35147,12 +35895,47 @@ func (r UpdateOperationV2Resp) ContentType() string {
 	return ""
 }
 
+type GetTransactionReversalV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *TransactionReversalV2
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTransactionReversalV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTransactionReversalV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTransactionReversalV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RevertTransactionV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *RevertTransactionV2201JSONResponseBody
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -35643,9 +36426,11 @@ type CreateAtomicTransactionBatchV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *CreateAtomicTransactionBatchV2Response
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON413     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -35677,9 +36462,11 @@ type CreateTransactionBlockV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *TransactionV2
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON413     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -35711,9 +36498,11 @@ type CreateTransactionDirectV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *CreateTransactionDirectV2201JSONResponseBody
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON413     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -35745,9 +36534,11 @@ type CreateTransactionHoldV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *CreateTransactionHoldV2201JSONResponseBody
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON413     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -35779,9 +36570,11 @@ type CreateTransactionUnblockV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *TransactionV2
+	ApplicationproblemJSON409     *Error
 	ApplicationproblemJSON413     *Error
 	ApplicationproblemJSON422     *Error
 	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSON503     *Error
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -35819,16 +36612,16 @@ func (c *ClientWithResponses) ListOrganizationsWithResponse(ctx context.Context,
 }
 
 // CreateOrganizationWithBodyWithResponse request with arbitrary body returning *CreateOrganizationResp
-func (c *ClientWithResponses) CreateOrganizationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationResp, error) {
-	rsp, err := c.CreateOrganizationWithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateOrganizationWithBodyWithResponse(ctx context.Context, params *CreateOrganizationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationResp, error) {
+	rsp, err := c.CreateOrganizationWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateOrganizationResp(rsp)
 }
 
-func (c *ClientWithResponses) CreateOrganizationWithResponse(ctx context.Context, body CreateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationResp, error) {
-	rsp, err := c.CreateOrganization(ctx, body, reqEditors...)
+func (c *ClientWithResponses) CreateOrganizationWithResponse(ctx context.Context, params *CreateOrganizationParams, body CreateOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationResp, error) {
+	rsp, err := c.CreateOrganization(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -35889,16 +36682,16 @@ func (c *ClientWithResponses) ListLedgersWithResponse(ctx context.Context, organ
 }
 
 // CreateLedgerWithBodyWithResponse request with arbitrary body returning *CreateLedgerResp
-func (c *ClientWithResponses) CreateLedgerWithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLedgerResp, error) {
-	rsp, err := c.CreateLedgerWithBody(ctx, organizationId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateLedgerWithBodyWithResponse(ctx context.Context, organizationId string, params *CreateLedgerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLedgerResp, error) {
+	rsp, err := c.CreateLedgerWithBody(ctx, organizationId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateLedgerResp(rsp)
 }
 
-func (c *ClientWithResponses) CreateLedgerWithResponse(ctx context.Context, organizationId string, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLedgerResp, error) {
-	rsp, err := c.CreateLedger(ctx, organizationId, body, reqEditors...)
+func (c *ClientWithResponses) CreateLedgerWithResponse(ctx context.Context, organizationId string, params *CreateLedgerParams, body CreateLedgerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLedgerResp, error) {
+	rsp, err := c.CreateLedger(ctx, organizationId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -35959,16 +36752,16 @@ func (c *ClientWithResponses) ListAccountTypesWithResponse(ctx context.Context, 
 }
 
 // CreateAccountTypeWithBodyWithResponse request with arbitrary body returning *CreateAccountTypeResp
-func (c *ClientWithResponses) CreateAccountTypeWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountTypeResp, error) {
-	rsp, err := c.CreateAccountTypeWithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateAccountTypeWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountTypeResp, error) {
+	rsp, err := c.CreateAccountTypeWithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateAccountTypeResp(rsp)
 }
 
-func (c *ClientWithResponses) CreateAccountTypeWithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateAccountTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountTypeResp, error) {
-	rsp, err := c.CreateAccountType(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateAccountTypeWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeParams, body CreateAccountTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountTypeResp, error) {
+	rsp, err := c.CreateAccountType(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -36126,16 +36919,16 @@ func (c *ClientWithResponses) GetAllBalancesByAccountIDWithResponse(ctx context.
 }
 
 // CreateAdditionalBalanceWithBodyWithResponse request with arbitrary body returning *CreateAdditionalBalanceResp
-func (c *ClientWithResponses) CreateAdditionalBalanceWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceResp, error) {
-	rsp, err := c.CreateAdditionalBalanceWithBody(ctx, organizationId, ledgerId, accountId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateAdditionalBalanceWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceResp, error) {
+	rsp, err := c.CreateAdditionalBalanceWithBody(ctx, organizationId, ledgerId, accountId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateAdditionalBalanceResp(rsp)
 }
 
-func (c *ClientWithResponses) CreateAdditionalBalanceWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, body CreateAdditionalBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceResp, error) {
-	rsp, err := c.CreateAdditionalBalance(ctx, organizationId, ledgerId, accountId, body, reqEditors...)
+func (c *ClientWithResponses) CreateAdditionalBalanceWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceParams, body CreateAdditionalBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceResp, error) {
+	rsp, err := c.CreateAdditionalBalance(ctx, organizationId, ledgerId, accountId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -36373,16 +37166,16 @@ func (c *ClientWithResponses) ListOperationRoutesWithResponse(ctx context.Contex
 }
 
 // CreateOperationRouteWithBodyWithResponse request with arbitrary body returning *CreateOperationRouteResp
-func (c *ClientWithResponses) CreateOperationRouteWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOperationRouteResp, error) {
-	rsp, err := c.CreateOperationRouteWithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateOperationRouteWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOperationRouteResp, error) {
+	rsp, err := c.CreateOperationRouteWithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateOperationRouteResp(rsp)
 }
 
-func (c *ClientWithResponses) CreateOperationRouteWithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateOperationRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOperationRouteResp, error) {
-	rsp, err := c.CreateOperationRoute(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateOperationRouteWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteParams, body CreateOperationRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOperationRouteResp, error) {
+	rsp, err := c.CreateOperationRoute(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -36434,16 +37227,16 @@ func (c *ClientWithResponses) ListPortfoliosWithResponse(ctx context.Context, or
 }
 
 // CreatePortfolioWithBodyWithResponse request with arbitrary body returning *CreatePortfolioResp
-func (c *ClientWithResponses) CreatePortfolioWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortfolioResp, error) {
-	rsp, err := c.CreatePortfolioWithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreatePortfolioWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortfolioResp, error) {
+	rsp, err := c.CreatePortfolioWithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreatePortfolioResp(rsp)
 }
 
-func (c *ClientWithResponses) CreatePortfolioWithResponse(ctx context.Context, organizationId string, ledgerId string, body CreatePortfolioJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortfolioResp, error) {
-	rsp, err := c.CreatePortfolio(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreatePortfolioWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioParams, body CreatePortfolioJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortfolioResp, error) {
+	rsp, err := c.CreatePortfolio(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -36504,16 +37297,16 @@ func (c *ClientWithResponses) ListSegmentsWithResponse(ctx context.Context, orga
 }
 
 // CreateSegmentWithBodyWithResponse request with arbitrary body returning *CreateSegmentResp
-func (c *ClientWithResponses) CreateSegmentWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSegmentResp, error) {
-	rsp, err := c.CreateSegmentWithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateSegmentWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSegmentResp, error) {
+	rsp, err := c.CreateSegmentWithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateSegmentResp(rsp)
 }
 
-func (c *ClientWithResponses) CreateSegmentWithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateSegmentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSegmentResp, error) {
-	rsp, err := c.CreateSegment(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateSegmentWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentParams, body CreateSegmentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSegmentResp, error) {
+	rsp, err := c.CreateSegment(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -36600,16 +37393,16 @@ func (c *ClientWithResponses) ListTransactionRoutesWithResponse(ctx context.Cont
 }
 
 // CreateTransactionRouteWithBodyWithResponse request with arbitrary body returning *CreateTransactionRouteResp
-func (c *ClientWithResponses) CreateTransactionRouteWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTransactionRouteResp, error) {
-	rsp, err := c.CreateTransactionRouteWithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateTransactionRouteWithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTransactionRouteResp, error) {
+	rsp, err := c.CreateTransactionRouteWithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateTransactionRouteResp(rsp)
 }
 
-func (c *ClientWithResponses) CreateTransactionRouteWithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateTransactionRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTransactionRouteResp, error) {
-	rsp, err := c.CreateTransactionRoute(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateTransactionRouteWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteParams, body CreateTransactionRouteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTransactionRouteResp, error) {
+	rsp, err := c.CreateTransactionRoute(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -36851,16 +37644,16 @@ func (c *ClientWithResponses) GetAllMetadataIndexesWithResponse(ctx context.Cont
 }
 
 // CreateMetadataIndexWithBodyWithResponse request with arbitrary body returning *CreateMetadataIndexResp
-func (c *ClientWithResponses) CreateMetadataIndexWithBodyWithResponse(ctx context.Context, entityName string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMetadataIndexResp, error) {
-	rsp, err := c.CreateMetadataIndexWithBody(ctx, entityName, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateMetadataIndexWithBodyWithResponse(ctx context.Context, entityName string, params *CreateMetadataIndexParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMetadataIndexResp, error) {
+	rsp, err := c.CreateMetadataIndexWithBody(ctx, entityName, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateMetadataIndexResp(rsp)
 }
 
-func (c *ClientWithResponses) CreateMetadataIndexWithResponse(ctx context.Context, entityName string, body CreateMetadataIndexJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMetadataIndexResp, error) {
-	rsp, err := c.CreateMetadataIndex(ctx, entityName, body, reqEditors...)
+func (c *ClientWithResponses) CreateMetadataIndexWithResponse(ctx context.Context, entityName string, params *CreateMetadataIndexParams, body CreateMetadataIndexJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMetadataIndexResp, error) {
+	rsp, err := c.CreateMetadataIndex(ctx, entityName, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -36886,16 +37679,16 @@ func (c *ClientWithResponses) ListOrganizationsV2WithResponse(ctx context.Contex
 }
 
 // CreateOrganizationV2WithBodyWithResponse request with arbitrary body returning *CreateOrganizationV2Resp
-func (c *ClientWithResponses) CreateOrganizationV2WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationV2Resp, error) {
-	rsp, err := c.CreateOrganizationV2WithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateOrganizationV2WithBodyWithResponse(ctx context.Context, params *CreateOrganizationV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationV2Resp, error) {
+	rsp, err := c.CreateOrganizationV2WithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateOrganizationV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateOrganizationV2WithResponse(ctx context.Context, body CreateOrganizationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationV2Resp, error) {
-	rsp, err := c.CreateOrganizationV2(ctx, body, reqEditors...)
+func (c *ClientWithResponses) CreateOrganizationV2WithResponse(ctx context.Context, params *CreateOrganizationV2Params, body CreateOrganizationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationV2Resp, error) {
+	rsp, err := c.CreateOrganizationV2(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -37122,16 +37915,16 @@ func (c *ClientWithResponses) ListLedgersV2WithResponse(ctx context.Context, org
 }
 
 // CreateLedgerV2WithBodyWithResponse request with arbitrary body returning *CreateLedgerV2Resp
-func (c *ClientWithResponses) CreateLedgerV2WithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLedgerV2Resp, error) {
-	rsp, err := c.CreateLedgerV2WithBody(ctx, organizationId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateLedgerV2WithBodyWithResponse(ctx context.Context, organizationId string, params *CreateLedgerV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLedgerV2Resp, error) {
+	rsp, err := c.CreateLedgerV2WithBody(ctx, organizationId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateLedgerV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateLedgerV2WithResponse(ctx context.Context, organizationId string, body CreateLedgerV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLedgerV2Resp, error) {
-	rsp, err := c.CreateLedgerV2(ctx, organizationId, body, reqEditors...)
+func (c *ClientWithResponses) CreateLedgerV2WithResponse(ctx context.Context, organizationId string, params *CreateLedgerV2Params, body CreateLedgerV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLedgerV2Resp, error) {
+	rsp, err := c.CreateLedgerV2(ctx, organizationId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -37192,16 +37985,16 @@ func (c *ClientWithResponses) GetAllAccountPlansV2WithResponse(ctx context.Conte
 }
 
 // CreateAccountPlanV2WithBodyWithResponse request with arbitrary body returning *CreateAccountPlanV2Resp
-func (c *ClientWithResponses) CreateAccountPlanV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountPlanV2Resp, error) {
-	rsp, err := c.CreateAccountPlanV2WithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateAccountPlanV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountPlanV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountPlanV2Resp, error) {
+	rsp, err := c.CreateAccountPlanV2WithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateAccountPlanV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateAccountPlanV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateAccountPlanV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountPlanV2Resp, error) {
-	rsp, err := c.CreateAccountPlanV2(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateAccountPlanV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountPlanV2Params, body CreateAccountPlanV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountPlanV2Resp, error) {
+	rsp, err := c.CreateAccountPlanV2(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -37271,16 +38064,16 @@ func (c *ClientWithResponses) ListAccountTypesV2WithResponse(ctx context.Context
 }
 
 // CreateAccountTypeV2WithBodyWithResponse request with arbitrary body returning *CreateAccountTypeV2Resp
-func (c *ClientWithResponses) CreateAccountTypeV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountTypeV2Resp, error) {
-	rsp, err := c.CreateAccountTypeV2WithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateAccountTypeV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountTypeV2Resp, error) {
+	rsp, err := c.CreateAccountTypeV2WithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateAccountTypeV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateAccountTypeV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateAccountTypeV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountTypeV2Resp, error) {
-	rsp, err := c.CreateAccountTypeV2(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateAccountTypeV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountTypeV2Params, body CreateAccountTypeV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountTypeV2Resp, error) {
+	rsp, err := c.CreateAccountTypeV2(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -37367,16 +38160,16 @@ func (c *ClientWithResponses) GetBalancesByAliasV2WithResponse(ctx context.Conte
 }
 
 // CreateAccountBlockExceptionsV2WithBodyWithResponse request with arbitrary body returning *CreateAccountBlockExceptionsV2Resp
-func (c *ClientWithResponses) CreateAccountBlockExceptionsV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountBlockExceptionsV2Resp, error) {
-	rsp, err := c.CreateAccountBlockExceptionsV2WithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateAccountBlockExceptionsV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountBlockExceptionsV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAccountBlockExceptionsV2Resp, error) {
+	rsp, err := c.CreateAccountBlockExceptionsV2WithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateAccountBlockExceptionsV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateAccountBlockExceptionsV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateAccountBlockExceptionsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountBlockExceptionsV2Resp, error) {
-	rsp, err := c.CreateAccountBlockExceptionsV2(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateAccountBlockExceptionsV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateAccountBlockExceptionsV2Params, body CreateAccountBlockExceptionsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountBlockExceptionsV2Resp, error) {
+	rsp, err := c.CreateAccountBlockExceptionsV2(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -37499,16 +38292,16 @@ func (c *ClientWithResponses) GetAllBalancesByAccountIDV2WithResponse(ctx contex
 }
 
 // CreateAdditionalBalanceV2WithBodyWithResponse request with arbitrary body returning *CreateAdditionalBalanceV2Resp
-func (c *ClientWithResponses) CreateAdditionalBalanceV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceV2Resp, error) {
-	rsp, err := c.CreateAdditionalBalanceV2WithBody(ctx, organizationId, ledgerId, accountId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateAdditionalBalanceV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceV2Resp, error) {
+	rsp, err := c.CreateAdditionalBalanceV2WithBody(ctx, organizationId, ledgerId, accountId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateAdditionalBalanceV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateAdditionalBalanceV2WithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, body CreateAdditionalBalanceV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceV2Resp, error) {
-	rsp, err := c.CreateAdditionalBalanceV2(ctx, organizationId, ledgerId, accountId, body, reqEditors...)
+func (c *ClientWithResponses) CreateAdditionalBalanceV2WithResponse(ctx context.Context, organizationId string, ledgerId string, accountId string, params *CreateAdditionalBalanceV2Params, body CreateAdditionalBalanceV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAdditionalBalanceV2Resp, error) {
+	rsp, err := c.CreateAdditionalBalanceV2(ctx, organizationId, ledgerId, accountId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -37737,16 +38530,16 @@ func (c *ClientWithResponses) GetAllBillingPackagesV2WithResponse(ctx context.Co
 }
 
 // CreateBillingPackageV2WithBodyWithResponse request with arbitrary body returning *CreateBillingPackageV2Resp
-func (c *ClientWithResponses) CreateBillingPackageV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBillingPackageV2Resp, error) {
-	rsp, err := c.CreateBillingPackageV2WithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateBillingPackageV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateBillingPackageV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBillingPackageV2Resp, error) {
+	rsp, err := c.CreateBillingPackageV2WithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateBillingPackageV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateBillingPackageV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateBillingPackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBillingPackageV2Resp, error) {
-	rsp, err := c.CreateBillingPackageV2(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateBillingPackageV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateBillingPackageV2Params, body CreateBillingPackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBillingPackageV2Resp, error) {
+	rsp, err := c.CreateBillingPackageV2(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -37946,16 +38739,16 @@ func (c *ClientWithResponses) ListOperationRoutesV2WithResponse(ctx context.Cont
 }
 
 // CreateOperationRouteV2WithBodyWithResponse request with arbitrary body returning *CreateOperationRouteV2Resp
-func (c *ClientWithResponses) CreateOperationRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOperationRouteV2Resp, error) {
-	rsp, err := c.CreateOperationRouteV2WithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateOperationRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOperationRouteV2Resp, error) {
+	rsp, err := c.CreateOperationRouteV2WithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateOperationRouteV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateOperationRouteV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOperationRouteV2Resp, error) {
-	rsp, err := c.CreateOperationRouteV2(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateOperationRouteV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateOperationRouteV2Params, body CreateOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOperationRouteV2Resp, error) {
+	rsp, err := c.CreateOperationRouteV2(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -38007,16 +38800,16 @@ func (c *ClientWithResponses) GetAllPackagesV2WithResponse(ctx context.Context, 
 }
 
 // CreatePackageV2WithBodyWithResponse request with arbitrary body returning *CreatePackageV2Resp
-func (c *ClientWithResponses) CreatePackageV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePackageV2Resp, error) {
-	rsp, err := c.CreatePackageV2WithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreatePackageV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePackageV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePackageV2Resp, error) {
+	rsp, err := c.CreatePackageV2WithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreatePackageV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreatePackageV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreatePackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePackageV2Resp, error) {
-	rsp, err := c.CreatePackageV2(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreatePackageV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePackageV2Params, body CreatePackageV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePackageV2Resp, error) {
+	rsp, err := c.CreatePackageV2(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -38068,16 +38861,16 @@ func (c *ClientWithResponses) ListPortfoliosV2WithResponse(ctx context.Context, 
 }
 
 // CreatePortfolioV2WithBodyWithResponse request with arbitrary body returning *CreatePortfolioV2Resp
-func (c *ClientWithResponses) CreatePortfolioV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortfolioV2Resp, error) {
-	rsp, err := c.CreatePortfolioV2WithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreatePortfolioV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePortfolioV2Resp, error) {
+	rsp, err := c.CreatePortfolioV2WithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreatePortfolioV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreatePortfolioV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreatePortfolioV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortfolioV2Resp, error) {
-	rsp, err := c.CreatePortfolioV2(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreatePortfolioV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreatePortfolioV2Params, body CreatePortfolioV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePortfolioV2Resp, error) {
+	rsp, err := c.CreatePortfolioV2(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -38138,16 +38931,16 @@ func (c *ClientWithResponses) ListSegmentsV2WithResponse(ctx context.Context, or
 }
 
 // CreateSegmentV2WithBodyWithResponse request with arbitrary body returning *CreateSegmentV2Resp
-func (c *ClientWithResponses) CreateSegmentV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSegmentV2Resp, error) {
-	rsp, err := c.CreateSegmentV2WithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateSegmentV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSegmentV2Resp, error) {
+	rsp, err := c.CreateSegmentV2WithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateSegmentV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateSegmentV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateSegmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSegmentV2Resp, error) {
-	rsp, err := c.CreateSegmentV2(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateSegmentV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateSegmentV2Params, body CreateSegmentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSegmentV2Resp, error) {
+	rsp, err := c.CreateSegmentV2(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -38234,16 +39027,16 @@ func (c *ClientWithResponses) ListTransactionRoutesV2WithResponse(ctx context.Co
 }
 
 // CreateTransactionRouteV2WithBodyWithResponse request with arbitrary body returning *CreateTransactionRouteV2Resp
-func (c *ClientWithResponses) CreateTransactionRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTransactionRouteV2Resp, error) {
-	rsp, err := c.CreateTransactionRouteV2WithBody(ctx, organizationId, ledgerId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateTransactionRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTransactionRouteV2Resp, error) {
+	rsp, err := c.CreateTransactionRouteV2WithBody(ctx, organizationId, ledgerId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateTransactionRouteV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateTransactionRouteV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body CreateTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTransactionRouteV2Resp, error) {
-	rsp, err := c.CreateTransactionRouteV2(ctx, organizationId, ledgerId, body, reqEditors...)
+func (c *ClientWithResponses) CreateTransactionRouteV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *CreateTransactionRouteV2Params, body CreateTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTransactionRouteV2Resp, error) {
+	rsp, err := c.CreateTransactionRouteV2(ctx, organizationId, ledgerId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -38381,6 +39174,15 @@ func (c *ClientWithResponses) UpdateOperationV2WithResponse(ctx context.Context,
 	return ParseUpdateOperationV2Resp(rsp)
 }
 
+// GetTransactionReversalV2WithResponse request returning *GetTransactionReversalV2Resp
+func (c *ClientWithResponses) GetTransactionReversalV2WithResponse(ctx context.Context, organizationId string, ledgerId string, transactionId string, reqEditors ...RequestEditorFn) (*GetTransactionReversalV2Resp, error) {
+	rsp, err := c.GetTransactionReversalV2(ctx, organizationId, ledgerId, transactionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTransactionReversalV2Resp(rsp)
+}
+
 // RevertTransactionV2WithBodyWithResponse request with arbitrary body returning *RevertTransactionV2Resp
 func (c *ClientWithResponses) RevertTransactionV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, transactionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevertTransactionV2Resp, error) {
 	rsp, err := c.RevertTransactionV2WithBody(ctx, organizationId, ledgerId, transactionId, contentType, body, reqEditors...)
@@ -38408,16 +39210,16 @@ func (c *ClientWithResponses) ListOrganizationOperationRoutesV2WithResponse(ctx 
 }
 
 // CreateOrganizationOperationRouteV2WithBodyWithResponse request with arbitrary body returning *CreateOrganizationOperationRouteV2Resp
-func (c *ClientWithResponses) CreateOrganizationOperationRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationOperationRouteV2Resp, error) {
-	rsp, err := c.CreateOrganizationOperationRouteV2WithBody(ctx, organizationId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateOrganizationOperationRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, params *CreateOrganizationOperationRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationOperationRouteV2Resp, error) {
+	rsp, err := c.CreateOrganizationOperationRouteV2WithBody(ctx, organizationId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateOrganizationOperationRouteV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateOrganizationOperationRouteV2WithResponse(ctx context.Context, organizationId string, body CreateOrganizationOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationOperationRouteV2Resp, error) {
-	rsp, err := c.CreateOrganizationOperationRouteV2(ctx, organizationId, body, reqEditors...)
+func (c *ClientWithResponses) CreateOrganizationOperationRouteV2WithResponse(ctx context.Context, organizationId string, params *CreateOrganizationOperationRouteV2Params, body CreateOrganizationOperationRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationOperationRouteV2Resp, error) {
+	rsp, err := c.CreateOrganizationOperationRouteV2(ctx, organizationId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -38478,16 +39280,16 @@ func (c *ClientWithResponses) ListOrganizationTransactionRoutesV2WithResponse(ct
 }
 
 // CreateOrganizationTransactionRouteV2WithBodyWithResponse request with arbitrary body returning *CreateOrganizationTransactionRouteV2Resp
-func (c *ClientWithResponses) CreateOrganizationTransactionRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationTransactionRouteV2Resp, error) {
-	rsp, err := c.CreateOrganizationTransactionRouteV2WithBody(ctx, organizationId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateOrganizationTransactionRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, params *CreateOrganizationTransactionRouteV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationTransactionRouteV2Resp, error) {
+	rsp, err := c.CreateOrganizationTransactionRouteV2WithBody(ctx, organizationId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateOrganizationTransactionRouteV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateOrganizationTransactionRouteV2WithResponse(ctx context.Context, organizationId string, body CreateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationTransactionRouteV2Resp, error) {
-	rsp, err := c.CreateOrganizationTransactionRouteV2(ctx, organizationId, body, reqEditors...)
+func (c *ClientWithResponses) CreateOrganizationTransactionRouteV2WithResponse(ctx context.Context, organizationId string, params *CreateOrganizationTransactionRouteV2Params, body CreateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationTransactionRouteV2Resp, error) {
+	rsp, err := c.CreateOrganizationTransactionRouteV2(ctx, organizationId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -38539,16 +39341,16 @@ func (c *ClientWithResponses) GetAllMetadataIndexesV2WithResponse(ctx context.Co
 }
 
 // CreateMetadataIndexV2WithBodyWithResponse request with arbitrary body returning *CreateMetadataIndexV2Resp
-func (c *ClientWithResponses) CreateMetadataIndexV2WithBodyWithResponse(ctx context.Context, entityName string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMetadataIndexV2Resp, error) {
-	rsp, err := c.CreateMetadataIndexV2WithBody(ctx, entityName, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateMetadataIndexV2WithBodyWithResponse(ctx context.Context, entityName string, params *CreateMetadataIndexV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMetadataIndexV2Resp, error) {
+	rsp, err := c.CreateMetadataIndexV2WithBody(ctx, entityName, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateMetadataIndexV2Resp(rsp)
 }
 
-func (c *ClientWithResponses) CreateMetadataIndexV2WithResponse(ctx context.Context, entityName string, body CreateMetadataIndexV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMetadataIndexV2Resp, error) {
-	rsp, err := c.CreateMetadataIndexV2(ctx, entityName, body, reqEditors...)
+func (c *ClientWithResponses) CreateMetadataIndexV2WithResponse(ctx context.Context, entityName string, params *CreateMetadataIndexV2Params, body CreateMetadataIndexV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMetadataIndexV2Resp, error) {
+	rsp, err := c.CreateMetadataIndexV2(ctx, entityName, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -41939,6 +42741,13 @@ func ParseCreateTransactionAnnotationResp(rsp *http.Response) (*CreateTransactio
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -41952,6 +42761,13 @@ func ParseCreateTransactionAnnotationResp(rsp *http.Response) (*CreateTransactio
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -41986,6 +42802,13 @@ func ParseCreateTransactionBlockResp(rsp *http.Response) (*CreateTransactionBloc
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -41999,6 +42822,13 @@ func ParseCreateTransactionBlockResp(rsp *http.Response) (*CreateTransactionBloc
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -42033,6 +42863,13 @@ func ParseCreateTransactionInflowResp(rsp *http.Response) (*CreateTransactionInf
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -42046,6 +42883,13 @@ func ParseCreateTransactionInflowResp(rsp *http.Response) (*CreateTransactionInf
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -42080,6 +42924,13 @@ func ParseCreateTransactionJSONResp(rsp *http.Response) (*CreateTransactionJSONR
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -42093,6 +42944,13 @@ func ParseCreateTransactionJSONResp(rsp *http.Response) (*CreateTransactionJSONR
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -42143,6 +43001,13 @@ func ParseCreateTransactionOutflowResp(rsp *http.Response) (*CreateTransactionOu
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -42156,6 +43021,13 @@ func ParseCreateTransactionOutflowResp(rsp *http.Response) (*CreateTransactionOu
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -42190,6 +43062,13 @@ func ParseCreateTransactionUnblockResp(rsp *http.Response) (*CreateTransactionUn
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -42203,6 +43082,13 @@ func ParseCreateTransactionUnblockResp(rsp *http.Response) (*CreateTransactionUn
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -42331,6 +43217,13 @@ func ParseCancelTransactionResp(rsp *http.Response) (*CancelTransactionResp, err
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -42344,6 +43237,13 @@ func ParseCancelTransactionResp(rsp *http.Response) (*CancelTransactionResp, err
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -42378,6 +43278,13 @@ func ParseCommitTransactionResp(rsp *http.Response) (*CommitTransactionResp, err
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -42391,6 +43298,13 @@ func ParseCommitTransactionResp(rsp *http.Response) (*CommitTransactionResp, err
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -42472,6 +43386,13 @@ func ParseRevertTransactionResp(rsp *http.Response) (*RevertTransactionResp, err
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest LegacyError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -42485,6 +43406,13 @@ func ParseRevertTransactionResp(rsp *http.Response) (*RevertTransactionResp, err
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest LegacyError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest LegacyError
@@ -43038,6 +43966,13 @@ func ParseCreateHolderV2Resp(rsp *http.Response) (*CreateHolderV2Resp, error) {
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -43265,6 +44200,13 @@ func ParseCreateInstrumentV2Resp(rsp *http.Response) (*CreateInstrumentV2Resp, e
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
@@ -45216,6 +46158,13 @@ func ParseChargeServiceFeesV2Resp(rsp *http.Response) (*ChargeServiceFeesV2Resp,
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -45229,6 +46178,13 @@ func ParseChargeServiceFeesV2Resp(rsp *http.Response) (*ChargeServiceFeesV2Resp,
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -45344,6 +46300,13 @@ func ParseCancelFeeChargeV2Resp(rsp *http.Response) (*CancelFeeChargeV2Resp, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -46294,6 +47257,13 @@ func ParseChargeBillingV2Resp(rsp *http.Response) (*ChargeBillingV2Resp, error) 
 		}
 		response.ApplicationproblemJSON500 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -46408,6 +47378,13 @@ func ParseCancelBillingChargeV2Resp(rsp *http.Response) (*CancelBillingChargeV2R
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -46677,6 +47654,13 @@ func ParseCollectFeeDebtsV2Resp(rsp *http.Response) (*CollectFeeDebtsV2Resp, err
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -46690,6 +47674,13 @@ func ParseCollectFeeDebtsV2Resp(rsp *http.Response) (*CollectFeeDebtsV2Resp, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -46770,6 +47761,13 @@ func ParseCreateHolderAccountV2Resp(rsp *http.Response) (*CreateHolderAccountV2R
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
@@ -48241,6 +49239,13 @@ func ParseCancelTransactionV2Resp(rsp *http.Response) (*CancelTransactionV2Resp,
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -48254,6 +49259,13 @@ func ParseCancelTransactionV2Resp(rsp *http.Response) (*CancelTransactionV2Resp,
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -48288,6 +49300,13 @@ func ParseCommitTransactionV2Resp(rsp *http.Response) (*CommitTransactionV2Resp,
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -48301,6 +49320,13 @@ func ParseCommitTransactionV2Resp(rsp *http.Response) (*CommitTransactionV2Resp,
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -48408,6 +49434,53 @@ func ParseUpdateOperationV2Resp(rsp *http.Response) (*UpdateOperationV2Resp, err
 	return response, nil
 }
 
+// ParseGetTransactionReversalV2Resp parses an HTTP response from a GetTransactionReversalV2WithResponse call
+func ParseGetTransactionReversalV2Resp(rsp *http.Response) (*GetTransactionReversalV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTransactionReversalV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionReversalV2
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseRevertTransactionV2Resp parses an HTTP response from a RevertTransactionV2WithResponse call
 func ParseRevertTransactionV2Resp(rsp *http.Response) (*RevertTransactionV2Resp, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -48429,6 +49502,13 @@ func ParseRevertTransactionV2Resp(rsp *http.Response) (*RevertTransactionV2Resp,
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -48442,6 +49522,13 @@ func ParseRevertTransactionV2Resp(rsp *http.Response) (*RevertTransactionV2Resp,
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -49113,6 +50200,13 @@ func ParseCreateAtomicTransactionBatchV2Resp(rsp *http.Response) (*CreateAtomicT
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -49133,6 +50227,13 @@ func ParseCreateAtomicTransactionBatchV2Resp(rsp *http.Response) (*CreateAtomicT
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -49167,6 +50268,13 @@ func ParseCreateTransactionBlockV2Resp(rsp *http.Response) (*CreateTransactionBl
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -49187,6 +50295,13 @@ func ParseCreateTransactionBlockV2Resp(rsp *http.Response) (*CreateTransactionBl
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -49221,6 +50336,13 @@ func ParseCreateTransactionDirectV2Resp(rsp *http.Response) (*CreateTransactionD
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -49241,6 +50363,13 @@ func ParseCreateTransactionDirectV2Resp(rsp *http.Response) (*CreateTransactionD
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -49275,6 +50404,13 @@ func ParseCreateTransactionHoldV2Resp(rsp *http.Response) (*CreateTransactionHol
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -49295,6 +50431,13 @@ func ParseCreateTransactionHoldV2Resp(rsp *http.Response) (*CreateTransactionHol
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -49329,6 +50472,13 @@ func ParseCreateTransactionUnblockV2Resp(rsp *http.Response) (*CreateTransaction
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -49349,6 +50499,13 @@ func ParseCreateTransactionUnblockV2Resp(rsp *http.Response) (*CreateTransaction
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

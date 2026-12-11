@@ -23,6 +23,114 @@ const (
 	BearerAuthScopes bearerAuthContextKey = "BearerAuth.Scopes"
 )
 
+// Defines values for BindingResponseLimitsAction.
+const (
+	BindingResponseLimitsActionADVISORY BindingResponseLimitsAction = "ADVISORY"
+	BindingResponseLimitsActionAUDIT    BindingResponseLimitsAction = "AUDIT"
+	BindingResponseLimitsActionENFORCE  BindingResponseLimitsAction = "ENFORCE"
+	BindingResponseLimitsActionINHERIT  BindingResponseLimitsAction = "INHERIT"
+	BindingResponseLimitsActionOFF      BindingResponseLimitsAction = "OFF"
+)
+
+// Valid indicates whether the value is a known member of the BindingResponseLimitsAction enum.
+func (e BindingResponseLimitsAction) Valid() bool {
+	switch e {
+	case BindingResponseLimitsActionADVISORY:
+		return true
+	case BindingResponseLimitsActionAUDIT:
+		return true
+	case BindingResponseLimitsActionENFORCE:
+		return true
+	case BindingResponseLimitsActionINHERIT:
+		return true
+	case BindingResponseLimitsActionOFF:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BindingResponseRulesAction.
+const (
+	BindingResponseRulesActionADVISORY BindingResponseRulesAction = "ADVISORY"
+	BindingResponseRulesActionAUDIT    BindingResponseRulesAction = "AUDIT"
+	BindingResponseRulesActionENFORCE  BindingResponseRulesAction = "ENFORCE"
+	BindingResponseRulesActionINHERIT  BindingResponseRulesAction = "INHERIT"
+	BindingResponseRulesActionOFF      BindingResponseRulesAction = "OFF"
+)
+
+// Valid indicates whether the value is a known member of the BindingResponseRulesAction enum.
+func (e BindingResponseRulesAction) Valid() bool {
+	switch e {
+	case BindingResponseRulesActionADVISORY:
+		return true
+	case BindingResponseRulesActionAUDIT:
+		return true
+	case BindingResponseRulesActionENFORCE:
+		return true
+	case BindingResponseRulesActionINHERIT:
+		return true
+	case BindingResponseRulesActionOFF:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateBindingRequestLimitsAction.
+const (
+	CreateBindingRequestLimitsActionADVISORY CreateBindingRequestLimitsAction = "ADVISORY"
+	CreateBindingRequestLimitsActionAUDIT    CreateBindingRequestLimitsAction = "AUDIT"
+	CreateBindingRequestLimitsActionENFORCE  CreateBindingRequestLimitsAction = "ENFORCE"
+	CreateBindingRequestLimitsActionINHERIT  CreateBindingRequestLimitsAction = "INHERIT"
+	CreateBindingRequestLimitsActionOFF      CreateBindingRequestLimitsAction = "OFF"
+)
+
+// Valid indicates whether the value is a known member of the CreateBindingRequestLimitsAction enum.
+func (e CreateBindingRequestLimitsAction) Valid() bool {
+	switch e {
+	case CreateBindingRequestLimitsActionADVISORY:
+		return true
+	case CreateBindingRequestLimitsActionAUDIT:
+		return true
+	case CreateBindingRequestLimitsActionENFORCE:
+		return true
+	case CreateBindingRequestLimitsActionINHERIT:
+		return true
+	case CreateBindingRequestLimitsActionOFF:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateBindingRequestRulesAction.
+const (
+	CreateBindingRequestRulesActionADVISORY CreateBindingRequestRulesAction = "ADVISORY"
+	CreateBindingRequestRulesActionAUDIT    CreateBindingRequestRulesAction = "AUDIT"
+	CreateBindingRequestRulesActionENFORCE  CreateBindingRequestRulesAction = "ENFORCE"
+	CreateBindingRequestRulesActionINHERIT  CreateBindingRequestRulesAction = "INHERIT"
+	CreateBindingRequestRulesActionOFF      CreateBindingRequestRulesAction = "OFF"
+)
+
+// Valid indicates whether the value is a known member of the CreateBindingRequestRulesAction enum.
+func (e CreateBindingRequestRulesAction) Valid() bool {
+	switch e {
+	case CreateBindingRequestRulesActionADVISORY:
+		return true
+	case CreateBindingRequestRulesActionAUDIT:
+		return true
+	case CreateBindingRequestRulesActionENFORCE:
+		return true
+	case CreateBindingRequestRulesActionINHERIT:
+		return true
+	case CreateBindingRequestRulesActionOFF:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateLimitInputLimitType.
 const (
 	CUSTOM         CreateLimitInputLimitType = "CUSTOM"
@@ -71,6 +179,69 @@ func (e CreateRuleInputAction) Valid() bool {
 	}
 }
 
+// Defines values for EffectiveBindingsResponseFallbackMode.
+const (
+	EffectiveBindingsResponseFallbackModeADVISORY EffectiveBindingsResponseFallbackMode = "ADVISORY"
+	EffectiveBindingsResponseFallbackModeENFORCE  EffectiveBindingsResponseFallbackMode = "ENFORCE"
+)
+
+// Valid indicates whether the value is a known member of the EffectiveBindingsResponseFallbackMode enum.
+func (e EffectiveBindingsResponseFallbackMode) Valid() bool {
+	switch e {
+	case EffectiveBindingsResponseFallbackModeADVISORY:
+		return true
+	case EffectiveBindingsResponseFallbackModeENFORCE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EffectiveControlAction.
+const (
+	EffectiveControlActionADVISORY       EffectiveControlAction = "ADVISORY"
+	EffectiveControlActionAUDIT          EffectiveControlAction = "AUDIT"
+	EffectiveControlActionENFORCE        EffectiveControlAction = "ENFORCE"
+	EffectiveControlActionLEDGERFALLBACK EffectiveControlAction = "LEDGER_FALLBACK"
+	EffectiveControlActionOFF            EffectiveControlAction = "OFF"
+)
+
+// Valid indicates whether the value is a known member of the EffectiveControlAction enum.
+func (e EffectiveControlAction) Valid() bool {
+	switch e {
+	case EffectiveControlActionADVISORY:
+		return true
+	case EffectiveControlActionAUDIT:
+		return true
+	case EffectiveControlActionENFORCE:
+		return true
+	case EffectiveControlActionLEDGERFALLBACK:
+		return true
+	case EffectiveControlActionOFF:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EffectiveControlSource.
+const (
+	EffectiveControlSourceBINDING  EffectiveControlSource = "BINDING"
+	EffectiveControlSourceFALLBACK EffectiveControlSource = "FALLBACK"
+)
+
+// Valid indicates whether the value is a known member of the EffectiveControlSource enum.
+func (e EffectiveControlSource) Valid() bool {
+	switch e {
+	case EffectiveControlSourceBINDING:
+		return true
+	case EffectiveControlSourceFALLBACK:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReservationStatus.
 const (
 	CONFIRMED ReservationStatus = "CONFIRMED"
@@ -95,21 +266,150 @@ func (e ReservationStatus) Valid() bool {
 	}
 }
 
+// Defines values for RuleVersionResponseAction.
+const (
+	RuleVersionResponseActionALLOW  RuleVersionResponseAction = "ALLOW"
+	RuleVersionResponseActionDENY   RuleVersionResponseAction = "DENY"
+	RuleVersionResponseActionREVIEW RuleVersionResponseAction = "REVIEW"
+)
+
+// Valid indicates whether the value is a known member of the RuleVersionResponseAction enum.
+func (e RuleVersionResponseAction) Valid() bool {
+	switch e {
+	case RuleVersionResponseActionALLOW:
+		return true
+	case RuleVersionResponseActionDENY:
+		return true
+	case RuleVersionResponseActionREVIEW:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateBindingRequestLimitsAction.
+const (
+	UpdateBindingRequestLimitsActionADVISORY UpdateBindingRequestLimitsAction = "ADVISORY"
+	UpdateBindingRequestLimitsActionAUDIT    UpdateBindingRequestLimitsAction = "AUDIT"
+	UpdateBindingRequestLimitsActionENFORCE  UpdateBindingRequestLimitsAction = "ENFORCE"
+	UpdateBindingRequestLimitsActionINHERIT  UpdateBindingRequestLimitsAction = "INHERIT"
+	UpdateBindingRequestLimitsActionOFF      UpdateBindingRequestLimitsAction = "OFF"
+)
+
+// Valid indicates whether the value is a known member of the UpdateBindingRequestLimitsAction enum.
+func (e UpdateBindingRequestLimitsAction) Valid() bool {
+	switch e {
+	case UpdateBindingRequestLimitsActionADVISORY:
+		return true
+	case UpdateBindingRequestLimitsActionAUDIT:
+		return true
+	case UpdateBindingRequestLimitsActionENFORCE:
+		return true
+	case UpdateBindingRequestLimitsActionINHERIT:
+		return true
+	case UpdateBindingRequestLimitsActionOFF:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateBindingRequestRulesAction.
+const (
+	UpdateBindingRequestRulesActionADVISORY UpdateBindingRequestRulesAction = "ADVISORY"
+	UpdateBindingRequestRulesActionAUDIT    UpdateBindingRequestRulesAction = "AUDIT"
+	UpdateBindingRequestRulesActionENFORCE  UpdateBindingRequestRulesAction = "ENFORCE"
+	UpdateBindingRequestRulesActionINHERIT  UpdateBindingRequestRulesAction = "INHERIT"
+	UpdateBindingRequestRulesActionOFF      UpdateBindingRequestRulesAction = "OFF"
+)
+
+// Valid indicates whether the value is a known member of the UpdateBindingRequestRulesAction enum.
+func (e UpdateBindingRequestRulesAction) Valid() bool {
+	switch e {
+	case UpdateBindingRequestRulesActionADVISORY:
+		return true
+	case UpdateBindingRequestRulesActionAUDIT:
+		return true
+	case UpdateBindingRequestRulesActionENFORCE:
+		return true
+	case UpdateBindingRequestRulesActionINHERIT:
+		return true
+	case UpdateBindingRequestRulesActionOFF:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateRuleInputAction.
 const (
-	UpdateRuleInputActionALLOW  UpdateRuleInputAction = "ALLOW"
-	UpdateRuleInputActionDENY   UpdateRuleInputAction = "DENY"
-	UpdateRuleInputActionREVIEW UpdateRuleInputAction = "REVIEW"
+	ALLOW  UpdateRuleInputAction = "ALLOW"
+	DENY   UpdateRuleInputAction = "DENY"
+	REVIEW UpdateRuleInputAction = "REVIEW"
 )
 
 // Valid indicates whether the value is a known member of the UpdateRuleInputAction enum.
 func (e UpdateRuleInputAction) Valid() bool {
 	switch e {
-	case UpdateRuleInputActionALLOW:
+	case ALLOW:
 		return true
-	case UpdateRuleInputActionDENY:
+	case DENY:
 		return true
-	case UpdateRuleInputActionREVIEW:
+	case REVIEW:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ValidationQueryBodyChecks.
+const (
+	Limits ValidationQueryBodyChecks = "limits"
+	Rules  ValidationQueryBodyChecks = "rules"
+)
+
+// Valid indicates whether the value is a known member of the ValidationQueryBodyChecks enum.
+func (e ValidationQueryBodyChecks) Valid() bool {
+	switch e {
+	case Limits:
+		return true
+	case Rules:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ValidationQueryOperationDirection.
+const (
+	Destination ValidationQueryOperationDirection = "destination"
+	Source      ValidationQueryOperationDirection = "source"
+)
+
+// Valid indicates whether the value is a known member of the ValidationQueryOperationDirection enum.
+func (e ValidationQueryOperationDirection) Valid() bool {
+	switch e {
+	case Destination:
+		return true
+	case Source:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ValidationResponseInstructionSource.
+const (
+	ValidationResponseInstructionSourceBINDING  ValidationResponseInstructionSource = "BINDING"
+	ValidationResponseInstructionSourceFALLBACK ValidationResponseInstructionSource = "FALLBACK"
+)
+
+// Valid indicates whether the value is a known member of the ValidationResponseInstructionSource enum.
+func (e ValidationResponseInstructionSource) Valid() bool {
+	switch e {
+	case ValidationResponseInstructionSourceBINDING:
+		return true
+	case ValidationResponseInstructionSourceFALLBACK:
 		return true
 	default:
 		return false
@@ -159,6 +459,35 @@ type AuditEvent struct {
 	Result       string  `json:"result"`
 }
 
+// BindingListResponse defines model for BindingListResponse.
+type BindingListResponse struct {
+	Items *[]BindingResponse `json:"items"`
+}
+
+// BindingResponse defines model for BindingResponse.
+type BindingResponse struct {
+	BindingId    string                      `json:"bindingId"`
+	CreatedAt    time.Time                   `json:"createdAt"`
+	LedgerId     string                      `json:"ledgerId"`
+	LimitsAction BindingResponseLimitsAction `json:"limitsAction"`
+	PolicyId     string                      `json:"policyId"`
+	Position     int64                       `json:"position"`
+	RulesAction  BindingResponseRulesAction  `json:"rulesAction"`
+	Selector     BindingSelector             `json:"selector"`
+	UpdatedAt    time.Time                   `json:"updatedAt"`
+}
+
+// BindingResponseLimitsAction defines model for BindingResponse.LimitsAction.
+type BindingResponseLimitsAction string
+
+// BindingResponseRulesAction defines model for BindingResponse.RulesAction.
+type BindingResponseRulesAction string
+
+// BindingSelector defines model for BindingSelector.
+type BindingSelector struct {
+	Scheme *string `json:"scheme,omitempty"`
+}
+
 // ControlEvaluation defines model for ControlEvaluation.
 type ControlEvaluation struct {
 	// BindingId Binding that decided the instruction; absent when it came from the fallback mode.
@@ -173,12 +502,37 @@ type ControlEvaluation struct {
 	// Effect This control's contribution: REFUSE when the instruction is ENFORCE and the verdict is DENY or REVIEW, PROCEED otherwise.
 	Effect string `json:"effect"`
 
-	// Instruction What the caller does with the verdict: ENFORCE, ADVISORY, AUDIT or OFF.
+	// Instruction What the caller does with the verdict: ENFORCE, ADVISORY, AUDIT or OFF. An OFF binding under the ENFORCE fallback is applied and reported as AUDIT.
 	Instruction string `json:"instruction"`
 
 	// Verdict What the control decided: ALLOW, DENY, REVIEW or NOT_EVALUATED.
 	Verdict string `json:"verdict"`
 }
+
+// CreateBindingRequest defines model for CreateBindingRequest.
+type CreateBindingRequest struct {
+	// LedgerId Ledger whose transactions the binding applies to.
+	LedgerId string `json:"ledgerId"`
+
+	// LimitsAction Instruction for the policy's limits; INHERIT leaves it to the next binding or the fallback.
+	LimitsAction CreateBindingRequestLimitsAction `json:"limitsAction"`
+
+	// PolicyId Policy the binding instructs.
+	PolicyId string `json:"policyId"`
+
+	// Position Order among the policy's bindings in the ledger, 1 first; omitted or 0 appends.
+	Position *int64 `json:"position,omitempty"`
+
+	// RulesAction Instruction for the policy's rules; INHERIT leaves it to the next binding or the fallback.
+	RulesAction CreateBindingRequestRulesAction `json:"rulesAction"`
+	Selector    BindingSelector                 `json:"selector"`
+}
+
+// CreateBindingRequestLimitsAction Instruction for the policy's limits; INHERIT leaves it to the next binding or the fallback.
+type CreateBindingRequestLimitsAction string
+
+// CreateBindingRequestRulesAction Instruction for the policy's rules; INHERIT leaves it to the next binding or the fallback.
+type CreateBindingRequestRulesAction string
 
 // CreateLimitInput defines model for CreateLimitInput.
 type CreateLimitInput struct {
@@ -203,6 +557,15 @@ type CreateLimitInput struct {
 // CreateLimitInputLimitType defines model for CreateLimitInput.LimitType.
 type CreateLimitInputLimitType string
 
+// CreatePolicyRequest defines model for CreatePolicyRequest.
+type CreatePolicyRequest struct {
+	// Description Free text.
+	Description *string `json:"description,omitempty"`
+
+	// Name Unique among the policies not deleted; 1..255 characters.
+	Name string `json:"name"`
+}
+
 // CreateRuleInput defines model for CreateRuleInput.
 type CreateRuleInput struct {
 	Action CreateRuleInputAction `json:"action"`
@@ -210,7 +573,7 @@ type CreateRuleInput struct {
 	// Description Rule description, at most 1000 characters.
 	Description *string `json:"description,omitempty"`
 
-	// Expression CEL expression, 1 to 5000 characters.
+	// Expression CEL expression, 1 to 5000 characters, written on the transaction projection (transaction, operations, source, destinations).
 	Expression string `json:"expression"`
 
 	// Name Rule name, 1 to 255 characters.
@@ -269,6 +632,44 @@ type DashboardVolume struct {
 	UpdatedAt   time.Time      `json:"updatedAt"`
 	WindowEnd   time.Time      `json:"windowEnd"`
 	WindowStart time.Time      `json:"windowStart"`
+}
+
+// EffectiveBindingsResponse defines model for EffectiveBindingsResponse.
+type EffectiveBindingsResponse struct {
+	FallbackMode *EffectiveBindingsResponseFallbackMode `json:"fallbackMode,omitempty"`
+	LedgerId     string                                 `json:"ledgerId"`
+	Policies     *[]EffectivePolicyResponse             `json:"policies"`
+}
+
+// EffectiveBindingsResponseFallbackMode defines model for EffectiveBindingsResponse.FallbackMode.
+type EffectiveBindingsResponseFallbackMode string
+
+// EffectiveControl defines model for EffectiveControl.
+type EffectiveControl struct {
+	// Action Instruction; LEDGER_FALLBACK when no binding decides the control and no fallback_mode was given. An OFF binding shows AUDIT with fallback_mode=ENFORCE; without fallback_mode it shows OFF, which an enforce ledger runs as AUDIT.
+	Action EffectiveControlAction `json:"action"`
+
+	// BindingId Binding that decided the control.
+	BindingId       *string `json:"bindingId,omitempty"`
+	BindingPosition *int64  `json:"bindingPosition,omitempty"`
+
+	// Source BINDING when a binding decided the control, FALLBACK otherwise.
+	Source EffectiveControlSource `json:"source"`
+}
+
+// EffectiveControlAction Instruction; LEDGER_FALLBACK when no binding decides the control and no fallback_mode was given. An OFF binding shows AUDIT with fallback_mode=ENFORCE; without fallback_mode it shows OFF, which an enforce ledger runs as AUDIT.
+type EffectiveControlAction string
+
+// EffectiveControlSource BINDING when a binding decided the control, FALLBACK otherwise.
+type EffectiveControlSource string
+
+// EffectivePolicyResponse defines model for EffectivePolicyResponse.
+type EffectivePolicyResponse struct {
+	Limits            EffectiveControl `json:"limits"`
+	PolicyId          string           `json:"policyId"`
+	PolicyName        string           `json:"policyName"`
+	PublishedRevision int64            `json:"publishedRevision"`
+	Rules             EffectiveControl `json:"rules"`
 }
 
 // Error defines model for Error.
@@ -333,10 +734,12 @@ type Limit struct {
 	ActiveTimeStart *string            `json:"activeTimeStart,omitempty"`
 	Asset           string             `json:"asset"`
 	CreatedAt       time.Time          `json:"createdAt"`
+	CurrentVersion  *int64             `json:"currentVersion,omitempty"`
 	CustomEndDate   *time.Time         `json:"customEndDate,omitempty"`
 	CustomStartDate *time.Time         `json:"customStartDate,omitempty"`
 	DeletedAt       *time.Time         `json:"deletedAt,omitempty"`
 	Description     *string            `json:"description,omitempty"`
+	DraftVersion    *int64             `json:"draftVersion,omitempty"`
 	LimitId         openapi_types.UUID `json:"limitId"`
 	LimitType       string             `json:"limitType"`
 	MaxAmount       string             `json:"maxAmount"`
@@ -359,6 +762,30 @@ type LimitUsageDetail struct {
 	Scope           string             `json:"scope"`
 	SkipReason      *string            `json:"skipReason,omitempty"`
 	Skipped         *bool              `json:"skipped,omitempty"`
+}
+
+// LimitVersionResponse defines model for LimitVersionResponse.
+type LimitVersionResponse struct {
+	ActiveTimeEnd   *string   `json:"activeTimeEnd,omitempty"`
+	ActiveTimeStart *string   `json:"activeTimeStart,omitempty"`
+	Asset           string    `json:"asset"`
+	CreatedAt       time.Time `json:"createdAt"`
+
+	// CreatedBy Who wrote the version: user:<sub>, api_key:<label>, or system.
+	CreatedBy       string     `json:"createdBy"`
+	CustomEndDate   *time.Time `json:"customEndDate,omitempty"`
+	CustomStartDate *time.Time `json:"customStartDate,omitempty"`
+	LimitId         string     `json:"limitId"`
+	LimitType       string     `json:"limitType"`
+	MaxAmount       string     `json:"maxAmount"`
+	ResetTime       *string    `json:"resetTime,omitempty"`
+	Scopes          *[]Scope   `json:"scopes"`
+	Version         int64      `json:"version"`
+}
+
+// LimitVersionsResponse defines model for LimitVersionsResponse.
+type LimitVersionsResponse struct {
+	Items *[]LimitVersionResponse `json:"items"`
 }
 
 // ListAuditEventsResponse defines model for ListAuditEventsResponse.
@@ -384,7 +811,10 @@ type ListRulesResponse struct {
 
 // ListTransactionValidationsResponse defines model for ListTransactionValidationsResponse.
 type ListTransactionValidationsResponse struct {
-	HasMore                bool                 `json:"hasMore"`
+	// HasMore True exactly when nextCursor is present.
+	HasMore bool `json:"hasMore"`
+
+	// NextCursor Cursor of the next page. Absent only at the end of the list; a page with fewer rows than limit, or none, can carry it.
 	NextCursor             *string              `json:"nextCursor,omitempty"`
 	TransactionValidations *[]ValidationSummary `json:"transactionValidations"`
 }
@@ -398,6 +828,32 @@ type MerchantContext struct {
 	Name       *string                 `json:"name,omitempty"`
 }
 
+// PinnedLimitResponse defines model for PinnedLimitResponse.
+type PinnedLimitResponse struct {
+	LimitId string `json:"limitId"`
+	Version int64  `json:"version"`
+}
+
+// PinnedRuleResponse defines model for PinnedRuleResponse.
+type PinnedRuleResponse struct {
+	Position int64  `json:"position"`
+	RuleId   string `json:"ruleId"`
+	Version  int64  `json:"version"`
+}
+
+// PolicyDetailResponse defines model for PolicyDetailResponse.
+type PolicyDetailResponse struct {
+	CreatedAt   time.Time `json:"createdAt"`
+	Description *string   `json:"description,omitempty"`
+	Name        string    `json:"name"`
+	PolicyId    string    `json:"policyId"`
+
+	// PublishedRevision Revision evaluation reads; omitted until the first publication.
+	PublishedRevision *int64             `json:"publishedRevision,omitempty"`
+	UpdatedAt         time.Time          `json:"updatedAt"`
+	WorkingSet        WorkingSetResponse `json:"workingSet"`
+}
+
 // PolicyEvaluation defines model for PolicyEvaluation.
 type PolicyEvaluation struct {
 	Controls *[]ControlEvaluation `json:"controls"`
@@ -409,11 +865,86 @@ type PolicyEvaluation struct {
 	Revision int32 `json:"revision"`
 }
 
+// PolicyListResponse defines model for PolicyListResponse.
+type PolicyListResponse struct {
+	Items *[]PolicyResponse `json:"items"`
+}
+
+// PolicyResponse defines model for PolicyResponse.
+type PolicyResponse struct {
+	CreatedAt   time.Time `json:"createdAt"`
+	Description *string   `json:"description,omitempty"`
+	Name        string    `json:"name"`
+	PolicyId    string    `json:"policyId"`
+
+	// PublishedRevision Revision evaluation reads; omitted until the first publication.
+	PublishedRevision *int64    `json:"publishedRevision,omitempty"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+}
+
+// PolicyRevisionListResponse defines model for PolicyRevisionListResponse.
+type PolicyRevisionListResponse struct {
+	Items *[]PolicyRevisionSummary `json:"items"`
+}
+
+// PolicyRevisionRef defines model for PolicyRevisionRef.
+type PolicyRevisionRef struct {
+	// PolicyId Policy that got the revision.
+	PolicyId string `json:"policyId"`
+
+	// Revision Revision number, now the policy's published revision.
+	Revision int64 `json:"revision"`
+}
+
+// PolicyRevisionResponse defines model for PolicyRevisionResponse.
+type PolicyRevisionResponse struct {
+	Limits      *[]PinnedLimitResponse `json:"limits"`
+	PolicyId    string                 `json:"policyId"`
+	PublishedAt time.Time              `json:"publishedAt"`
+
+	// PublishedBy user:<sub> under Access Manager, api_key:<label> with the API key, or system.
+	PublishedBy string `json:"publishedBy"`
+
+	// RevertedFrom Revision a revert copied the pins from.
+	RevertedFrom *int64                `json:"revertedFrom,omitempty"`
+	Revision     int64                 `json:"revision"`
+	Rules        *[]PinnedRuleResponse `json:"rules"`
+}
+
+// PolicyRevisionSummary defines model for PolicyRevisionSummary.
+type PolicyRevisionSummary struct {
+	PolicyId     string    `json:"policyId"`
+	PublishedAt  time.Time `json:"publishedAt"`
+	PublishedBy  string    `json:"publishedBy"`
+	RevertedFrom *int64    `json:"revertedFrom,omitempty"`
+	Revision     int64     `json:"revision"`
+}
+
 // PortfolioContext defines model for PortfolioContext.
 type PortfolioContext struct {
 	Metadata    *map[string]interface{} `json:"metadata,omitempty"`
 	Name        *string                 `json:"name,omitempty"`
 	PortfolioId openapi_types.UUID      `json:"portfolioId"`
+}
+
+// PublishedVersionResponse defines model for PublishedVersionResponse.
+type PublishedVersionResponse struct {
+	// Id Rule or limit whose draft was published.
+	Id string `json:"id"`
+
+	// PolicyRevisions One new revision per published policy that contains the rule or limit, pinning the new version.
+	PolicyRevisions *[]PolicyRevisionRef `json:"policyRevisions"`
+
+	// Version Version now current.
+	Version int64 `json:"version"`
+}
+
+// ReorderBindingsRequest defines model for ReorderBindingsRequest.
+type ReorderBindingsRequest struct {
+	// BindingIds Every binding of the policy in the ledger, once each; they take positions 1..n in this order.
+	BindingIds *[]string `json:"bindingIds"`
+	LedgerId   string    `json:"ledgerId"`
+	PolicyId   string    `json:"policyId"`
 }
 
 // Reservation defines model for Reservation.
@@ -460,20 +991,49 @@ type ReserveResponse struct {
 	TransactionId  openapi_types.UUID    `json:"transactionId"`
 }
 
+// RevertPolicyRequest defines model for RevertPolicyRequest.
+type RevertPolicyRequest struct {
+	// Revision Earlier revision whose pins the new revision copies.
+	Revision int64 `json:"revision"`
+}
+
 // Rule defines model for Rule.
 type Rule struct {
-	Action        string             `json:"action"`
-	ActivatedAt   *time.Time         `json:"activatedAt,omitempty"`
-	CreatedAt     time.Time          `json:"createdAt"`
-	DeactivatedAt *time.Time         `json:"deactivatedAt,omitempty"`
-	DeletedAt     *time.Time         `json:"deletedAt,omitempty"`
-	Description   *string            `json:"description,omitempty"`
-	Expression    string             `json:"expression"`
-	Name          string             `json:"name"`
-	RuleId        openapi_types.UUID `json:"ruleId"`
-	Scopes        *[]Scope           `json:"scopes"`
-	Status        string             `json:"status"`
-	UpdatedAt     time.Time          `json:"updatedAt"`
+	Action         string             `json:"action"`
+	ActivatedAt    *time.Time         `json:"activatedAt,omitempty"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	CurrentVersion *int64             `json:"currentVersion,omitempty"`
+	DeactivatedAt  *time.Time         `json:"deactivatedAt,omitempty"`
+	DeletedAt      *time.Time         `json:"deletedAt,omitempty"`
+	Description    *string            `json:"description,omitempty"`
+	DraftVersion   *int64             `json:"draftVersion,omitempty"`
+	Expression     string             `json:"expression"`
+	Name           string             `json:"name"`
+	RuleId         openapi_types.UUID `json:"ruleId"`
+	Scopes         *[]Scope           `json:"scopes"`
+	Status         string             `json:"status"`
+	UpdatedAt      time.Time          `json:"updatedAt"`
+}
+
+// RuleVersionResponse defines model for RuleVersionResponse.
+type RuleVersionResponse struct {
+	Action    RuleVersionResponseAction `json:"action"`
+	CreatedAt time.Time                 `json:"createdAt"`
+
+	// CreatedBy Who wrote the version: user:<sub>, api_key:<label>, or system.
+	CreatedBy  string   `json:"createdBy"`
+	Expression string   `json:"expression"`
+	RuleId     string   `json:"ruleId"`
+	Scopes     *[]Scope `json:"scopes"`
+	Version    int64    `json:"version"`
+}
+
+// RuleVersionResponseAction defines model for RuleVersionResponse.Action.
+type RuleVersionResponseAction string
+
+// RuleVersionsResponse defines model for RuleVersionsResponse.
+type RuleVersionsResponse struct {
+	Items *[]RuleVersionResponse `json:"items"`
 }
 
 // Scope defines model for Scope.
@@ -494,6 +1054,18 @@ type SegmentContext struct {
 	Metadata  *map[string]interface{} `json:"metadata,omitempty"`
 	Name      *string                 `json:"name,omitempty"`
 	SegmentId openapi_types.UUID      `json:"segmentId"`
+}
+
+// SetPolicyLimitsRequest defines model for SetPolicyLimitsRequest.
+type SetPolicyLimitsRequest struct {
+	// LimitIds Every limit of the policy's next revision. An empty list removes all limits.
+	LimitIds []string `json:"limitIds"`
+}
+
+// SetPolicyRulesRequest defines model for SetPolicyRulesRequest.
+type SetPolicyRulesRequest struct {
+	// RuleIds Every rule of the policy's next revision, in evaluation order (each source's walk ends at the first rule that matches it). An empty list removes all rules.
+	RuleIds []string `json:"ruleIds"`
 }
 
 // TopRule defines model for TopRule.
@@ -572,6 +1144,22 @@ type UnauthorizedError struct {
 	Title string `json:"title"`
 }
 
+// UpdateBindingRequest defines model for UpdateBindingRequest.
+type UpdateBindingRequest struct {
+	LimitsAction *UpdateBindingRequestLimitsAction `json:"limitsAction,omitempty"`
+
+	// Position New position; a position another binding holds is refused (use PUT /bindings/order to swap).
+	Position    *int64                           `json:"position,omitempty"`
+	RulesAction *UpdateBindingRequestRulesAction `json:"rulesAction,omitempty"`
+	Selector    *BindingSelector                 `json:"selector,omitempty"`
+}
+
+// UpdateBindingRequestLimitsAction defines model for UpdateBindingRequest.LimitsAction.
+type UpdateBindingRequestLimitsAction string
+
+// UpdateBindingRequestRulesAction defines model for UpdateBindingRequest.RulesAction.
+type UpdateBindingRequestRulesAction string
+
 // UpdateLimitInput defines model for UpdateLimitInput.
 type UpdateLimitInput struct {
 	// ActiveTimeEnd End of the daily time window (HH:MM). Send activeTimeStart and activeTimeEnd both as null to remove the window.
@@ -592,6 +1180,15 @@ type UpdateLimitInput struct {
 	AdditionalProperties map[string]interface{} `json:"-"`
 }
 
+// UpdatePolicyRequest defines model for UpdatePolicyRequest.
+type UpdatePolicyRequest struct {
+	// Description New description; omitted keeps it.
+	Description *string `json:"description,omitempty"`
+
+	// Name New name; omitted keeps it.
+	Name *string `json:"name,omitempty"`
+}
+
 // UpdateRuleInput defines model for UpdateRuleInput.
 type UpdateRuleInput struct {
 	Action *UpdateRuleInputAction `json:"action,omitempty"`
@@ -599,7 +1196,7 @@ type UpdateRuleInput struct {
 	// Description Rule description, at most 1000 characters.
 	Description *string `json:"description,omitempty"`
 
-	// Expression CEL expression, 1 to 5000 characters. Editable only while the rule is in DRAFT status.
+	// Expression CEL expression, 1 to 5000 characters, written on the transaction projection (transaction, operations, source, destinations). Editable only while the rule is in DRAFT status.
 	Expression *string `json:"expression,omitempty"`
 
 	// Name Rule name, 1 to 255 characters.
@@ -630,28 +1227,108 @@ type UsageSnapshot struct {
 	UtilizationPercent float64            `json:"utilizationPercent"`
 }
 
-// ValidationRequest defines model for ValidationRequest.
-type ValidationRequest struct {
-	Account   AccountContext          `json:"account"`
-	Amount    string                  `json:"amount"`
-	Asset     string                  `json:"asset"`
-	Merchant  *MerchantContext        `json:"merchant,omitempty"`
+// ValidationQueryAccount defines model for ValidationQueryAccount.
+type ValidationQueryAccount struct {
+	Alias     *string                 `json:"alias,omitempty"`
+	Id        *openapi_types.UUID     `json:"id,omitempty"`
 	Metadata  *map[string]interface{} `json:"metadata,omitempty"`
 	Portfolio *PortfolioContext       `json:"portfolio,omitempty"`
-	RequestId openapi_types.UUID      `json:"requestId"`
+	Segment   *SegmentContext         `json:"segment,omitempty"`
+	Status    *string                 `json:"status,omitempty"`
+	Type      *string                 `json:"type,omitempty"`
+}
 
-	// Scheme Payment scheme, required unless the deprecated transactionType is sent: 1 to 50 characters of A-Z, 0-9, _ or - after trimming and upper-casing.
+// ValidationQueryBody defines model for ValidationQueryBody.
+type ValidationQueryBody struct {
+	Account *AccountContext `json:"account,omitempty"`
+
+	// Amount Draft shape. Required in it.
+	Amount *string `json:"amount,omitempty"`
+
+	// Asset Draft shape. Required in it.
+	Asset *string `json:"asset,omitempty"`
+
+	// Checks What to evaluate: rules, limits or both. Absent evaluates both; the deprecated rules-only route accepts only [rules].
+	Checks *[]ValidationQueryBodyChecks `json:"checks,omitempty"`
+
+	// LedgerId The ledger the transaction belongs to. With published policies, the ledger's bindings set each control's instruction (ENFORCE when no binding decides); without it, every published policy runs at ENFORCE. Before any policy is published it is only recorded and echoed, and every active rule and limit applies.
+	LedgerId *openapi_types.UUID `json:"ledgerId,omitempty"`
+	Merchant *MerchantContext    `json:"merchant,omitempty"`
+
+	// Metadata Draft shape.
+	Metadata *map[string]interface{} `json:"metadata,omitempty"`
+
+	// Operations Full projection shape: one entry per leg, sources and destinations. Required in it, with at least one source whose account id is set; at most 10000 entries.
+	Operations *[]ValidationQueryOperation `json:"operations,omitempty"`
+	Portfolio  *PortfolioContext           `json:"portfolio,omitempty"`
+
+	// RequestId Idempotency key of the consultation. Required in both shapes.
+	RequestId openapi_types.UUID `json:"requestId"`
+
+	// Scheme Draft shape.
 	Scheme  *string         `json:"scheme,omitempty"`
 	Segment *SegmentContext `json:"segment,omitempty"`
 
-	// SubType Sub type, at most 50 bytes after trimming; stored lower-cased and matched case-insensitively.
-	SubType              *string   `json:"subType,omitempty"`
-	TransactionTimestamp time.Time `json:"transactionTimestamp"`
+	// SubType Draft shape.
+	SubType     *string                     `json:"subType,omitempty"`
+	Transaction *ValidationQueryTransaction `json:"transaction,omitempty"`
 
-	// TransactionType Deprecated: use scheme. Same value under its former name; when both are sent they must match.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	TransactionType      *string                `json:"transactionType,omitempty"`
-	AdditionalProperties map[string]interface{} `json:"-"`
+	// TransactionTimestamp Draft shape. Required in it.
+	TransactionTimestamp *time.Time `json:"transactionTimestamp,omitempty"`
+
+	// TransactionType Draft shape. Deprecated name of scheme.
+	TransactionType *string `json:"transactionType,omitempty"`
+
+	// UnavailableFields Full projection shape: projection paths the caller tried to read and could not (transaction.description, operations[N].account.segment, ...). A named path must not also be set.
+	UnavailableFields *[]string `json:"unavailableFields,omitempty"`
+}
+
+// ValidationQueryBodyChecks defines model for ValidationQueryBody.Checks.
+type ValidationQueryBodyChecks string
+
+// ValidationQueryOperation defines model for ValidationQueryOperation.
+type ValidationQueryOperation struct {
+	Account ValidationQueryAccount `json:"account"`
+
+	// Amount The amount moving on this leg, not negative. Optional for a single source; required on every source when there are several.
+	Amount *string `json:"amount,omitempty"`
+
+	// Direction source debits the account, destination credits it. Required.
+	Direction ValidationQueryOperationDirection `json:"direction"`
+}
+
+// ValidationQueryOperationDirection source debits the account, destination credits it. Required.
+type ValidationQueryOperationDirection string
+
+// ValidationQueryTransaction defines model for ValidationQueryTransaction.
+type ValidationQueryTransaction struct {
+	// Amount The whole transaction's amount, positive. Required.
+	Amount string `json:"amount"`
+
+	// Asset Upper-case asset code. Required.
+	Asset string `json:"asset"`
+
+	// Description Optional. Read by rules; never recorded in the validation trail.
+	Description *string `json:"description,omitempty"`
+
+	// Id The transaction id, when the caller has one. Optional.
+	Id       *openapi_types.UUID `json:"id,omitempty"`
+	Merchant *MerchantContext    `json:"merchant,omitempty"`
+
+	// Metadata Flat metadata: string, boolean or number values. Optional.
+	Metadata *map[string]interface{} `json:"metadata,omitempty"`
+
+	// Route Optional.
+	Route *string `json:"route,omitempty"`
+
+	// Scheme The payment scheme: 1 to 50 characters of A-Z, 0-9, _ or - after trimming and upper-casing. Required.
+	Scheme string `json:"scheme"`
+
+	// SubType Trimmed and lower-cased. Optional.
+	SubType *string `json:"subType,omitempty"`
+
+	// Timestamp When the transaction happened, within the same window transactionTimestamp accepts. Required.
+	Timestamp time.Time `json:"timestamp"`
 }
 
 // ValidationReservations defines model for ValidationReservations.
@@ -662,20 +1339,43 @@ type ValidationReservations struct {
 
 // ValidationResponse defines model for ValidationResponse.
 type ValidationResponse struct {
+	// Conclusive True when every rule evaluated reached a result; false when at least one rule depended on a field the request does not carry and was left out of the decision (see inconclusiveRuleIds). Absent when no rule was evaluated (checks: [limits]), on a replay of a verdict stored before this field existed, and on a repeat of the requestId answered from the stored record once the stored response is gone, 24 hours after the first answer: that record keeps the decision and the matched and evaluated rules, not this field, inconclusiveRuleIds, missingFields, unavailableFields or ledgerId. Absent therefore does not mean conclusive.
+	Conclusive       *bool                 `json:"conclusive,omitempty"`
 	Decision         string                `json:"decision"`
 	EvaluatedAt      time.Time             `json:"evaluatedAt"`
 	EvaluatedRuleIds *[]openapi_types.UUID `json:"evaluatedRuleIds"`
 
+	// InconclusiveRuleIds Rules left out of the decision because they depended on a field the request does not carry or the caller could not read. decision and matchedRuleIds reflect only the conclusive rules. Empty when conclusive is absent.
+	InconclusiveRuleIds *[]string `json:"inconclusiveRuleIds"`
+
+	// InstructionSource BINDING when every control's instruction came from a binding of the request's ledgerId, FALLBACK when any control took ENFORCE because no binding decided it (always without a ledgerId). Absent before any policy is published.
+	InstructionSource *ValidationResponseInstructionSource `json:"instructionSource,omitempty"`
+
+	// LedgerId The ledgerId the request named, echoed. Absent when the request named none, and on a repeat answered from the stored record (see conclusive).
+	LedgerId *openapi_types.UUID `json:"ledgerId,omitempty"`
+
 	// LimitUsageDetails Usage of every limit checked. Empty for a request a partner made.
 	LimitUsageDetails *[]LimitUsageDetail   `json:"limitUsageDetails"`
 	MatchedRuleIds    *[]openapi_types.UUID `json:"matchedRuleIds"`
-	ProcessingTimeMs  float64               `json:"processingTimeMs"`
-	Reason            string                `json:"reason"`
-	RequestId         openapi_types.UUID    `json:"requestId"`
-	TotalRulesLoaded  int64                 `json:"totalRulesLoaded"`
-	Truncated         bool                  `json:"truncated"`
-	ValidationId      openapi_types.UUID    `json:"validationId"`
+
+	// MissingFields Projection paths the inconclusive rules depended on that the request does not carry, listed for every leg lacking the field, even one the rule did not read, for example operations[0].account.segment or destinations. Empty when conclusive is absent.
+	MissingFields *[]string `json:"missingFields"`
+
+	// Policies Every published policy evaluated, with the verdict, instruction, binding and effect of its RULES and LIMITS controls. Absent while no policy is published, and for a request a partner made.
+	Policies         *[]PolicyEvaluation `json:"policies,omitempty"`
+	ProcessingTimeMs float64             `json:"processingTimeMs"`
+	Reason           string              `json:"reason"`
+	RequestId        openapi_types.UUID  `json:"requestId"`
+	TotalRulesLoaded int64               `json:"totalRulesLoaded"`
+	Truncated        bool                `json:"truncated"`
+
+	// UnavailableFields Projection paths the inconclusive rules depended on that the request named in unavailableFields, listed for every leg that names the field, even one the rule did not read: the caller tried to read them and could not. Empty when conclusive is absent.
+	UnavailableFields *[]string          `json:"unavailableFields"`
+	ValidationId      openapi_types.UUID `json:"validationId"`
 }
+
+// ValidationResponseInstructionSource BINDING when every control's instruction came from a binding of the request's ledgerId, FALLBACK when any control took ENFORCE because no binding decided it (always without a ledgerId). Absent before any policy is published.
+type ValidationResponseInstructionSource string
 
 // ValidationSource defines model for ValidationSource.
 type ValidationSource struct {
@@ -685,9 +1385,11 @@ type ValidationSource struct {
 	Amount           string                `json:"amount"`
 	Decision         *string               `json:"decision,omitempty"`
 	ExceededLimitIds *[]openapi_types.UUID `json:"exceededLimitIds,omitempty"`
-	MatchedRuleIds   *[]openapi_types.UUID `json:"matchedRuleIds,omitempty"`
-	PortfolioId      *string               `json:"portfolioId,omitempty"`
-	SegmentId        *string               `json:"segmentId,omitempty"`
+
+	// MatchedRuleIds The one rule behind the rules' verdict for this source; an exceeded limit is in exceededLimitIds; absent when no rule decided it.
+	MatchedRuleIds *[]openapi_types.UUID `json:"matchedRuleIds,omitempty"`
+	PortfolioId    *string               `json:"portfolioId,omitempty"`
+	SegmentId      *string               `json:"segmentId,omitempty"`
 }
 
 // ValidationSummary defines model for ValidationSummary.
@@ -741,6 +1443,18 @@ type VolumePoint struct {
 	Volume int64  `json:"volume"`
 }
 
+// WorkingSetResponse defines model for WorkingSetResponse.
+type WorkingSetResponse struct {
+	LimitIds *[]string `json:"limitIds"`
+	PolicyId string    `json:"policyId"`
+
+	// RuleIds Rules in evaluation order.
+	RuleIds *[]string `json:"ruleIds"`
+
+	// WorkingRevision Revision of this working set, from 1; every edit advances it. Send it as the workingRevision query parameter of PUT .../rules, PUT .../limits and POST .../publish.
+	WorkingRevision int64 `json:"workingRevision"`
+}
+
 // apiKeyAuthContextKey is the context key for ApiKeyAuth security scheme
 type apiKeyAuthContextKey string
 
@@ -755,7 +1469,7 @@ type ListAuditEventsParams struct {
 	// EndDate End date (RFC3339, or yyyy-mm-dd / yyyy-mm-dd hh:mm:ss in UTC; a date-only end covers the whole day)
 	EndDate *string `form:"end_date,omitempty" json:"end_date,omitempty"`
 
-	// EventType Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED)
+	// EventType Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED)
 	EventType *string `form:"event_type,omitempty" json:"event_type,omitempty"`
 
 	// Action Filter by action (VALIDATE, CREATE, UPDATE, DELETE, ACTIVATE, DEACTIVATE, DRAFT, RESERVE, CONFIRM, RELEASE, EXPIRE, SKIP)
@@ -764,7 +1478,7 @@ type ListAuditEventsParams struct {
 	// Result Filter by result (SUCCESS, FAILED, ALLOW, DENY, REVIEW)
 	Result *string `form:"result,omitempty" json:"result,omitempty"`
 
-	// ResourceType Filter by resource type (transaction, rule, limit, reservation)
+	// ResourceType Filter by resource type (transaction, rule, limit, reservation, binding, policy)
 	ResourceType *string `form:"resource_type,omitempty" json:"resource_type,omitempty"`
 
 	// ResourceId Filter by resource ID (UUID)
@@ -805,6 +1519,33 @@ type ListAuditEventsParams struct {
 
 	// SortOrder Sort direction (ASC, DESC)
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
+}
+
+// ListBindingsParams defines parameters for ListBindings.
+type ListBindingsParams struct {
+	// LedgerId Bindings of this ledger (UUID). ledger_id, policy_id or both are required; with ledger_id alone the bindings come by policy, then position.
+	LedgerId *string `form:"ledger_id,omitempty" json:"ledger_id,omitempty"`
+
+	// PolicyId Bindings of this policy (UUID). Alone, it lists the policy's bindings in every ledger, by ledger, then position.
+	PolicyId *string `form:"policy_id,omitempty" json:"policy_id,omitempty"`
+}
+
+// CreateBindingParams defines parameters for CreateBinding.
+type CreateBindingParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// GetEffectiveBindingsParams defines parameters for GetEffectiveBindings.
+type GetEffectiveBindingsParams struct {
+	// LedgerId Ledger (UUID). Required.
+	LedgerId string `form:"ledger_id" json:"ledger_id"`
+
+	// FallbackMode ENFORCE or ADVISORY: the ledger's fallback mode, read from its settings by the caller. Omitted, controls no binding decides answer LEDGER_FALLBACK.
+	FallbackMode *string `form:"fallback_mode,omitempty" json:"fallback_mode,omitempty"`
+
+	// Scheme Transaction scheme, compared without case. Omitted, only bindings with an empty selector match.
+	Scheme *string `form:"scheme,omitempty" json:"scheme,omitempty"`
 }
 
 // GetDashboardFraudTypesParams defines parameters for GetDashboardFraudTypes.
@@ -900,6 +1641,63 @@ type ListLimitsParams struct {
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
 }
 
+// CreateLimitParams defines parameters for CreateLimit.
+type CreateLimitParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// UpdateLimitParams defines parameters for UpdateLimit.
+type UpdateLimitParams struct {
+	// Draft true writes a change of what the limit enforces as its draft version instead of applying it at once. Default false.
+	Draft *string `form:"draft,omitempty" json:"draft,omitempty"`
+
+	// DraftVersion The version the caller built the edit on: the pending draft, else the current version. When a versioned change (expression, action, scopes, limit fields) would build on another one, nothing is written (409, 0603). Omit it to build on whatever is pending.
+	DraftVersion *string `form:"draftVersion,omitempty" json:"draftVersion,omitempty"`
+}
+
+// PublishLimitVersionParams defines parameters for PublishLimitVersion.
+type PublishLimitVersionParams struct {
+	// DraftVersion The draft version the caller reviewed. Required. When the pending draft is another one, or there is none, nothing is published (409, 0603).
+	DraftVersion string `form:"draftVersion" json:"draftVersion"`
+
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// CreatePolicyParams defines parameters for CreatePolicy.
+type CreatePolicyParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// SetPolicyLimitsParams defines parameters for SetPolicyLimits.
+type SetPolicyLimitsParams struct {
+	// WorkingRevision Required. The workingRevision the caller read (GET /policies/{policy_id}); 409 (0603) if the set changed since.
+	WorkingRevision string `form:"workingRevision" json:"workingRevision"`
+}
+
+// PublishPolicyParams defines parameters for PublishPolicy.
+type PublishPolicyParams struct {
+	// WorkingRevision Required. The workingRevision the caller reviewed (GET /policies/{policy_id}); 409 (0603) if the set changed since.
+	WorkingRevision string `form:"workingRevision" json:"workingRevision"`
+
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// RevertPolicyParams defines parameters for RevertPolicy.
+type RevertPolicyParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// SetPolicyRulesParams defines parameters for SetPolicyRules.
+type SetPolicyRulesParams struct {
+	// WorkingRevision Required. The workingRevision the caller read (GET /policies/{policy_id}); 409 (0603) if the set changed since.
+	WorkingRevision string `form:"workingRevision" json:"workingRevision"`
+}
+
 // CreateReservationJSONBody defines parameters for CreateReservation.
 type CreateReservationJSONBody = openapi_types.File
 
@@ -948,6 +1746,30 @@ type ListRulesParams struct {
 	SortOrder *string `form:"sort_order,omitempty" json:"sort_order,omitempty"`
 }
 
+// CreateRuleParams defines parameters for CreateRule.
+type CreateRuleParams struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// UpdateRuleParams defines parameters for UpdateRule.
+type UpdateRuleParams struct {
+	// Draft true writes a change of expression, action or scopes as the rule's draft version instead of applying it at once. Default false.
+	Draft *string `form:"draft,omitempty" json:"draft,omitempty"`
+
+	// DraftVersion The version the caller built the edit on: the pending draft, else the current version. When a versioned change (expression, action, scopes, limit fields) would build on another one, nothing is written (409, 0603). Omit it to build on whatever is pending.
+	DraftVersion *string `form:"draftVersion,omitempty" json:"draftVersion,omitempty"`
+}
+
+// PublishRuleVersionParams defines parameters for PublishRuleVersion.
+type PublishRuleVersionParams struct {
+	// DraftVersion The draft version the caller reviewed. Required. When the pending draft is another one, or there is none, nothing is published (409, 0603).
+	DraftVersion string `form:"draftVersion" json:"draftVersion"`
+
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
 // ListValidationsParams defines parameters for ListValidations.
 type ListValidationsParams struct {
 	// Limit Max items per page (1-1000, default: 100)
@@ -956,7 +1778,7 @@ type ListValidationsParams struct {
 	// Cursor Pagination cursor from previous response
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
-	// SortBy Field to sort by (created_at, processing_time_ms; default: created_at)
+	// SortBy Field to sort by (created_at, processing_time_ms; default: created_at). processing_time_ms is refused (422, code 0588) when the date window reaches an archived day.
 	SortBy *string `form:"sort_by,omitempty" json:"sort_by,omitempty"`
 
 	// SortOrder Sort direction (ASC, DESC; default: DESC)
@@ -996,11 +1818,35 @@ type ListValidationsParams struct {
 	Scheme *string `form:"scheme,omitempty" json:"scheme,omitempty"`
 }
 
+// CreateBindingJSONRequestBody defines body for CreateBinding for application/json ContentType.
+type CreateBindingJSONRequestBody = CreateBindingRequest
+
+// ReorderBindingsJSONRequestBody defines body for ReorderBindings for application/json ContentType.
+type ReorderBindingsJSONRequestBody = ReorderBindingsRequest
+
+// UpdateBindingJSONRequestBody defines body for UpdateBinding for application/json ContentType.
+type UpdateBindingJSONRequestBody = UpdateBindingRequest
+
 // CreateLimitJSONRequestBody defines body for CreateLimit for application/json ContentType.
 type CreateLimitJSONRequestBody = CreateLimitInput
 
 // UpdateLimitJSONRequestBody defines body for UpdateLimit for application/json ContentType.
 type UpdateLimitJSONRequestBody = UpdateLimitInput
+
+// CreatePolicyJSONRequestBody defines body for CreatePolicy for application/json ContentType.
+type CreatePolicyJSONRequestBody = CreatePolicyRequest
+
+// UpdatePolicyJSONRequestBody defines body for UpdatePolicy for application/json ContentType.
+type UpdatePolicyJSONRequestBody = UpdatePolicyRequest
+
+// SetPolicyLimitsJSONRequestBody defines body for SetPolicyLimits for application/json ContentType.
+type SetPolicyLimitsJSONRequestBody = SetPolicyLimitsRequest
+
+// RevertPolicyJSONRequestBody defines body for RevertPolicy for application/json ContentType.
+type RevertPolicyJSONRequestBody = RevertPolicyRequest
+
+// SetPolicyRulesJSONRequestBody defines body for SetPolicyRules for application/json ContentType.
+type SetPolicyRulesJSONRequestBody = SetPolicyRulesRequest
 
 // CreateReservationJSONRequestBody defines body for CreateReservation for application/json ContentType.
 type CreateReservationJSONRequestBody = CreateReservationJSONBody
@@ -1012,10 +1858,10 @@ type CreateRuleJSONRequestBody = CreateRuleInput
 type UpdateRuleJSONRequestBody = UpdateRuleInput
 
 // ValidateTransactionJSONRequestBody defines body for ValidateTransaction for application/json ContentType.
-type ValidateTransactionJSONRequestBody = ValidationRequest
+type ValidateTransactionJSONRequestBody = ValidationQueryBody
 
 // ValidateTransactionRulesOnlyJSONRequestBody defines body for ValidateTransactionRulesOnly for application/json ContentType.
-type ValidateTransactionRulesOnlyJSONRequestBody = ValidationRequest
+type ValidateTransactionRulesOnlyJSONRequestBody = ValidationQueryBody
 
 // Getter for additional properties for CreateLimitInput. Returns the specified
 // element and whether it was found
@@ -1823,229 +2669,6 @@ func (a UpdateRuleInput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(object)
 }
 
-// Getter for additional properties for ValidationRequest. Returns the specified
-// element and whether it was found
-func (a ValidationRequest) Get(fieldName string) (value interface{}, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
-}
-
-// Setter for additional properties for ValidationRequest
-func (a *ValidationRequest) Set(fieldName string, value interface{}) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]interface{})
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for ValidationRequest to handle AdditionalProperties
-func (a *ValidationRequest) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := json.Unmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["account"]; found {
-		err = json.Unmarshal(raw, &a.Account)
-		if err != nil {
-			return fmt.Errorf("error reading 'account': %w", err)
-		}
-		delete(object, "account")
-	}
-
-	if raw, found := object["amount"]; found {
-		err = json.Unmarshal(raw, &a.Amount)
-		if err != nil {
-			return fmt.Errorf("error reading 'amount': %w", err)
-		}
-		delete(object, "amount")
-	}
-
-	if raw, found := object["asset"]; found {
-		err = json.Unmarshal(raw, &a.Asset)
-		if err != nil {
-			return fmt.Errorf("error reading 'asset': %w", err)
-		}
-		delete(object, "asset")
-	}
-
-	if raw, found := object["merchant"]; found {
-		err = json.Unmarshal(raw, &a.Merchant)
-		if err != nil {
-			return fmt.Errorf("error reading 'merchant': %w", err)
-		}
-		delete(object, "merchant")
-	}
-
-	if raw, found := object["metadata"]; found {
-		err = json.Unmarshal(raw, &a.Metadata)
-		if err != nil {
-			return fmt.Errorf("error reading 'metadata': %w", err)
-		}
-		delete(object, "metadata")
-	}
-
-	if raw, found := object["portfolio"]; found {
-		err = json.Unmarshal(raw, &a.Portfolio)
-		if err != nil {
-			return fmt.Errorf("error reading 'portfolio': %w", err)
-		}
-		delete(object, "portfolio")
-	}
-
-	if raw, found := object["requestId"]; found {
-		err = json.Unmarshal(raw, &a.RequestId)
-		if err != nil {
-			return fmt.Errorf("error reading 'requestId': %w", err)
-		}
-		delete(object, "requestId")
-	}
-
-	if raw, found := object["scheme"]; found {
-		err = json.Unmarshal(raw, &a.Scheme)
-		if err != nil {
-			return fmt.Errorf("error reading 'scheme': %w", err)
-		}
-		delete(object, "scheme")
-	}
-
-	if raw, found := object["segment"]; found {
-		err = json.Unmarshal(raw, &a.Segment)
-		if err != nil {
-			return fmt.Errorf("error reading 'segment': %w", err)
-		}
-		delete(object, "segment")
-	}
-
-	if raw, found := object["subType"]; found {
-		err = json.Unmarshal(raw, &a.SubType)
-		if err != nil {
-			return fmt.Errorf("error reading 'subType': %w", err)
-		}
-		delete(object, "subType")
-	}
-
-	if raw, found := object["transactionTimestamp"]; found {
-		err = json.Unmarshal(raw, &a.TransactionTimestamp)
-		if err != nil {
-			return fmt.Errorf("error reading 'transactionTimestamp': %w", err)
-		}
-		delete(object, "transactionTimestamp")
-	}
-
-	if raw, found := object["transactionType"]; found {
-		err = json.Unmarshal(raw, &a.TransactionType)
-		if err != nil {
-			return fmt.Errorf("error reading 'transactionType': %w", err)
-		}
-		delete(object, "transactionType")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]interface{})
-		for fieldName, fieldBuf := range object {
-			var fieldVal interface{}
-			err := json.Unmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
-}
-
-// Override default JSON handling for ValidationRequest to handle AdditionalProperties
-func (a ValidationRequest) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	object["account"], err = json.Marshal(a.Account)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'account': %w", err)
-	}
-
-	object["amount"], err = json.Marshal(a.Amount)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'amount': %w", err)
-	}
-
-	object["asset"], err = json.Marshal(a.Asset)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'asset': %w", err)
-	}
-
-	if a.Merchant != nil {
-		object["merchant"], err = json.Marshal(a.Merchant)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'merchant': %w", err)
-		}
-	}
-
-	if a.Metadata != nil {
-		object["metadata"], err = json.Marshal(a.Metadata)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'metadata': %w", err)
-		}
-	}
-
-	if a.Portfolio != nil {
-		object["portfolio"], err = json.Marshal(a.Portfolio)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'portfolio': %w", err)
-		}
-	}
-
-	object["requestId"], err = json.Marshal(a.RequestId)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'requestId': %w", err)
-	}
-
-	if a.Scheme != nil {
-		object["scheme"], err = json.Marshal(a.Scheme)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'scheme': %w", err)
-		}
-	}
-
-	if a.Segment != nil {
-		object["segment"], err = json.Marshal(a.Segment)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'segment': %w", err)
-		}
-	}
-
-	if a.SubType != nil {
-		object["subType"], err = json.Marshal(a.SubType)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'subType': %w", err)
-		}
-	}
-
-	object["transactionTimestamp"], err = json.Marshal(a.TransactionTimestamp)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'transactionTimestamp': %w", err)
-	}
-
-	if a.TransactionType != nil {
-		object["transactionType"], err = json.Marshal(a.TransactionType)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'transactionType': %w", err)
-		}
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = json.Marshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return json.Marshal(object)
-}
-
 // RequestEditorFn  is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
 
@@ -2128,6 +2751,33 @@ type ClientInterface interface {
 	// VerifyAuditEvent request
 	VerifyAuditEvent(ctx context.Context, auditEventId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListBindings request
+	ListBindings(ctx context.Context, params *ListBindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateBindingWithBody request with any body
+	CreateBindingWithBody(ctx context.Context, params *CreateBindingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateBinding(ctx context.Context, params *CreateBindingParams, body CreateBindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEffectiveBindings request
+	GetEffectiveBindings(ctx context.Context, params *GetEffectiveBindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReorderBindingsWithBody request with any body
+	ReorderBindingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ReorderBindings(ctx context.Context, body ReorderBindingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteBinding request
+	DeleteBinding(ctx context.Context, bindingId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetBinding request
+	GetBinding(ctx context.Context, bindingId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateBindingWithBody request with any body
+	UpdateBindingWithBody(ctx context.Context, bindingId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateBinding(ctx context.Context, bindingId string, body UpdateBindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetDashboardFraudTypes request
 	GetDashboardFraudTypes(ctx context.Context, params *GetDashboardFraudTypesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2144,9 +2794,9 @@ type ClientInterface interface {
 	ListLimits(ctx context.Context, params *ListLimitsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateLimitWithBody request with any body
-	CreateLimitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateLimitWithBody(ctx context.Context, params *CreateLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateLimit(ctx context.Context, body CreateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateLimit(ctx context.Context, params *CreateLimitParams, body CreateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteLimit request
 	DeleteLimit(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2155,9 +2805,9 @@ type ClientInterface interface {
 	GetLimit(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateLimitWithBody request with any body
-	UpdateLimitWithBody(ctx context.Context, limitId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateLimitWithBody(ctx context.Context, limitId string, params *UpdateLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	UpdateLimit(ctx context.Context, limitId string, body UpdateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateLimit(ctx context.Context, limitId string, params *UpdateLimitParams, body UpdateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ActivateLimit request
 	ActivateLimit(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2168,8 +2818,57 @@ type ClientInterface interface {
 	// DraftLimit request
 	DraftLimit(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PublishLimitVersion request
+	PublishLimitVersion(ctx context.Context, limitId string, params *PublishLimitVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetLimitUsage request
 	GetLimitUsage(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListLimitVersions request
+	ListLimitVersions(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPolicies request
+	ListPolicies(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePolicyWithBody request with any body
+	CreatePolicyWithBody(ctx context.Context, params *CreatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreatePolicy(ctx context.Context, params *CreatePolicyParams, body CreatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePolicy request
+	DeletePolicy(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPolicy request
+	GetPolicy(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePolicyWithBody request with any body
+	UpdatePolicyWithBody(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdatePolicy(ctx context.Context, policyId string, body UpdatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetPolicyLimitsWithBody request with any body
+	SetPolicyLimitsWithBody(ctx context.Context, policyId string, params *SetPolicyLimitsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	SetPolicyLimits(ctx context.Context, policyId string, params *SetPolicyLimitsParams, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PublishPolicy request
+	PublishPolicy(ctx context.Context, policyId string, params *PublishPolicyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevertPolicyWithBody request with any body
+	RevertPolicyWithBody(ctx context.Context, policyId string, params *RevertPolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	RevertPolicy(ctx context.Context, policyId string, params *RevertPolicyParams, body RevertPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPolicyRevisions request
+	ListPolicyRevisions(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPolicyRevision request
+	GetPolicyRevision(ctx context.Context, policyId string, revision string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetPolicyRulesWithBody request with any body
+	SetPolicyRulesWithBody(ctx context.Context, policyId string, params *SetPolicyRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	SetPolicyRules(ctx context.Context, policyId string, params *SetPolicyRulesParams, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateReservationWithBody request with any body
 	CreateReservationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2192,9 +2891,9 @@ type ClientInterface interface {
 	ListRules(ctx context.Context, params *ListRulesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateRuleWithBody request with any body
-	CreateRuleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateRuleWithBody(ctx context.Context, params *CreateRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	CreateRule(ctx context.Context, body CreateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateRule(ctx context.Context, params *CreateRuleParams, body CreateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteRule request
 	DeleteRule(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2203,9 +2902,9 @@ type ClientInterface interface {
 	GetRule(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateRuleWithBody request with any body
-	UpdateRuleWithBody(ctx context.Context, ruleId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateRuleWithBody(ctx context.Context, ruleId string, params *UpdateRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	UpdateRule(ctx context.Context, ruleId string, body UpdateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateRule(ctx context.Context, ruleId string, params *UpdateRuleParams, body UpdateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ActivateRule request
 	ActivateRule(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2215,6 +2914,12 @@ type ClientInterface interface {
 
 	// DraftRule request
 	DraftRule(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PublishRuleVersion request
+	PublishRuleVersion(ctx context.Context, ruleId string, params *PublishRuleVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRuleVersions request
+	ListRuleVersions(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListValidations request
 	ListValidations(ctx context.Context, params *ListValidationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2262,6 +2967,126 @@ func (c *Client) GetAuditEvent(ctx context.Context, auditEventId string, reqEdit
 
 func (c *Client) VerifyAuditEvent(ctx context.Context, auditEventId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewVerifyAuditEventRequest(c.Server, auditEventId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListBindings(ctx context.Context, params *ListBindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListBindingsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateBindingWithBody(ctx context.Context, params *CreateBindingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateBindingRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateBinding(ctx context.Context, params *CreateBindingParams, body CreateBindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateBindingRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetEffectiveBindings(ctx context.Context, params *GetEffectiveBindingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEffectiveBindingsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ReorderBindingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReorderBindingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ReorderBindings(ctx context.Context, body ReorderBindingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReorderBindingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteBinding(ctx context.Context, bindingId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteBindingRequest(c.Server, bindingId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetBinding(ctx context.Context, bindingId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetBindingRequest(c.Server, bindingId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateBindingWithBody(ctx context.Context, bindingId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateBindingRequestWithBody(c.Server, bindingId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateBinding(ctx context.Context, bindingId string, body UpdateBindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateBindingRequest(c.Server, bindingId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2332,8 +3157,8 @@ func (c *Client) ListLimits(ctx context.Context, params *ListLimitsParams, reqEd
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateLimitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateLimitRequestWithBody(c.Server, contentType, body)
+func (c *Client) CreateLimitWithBody(ctx context.Context, params *CreateLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLimitRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2344,8 +3169,8 @@ func (c *Client) CreateLimitWithBody(ctx context.Context, contentType string, bo
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateLimit(ctx context.Context, body CreateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateLimitRequest(c.Server, body)
+func (c *Client) CreateLimit(ctx context.Context, params *CreateLimitParams, body CreateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLimitRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2380,8 +3205,8 @@ func (c *Client) GetLimit(ctx context.Context, limitId string, reqEditors ...Req
 	return c.Client.Do(req)
 }
 
-func (c *Client) UpdateLimitWithBody(ctx context.Context, limitId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateLimitRequestWithBody(c.Server, limitId, contentType, body)
+func (c *Client) UpdateLimitWithBody(ctx context.Context, limitId string, params *UpdateLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateLimitRequestWithBody(c.Server, limitId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2392,8 +3217,8 @@ func (c *Client) UpdateLimitWithBody(ctx context.Context, limitId string, conten
 	return c.Client.Do(req)
 }
 
-func (c *Client) UpdateLimit(ctx context.Context, limitId string, body UpdateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateLimitRequest(c.Server, limitId, body)
+func (c *Client) UpdateLimit(ctx context.Context, limitId string, params *UpdateLimitParams, body UpdateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateLimitRequest(c.Server, limitId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2440,8 +3265,224 @@ func (c *Client) DraftLimit(ctx context.Context, limitId string, reqEditors ...R
 	return c.Client.Do(req)
 }
 
+func (c *Client) PublishLimitVersion(ctx context.Context, limitId string, params *PublishLimitVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPublishLimitVersionRequest(c.Server, limitId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) GetLimitUsage(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetLimitUsageRequest(c.Server, limitId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListLimitVersions(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLimitVersionsRequest(c.Server, limitId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListPolicies(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPoliciesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreatePolicyWithBody(ctx context.Context, params *CreatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePolicyRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreatePolicy(ctx context.Context, params *CreatePolicyParams, body CreatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePolicyRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeletePolicy(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePolicyRequest(c.Server, policyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetPolicy(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPolicyRequest(c.Server, policyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdatePolicyWithBody(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePolicyRequestWithBody(c.Server, policyId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdatePolicy(ctx context.Context, policyId string, body UpdatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePolicyRequest(c.Server, policyId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetPolicyLimitsWithBody(ctx context.Context, policyId string, params *SetPolicyLimitsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPolicyLimitsRequestWithBody(c.Server, policyId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetPolicyLimits(ctx context.Context, policyId string, params *SetPolicyLimitsParams, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPolicyLimitsRequest(c.Server, policyId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) PublishPolicy(ctx context.Context, policyId string, params *PublishPolicyParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPublishPolicyRequest(c.Server, policyId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RevertPolicyWithBody(ctx context.Context, policyId string, params *RevertPolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevertPolicyRequestWithBody(c.Server, policyId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) RevertPolicy(ctx context.Context, policyId string, params *RevertPolicyParams, body RevertPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevertPolicyRequest(c.Server, policyId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListPolicyRevisions(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPolicyRevisionsRequest(c.Server, policyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetPolicyRevision(ctx context.Context, policyId string, revision string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPolicyRevisionRequest(c.Server, policyId, revision)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetPolicyRulesWithBody(ctx context.Context, policyId string, params *SetPolicyRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPolicyRulesRequestWithBody(c.Server, policyId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) SetPolicyRules(ctx context.Context, policyId string, params *SetPolicyRulesParams, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPolicyRulesRequest(c.Server, policyId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2536,8 +3577,8 @@ func (c *Client) ListRules(ctx context.Context, params *ListRulesParams, reqEdit
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateRuleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateRuleRequestWithBody(c.Server, contentType, body)
+func (c *Client) CreateRuleWithBody(ctx context.Context, params *CreateRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRuleRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2548,8 +3589,8 @@ func (c *Client) CreateRuleWithBody(ctx context.Context, contentType string, bod
 	return c.Client.Do(req)
 }
 
-func (c *Client) CreateRule(ctx context.Context, body CreateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateRuleRequest(c.Server, body)
+func (c *Client) CreateRule(ctx context.Context, params *CreateRuleParams, body CreateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRuleRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2584,8 +3625,8 @@ func (c *Client) GetRule(ctx context.Context, ruleId string, reqEditors ...Reque
 	return c.Client.Do(req)
 }
 
-func (c *Client) UpdateRuleWithBody(ctx context.Context, ruleId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateRuleRequestWithBody(c.Server, ruleId, contentType, body)
+func (c *Client) UpdateRuleWithBody(ctx context.Context, ruleId string, params *UpdateRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRuleRequestWithBody(c.Server, ruleId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2596,8 +3637,8 @@ func (c *Client) UpdateRuleWithBody(ctx context.Context, ruleId string, contentT
 	return c.Client.Do(req)
 }
 
-func (c *Client) UpdateRule(ctx context.Context, ruleId string, body UpdateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateRuleRequest(c.Server, ruleId, body)
+func (c *Client) UpdateRule(ctx context.Context, ruleId string, params *UpdateRuleParams, body UpdateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRuleRequest(c.Server, ruleId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2634,6 +3675,30 @@ func (c *Client) DeactivateRule(ctx context.Context, ruleId string, reqEditors .
 
 func (c *Client) DraftRule(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDraftRuleRequest(c.Server, ruleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) PublishRuleVersion(ctx context.Context, ruleId string, params *PublishRuleVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPublishRuleVersionRequest(c.Server, ruleId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListRuleVersions(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRuleVersionsRequest(c.Server, ruleId)
 	if err != nil {
 		return nil, err
 	}
@@ -3062,6 +4127,356 @@ func NewVerifyAuditEventRequest(server string, auditEventId string) (*http.Reque
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListBindingsRequest generates requests for ListBindings
+func NewListBindingsRequest(server string, params *ListBindingsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/bindings")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.LedgerId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "ledger_id", *params.LedgerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PolicyId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "policy_id", *params.PolicyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateBindingRequest calls the generic CreateBinding builder with application/json body
+func NewCreateBindingRequest(server string, params *CreateBindingParams, body CreateBindingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateBindingRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateBindingRequestWithBody generates requests for CreateBinding with any type of body
+func NewCreateBindingRequestWithBody(server string, params *CreateBindingParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/bindings")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetEffectiveBindingsRequest generates requests for GetEffectiveBindings
+func NewGetEffectiveBindingsRequest(server string, params *GetEffectiveBindingsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/bindings/effective")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "ledger_id", params.LedgerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.FallbackMode != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "fallback_mode", *params.FallbackMode, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Scheme != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "scheme", *params.Scheme, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReorderBindingsRequest calls the generic ReorderBindings builder with application/json body
+func NewReorderBindingsRequest(server string, body ReorderBindingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReorderBindingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewReorderBindingsRequestWithBody generates requests for ReorderBindings with any type of body
+func NewReorderBindingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/bindings/order")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteBindingRequest generates requests for DeleteBinding
+func NewDeleteBindingRequest(server string, bindingId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "binding_id", bindingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/bindings/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetBindingRequest generates requests for GetBinding
+func NewGetBindingRequest(server string, bindingId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "binding_id", bindingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/bindings/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateBindingRequest calls the generic UpdateBinding builder with application/json body
+func NewUpdateBindingRequest(server string, bindingId string, body UpdateBindingJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateBindingRequestWithBody(server, bindingId, "application/json", bodyReader)
+}
+
+// NewUpdateBindingRequestWithBody generates requests for UpdateBinding with any type of body
+func NewUpdateBindingRequestWithBody(server string, bindingId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "binding_id", bindingId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/bindings/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -3589,18 +5004,18 @@ func NewListLimitsRequest(server string, params *ListLimitsParams) (*http.Reques
 }
 
 // NewCreateLimitRequest calls the generic CreateLimit builder with application/json body
-func NewCreateLimitRequest(server string, body CreateLimitJSONRequestBody) (*http.Request, error) {
+func NewCreateLimitRequest(server string, params *CreateLimitParams, body CreateLimitJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateLimitRequestWithBody(server, "application/json", bodyReader)
+	return NewCreateLimitRequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewCreateLimitRequestWithBody generates requests for CreateLimit with any type of body
-func NewCreateLimitRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateLimitRequestWithBody(server string, params *CreateLimitParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -3624,6 +5039,21 @@ func NewCreateLimitRequestWithBody(server string, contentType string, body io.Re
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -3697,18 +5127,18 @@ func NewGetLimitRequest(server string, limitId string) (*http.Request, error) {
 }
 
 // NewUpdateLimitRequest calls the generic UpdateLimit builder with application/json body
-func NewUpdateLimitRequest(server string, limitId string, body UpdateLimitJSONRequestBody) (*http.Request, error) {
+func NewUpdateLimitRequest(server string, limitId string, params *UpdateLimitParams, body UpdateLimitJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewUpdateLimitRequestWithBody(server, limitId, "application/json", bodyReader)
+	return NewUpdateLimitRequestWithBody(server, limitId, params, "application/json", bodyReader)
 }
 
 // NewUpdateLimitRequestWithBody generates requests for UpdateLimit with any type of body
-func NewUpdateLimitRequestWithBody(server string, limitId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewUpdateLimitRequestWithBody(server string, limitId string, params *UpdateLimitParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -3731,6 +5161,45 @@ func NewUpdateLimitRequestWithBody(server string, limitId string, contentType st
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Draft != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "draft", *params.Draft, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DraftVersion != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "draftVersion", *params.DraftVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
@@ -3845,6 +5314,78 @@ func NewDraftLimitRequest(server string, limitId string) (*http.Request, error) 
 	return req, nil
 }
 
+// NewPublishLimitVersionRequest generates requests for PublishLimitVersion
+func NewPublishLimitVersionRequest(server string, limitId string, params *PublishLimitVersionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "limit_id", limitId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/limits/%s/publish", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "draftVersion", params.DraftVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetLimitUsageRequest generates requests for GetLimitUsage
 func NewGetLimitUsageRequest(server string, limitId string) (*http.Request, error) {
 	var err error
@@ -3875,6 +5416,586 @@ func NewGetLimitUsageRequest(server string, limitId string) (*http.Request, erro
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListLimitVersionsRequest generates requests for ListLimitVersions
+func NewListLimitVersionsRequest(server string, limitId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "limit_id", limitId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/limits/%s/versions", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListPoliciesRequest generates requests for ListPolicies
+func NewListPoliciesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreatePolicyRequest calls the generic CreatePolicy builder with application/json body
+func NewCreatePolicyRequest(server string, params *CreatePolicyParams, body CreatePolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePolicyRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreatePolicyRequestWithBody generates requests for CreatePolicy with any type of body
+func NewCreatePolicyRequestWithBody(server string, params *CreatePolicyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewDeletePolicyRequest generates requests for DeletePolicy
+func NewDeletePolicyRequest(server string, policyId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policy_id", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPolicyRequest generates requests for GetPolicy
+func NewGetPolicyRequest(server string, policyId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policy_id", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePolicyRequest calls the generic UpdatePolicy builder with application/json body
+func NewUpdatePolicyRequest(server string, policyId string, body UpdatePolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePolicyRequestWithBody(server, policyId, "application/json", bodyReader)
+}
+
+// NewUpdatePolicyRequestWithBody generates requests for UpdatePolicy with any type of body
+func NewUpdatePolicyRequestWithBody(server string, policyId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policy_id", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSetPolicyLimitsRequest calls the generic SetPolicyLimits builder with application/json body
+func NewSetPolicyLimitsRequest(server string, policyId string, params *SetPolicyLimitsParams, body SetPolicyLimitsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetPolicyLimitsRequestWithBody(server, policyId, params, "application/json", bodyReader)
+}
+
+// NewSetPolicyLimitsRequestWithBody generates requests for SetPolicyLimits with any type of body
+func NewSetPolicyLimitsRequestWithBody(server string, policyId string, params *SetPolicyLimitsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policy_id", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies/%s/limits", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "workingRevision", params.WorkingRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPublishPolicyRequest generates requests for PublishPolicy
+func NewPublishPolicyRequest(server string, policyId string, params *PublishPolicyParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policy_id", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies/%s/publish", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "workingRevision", params.WorkingRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRevertPolicyRequest calls the generic RevertPolicy builder with application/json body
+func NewRevertPolicyRequest(server string, policyId string, params *RevertPolicyParams, body RevertPolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRevertPolicyRequestWithBody(server, policyId, params, "application/json", bodyReader)
+}
+
+// NewRevertPolicyRequestWithBody generates requests for RevertPolicy with any type of body
+func NewRevertPolicyRequestWithBody(server string, policyId string, params *RevertPolicyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policy_id", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies/%s/revert", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListPolicyRevisionsRequest generates requests for ListPolicyRevisions
+func NewListPolicyRevisionsRequest(server string, policyId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policy_id", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies/%s/revisions", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPolicyRevisionRequest generates requests for GetPolicyRevision
+func NewGetPolicyRevisionRequest(server string, policyId string, revision string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policy_id", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "revision", revision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies/%s/revisions/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetPolicyRulesRequest calls the generic SetPolicyRules builder with application/json body
+func NewSetPolicyRulesRequest(server string, policyId string, params *SetPolicyRulesParams, body SetPolicyRulesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetPolicyRulesRequestWithBody(server, policyId, params, "application/json", bodyReader)
+}
+
+// NewSetPolicyRulesRequestWithBody generates requests for SetPolicyRules with any type of body
+func NewSetPolicyRulesRequestWithBody(server string, policyId string, params *SetPolicyRulesParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "policy_id", policyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/policies/%s/rules", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "workingRevision", params.WorkingRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -4266,18 +6387,18 @@ func NewListRulesRequest(server string, params *ListRulesParams) (*http.Request,
 }
 
 // NewCreateRuleRequest calls the generic CreateRule builder with application/json body
-func NewCreateRuleRequest(server string, body CreateRuleJSONRequestBody) (*http.Request, error) {
+func NewCreateRuleRequest(server string, params *CreateRuleParams, body CreateRuleJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateRuleRequestWithBody(server, "application/json", bodyReader)
+	return NewCreateRuleRequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewCreateRuleRequestWithBody generates requests for CreateRule with any type of body
-func NewCreateRuleRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateRuleRequestWithBody(server string, params *CreateRuleParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -4301,6 +6422,21 @@ func NewCreateRuleRequestWithBody(server string, contentType string, body io.Rea
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -4374,18 +6510,18 @@ func NewGetRuleRequest(server string, ruleId string) (*http.Request, error) {
 }
 
 // NewUpdateRuleRequest calls the generic UpdateRule builder with application/json body
-func NewUpdateRuleRequest(server string, ruleId string, body UpdateRuleJSONRequestBody) (*http.Request, error) {
+func NewUpdateRuleRequest(server string, ruleId string, params *UpdateRuleParams, body UpdateRuleJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewUpdateRuleRequestWithBody(server, ruleId, "application/json", bodyReader)
+	return NewUpdateRuleRequestWithBody(server, ruleId, params, "application/json", bodyReader)
 }
 
 // NewUpdateRuleRequestWithBody generates requests for UpdateRule with any type of body
-func NewUpdateRuleRequestWithBody(server string, ruleId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewUpdateRuleRequestWithBody(server string, ruleId string, params *UpdateRuleParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -4408,6 +6544,45 @@ func NewUpdateRuleRequestWithBody(server string, ruleId string, contentType stri
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Draft != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "draft", *params.Draft, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DraftVersion != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "draftVersion", *params.DraftVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
@@ -4515,6 +6690,112 @@ func NewDraftRuleRequest(server string, ruleId string) (*http.Request, error) {
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPublishRuleVersionRequest generates requests for PublishRuleVersion
+func NewPublishRuleVersionRequest(server string, ruleId string, params *PublishRuleVersionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/rules/%s/publish", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "draftVersion", params.DraftVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListRuleVersionsRequest generates requests for ListRuleVersions
+func NewListRuleVersionsRequest(server string, ruleId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/rules/%s/versions", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -4944,6 +7225,33 @@ type ClientWithResponsesInterface interface {
 	// VerifyAuditEventWithResponse request
 	VerifyAuditEventWithResponse(ctx context.Context, auditEventId string, reqEditors ...RequestEditorFn) (*VerifyAuditEventResp, error)
 
+	// ListBindingsWithResponse request
+	ListBindingsWithResponse(ctx context.Context, params *ListBindingsParams, reqEditors ...RequestEditorFn) (*ListBindingsResp, error)
+
+	// CreateBindingWithBodyWithResponse request with any body
+	CreateBindingWithBodyWithResponse(ctx context.Context, params *CreateBindingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBindingResp, error)
+
+	CreateBindingWithResponse(ctx context.Context, params *CreateBindingParams, body CreateBindingJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBindingResp, error)
+
+	// GetEffectiveBindingsWithResponse request
+	GetEffectiveBindingsWithResponse(ctx context.Context, params *GetEffectiveBindingsParams, reqEditors ...RequestEditorFn) (*GetEffectiveBindingsResp, error)
+
+	// ReorderBindingsWithBodyWithResponse request with any body
+	ReorderBindingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReorderBindingsResp, error)
+
+	ReorderBindingsWithResponse(ctx context.Context, body ReorderBindingsJSONRequestBody, reqEditors ...RequestEditorFn) (*ReorderBindingsResp, error)
+
+	// DeleteBindingWithResponse request
+	DeleteBindingWithResponse(ctx context.Context, bindingId string, reqEditors ...RequestEditorFn) (*DeleteBindingResp, error)
+
+	// GetBindingWithResponse request
+	GetBindingWithResponse(ctx context.Context, bindingId string, reqEditors ...RequestEditorFn) (*GetBindingResp, error)
+
+	// UpdateBindingWithBodyWithResponse request with any body
+	UpdateBindingWithBodyWithResponse(ctx context.Context, bindingId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateBindingResp, error)
+
+	UpdateBindingWithResponse(ctx context.Context, bindingId string, body UpdateBindingJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateBindingResp, error)
+
 	// GetDashboardFraudTypesWithResponse request
 	GetDashboardFraudTypesWithResponse(ctx context.Context, params *GetDashboardFraudTypesParams, reqEditors ...RequestEditorFn) (*GetDashboardFraudTypesResp, error)
 
@@ -4960,9 +7268,9 @@ type ClientWithResponsesInterface interface {
 	ListLimitsWithResponse(ctx context.Context, params *ListLimitsParams, reqEditors ...RequestEditorFn) (*ListLimitsResp, error)
 
 	// CreateLimitWithBodyWithResponse request with any body
-	CreateLimitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLimitResp, error)
+	CreateLimitWithBodyWithResponse(ctx context.Context, params *CreateLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLimitResp, error)
 
-	CreateLimitWithResponse(ctx context.Context, body CreateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLimitResp, error)
+	CreateLimitWithResponse(ctx context.Context, params *CreateLimitParams, body CreateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLimitResp, error)
 
 	// DeleteLimitWithResponse request
 	DeleteLimitWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*DeleteLimitResp, error)
@@ -4971,9 +7279,9 @@ type ClientWithResponsesInterface interface {
 	GetLimitWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*GetLimitResp, error)
 
 	// UpdateLimitWithBodyWithResponse request with any body
-	UpdateLimitWithBodyWithResponse(ctx context.Context, limitId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLimitResp, error)
+	UpdateLimitWithBodyWithResponse(ctx context.Context, limitId string, params *UpdateLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLimitResp, error)
 
-	UpdateLimitWithResponse(ctx context.Context, limitId string, body UpdateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLimitResp, error)
+	UpdateLimitWithResponse(ctx context.Context, limitId string, params *UpdateLimitParams, body UpdateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLimitResp, error)
 
 	// ActivateLimitWithResponse request
 	ActivateLimitWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*ActivateLimitResp, error)
@@ -4984,8 +7292,57 @@ type ClientWithResponsesInterface interface {
 	// DraftLimitWithResponse request
 	DraftLimitWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*DraftLimitResp, error)
 
+	// PublishLimitVersionWithResponse request
+	PublishLimitVersionWithResponse(ctx context.Context, limitId string, params *PublishLimitVersionParams, reqEditors ...RequestEditorFn) (*PublishLimitVersionResp, error)
+
 	// GetLimitUsageWithResponse request
 	GetLimitUsageWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*GetLimitUsageResp, error)
+
+	// ListLimitVersionsWithResponse request
+	ListLimitVersionsWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*ListLimitVersionsResp, error)
+
+	// ListPoliciesWithResponse request
+	ListPoliciesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPoliciesResp, error)
+
+	// CreatePolicyWithBodyWithResponse request with any body
+	CreatePolicyWithBodyWithResponse(ctx context.Context, params *CreatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePolicyResp, error)
+
+	CreatePolicyWithResponse(ctx context.Context, params *CreatePolicyParams, body CreatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePolicyResp, error)
+
+	// DeletePolicyWithResponse request
+	DeletePolicyWithResponse(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*DeletePolicyResp, error)
+
+	// GetPolicyWithResponse request
+	GetPolicyWithResponse(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*GetPolicyResp, error)
+
+	// UpdatePolicyWithBodyWithResponse request with any body
+	UpdatePolicyWithBodyWithResponse(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePolicyResp, error)
+
+	UpdatePolicyWithResponse(ctx context.Context, policyId string, body UpdatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePolicyResp, error)
+
+	// SetPolicyLimitsWithBodyWithResponse request with any body
+	SetPolicyLimitsWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicyLimitsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error)
+
+	SetPolicyLimitsWithResponse(ctx context.Context, policyId string, params *SetPolicyLimitsParams, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error)
+
+	// PublishPolicyWithResponse request
+	PublishPolicyWithResponse(ctx context.Context, policyId string, params *PublishPolicyParams, reqEditors ...RequestEditorFn) (*PublishPolicyResp, error)
+
+	// RevertPolicyWithBodyWithResponse request with any body
+	RevertPolicyWithBodyWithResponse(ctx context.Context, policyId string, params *RevertPolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevertPolicyResp, error)
+
+	RevertPolicyWithResponse(ctx context.Context, policyId string, params *RevertPolicyParams, body RevertPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*RevertPolicyResp, error)
+
+	// ListPolicyRevisionsWithResponse request
+	ListPolicyRevisionsWithResponse(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*ListPolicyRevisionsResp, error)
+
+	// GetPolicyRevisionWithResponse request
+	GetPolicyRevisionWithResponse(ctx context.Context, policyId string, revision string, reqEditors ...RequestEditorFn) (*GetPolicyRevisionResp, error)
+
+	// SetPolicyRulesWithBodyWithResponse request with any body
+	SetPolicyRulesWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicyRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error)
+
+	SetPolicyRulesWithResponse(ctx context.Context, policyId string, params *SetPolicyRulesParams, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error)
 
 	// CreateReservationWithBodyWithResponse request with any body
 	CreateReservationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateReservationResp, error)
@@ -5008,9 +7365,9 @@ type ClientWithResponsesInterface interface {
 	ListRulesWithResponse(ctx context.Context, params *ListRulesParams, reqEditors ...RequestEditorFn) (*ListRulesResp, error)
 
 	// CreateRuleWithBodyWithResponse request with any body
-	CreateRuleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRuleResp, error)
+	CreateRuleWithBodyWithResponse(ctx context.Context, params *CreateRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRuleResp, error)
 
-	CreateRuleWithResponse(ctx context.Context, body CreateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRuleResp, error)
+	CreateRuleWithResponse(ctx context.Context, params *CreateRuleParams, body CreateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRuleResp, error)
 
 	// DeleteRuleWithResponse request
 	DeleteRuleWithResponse(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*DeleteRuleResp, error)
@@ -5019,9 +7376,9 @@ type ClientWithResponsesInterface interface {
 	GetRuleWithResponse(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*GetRuleResp, error)
 
 	// UpdateRuleWithBodyWithResponse request with any body
-	UpdateRuleWithBodyWithResponse(ctx context.Context, ruleId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRuleResp, error)
+	UpdateRuleWithBodyWithResponse(ctx context.Context, ruleId string, params *UpdateRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRuleResp, error)
 
-	UpdateRuleWithResponse(ctx context.Context, ruleId string, body UpdateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRuleResp, error)
+	UpdateRuleWithResponse(ctx context.Context, ruleId string, params *UpdateRuleParams, body UpdateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRuleResp, error)
 
 	// ActivateRuleWithResponse request
 	ActivateRuleWithResponse(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*ActivateRuleResp, error)
@@ -5031,6 +7388,12 @@ type ClientWithResponsesInterface interface {
 
 	// DraftRuleWithResponse request
 	DraftRuleWithResponse(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*DraftRuleResp, error)
+
+	// PublishRuleVersionWithResponse request
+	PublishRuleVersionWithResponse(ctx context.Context, ruleId string, params *PublishRuleVersionParams, reqEditors ...RequestEditorFn) (*PublishRuleVersionResp, error)
+
+	// ListRuleVersionsWithResponse request
+	ListRuleVersionsWithResponse(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*ListRuleVersionsResp, error)
 
 	// ListValidationsWithResponse request
 	ListValidationsWithResponse(ctx context.Context, params *ListValidationsParams, reqEditors ...RequestEditorFn) (*ListValidationsResp, error)
@@ -5151,6 +7514,250 @@ func (r VerifyAuditEventResp) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r VerifyAuditEventResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListBindingsResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *BindingListResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListBindingsResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListBindingsResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListBindingsResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateBindingResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *BindingResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateBindingResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateBindingResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateBindingResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEffectiveBindingsResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *EffectiveBindingsResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEffectiveBindingsResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEffectiveBindingsResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEffectiveBindingsResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReorderBindingsResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *BindingListResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ReorderBindingsResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReorderBindingsResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReorderBindingsResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteBindingResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteBindingResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteBindingResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteBindingResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetBindingResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *BindingResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBindingResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBindingResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBindingResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateBindingResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *BindingResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateBindingResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateBindingResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateBindingResp) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5576,6 +8183,41 @@ func (r DraftLimitResp) ContentType() string {
 	return ""
 }
 
+type PublishLimitVersionResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PublishedVersionResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r PublishLimitVersionResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PublishLimitVersionResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PublishLimitVersionResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetLimitUsageResp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -5605,6 +8247,424 @@ func (r GetLimitUsageResp) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetLimitUsageResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListLimitVersionsResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *LimitVersionsResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLimitVersionsResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLimitVersionsResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListLimitVersionsResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPoliciesResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PolicyListResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPoliciesResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPoliciesResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPoliciesResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreatePolicyResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *PolicyResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePolicyResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePolicyResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePolicyResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeletePolicyResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePolicyResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePolicyResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeletePolicyResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPolicyResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PolicyDetailResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPolicyResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPolicyResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPolicyResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdatePolicyResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PolicyResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePolicyResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePolicyResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdatePolicyResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetPolicyLimitsResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *WorkingSetResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r SetPolicyLimitsResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetPolicyLimitsResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetPolicyLimitsResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PublishPolicyResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *PolicyRevisionResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r PublishPolicyResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PublishPolicyResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PublishPolicyResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevertPolicyResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *PolicyRevisionResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r RevertPolicyResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevertPolicyResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevertPolicyResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPolicyRevisionsResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PolicyRevisionListResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPolicyRevisionsResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPolicyRevisionsResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPolicyRevisionsResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPolicyRevisionResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PolicyRevisionResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPolicyRevisionResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPolicyRevisionResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPolicyRevisionResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetPolicyRulesResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *WorkingSetResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r SetPolicyRulesResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetPolicyRulesResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetPolicyRulesResp) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -6055,6 +9115,76 @@ func (r DraftRuleResp) ContentType() string {
 	return ""
 }
 
+type PublishRuleVersionResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PublishedVersionResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r PublishRuleVersionResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PublishRuleVersionResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PublishRuleVersionResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRuleVersionsResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *RuleVersionsResponse
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRuleVersionsResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRuleVersionsResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRuleVersionsResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListValidationsResp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -6100,6 +9230,7 @@ type ValidateTransactionResp struct {
 	ApplicationproblemJSON422 *Error
 	ApplicationproblemJSON500 *Error
 	ApplicationproblemJSON503 *Error
+	ApplicationproblemJSON504 *Error
 }
 
 // Status returns HTTPResponse.Status
@@ -6136,6 +9267,7 @@ type ValidateTransactionRulesOnlyResp struct {
 	ApplicationproblemJSON422 *Error
 	ApplicationproblemJSON500 *Error
 	ApplicationproblemJSON503 *Error
+	ApplicationproblemJSON504 *Error
 }
 
 // Status returns HTTPResponse.Status
@@ -6259,6 +9391,93 @@ func (c *ClientWithResponses) VerifyAuditEventWithResponse(ctx context.Context, 
 	return ParseVerifyAuditEventResp(rsp)
 }
 
+// ListBindingsWithResponse request returning *ListBindingsResp
+func (c *ClientWithResponses) ListBindingsWithResponse(ctx context.Context, params *ListBindingsParams, reqEditors ...RequestEditorFn) (*ListBindingsResp, error) {
+	rsp, err := c.ListBindings(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListBindingsResp(rsp)
+}
+
+// CreateBindingWithBodyWithResponse request with arbitrary body returning *CreateBindingResp
+func (c *ClientWithResponses) CreateBindingWithBodyWithResponse(ctx context.Context, params *CreateBindingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBindingResp, error) {
+	rsp, err := c.CreateBindingWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBindingResp(rsp)
+}
+
+func (c *ClientWithResponses) CreateBindingWithResponse(ctx context.Context, params *CreateBindingParams, body CreateBindingJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBindingResp, error) {
+	rsp, err := c.CreateBinding(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateBindingResp(rsp)
+}
+
+// GetEffectiveBindingsWithResponse request returning *GetEffectiveBindingsResp
+func (c *ClientWithResponses) GetEffectiveBindingsWithResponse(ctx context.Context, params *GetEffectiveBindingsParams, reqEditors ...RequestEditorFn) (*GetEffectiveBindingsResp, error) {
+	rsp, err := c.GetEffectiveBindings(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEffectiveBindingsResp(rsp)
+}
+
+// ReorderBindingsWithBodyWithResponse request with arbitrary body returning *ReorderBindingsResp
+func (c *ClientWithResponses) ReorderBindingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReorderBindingsResp, error) {
+	rsp, err := c.ReorderBindingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReorderBindingsResp(rsp)
+}
+
+func (c *ClientWithResponses) ReorderBindingsWithResponse(ctx context.Context, body ReorderBindingsJSONRequestBody, reqEditors ...RequestEditorFn) (*ReorderBindingsResp, error) {
+	rsp, err := c.ReorderBindings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReorderBindingsResp(rsp)
+}
+
+// DeleteBindingWithResponse request returning *DeleteBindingResp
+func (c *ClientWithResponses) DeleteBindingWithResponse(ctx context.Context, bindingId string, reqEditors ...RequestEditorFn) (*DeleteBindingResp, error) {
+	rsp, err := c.DeleteBinding(ctx, bindingId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteBindingResp(rsp)
+}
+
+// GetBindingWithResponse request returning *GetBindingResp
+func (c *ClientWithResponses) GetBindingWithResponse(ctx context.Context, bindingId string, reqEditors ...RequestEditorFn) (*GetBindingResp, error) {
+	rsp, err := c.GetBinding(ctx, bindingId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBindingResp(rsp)
+}
+
+// UpdateBindingWithBodyWithResponse request with arbitrary body returning *UpdateBindingResp
+func (c *ClientWithResponses) UpdateBindingWithBodyWithResponse(ctx context.Context, bindingId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateBindingResp, error) {
+	rsp, err := c.UpdateBindingWithBody(ctx, bindingId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateBindingResp(rsp)
+}
+
+func (c *ClientWithResponses) UpdateBindingWithResponse(ctx context.Context, bindingId string, body UpdateBindingJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateBindingResp, error) {
+	rsp, err := c.UpdateBinding(ctx, bindingId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateBindingResp(rsp)
+}
+
 // GetDashboardFraudTypesWithResponse request returning *GetDashboardFraudTypesResp
 func (c *ClientWithResponses) GetDashboardFraudTypesWithResponse(ctx context.Context, params *GetDashboardFraudTypesParams, reqEditors ...RequestEditorFn) (*GetDashboardFraudTypesResp, error) {
 	rsp, err := c.GetDashboardFraudTypes(ctx, params, reqEditors...)
@@ -6305,16 +9524,16 @@ func (c *ClientWithResponses) ListLimitsWithResponse(ctx context.Context, params
 }
 
 // CreateLimitWithBodyWithResponse request with arbitrary body returning *CreateLimitResp
-func (c *ClientWithResponses) CreateLimitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLimitResp, error) {
-	rsp, err := c.CreateLimitWithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateLimitWithBodyWithResponse(ctx context.Context, params *CreateLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLimitResp, error) {
+	rsp, err := c.CreateLimitWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateLimitResp(rsp)
 }
 
-func (c *ClientWithResponses) CreateLimitWithResponse(ctx context.Context, body CreateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLimitResp, error) {
-	rsp, err := c.CreateLimit(ctx, body, reqEditors...)
+func (c *ClientWithResponses) CreateLimitWithResponse(ctx context.Context, params *CreateLimitParams, body CreateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLimitResp, error) {
+	rsp, err := c.CreateLimit(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -6340,16 +9559,16 @@ func (c *ClientWithResponses) GetLimitWithResponse(ctx context.Context, limitId 
 }
 
 // UpdateLimitWithBodyWithResponse request with arbitrary body returning *UpdateLimitResp
-func (c *ClientWithResponses) UpdateLimitWithBodyWithResponse(ctx context.Context, limitId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLimitResp, error) {
-	rsp, err := c.UpdateLimitWithBody(ctx, limitId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) UpdateLimitWithBodyWithResponse(ctx context.Context, limitId string, params *UpdateLimitParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLimitResp, error) {
+	rsp, err := c.UpdateLimitWithBody(ctx, limitId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseUpdateLimitResp(rsp)
 }
 
-func (c *ClientWithResponses) UpdateLimitWithResponse(ctx context.Context, limitId string, body UpdateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLimitResp, error) {
-	rsp, err := c.UpdateLimit(ctx, limitId, body, reqEditors...)
+func (c *ClientWithResponses) UpdateLimitWithResponse(ctx context.Context, limitId string, params *UpdateLimitParams, body UpdateLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLimitResp, error) {
+	rsp, err := c.UpdateLimit(ctx, limitId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -6383,6 +9602,15 @@ func (c *ClientWithResponses) DraftLimitWithResponse(ctx context.Context, limitI
 	return ParseDraftLimitResp(rsp)
 }
 
+// PublishLimitVersionWithResponse request returning *PublishLimitVersionResp
+func (c *ClientWithResponses) PublishLimitVersionWithResponse(ctx context.Context, limitId string, params *PublishLimitVersionParams, reqEditors ...RequestEditorFn) (*PublishLimitVersionResp, error) {
+	rsp, err := c.PublishLimitVersion(ctx, limitId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePublishLimitVersionResp(rsp)
+}
+
 // GetLimitUsageWithResponse request returning *GetLimitUsageResp
 func (c *ClientWithResponses) GetLimitUsageWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*GetLimitUsageResp, error) {
 	rsp, err := c.GetLimitUsage(ctx, limitId, reqEditors...)
@@ -6390,6 +9618,154 @@ func (c *ClientWithResponses) GetLimitUsageWithResponse(ctx context.Context, lim
 		return nil, err
 	}
 	return ParseGetLimitUsageResp(rsp)
+}
+
+// ListLimitVersionsWithResponse request returning *ListLimitVersionsResp
+func (c *ClientWithResponses) ListLimitVersionsWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*ListLimitVersionsResp, error) {
+	rsp, err := c.ListLimitVersions(ctx, limitId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLimitVersionsResp(rsp)
+}
+
+// ListPoliciesWithResponse request returning *ListPoliciesResp
+func (c *ClientWithResponses) ListPoliciesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPoliciesResp, error) {
+	rsp, err := c.ListPolicies(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPoliciesResp(rsp)
+}
+
+// CreatePolicyWithBodyWithResponse request with arbitrary body returning *CreatePolicyResp
+func (c *ClientWithResponses) CreatePolicyWithBodyWithResponse(ctx context.Context, params *CreatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePolicyResp, error) {
+	rsp, err := c.CreatePolicyWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePolicyResp(rsp)
+}
+
+func (c *ClientWithResponses) CreatePolicyWithResponse(ctx context.Context, params *CreatePolicyParams, body CreatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePolicyResp, error) {
+	rsp, err := c.CreatePolicy(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePolicyResp(rsp)
+}
+
+// DeletePolicyWithResponse request returning *DeletePolicyResp
+func (c *ClientWithResponses) DeletePolicyWithResponse(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*DeletePolicyResp, error) {
+	rsp, err := c.DeletePolicy(ctx, policyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePolicyResp(rsp)
+}
+
+// GetPolicyWithResponse request returning *GetPolicyResp
+func (c *ClientWithResponses) GetPolicyWithResponse(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*GetPolicyResp, error) {
+	rsp, err := c.GetPolicy(ctx, policyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPolicyResp(rsp)
+}
+
+// UpdatePolicyWithBodyWithResponse request with arbitrary body returning *UpdatePolicyResp
+func (c *ClientWithResponses) UpdatePolicyWithBodyWithResponse(ctx context.Context, policyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePolicyResp, error) {
+	rsp, err := c.UpdatePolicyWithBody(ctx, policyId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePolicyResp(rsp)
+}
+
+func (c *ClientWithResponses) UpdatePolicyWithResponse(ctx context.Context, policyId string, body UpdatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePolicyResp, error) {
+	rsp, err := c.UpdatePolicy(ctx, policyId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePolicyResp(rsp)
+}
+
+// SetPolicyLimitsWithBodyWithResponse request with arbitrary body returning *SetPolicyLimitsResp
+func (c *ClientWithResponses) SetPolicyLimitsWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicyLimitsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error) {
+	rsp, err := c.SetPolicyLimitsWithBody(ctx, policyId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPolicyLimitsResp(rsp)
+}
+
+func (c *ClientWithResponses) SetPolicyLimitsWithResponse(ctx context.Context, policyId string, params *SetPolicyLimitsParams, body SetPolicyLimitsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyLimitsResp, error) {
+	rsp, err := c.SetPolicyLimits(ctx, policyId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPolicyLimitsResp(rsp)
+}
+
+// PublishPolicyWithResponse request returning *PublishPolicyResp
+func (c *ClientWithResponses) PublishPolicyWithResponse(ctx context.Context, policyId string, params *PublishPolicyParams, reqEditors ...RequestEditorFn) (*PublishPolicyResp, error) {
+	rsp, err := c.PublishPolicy(ctx, policyId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePublishPolicyResp(rsp)
+}
+
+// RevertPolicyWithBodyWithResponse request with arbitrary body returning *RevertPolicyResp
+func (c *ClientWithResponses) RevertPolicyWithBodyWithResponse(ctx context.Context, policyId string, params *RevertPolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevertPolicyResp, error) {
+	rsp, err := c.RevertPolicyWithBody(ctx, policyId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevertPolicyResp(rsp)
+}
+
+func (c *ClientWithResponses) RevertPolicyWithResponse(ctx context.Context, policyId string, params *RevertPolicyParams, body RevertPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*RevertPolicyResp, error) {
+	rsp, err := c.RevertPolicy(ctx, policyId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevertPolicyResp(rsp)
+}
+
+// ListPolicyRevisionsWithResponse request returning *ListPolicyRevisionsResp
+func (c *ClientWithResponses) ListPolicyRevisionsWithResponse(ctx context.Context, policyId string, reqEditors ...RequestEditorFn) (*ListPolicyRevisionsResp, error) {
+	rsp, err := c.ListPolicyRevisions(ctx, policyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPolicyRevisionsResp(rsp)
+}
+
+// GetPolicyRevisionWithResponse request returning *GetPolicyRevisionResp
+func (c *ClientWithResponses) GetPolicyRevisionWithResponse(ctx context.Context, policyId string, revision string, reqEditors ...RequestEditorFn) (*GetPolicyRevisionResp, error) {
+	rsp, err := c.GetPolicyRevision(ctx, policyId, revision, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPolicyRevisionResp(rsp)
+}
+
+// SetPolicyRulesWithBodyWithResponse request with arbitrary body returning *SetPolicyRulesResp
+func (c *ClientWithResponses) SetPolicyRulesWithBodyWithResponse(ctx context.Context, policyId string, params *SetPolicyRulesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error) {
+	rsp, err := c.SetPolicyRulesWithBody(ctx, policyId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPolicyRulesResp(rsp)
+}
+
+func (c *ClientWithResponses) SetPolicyRulesWithResponse(ctx context.Context, policyId string, params *SetPolicyRulesParams, body SetPolicyRulesJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPolicyRulesResp, error) {
+	rsp, err := c.SetPolicyRules(ctx, policyId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPolicyRulesResp(rsp)
 }
 
 // CreateReservationWithBodyWithResponse request with arbitrary body returning *CreateReservationResp
@@ -6455,16 +9831,16 @@ func (c *ClientWithResponses) ListRulesWithResponse(ctx context.Context, params 
 }
 
 // CreateRuleWithBodyWithResponse request with arbitrary body returning *CreateRuleResp
-func (c *ClientWithResponses) CreateRuleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRuleResp, error) {
-	rsp, err := c.CreateRuleWithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateRuleWithBodyWithResponse(ctx context.Context, params *CreateRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRuleResp, error) {
+	rsp, err := c.CreateRuleWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseCreateRuleResp(rsp)
 }
 
-func (c *ClientWithResponses) CreateRuleWithResponse(ctx context.Context, body CreateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRuleResp, error) {
-	rsp, err := c.CreateRule(ctx, body, reqEditors...)
+func (c *ClientWithResponses) CreateRuleWithResponse(ctx context.Context, params *CreateRuleParams, body CreateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRuleResp, error) {
+	rsp, err := c.CreateRule(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -6490,16 +9866,16 @@ func (c *ClientWithResponses) GetRuleWithResponse(ctx context.Context, ruleId st
 }
 
 // UpdateRuleWithBodyWithResponse request with arbitrary body returning *UpdateRuleResp
-func (c *ClientWithResponses) UpdateRuleWithBodyWithResponse(ctx context.Context, ruleId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRuleResp, error) {
-	rsp, err := c.UpdateRuleWithBody(ctx, ruleId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) UpdateRuleWithBodyWithResponse(ctx context.Context, ruleId string, params *UpdateRuleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRuleResp, error) {
+	rsp, err := c.UpdateRuleWithBody(ctx, ruleId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseUpdateRuleResp(rsp)
 }
 
-func (c *ClientWithResponses) UpdateRuleWithResponse(ctx context.Context, ruleId string, body UpdateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRuleResp, error) {
-	rsp, err := c.UpdateRule(ctx, ruleId, body, reqEditors...)
+func (c *ClientWithResponses) UpdateRuleWithResponse(ctx context.Context, ruleId string, params *UpdateRuleParams, body UpdateRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRuleResp, error) {
+	rsp, err := c.UpdateRule(ctx, ruleId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -6531,6 +9907,24 @@ func (c *ClientWithResponses) DraftRuleWithResponse(ctx context.Context, ruleId 
 		return nil, err
 	}
 	return ParseDraftRuleResp(rsp)
+}
+
+// PublishRuleVersionWithResponse request returning *PublishRuleVersionResp
+func (c *ClientWithResponses) PublishRuleVersionWithResponse(ctx context.Context, ruleId string, params *PublishRuleVersionParams, reqEditors ...RequestEditorFn) (*PublishRuleVersionResp, error) {
+	rsp, err := c.PublishRuleVersion(ctx, ruleId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePublishRuleVersionResp(rsp)
+}
+
+// ListRuleVersionsWithResponse request returning *ListRuleVersionsResp
+func (c *ClientWithResponses) ListRuleVersionsWithResponse(ctx context.Context, ruleId string, reqEditors ...RequestEditorFn) (*ListRuleVersionsResp, error) {
+	rsp, err := c.ListRuleVersions(ctx, ruleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRuleVersionsResp(rsp)
 }
 
 // ListValidationsWithResponse request returning *ListValidationsResp
@@ -6746,6 +10140,426 @@ func ParseVerifyAuditEventResp(rsp *http.Response) (*VerifyAuditEventResp, error
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest HashChainVerificationResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListBindingsResp parses an HTTP response from a ListBindingsWithResponse call
+func ParseListBindingsResp(rsp *http.Response) (*ListBindingsResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListBindingsResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BindingListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateBindingResp parses an HTTP response from a CreateBindingWithResponse call
+func ParseCreateBindingResp(rsp *http.Response) (*CreateBindingResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateBindingResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest BindingResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEffectiveBindingsResp parses an HTTP response from a GetEffectiveBindingsWithResponse call
+func ParseGetEffectiveBindingsResp(rsp *http.Response) (*GetEffectiveBindingsResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEffectiveBindingsResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EffectiveBindingsResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReorderBindingsResp parses an HTTP response from a ReorderBindingsWithResponse call
+func ParseReorderBindingsResp(rsp *http.Response) (*ReorderBindingsResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReorderBindingsResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BindingListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteBindingResp parses an HTTP response from a DeleteBindingWithResponse call
+func ParseDeleteBindingResp(rsp *http.Response) (*DeleteBindingResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteBindingResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetBindingResp parses an HTTP response from a GetBindingWithResponse call
+func ParseGetBindingResp(rsp *http.Response) (*GetBindingResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBindingResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BindingResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateBindingResp parses an HTTP response from a UpdateBindingWithResponse call
+func ParseUpdateBindingResp(rsp *http.Response) (*UpdateBindingResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateBindingResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BindingResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -7502,6 +11316,67 @@ func ParseDraftLimitResp(rsp *http.Response) (*DraftLimitResp, error) {
 	return response, nil
 }
 
+// ParsePublishLimitVersionResp parses an HTTP response from a PublishLimitVersionWithResponse call
+func ParsePublishLimitVersionResp(rsp *http.Response) (*PublishLimitVersionResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PublishLimitVersionResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PublishedVersionResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetLimitUsageResp parses an HTTP response from a GetLimitUsageWithResponse call
 func ParseGetLimitUsageResp(rsp *http.Response) (*GetLimitUsageResp, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -7532,6 +11407,724 @@ func ParseGetLimitUsageResp(rsp *http.Response) (*GetLimitUsageResp, error) {
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest UsageSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListLimitVersionsResp parses an HTTP response from a ListLimitVersionsWithResponse call
+func ParseListLimitVersionsResp(rsp *http.Response) (*ListLimitVersionsResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLimitVersionsResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LimitVersionsResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPoliciesResp parses an HTTP response from a ListPoliciesWithResponse call
+func ParseListPoliciesResp(rsp *http.Response) (*ListPoliciesResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPoliciesResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PolicyListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePolicyResp parses an HTTP response from a CreatePolicyWithResponse call
+func ParseCreatePolicyResp(rsp *http.Response) (*CreatePolicyResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePolicyResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PolicyResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePolicyResp parses an HTTP response from a DeletePolicyWithResponse call
+func ParseDeletePolicyResp(rsp *http.Response) (*DeletePolicyResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePolicyResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPolicyResp parses an HTTP response from a GetPolicyWithResponse call
+func ParseGetPolicyResp(rsp *http.Response) (*GetPolicyResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPolicyResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PolicyDetailResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePolicyResp parses an HTTP response from a UpdatePolicyWithResponse call
+func ParseUpdatePolicyResp(rsp *http.Response) (*UpdatePolicyResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePolicyResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PolicyResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetPolicyLimitsResp parses an HTTP response from a SetPolicyLimitsWithResponse call
+func ParseSetPolicyLimitsResp(rsp *http.Response) (*SetPolicyLimitsResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetPolicyLimitsResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkingSetResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePublishPolicyResp parses an HTTP response from a PublishPolicyWithResponse call
+func ParsePublishPolicyResp(rsp *http.Response) (*PublishPolicyResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PublishPolicyResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PolicyRevisionResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevertPolicyResp parses an HTTP response from a RevertPolicyWithResponse call
+func ParseRevertPolicyResp(rsp *http.Response) (*RevertPolicyResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevertPolicyResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PolicyRevisionResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPolicyRevisionsResp parses an HTTP response from a ListPolicyRevisionsWithResponse call
+func ParseListPolicyRevisionsResp(rsp *http.Response) (*ListPolicyRevisionsResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPolicyRevisionsResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PolicyRevisionListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPolicyRevisionResp parses an HTTP response from a GetPolicyRevisionWithResponse call
+func ParseGetPolicyRevisionResp(rsp *http.Response) (*GetPolicyRevisionResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPolicyRevisionResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PolicyRevisionResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetPolicyRulesResp parses an HTTP response from a SetPolicyRulesWithResponse call
+func ParseSetPolicyRulesResp(rsp *http.Response) (*SetPolicyRulesResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetPolicyRulesResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkingSetResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -8279,6 +12872,128 @@ func ParseDraftRuleResp(rsp *http.Response) (*DraftRuleResp, error) {
 	return response, nil
 }
 
+// ParsePublishRuleVersionResp parses an HTTP response from a PublishRuleVersionWithResponse call
+func ParsePublishRuleVersionResp(rsp *http.Response) (*PublishRuleVersionResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PublishRuleVersionResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PublishedVersionResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRuleVersionsResp parses an HTTP response from a ListRuleVersionsWithResponse call
+func ParseListRuleVersionsResp(rsp *http.Response) (*ListRuleVersionsResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRuleVersionsResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RuleVersionsResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListValidationsResp parses an HTTP response from a ListValidationsWithResponse call
 func ParseListValidationsResp(rsp *http.Response) (*ListValidationsResp, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -8403,6 +13118,13 @@ func ParseValidateTransactionResp(rsp *http.Response) (*ValidateTransactionResp,
 		}
 		response.ApplicationproblemJSON503 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 504:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON504 = &dest
+
 	}
 
 	return response, nil
@@ -8470,6 +13192,13 @@ func ParseValidateTransactionRulesOnlyResp(rsp *http.Response) (*ValidateTransac
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 504:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON504 = &dest
 
 	}
 

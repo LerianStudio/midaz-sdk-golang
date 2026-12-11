@@ -107,7 +107,7 @@ func (f *ledgersFacade) Create(ctx context.Context, orgID string, input *models.
 	}
 
 	return writeJSON[models.Ledger](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.CreateLedgerWithBody(ctx, orgID, jsonContentType, body,
+		return readRawResponse(f.ledger.CreateLedgerWithBody(ctx, orgID, nil, jsonContentType, body,
 			idempotencyEditors(ctx, f.enableIdempotency)...))
 	})
 }

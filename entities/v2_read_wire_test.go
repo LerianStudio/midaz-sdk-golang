@@ -252,9 +252,8 @@ func TestV2LedgerSettingsDecodeBalances(t *testing.T) {
 // TestV2LedgerSettingsDecodeRealMidazResponse decodes a settings body captured
 // verbatim from a Midaz server that reports crossLedger and balances.
 //
-// The body also carries a field the SDK does not model (tracer.flow); the
-// decode must ignore it rather than fail, and still hand back crossLedger and
-// balances with the values the server sent.
+// The decode must hand back tracer.flow, crossLedger and balances with the
+// values the server sent.
 func TestV2LedgerSettingsDecodeRealMidazResponse(t *testing.T) {
 	const body = `{"accounting":{"validateAccountType":false,"validateRoutes":false,"requireHolder":false},"tracer":{"mode":"off","failPosture":"closed","timeoutMs":250,"flow":"reserve"},"overrides":{"allowFeeSkip":false,"allowTracerSkip":false,"allowHolderSkip":false},"crossLedger":{"enabled":true},"balances":{"deletedRetentionDays":0}}`
 
@@ -272,8 +271,8 @@ func TestV2LedgerSettingsDecodeRealMidazResponse(t *testing.T) {
 		t.Fatalf("balances = %+v, want a block with deletedRetentionDays=0", settings.Balances)
 	}
 
-	if settings.Tracer.Mode != "off" || settings.Tracer.FailPosture != "closed" || settings.Tracer.TimeoutMs != 250 {
-		t.Fatalf("tracer = %+v, want off/closed/250", settings.Tracer)
+	if settings.Tracer.Mode != "off" || settings.Tracer.FailPosture != "closed" || settings.Tracer.TimeoutMs != 250 || settings.Tracer.Flow != "reserve" {
+		t.Fatalf("tracer = %+v, want off/closed/250/reserve", settings.Tracer)
 	}
 }
 
@@ -331,8 +330,11 @@ func TestV2BalanceHistoryKeepsMoneyExact(t *testing.T) {
 		onHold    = "0.00000002"
 	)
 
+	// The non-zero overdraftUsed and position values pin the decode; today's
+	// Midaz point-in-time reads serve overdraftUsed "0" and a zero limit.
 	entry := `{"id":"bh-1","accountId":"` + v2Account + `","assetCode":"USD","available":"` +
-		available + `","onHold":"` + onHold + `","version":7}`
+		available + `","onHold":"` + onHold + `","version":7,` +
+		`"overdraftUsed":"12","position":{"available":"1488.00000001","onHold":"0.00000002","overdraftLimitAvailable":"88"}}`
 
 	t.Run("single balance history", func(t *testing.T) {
 		history, err := newBalancesV2Facade(newTestLedgerClient(t, emptyBodyServer(t, http.StatusOK, entry)), true).
@@ -374,13 +376,16 @@ func assertHistoryExact(t *testing.T, entry models.BalanceHistory, available, on
 	if entry.Version != 7 {
 		t.Fatalf("version = %d, want 7 — the optimistic-lock version a writer needs", entry.Version)
 	}
+
+	assertBalanceReadFields(t, entry.OverdraftUsed, entry.Position, "12", "1488.00000001", "0.00000002", "88")
 }
 
 // TestV2BalanceLookupListsDecodeTheirItems covers the two balance lists reached
 // by alias and external code. They answer with a paginated envelope like the
 // other lists but take no opts, so nothing else in this package exercises them.
 func TestV2BalanceLookupListsDecodeTheirItems(t *testing.T) {
-	const body = `{"items":[{"id":"bal-x","assetCode":"USD","available":"42.5","key":"default"}],"limit":10}`
+	const body = `{"items":[{"id":"bal-x","assetCode":"USD","available":"42.5","key":"default",` +
+		`"overdraftUsed":"37.50","position":{"available":"5","onHold":"1.5","overdraftLimitAvailable":"62.50"}}],"limit":10}`
 
 	lists := []struct {
 		name string
@@ -424,6 +429,8 @@ func TestV2BalanceLookupListsDecodeTheirItems(t *testing.T) {
 			if page.Items[0].ID != "bal-x" {
 				t.Fatalf("id = %q, want bal-x", page.Items[0].ID)
 			}
+
+			assertBalanceReadFields(t, page.Items[0].OverdraftUsed, page.Items[0].Position, "37.50", "5", "1.5", "62.50")
 		})
 	}
 }

@@ -1,6 +1,6 @@
 package errors
 
-// Ledger API error codes introduced in Midaz v4.2 to v4.6 (the *Error.APICode
+// Ledger API error codes introduced in Midaz v4.2 to v4.7 (the *Error.APICode
 // field). Values mirror github.com/LerianStudio/midaz/v4/pkg/constant (server
 // source of truth, pinned in contract/drift_test.go). Prefer the predicates
 // below over hardcoding these strings at call sites.
@@ -20,8 +20,7 @@ package errors
 // same-key resend returns the recorded result only while the ledger holds the
 // key: X-TTL seconds, 300 by default and at most 604800 (a larger X-TTL is
 // capped without an error); past that window it is a new write. While the
-// original is still in flight the resend answers 0084 (IsIdempotencyError),
-// which is not a second post.
+// original is still in flight the resend answers 0084 (IsIdempotencyError), which is not a second post.
 const (
 	// APICodeBalanceStateUnavailable (0542, HTTP 503): the current state of the
 	// balance is temporarily unavailable (balance cache or operation trail could
@@ -41,8 +40,8 @@ const (
 	// APPLIED. A resend with the same idempotency key and body returns the
 	// recorded result while the ledger holds the key (X-TTL seconds, 300 by
 	// default, at most 604800); past that window the ledger decides it as a new
-	// transaction. While the original is still in flight the resend answers 0084
-	// (IsIdempotencyError), not a second post: wait and check the state.
+	// transaction. While the original is still in flight the resend answers
+	// 0084 (IsIdempotencyError), not a second post: wait and check the state.
 	// Past the window, or without a key, check the transaction state before the
 	// application sends it again; on a create the ledger dedupes by body the SDK
 	// may already have resent it.
@@ -69,6 +68,13 @@ const (
 	// the account plan matches the transaction. Review the routes and schemes of
 	// the account plan fees.
 	APICodeAccountPlanFeeMatchAmbiguous = "0548"
+
+	// APICodeAccountPlanVersionConflict (0559, HTTP 409; Midaz 4.7.0 and
+	// later): an account plan update carried a stale expectedVersion, or
+	// another version of the plan was created concurrently. Nothing was
+	// written. Re-read the plan before retrying: a manual retry after a timeout
+	// can get 0559 even though the first attempt applied.
+	APICodeAccountPlanVersionConflict = "0559"
 
 	// APICodeOverdraftLimitBelowUsage (0173, HTTP 422): the new overdraft limit
 	// is below the amount currently used. Raise the limit above the current
@@ -99,11 +105,11 @@ func IsDependencyUnavailable(err error) bool {
 // code (HTTP 503, transaction outcome uncertain). The transaction may have been
 // applied: a resend with the same idempotency key and body returns the recorded
 // result while the ledger holds the key (X-TTL seconds, 300 by default, at most
-// 604800); while the original is still in flight it answers 0084
-// (IsIdempotencyError), which is not a second post. Past that window, or
-// without a key, check the transaction state before the application sends it
-// again; on a create the ledger dedupes by body the SDK may already have resent
-// it.
+// 604800); while
+// the original is still in flight it answers 0084 (IsIdempotencyError), which
+// is not a second post. Past that window, or without a key, check the
+// transaction state before the application sends it again; on a create the
+// ledger dedupes by body the SDK may already have resent it.
 func IsTransactionOutcomeUncertain(err error) bool {
 	return apiCodeOf(err) == APICodeTransactionOutcomeUncertain
 }
@@ -138,6 +144,16 @@ func IsFeeDebtRecordPending(err error) bool {
 // retryable: review the routes and schemes of the account plan fees.
 func IsAccountPlanFeeMatchAmbiguous(err error) bool {
 	return apiCodeOf(err) == APICodeAccountPlanFeeMatchAmbiguous
+}
+
+// IsAccountPlanVersionConflict reports whether err carries the server's 0559
+// code (HTTP 409, Midaz 4.7.0 and later: a stale expectedVersion, or another
+// version of the plan created concurrently; nothing was written). The category
+// stays the one of the 409 (CategoryConflict). Not retried by the SDK: re-read
+// the plan, which may already carry this caller's own earlier write, before
+// retrying.
+func IsAccountPlanVersionConflict(err error) bool {
+	return apiCodeOf(err) == APICodeAccountPlanVersionConflict
 }
 
 // IsOverdraftLimitBelowUsage reports whether err carries the server's 0173 code

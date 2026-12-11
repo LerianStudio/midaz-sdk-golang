@@ -162,6 +162,7 @@ const APICodeBalanceStateUnavailable = "0542" ...
 const APICodeParentTransactionIDNotFound = "0021" ...
 const APICodePartnerOtherTenant = "AUT-1016" ...
 const APICodeAccountStatusTransactionRestriction = "0024" ...
+const APICodeValidationSortArchivedDays = "0588" ...
 var ErrValidation = &Error{ ... } ...
 var ErrFeatureNotAvailable = errors.New("feature not available")
 func APICodeSuffix(code string) string
@@ -186,6 +187,7 @@ func IsAccountBlocked(err error) bool
 func IsAccountClosed(err error) bool
 func IsAccountEligibilityError(err error) bool
 func IsAccountPlanFeeMatchAmbiguous(err error) bool
+func IsAccountPlanVersionConflict(err error) bool
 func IsAccountTransactionRestricted(err error) bool
 func IsAccountingRouteRefusal(err error) bool
 func IsAssetMismatchError(err error) bool
@@ -193,12 +195,18 @@ func IsAuthError(err error) bool
 func IsAuthenticationError(err error) bool
 func IsAuthorizationError(err error) bool
 func IsBalanceStateUnavailable(err error) bool
+func IsBindingNotFound(err error) bool
+func IsBindingPositionTaken(err error) bool
+func IsBindingsAmbiguous(err error) bool
 func IsBootstrapError(err error) bool
 func IsCancellationError(err error) bool
 func IsCannotRevertError(err error) bool
 func IsConfigurationError(err error) bool
 func IsConflictError(err error) bool
 func IsDependencyUnavailable(err error) bool
+func IsDraftVersionMismatch(err error) bool
+func IsDraftVersionPending(err error) bool
+func IsExpressionLiteral(err error) bool
 func IsFeatureNotAvailable(err error) bool
 func IsFeeDebtRecordPending(err error) bool
 func IsFeeError(err error) bool
@@ -207,15 +215,25 @@ func IsHolderRequired(err error) bool
 func IsIdempotencyError(err error) bool
 func IsInsufficientBalanceError(err error) bool
 func IsInternalError(err error) bool
+func IsInvalidPolicy(err error) bool
+func IsInvalidPolicyOrder(err error) bool
+func IsLimitReferencedByPolicy(err error) bool
 func IsNetworkError(err error) bool
 func IsNilInterfaceValue(value any) bool
 func IsNotFoundError(err error) bool
 func IsOverdraftLimitBelowUsage(err error) bool
 func IsPartnerRefusal(err error) bool
 func IsPendingTransactionLocked(err error) bool
+func IsPolicyHasBindings(err error) bool
+func IsPolicyLimitVersionConflict(err error) bool
+func IsPolicyNameAlreadyExists(err error) bool
+func IsPolicyNotFound(err error) bool
+func IsPolicyRevisionNotFound(err error) bool
+func IsPolicyWriteConflict(err error) bool
 func IsRateLimitError(err error) bool
 func IsResponseDecodeError(err error) bool
 func IsRevertAlreadyExistsError(err error) bool
+func IsRuleReferencedByPolicy(err error) bool
 func IsSensitiveFieldName(name string) bool
 func IsSkipNotPermitted(err error) bool
 func IsStatusPreconditionError(err error) bool
@@ -226,11 +244,14 @@ func IsTransactionOutcomeUncertain(err error) bool
 func IsTransactionReservationDenied(err error) bool
 func IsUnprocessableError(err error) bool
 func IsValidationError(err error) bool
+func IsValidationSortArchivedDays(err error) bool
+func IsWriteOutcomeUnknown(err error) bool
 func MarkFeatureNotAvailable(err error) error
 func RedactSensitiveDetails(details map[string]any) map[string]any
 func RedactSensitiveString(message string) string
 func RedactSensitiveStringSlice(values []string) []string
 func SuggestedHTTPStatus(err error) int
+func TokenRefreshCause(err error) (error, bool)
 type Error struct{ ... }
     func NewAccountEligibilityError(operation, accountID string, err error) *Error
     func NewAssetMismatchError(operation, expected, actual string, err error) *Error

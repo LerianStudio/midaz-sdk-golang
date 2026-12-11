@@ -25,7 +25,7 @@ type BalanceTotals struct {
 	Accounts         int
 	TotalAvailable   decimal.Decimal
 	TotalOnHold      decimal.Decimal
-	InternalNetTotal decimal.Decimal // excludes accounts whose alias starts with "@external/"
+	InternalNetTotal decimal.Decimal // excludes external accounts: account type "external", or an alias starting with "@external/"
 	Overdrawn        []string
 }
 
@@ -250,9 +250,21 @@ func (c *Checker) waitForThrottling(ctx context.Context) error {
 	return nil
 }
 
-// updateInternalNetTotal updates internal net total excluding external aliases
+// externalAccountType is the account type of an external account.
+const externalAccountType = "external"
+
+// isExternalBalance reports whether the balance belongs to an external
+// account: its account type is "external", or its alias starts with
+// "@external/" (which also covers a balance that comes without a type).
+func isExternalBalance(b models.Balance, alias string) bool {
+	return strings.EqualFold(b.AccountType, externalAccountType) || strings.HasPrefix(alias, "@external/")
+}
+
+// updateInternalNetTotal adds the balance to the internal net total unless it
+// belongs to an external account (account type "external", or an alias
+// starting with "@external/").
 func (*Checker) updateInternalNetTotal(t *BalanceTotals, b models.Balance, alias string) {
-	if !strings.HasPrefix(alias, "@external/") {
+	if !isExternalBalance(b, alias) {
 		t.InternalNetTotal = t.InternalNetTotal.Add(b.Available.Add(b.OnHold))
 	}
 }

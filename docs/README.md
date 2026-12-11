@@ -17,6 +17,12 @@ This directory contains hand-written guides and generated package documentation 
 
 ## API mapping
 
+For a Bearer refresh that was refused (the facade keeps the 401),
+`pkg/errors.TokenRefreshCause(err)` retrieves the credential or token-exchange
+error associated with the final facade response. A transient Access Manager
+failure returns the token error instead, with no cause. The example shows how to
+read the operation status and the token status. [Handling SDK errors](../README.md#errors)
+
 - [External API mapping](./mapping/external_apis.md) - Public SDK constructors, options, services, and model helpers.
 - [Internal API mapping](./mapping/internal_apis.md) - Maintainer-facing map of internal transport and service implementation patterns.
 
@@ -106,6 +112,11 @@ Served by both (14 families):
 and on-hold amounts and the count of a ledger's non-external balances for one
 balance key and asset; Midaz 4.4.0+).
 
+`Accounts.ListByIDs` (a list of accounts by ID) and the ledger setting
+`Tracer.Flow` are served by both as well (Midaz 4.7.0+). `V2.Holders.ListByIDs`
+(1 to 100 holders by ID in one response, Midaz 4.7.0+) is `/v2` only, like
+`Holders`, and is a separate method rather than a filter of `HoldersListOpts`.
+
 `c.V2` only, because Midaz removed them from, or never served them on, `/v1`:
 
 - `Holders`, `Instruments`, `Encryption`, `Composition`, `ProtectionAudit`
@@ -113,8 +124,13 @@ balance key and asset; Midaz 4.4.0+).
   (ledger-scoped on `/v2` — the family moved from organization scope; package
   `rounding`, billing-package `timezone` and `accounting`, the calculation
   result `timezone` and `sort_order` on the package listings follow the Midaz
-  4.6.0 contract)
-- `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+)
+  4.6.0 contract; a fee package update clears the description with
+  `UpdatePackageInput.WithoutDescription`, sent as `null`, Midaz 4.7.0+)
+- `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+).
+  On Midaz 4.7.0+ an update can carry `ExpectedVersion` (`WithExpectedVersion`),
+  refused by the server with 409 `0559` (`errors.IsAccountPlanVersionConflict`)
+  for a stale version or another version created concurrently; nothing is
+  written, so re-read the plan before retrying
 - `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
 - `OrganizationOperationRoutes`, `OrganizationTransactionRoutes` (route CRUD
@@ -126,6 +142,10 @@ balance key and asset; Midaz 4.4.0+).
   before sending.
 - `Transactions.GetFees` and the fee list of a `/v2` transaction
   (`models.TransactionV2.Fees`; the SDK follows the Midaz 4.6.0 contract)
+- `V2.Transactions.GetReversal`, `V2.Transactions.RevertWithInput`
+  (`models.RevertTransactionV2Input`: the description of the reverse and an
+  account-block exception) and its shortcut `V2.Transactions.RevertWithDescription`
+  (the SDK follows the Midaz 4.7.0 contract)
 - `Accounts.Close` and `Accounts.CreateBlockExceptions`, methods of the
   dual-served `Accounts` that exist on `c.V2` only (closing an account and
   creating single-use block exceptions; the SDK follows the Midaz 4.6.0
@@ -146,11 +166,20 @@ it was issued with (another key is refused with `0082`); see
 `models.InstrumentFilters`: `BankingDetailsAccount`, `BankingDetailsBranch`,
 `BankingDetailsIBAN`, `RegulatoryFieldsParticipantDocument`,
 `RelatedPartyDocument` and `RelatedPartyRole`. The server matches each one
-exactly against the stored value; the SDK sends them as written.
+exactly against the stored value; the SDK sends them as written. Midaz 4.7.0
+and later match `BankingDetailsAccount` and `BankingDetailsBranch` with or
+without surrounding spaces; earlier servers, and `BankingDetailsIBAN` on every
+version, match the stored value exactly.
 `RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or
 `RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`); any other value, a lowercase
-one included, is refused before the request; see
-[the public API map](./mapping/external_apis.md#instruments).
+one included, is refused before the request. `Filters.Type` is not a filter:
+the ledger does not apply it, so a set value is refused before the request too;
+see [the public API map](./mapping/external_apis.md#instruments).
+
+`V2.Holders.List` (and its iterators) narrows by `Filters.Document` and
+`Filters.ExternalID`. It does not narrow by name or status: the ledger ignores
+both, so a set `Filters.Name` or `Filters.Status` is refused before the
+request; see [the public API map](./mapping/external_apis.md#holders).
 
 `c.V1` only, because `/v2` dropped them:
 
@@ -161,15 +190,20 @@ one included, is refused before the request; see
 
 Tracer-plane accessors are **not** version-grouped — the Tracer serves one
 surface and versions itself in its base URL — so they stay flat on the client:
-`c.Rules`, `c.Limits`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
-`c.TracerDashboards`.
+`c.Rules`, `c.Limits`, `c.Bindings`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
+`c.TracerDashboards`, `c.Policies`.
+Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
+`Publish` and `ListVersions` on `c.Rules` and `c.Limits`; see the [mapping](./mapping/external_apis.md).
 
 `c.Reservations` is deprecated (the Tracer stopped serving its routes in
 4.2.0; removal planned for the 7.0 major); read the holds of a validation with
 `c.Validations.ListReservations` (Tracer 4.6.0+). The Tracer 4.6.0 read fields
 (`TransactionValidation` and `ValidationSummary` decision fields,
 `Scope.Scheme`, `Limit.ResetTime`) and the `scheme` and `transaction_id` list
-filters are listed in the [mapping](./mapping/external_apis.md).
+filters are listed in the [mapping](./mapping/external_apis.md). With Midaz
+4.7.0 and later, `c.Validations.Evaluate` takes `Checks` and `LedgerID`,
+`c.Validations.EvaluateProjection` sends the full projection body, and
+`Validations.EvaluateRulesOnly` is deprecated in favor of `Checks` `[rules]`.
 
 ## Configuration baseline
 
@@ -189,4 +223,4 @@ c, err := midaz.New(
 
 See [Environment variables](./environment.md) for the full list of supported variables.
 
-Unsafe SDK requests (`POST`, `PUT`, `PATCH`, `DELETE`) send no random `X-Idempotency` header by default: a keyless `/v1` annotation, block or unblock create sends a key derived from the request (they share one body shape and the ledger's `/v1` keyless slot ignores the action, so block and unblock with one body would otherwise collide), and the ledger dedupes other transaction, holder and instrument creates by body; other keyless creates (organizations, accounts and the rest) are not deduped. Use `sdkctx.WithIdempotencyKey` or input-level idempotency keys when a caller-chosen stable key is required; `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true` opts in to a random key per request. `V2.Accounts.Close` and `V2.Accounts.CreateBlockExceptions` send no key in any configuration, not even a context key, and the retry layer sends each once; see [the public API map](./mapping/external_apis.md#accounts).
+Unsafe SDK requests (`POST`, `PUT`, `PATCH`, `DELETE`) send no random `X-Idempotency` header by default: a keyless `/v1` annotation, block or unblock create sends a key derived from the request (they share one body shape and the ledger's `/v1` keyless slot ignores the action, so block and unblock with one body would otherwise collide), and the ledger dedupes other transaction, holder and instrument creates by body; other keyless creates (organizations, accounts and the rest) are not deduped. Use `sdkctx.WithIdempotencyKey` or input-level idempotency keys when a caller-chosen stable key is required; `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true` opts in to a random key per request. `V2.Accounts.Close` sends no key in any configuration, not even a context key; `V2.Accounts.CreateBlockExceptions` and `V2.AccountPlans.Create` send one by the create rule; the other `V2.AccountPlans` writes send none. The retry layer sends these three once, because Midaz 4.6 serves those routes without honoring the key; see [the public API map](./mapping/external_apis.md#accounts). The Tracer policy create, publish and revert, the binding create and the rule and limit publish follow the create rule and are retried when they carry a key. A write whose `5xx` carries `X-Idempotency-Fenced` (any value) is never retried.

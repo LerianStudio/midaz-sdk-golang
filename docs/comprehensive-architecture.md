@@ -272,7 +272,7 @@ operation path, not in the base URL.
 | `BillingCalculations` | — | yes | Same move. Money-adjacent: the ledger travels only in the path — the request body carries no `ledgerId`. |
 
 That is 14 members on `V1` and 22 on `V2`. Tracer accessors (`Rules`, `Limits`,
-`Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`) are **not**
+`Bindings`, `Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`, `Policies`) are **not**
 version-grouped: the Tracer serves one surface and carries its version in its
 base URL, so they stay flat on the client, backed by the `tracer` URL key.
 
@@ -284,7 +284,12 @@ envelope and have no /v2 twin, while /v2 creates at the top level
 fields and carries two /v1 dropped. A `direct` or `hold` whose legs span more
 than one ledger goes through `CreateDirectCrossLedger` /
 `CreateHoldCrossLedger`, which answer with
-`models.CrossLedgerTransactionGroupV2`.
+`models.CrossLedgerTransactionGroupV2`. A /v2 revert can carry a body (Midaz
+4.7.0+): `RevertWithInput` sends the filled fields of
+`models.RevertTransactionV2Input` (the description of the reverse and a
+single-use account-block exception), and `RevertWithDescription` is its
+description-only shortcut. Like `Revert`, it stamps `X-Idempotency` only from
+`sdkctx.WithIdempotencyKey` and is not retried without a key.
 
 **Every** service field is a concrete unexported `*xFacade` struct over a
 generated plane client. There are no interface-backed services left:
@@ -310,22 +315,26 @@ type PlaneClients struct {
 }
 ```
 
-Each plane client wraps the shared pooled transport in an auth round tripper, then a retry round tripper. The Ledger plane always authenticates with the shared Access Manager Bearer; the Tracer plane switches to `X-API-Key` when a Tracer API key is configured, otherwise it reuses the same Bearer. A 401 on either plane triggers one shared token refresh-and-replay.
+Each plane client wraps the shared pooled transport in an auth round tripper, then a retry round tripper. With Access Manager enabled, Ledger and Tracer use Bearer authentication unless a Tracer API key selects `X-API-Key` on that plane. On a Bearer 401 the auth transport refreshes the credential and replays a rewindable request once if the refresh succeeds.
+
+If the refresh fails transiently (Access Manager `408`, `425`, `429`, `500`, `502`, `503`, `504` or no answer), the auth transport returns the token error instead of the 401 and no cause is attached. If it is refused for good, its cause travels with that attempt's 401 through retry evaluation. Only the final response reaches the facade decoder. The decoder classifies the resource error and makes its associated cause available through `sdkerrors.TokenRefreshCause`. A successful later attempt discards the earlier diagnostic. If the facade returns a body-read error, that error takes precedence.
 
 The public SDK surface stays hand-written. The `entities/*_facade.go` files (for example `holders_facade.go`, `accountsFacade`, `rulesFacade`) wrap the generated `ClientWithResponses`, layering `models.*` inputs/outputs, `*errors.Error` normalization from RFC 9457 problem-json envelopes, and pagination helpers on top. The facades never expose generated types; the only way to reach them is `Entity.Planes()`, an escape hatch outside the compatibility promise.
 
 Two categories of facade sit on the plane clients:
 
 1. **Every** ledger-plane resource in the table above routes over a `genledger` facade, on both surfaces. Nothing is left on `entities.HTTPClient`: balances and operations were migrated onto the generated client, and the alias service was deleted (no server route at any version). No facade reads through a generated `*WithResponse` parser either — every call goes through the raw response plus a shared decode helper, which is what keeps a gateway's 403 or 404 from being destroyed by a failed unmarshal of an empty body. A structural test enforces both properties.
-2. Fourteen additional plane-native accessors are additive — new public surface with no legacy counterpart:
+2. Sixteen additional plane-native accessors are additive — new public surface with no legacy counterpart:
 
 **Tracer plane (flat — not organization/ledger-scoped):**
 
-- `Rules` — rule definitions and lifecycle (create/get/update/delete, activate/deactivate/draft, list trio).
-- `Limits` — limit definitions, lifecycle, and point-in-time usage (`GetUsage`).
-- `Validations` — evaluate a transaction against active rules/limits, read stored verdicts (with the Tracer 4.6.0 decision fields), and read the holds of a validation (`ListReservations`, Tracer 4.6.0+).
+- `Rules` — rule definitions and lifecycle (create/get/update/delete, activate/deactivate/draft, publish and version history, list trio).
+- `Limits` — limit definitions, lifecycle, publish and version history, and point-in-time usage (`GetUsage`).
+- `Bindings` — attach a policy to a ledger with one instruction per control (Midaz 4.7.0+): create/get/update/delete, list, reorder, and the effective view per ledger scenario.
+- `Validations` — evaluate a transaction against active rules/limits, read stored verdicts (with the Tracer 4.6.0 decision fields), and read the holds of a validation (`ListReservations`, Tracer 4.6.0+). Midaz 4.7.0 and later adds `Checks`/`LedgerID` on `Evaluate`, the full-projection `EvaluateProjection` and the inconclusive-rule and policy fields of the verdict; `EvaluateRulesOnly` is deprecated.
 - `Reservations` — two-phase capacity reservations, by reservation id or by transaction. **Deprecated**: the Tracer stopped serving these routes in 4.2.0; kept unchanged for older Tracers, removal planned for the 7.0 major. Use `Validations.ListReservations` to read holds.
 - `AuditEvents` — read-only audit trail with a server-side hash-chain verdict (`Verify`); the SDK performs no crypto.
+- `Policies` — policies (Midaz 4.7.0+): named groups of rules and limits, edited in a working set and published as revisions (create/get/list/update/delete, `SetRules`, `SetLimits`, `Publish`, `Revert`, `ListRevisions`, `GetRevision`).
 - `TracerDashboards` — read-only dashboards: validation metrics, daily validation volume, top rules and flagged traffic per payment scheme of a window.
 
 **Ledger-plane extensions (organization-scoped; some also ledger/holder-scoped):**
@@ -334,7 +343,7 @@ Two categories of facade sit on the plane clients:
 - `Encryption` — envelope-encryption provisioning (`Provision`, `GetProvisioningStatus`).
 - `Instruments` — CRM instruments under a holder, plus the holder's accounts.
 - `Composition` — opens a holder-owned account and, when instrument fields are present, its instrument in one call.
-- `FeePackages` — ledger-scoped, page-mode fee package CRUD; packages carry an optional `Rounding` (Midaz 4.6.0+) and the listings send `SortDirection` as `sort_order`.
+- `FeePackages` — ledger-scoped, page-mode fee package CRUD; packages carry an optional `Rounding` (Midaz 4.6.0+) and the listings send `SortDirection` as `sort_order`. An update clears the description with `UpdatePackageInput.WithoutDescription` (`ClearDescription`, sent as `"description": null`, Midaz 4.7.0+), refused locally together with `WithDescription`.
 - `FeeEstimates` — dry-run fee estimation (`EstimateFee`).
 - `BillingPackages` — ledger-scoped, page-mode billing package CRUD; packages carry `Timezone` and, on maintenance packages, `Accounting` (Midaz 4.6.0+, fixed at creation), and the listings send `SortDirection` as `sort_order`.
 - `BillingCalculations` — period billing calculation (`CalculateBilling`); each result carries its package's `Timezone` (Midaz 4.6.0+).
@@ -679,6 +688,8 @@ Automatic idempotency applies to unsafe entity HTTP requests. When opted in, the
 
 The HTTP layer sends only the public `X-Idempotency` header. Unsafe retries require `X-Idempotency`; caller-supplied and SDK-generated keys both satisfy this retry gate. A keyless `/v1` annotation, block or unblock create carries a key the SDK derives from the request (SHA-256 of method, path and body), because the ledger's `/v1` keyless slot ignores the action; it counts as SDK-generated. The other exception is a keyless `/v1` json, inflow or outflow create or a keyless `/v2` transaction, holder or instrument create, which the ledger dedupes by body and the SDK therefore retries.
 
+A few writes carry a key and are still sent once: `V2.AccountPlans.Create` and `V2.Accounts.CreateBlockExceptions`, because Midaz 4.6 serves those routes without honoring the key. `V2.AccountPlans.Update` is sent once without a key, also when it carries `ExpectedVersion` (Midaz 4.7.0+); a stale version, or another version of the plan created concurrently, answers 409 `0559` (`errors.IsAccountPlanVersionConflict`) with nothing written, and a manual retry after a timeout can get it although the first attempt applied, so re-read the plan first. On the generated planes, the retry layer never resends a write whose `5xx` carries `X-Idempotency-Fenced` (any value), even under `WithCustomRetryPolicy`: the server says the write may have landed.
+
 ## Observability
 
 Observability lives in `pkg/observability`.
@@ -808,7 +819,7 @@ for _, op := range page.Items {
 }
 ```
 
-Sharp edge: `Holders` and `Instruments` are cursor-paginated. Their opts (`HoldersListOpts`, `InstrumentsListOpts`) embed `CursorListOpts`, so `Cursor` seeds the first page and resumes a later one, and `Pages`/`All` inject the response `next_cursor` as a `cursor` query param and stop on an empty cursor. Dates are rejected (`ValidateCursorListOptsNoDates`) — these endpoints declare no `start_date`/`end_date`. Prefer `Pages`/`All` for full iteration; drive `List` with `Cursor` only when advancing the cursor yourself.
+Sharp edge: the server paginates `Holders`, `Instruments` and the holder-accounts listing by page number, with no `next_cursor` and no total, although `HoldersListOpts` and `InstrumentsListOpts` embed `CursorListOpts`. Set `Page` to fetch a given page; `Pages`/`All` start at `Page` when it is set (page 1 otherwise), send the following page numbers, and stop when a page comes back with fewer items than the limit the server echoes (the full-page rule of `Pagination.HasMore()`, since there is no total). `Cursor` is still sent as before, but the server does not use it to paginate these routes. Account types go the other way: `AccountTypesListOpts` embeds `PageListOpts`, but the server paginates by cursor and ignores `page`, so set `Cursor` and let `Pages`/`All` follow `next_cursor`; `Page` is still sent, with no effect. Dates are rejected on holders and instruments (`ValidateCursorListOptsNoDates`) — these endpoints declare no `start_date`/`end_date`. See [docs/pagination.md](pagination.md#opts-whose-base-does-not-match-the-route).
 
 ## CRM support
 
@@ -819,7 +830,7 @@ only through `c.V2`.
 
 ### Holders
 
-`Holders` is a hand-written facade (`entities/holders_facade.go`) over the generated `genledger` client. It targets `/v2/organizations/{org}/holders`: the organization is a positional path segment, not the `X-Organization-Id` header, and the backing URL key is `onboarding`. Holder listing is cursor-based: `HoldersListOpts` embeds `CursorListOpts`, so `Cursor` seeds/resumes the page and `Pages`/`All` echo the response `next_cursor` back as a query param and stop on an empty cursor. Dates are rejected (`ValidateCursorListOptsNoDates`).
+`Holders` is a hand-written facade (`entities/holders_facade.go`) over the generated `genledger` client. It targets `/v2/organizations/{org}/holders`: the organization is a positional path segment, not the `X-Organization-Id` header, and the backing URL key is `onboarding`. Holder listing is page-based on the server (no `next_cursor`, no total): `HoldersListOpts.Page` selects the page and `Pages`/`All` advance it, stopping when a page comes back with fewer items than the limit the server echoes (the full-page rule of `Pagination.HasMore()`, since there is no total). `HoldersListOpts` embeds `CursorListOpts`; its `Cursor` is still sent as before, but the server does not use it to paginate this route. Dates are rejected (`ValidateCursorListOptsNoDates`).
 
 The public method is `List` (not `ListHolders`, which exists only on the low-level generated client):
 
@@ -836,13 +847,15 @@ if err != nil {
 }
 ```
 
+`Holders.ListByIDs(ctx, orgID, ids)` (Midaz 4.7.0+) reads 1 to 100 holders in one response, next to `Accounts.ListByIDs`: it sends only the comma-separated `ids` query, refuses an empty list and more than 100 IDs before sending, and returns the server's order. It is a separate method, not a filter of `HoldersListOpts`; a server older than 4.7.0 may ignore `ids` and answer the unfiltered list.
+
 ### Instruments (formerly Aliases)
 
 The alias accessor is **gone**. Midaz renamed the resource to *instruments* and serves it on /v2 only; the server has no alias route at any version, so the old accessor could only ever 404. `aliasesEntity`, `crmHeaders`, the `crm` URL key, `models.AliasesListOpts` and the alias builders went with it.
 
-Instruments are reached through `c.V2.Instruments`, over the Ledger plane, with the organization and holder as path segments rather than an `X-Organization-Id` header. Listing is cursor-based and rejects dates. Tenant scope comes from Access Manager/JWT claims, as before.
+Instruments are reached through `c.V2.Instruments`, over the Ledger plane, with the organization as a path segment rather than an `X-Organization-Id` header. The holder is a path segment on create, get, update, delete and on the holder-accounts route; the list is organization-scoped and carries the holder as the `holder_id` query param. Listing is page-based on the server (no `next_cursor`, no total): `InstrumentsListOpts.Page` selects the page and `ListPages`/`ListAll` advance it; `Cursor` is still sent as before, but the server does not use it to paginate this route. The holder-accounts listing (`ListAccountsByHolder{,All,Pages}`) is page-based too. Listing rejects dates. Tenant scope comes from Access Manager/JWT claims, as before.
 
-Besides `Type`, `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six list filters mapped onto the generated `ListInstrumentsV2Params` slots: `BankingDetailsAccount`, `BankingDetailsBranch`, `BankingDetailsIBAN`, `RegulatoryFieldsParticipantDocument`, `RelatedPartyDocument` and `RelatedPartyRole`. Each is sent only when set and as written, and the server matches it exactly against the stored value (case-sensitive, no CPF/CNPJ formatting stripped). `RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or `RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`): the server answers a lowercase, padded or unknown role with an empty list and ignores a whitespace-only one (every instrument comes back), so `InstrumentsListOpts.Validate` refuses all of them before the request. The other five are free text and are not validated.
+Besides `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six list filters mapped onto the generated `ListInstrumentsV2Params` slots: `BankingDetailsAccount`, `BankingDetailsBranch`, `BankingDetailsIBAN`, `RegulatoryFieldsParticipantDocument`, `RelatedPartyDocument` and `RelatedPartyRole`. Each is sent only when set and as written, and the server matches it exactly against the stored value (case-sensitive, no CPF/CNPJ formatting stripped). Midaz 4.7.0 and later match `BankingDetailsAccount` and `BankingDetailsBranch` with or without surrounding spaces; earlier servers, and `BankingDetailsIBAN` on every version, match the stored value exactly. `RelatedPartyRole` MUST be exactly `PRIMARY_HOLDER`, `LEGAL_REPRESENTATIVE` or `RESPONSIBLE_PARTY` (`models.RelatedPartyRole*`): the server answers a lowercase, padded or unknown role with an empty list and ignores a whitespace-only one (every instrument comes back), so `InstrumentsListOpts.Validate` refuses all of them before the request. The other five are free text and are not validated. `Type` is deprecated and is not a filter: the ledger does not apply it, so `InstrumentsListOpts.Validate` refuses a set value before the request.
 
 ```go
 page, err := c.V2.Instruments.List(ctx, orgID, holderID, models.InstrumentsListOpts{

@@ -677,6 +677,75 @@ func TestUpdateAccountPlanInput_JSONSameThroughPointerAndInterface(t *testing.T)
 	assert.JSONEq(t, `{"body":`+want+`}`, string(inStruct))
 }
 
+// TestUpdateAccountPlanInput_ExpectedVersion pins the expected version of an
+// update (Midaz 4.7.0+): sent as a number only when set, refused below 1, and
+// not a change on its own.
+func TestUpdateAccountPlanInput_ExpectedVersion(t *testing.T) {
+	t.Run("plan-expected-version-enviada", func(t *testing.T) {
+		input := NewUpdateAccountPlanInput().WithDescription("x").WithExpectedVersion(3)
+
+		require.NoError(t, input.Validate())
+		//nolint:testifylint // byte order is part of the property; JSONEq would ignore key order.
+		assert.Equal(t, `{"description":"x","expectedVersion":3}`, marshalUpdate(t, input))
+	})
+
+	t.Run("plan-expected-version-enviada: through the field", func(t *testing.T) {
+		input := NewUpdateAccountPlanInput().WithDescription("x")
+		input.ExpectedVersion = ptr(3)
+
+		//nolint:testifylint // byte order is part of the property; JSONEq would ignore key order.
+		assert.Equal(t, `{"description":"x","expectedVersion":3}`, marshalUpdate(t, input))
+	})
+
+	t.Run("plan-sem-expected-version", func(t *testing.T) {
+		input := NewUpdateAccountPlanInput().WithDescription("x")
+
+		assert.Nil(t, input.ExpectedVersion)
+		//nolint:testifylint // byte order is part of the property; JSONEq would ignore key order.
+		assert.Equal(t, `{"description":"x"}`, marshalUpdate(t, input))
+	})
+
+	for _, tt := range []struct {
+		name    string
+		version int
+	}{
+		{"plan-expected-version-zero", 0},
+		{"plan-expected-version-negativa", -1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := NewUpdateAccountPlanInput().WithDescription("x").WithExpectedVersion(tt.version).Validate()
+			require.Error(t, err)
+			assert.Equal(t, []string{"expectedVersion"}, accountPlanFieldErrors(t, err))
+			assert.Contains(t, err.Error(), "must be 1 or greater")
+		})
+	}
+
+	t.Run("plan-expected-version-zero: beside another field error", func(t *testing.T) {
+		err := NewUpdateAccountPlanInput().WithRounding(FeeRounding{Scale: 19, Mode: FeeRoundingModeFloor}).WithExpectedVersion(0).Validate()
+		require.Error(t, err)
+		assert.ElementsMatch(t, []string{"rounding.scale", "expectedVersion"}, accountPlanFieldErrors(t, err))
+	})
+
+	t.Run("plan-so-expected-version", func(t *testing.T) {
+		require.EqualError(t, NewUpdateAccountPlanInput().WithExpectedVersion(1).Validate(), "empty update payload not allowed")
+		require.EqualError(t, NewUpdateAccountPlanInput().WithExpectedVersion(0).Validate(), "empty update payload not allowed")
+	})
+
+	t.Run("plan-update-legado", func(t *testing.T) {
+		legacy := NewUpdateAccountPlanInput().WithDescription("v2").WithRounding(FeeRounding{Scale: 0, Mode: FeeRoundingModeFloor})
+
+		require.NoError(t, legacy.Validate())
+		//nolint:testifylint // byte order is part of the property; JSONEq would ignore key order.
+		assert.Equal(t, `{"description":"v2","rounding":{"scale":0,"mode":"floor"}}`, marshalUpdate(t, legacy))
+	})
+
+	t.Run("builder on nil", func(t *testing.T) {
+		var input *UpdateAccountPlanInput
+
+		assert.Nil(t, input.WithExpectedVersion(1))
+	})
+}
+
 func TestAssignAccountPlanInput_Validate(t *testing.T) {
 	tests := []struct {
 		name    string

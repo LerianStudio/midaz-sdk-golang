@@ -62,10 +62,12 @@ func TestEntity_PlaneFacadeAccessorsWired(t *testing.T) {
 	}{
 		{"Rules", entity.Rules == nil},
 		{"Limits", entity.Limits == nil},
+		{"Bindings", entity.Bindings == nil},
 		{"Validations", entity.Validations == nil},
 		{"Reservations", entity.Reservations == nil},
 		{"AuditEvents", entity.AuditEvents == nil},
 		{"TracerDashboards", entity.TracerDashboards == nil},
+		{"Policies", entity.Policies == nil},
 	}
 	for _, a := range tracerAccessors {
 		if a.isNil {
