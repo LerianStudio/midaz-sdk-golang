@@ -1,5 +1,40 @@
 # Midaz-sdk-golang Changelog
 
+## [6.7.0](https://github.com/LerianStudio/midaz-sdk-golang/releases/tag/v6.7.0)
+
+⚠️ Breaking changes / action required:
+
+- `Policies.SetRules`, `Policies.SetLimits` and `Policies.Publish` now take the working revision the caller read, refuse a value below 1 locally, and send no idempotency key. Pass the revision from `PolicyWorkingSet.WorkingRevision`, which `Get` and each edit now return. `APICodeNoDraftVersion` and `IsNoDraftVersion` (code `0597`) are removed from `pkg/errors`, so delete any code that uses them. (#401, @fredcamaral)
+- `Rules.Publish` and `Limits.Publish` now refuse a missing or non-positive `PublishVersionOpts.DraftVersion` locally and send nothing. Set `DraftVersion` to the draft version you reviewed. (#397, @fredcamaral)
+- `V2.Holders.List`/`Pages`/`All` now refuse `Filters.Name` and `Filters.Status`, and `V2.Instruments.List`/`ListPages`/`ListAll` refuse `Filters.Type`, with a validation error before any request. The ledger ignored these filters and returned the full list. Remove them and use the filters named in the error, such as `Filters.Document`. The three fields remain declared and are marked `Deprecated:`. (#399, @Ygohr)
+
+✨ Features:
+
+- Accounts of type `external` can now be created, so an external account can have its own alias as long as it does not start with `@external/`. `integrity.BalanceTotals.InternalNetTotal` now excludes every balance whose `accountType` is `external`, and `format.WithExternalAliases` lets `format.TransactionWithOptions` name such accounts. (#400, @ClaraTersi)
+- Tracer policies are available through the new `c.Policies`: create, read, list, update and delete a policy, set its rules and limits, publish it, revert it and read its revisions. The new `c.Bindings` attaches a policy to a ledger with one instruction per control and supports reordering and the effective view. `c.Rules` and `c.Limits` gain `Publish`, `ListVersions` and draft edits with `AsDraft()`. `c.Validations` `Evaluate` gains `Checks` and `LedgerID`, and `EvaluateProjection` is new. `EvaluateRulesOnly` is deprecated but keeps working. Requires server version `4.7.0` or later. (#391, @fredcamaral)
+- Ledger settings can read and patch the tracer `Flow` with `WithTracerFlow` (`reserve` or `decide`). `V1.Accounts.ListByIDs` and `V2.Accounts.ListByIDs` read 1 to 100 accounts in one call. `V2.Transactions.GetReversal` reports whether a transaction was reverted and the reversal's transaction id. Requires server version `4.7.0` or later. (#390, @fredcamaral)
+- Rule and limit draft edits can name the version they were built on with `UpdateRuleInput.DraftVersion` and `UpdateLimitInput.DraftVersion`. `V2.Transactions.RevertWithDescription` sets the description of the reverse transaction. A new error code `0605` is reported by `IsWriteOutcomeUnknown`, meaning an earlier request under the same idempotency key may have been applied. (#397, @fredcamaral)
+- `V2.Transactions.RevertWithInput` accepts `models.RevertTransactionV2Input` with `Description` and `AccountBlockExceptionID`, so a transaction whose debit leaves a blocked account can be reverted. `UpdateAccountPlanInput` gains `ExpectedVersion` and `WithExpectedVersion` to guard against concurrent writes. A fee package description can now be cleared, and holders can be read by a list of IDs. (#407, @Ygohr)
+- Failures to refresh the bearer token can now be inspected on Ledger V1/V2 and Tracer facade errors with `errors.TokenRefreshCause(err)`. Use `errors.As` to reach `*auth.AccessManagerTokenRequestError`, whose `StatusCode()` is zero when no HTTP response arrived. The operation's classification and request ID stay on the returned error. A `%#v` dump of an error now shows one extra private field. (#408, @Ygohr)
+- Response models now expose read fields the ledger already sent: `OverdraftUsed` and `Position` (new `BalancePosition` type) on `Balance` and `BalanceHistory`, `Order` and `GroupID` on `TransactionV2`, and `ChartOfAccounts` on `FeeAdjustedFromTo`. (#394, @Ygohr)
+- The 17 new Tracer error codes, `0588` and `0589` to `0604`, now have named constants and predicates in `pkg/errors`, so callers can branch on them without matching strings. (#389, @fredcamaral)
+- Code `0606`, returned when a rule expression compares with a literal the Tracer never hands a rule or reads a timestamp without a zone, is now named `APICodeExpressionLiteral` with `IsExpressionLiteral`. The guidance for `0595` and `0596` now says to remove the rule or limit from the draft or delete the policy, and godoc is updated for the new audit event types and instrument filter matching. (#403, @Ygohr)
+
+🛠️ Fixes:
+
+- After a `401`, a transient failure refreshing the token (statuses `408`, `425`, `429`, `500`, `502`, `503` or `504`, no response, or a timeout) now returns the token error instead of the original `401`. Use `IsInternalError` or `IsTimeoutError` to detect it, and the usual retry rules apply. Definitive refusals still return the `401`, with the cause available through `errors.TokenRefreshCause(err)`. (#409, @Ygohr)
+- The retry layer no longer resends a write (POST, PUT, PATCH or DELETE) when a 5xx response carries `X-Idempotency-Fenced`. This holds even with a custom retry policy, and reads ignore the header. (#404, @Ygohr)
+- `V2.Holders.Pages/All` and `V2.Instruments.ListPages/ListAll` no longer stop after page 1, and `V2.AccountTypes` and `V1.AccountTypes` `Pages/All` no longer loop endlessly. `ListAccountsByHolderPages/All` also iterate every page. Each now pages the way its route does. New optional fields are `HoldersListOpts.Page`, `InstrumentsListOpts.Page` and `AccountTypesListOpts.Cursor`, and `AccountsListOpts.Page` is now accepted and sent. (#398, @Ygohr)
+- Holder monetary amounts (`monthlyGrossIncome`, `annualGrossRevenue`, `totalAssets`) are sent with the scale they were declared with, so `"1500.10"` is no longer rewritten as `"1500.1"`. (#393, @Ygohr)
+
+🧰 Maintenance:
+
+- Adopted and re-vendored the 4.7 ledger and Tracer OpenAPI specs with regenerated clients, moved the `develop` drift baseline to `v4.7.0-beta.88` while `main` stays on `v4.6.0`, tightened the policy wire test to compare the full request, corrected docs, and promoted `develop` to `main` for 4.7.0. (#388, @fredcamaral; #392, @fredcamaral; #402, @fredcamaral; #410, @Ygohr)
+
+[Compare changes](https://github.com/LerianStudio/midaz-sdk-golang/compare/v6.6.0...v6.7.0)
+
+---
+
 ## [6.6.0](https://github.com/LerianStudio/midaz-sdk-golang/releases/tag/v6.6.0)
 
 ✨ Features:
