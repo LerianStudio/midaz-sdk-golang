@@ -185,6 +185,35 @@ These pre-response failures still come back as an internal error (`IsInternalErr
 - The Access Manager token request fails because the connection is refused or the Access Manager gives a bad answer. The facade request never left the client. An expired deadline during the token request is the exception: it is reported as `IsTimeoutError`, as described above.
 - The server closes the connection cleanly without a response (`EOF`).
 
+A transient failure of the token refresh that follows a `401` from the ledger or Tracer is surfaced as the token error instead of the `401`. It counts as transient when the Access Manager answers the refresh with `408`, `425`, `429`, `500`, `502`, `503` or `504`, or when there is no answer (a network failure, or the 30 second ceiling of the token request). The caller sees one of these variants:
+
+- Internal (`IsInternalError`, `Source` `sdk`, `HTTPRequestSent` `false`), with `errors.As` reaching the `*auth.AccessManagerTokenRequestError`. `HTTPRequestSent` is `false` even though the request reached the ledger and got the `401`, and the `401` request id and code do not appear.
+- Timeout (`IsTimeoutError`) when the token error carries `context.DeadlineExceeded`, such as the 30 second ceiling. It follows the timeout rule above (`Source` `transport`, `HTTPRequestSent` `true`).
+- When the deadline or cancellation of the request's own context ends while it waits for the refresh, the caller receives that context error, without the token type: `IsTimeoutError` for a deadline, `IsInternalError` for a cancellation.
+
+Retries follow the usual rules of the retry layer. With the default policy, an Access Manager status in the configured `RetryableHTTPCodes` is retried (the default set includes all the statuses above), and an error with no status is retried when its message matches a retryable network error such as "connection refused", "connection reset by peer" or "timeout". A `retry.WithErrorPredicate` predicate is asked first and can retry an error those checks would not. A `WithCustomRetryPolicy` policy replaces those checks and decides alone. In every case an error with `context.Canceled` or `context.DeadlineExceeded` in its chain, including the 30 second ceiling, is not retried. Which writes are resent does not change: reads, writes that carry an idempotency key (including the key the SDK derives for a keyless `/v1` annotation, block or unblock create) and the creates the ledger dedupes by body are resent, every other write is sent once, and `V2.AccountPlans.Create` and `V2.Accounts.CreateBlockExceptions` are sent once even with a key. See [Retry behavior](#retry-behavior).
+
+To tell a token failure from a failure of the ledger or Tracer, use `auth.IsAccessManagerTokenFetchError(err)`. It is `true` when the request failed because the token request to the Access Manager failed, either before the request was sent or in the transient refresh after a `401`. It is `false` for:
+
+- a `CredentialSource` error;
+- a local validation failure, such as an empty client id, which never reached the Access Manager;
+- a token request aborted by the caller's own context, whether canceled or past its deadline (the `WithTimeout` deadline counts as the caller's own deadline);
+- a refresh that is refused for good (the caller gets the `401`).
+
+A real Access Manager answer such as `503` keeps the sentinel even when it arrives close to the deadline. Use `errors.As` to read the Access Manager status; `StatusCode()` is `0` when the Access Manager did not answer, for example when the connection is refused:
+
+```go
+var tokenErr *auth.AccessManagerTokenRequestError
+
+if auth.IsAccessManagerTokenFetchError(err) && errors.As(err, &tokenErr) {
+    log.Printf("access manager answered %d", tokenErr.StatusCode())
+}
+```
+
+When the refresh is refused for good (any other Access Manager status, a local validation failure or a `CredentialSource` error), the caller still receives the server's `401` (`IsAuthenticationError`), as before, and the refusal is carried in `errors.TokenRefreshCause(err)`. Use `errors.As` on that cause to read the `*auth.AccessManagerTokenRequestError` status, or `errors.Is` to match a `CredentialSource` error. A transient failure has no `TokenRefreshCause`: the returned error is the token error.
+
+Known limit: the refresh can join a token request that another request already started (the in-flight sharing inside `auth.GetTokenFromAccessManager`) and inherit that request's deadline or cancellation. The caller then receives a timeout or internal error that is not retried, even though its own context is still alive.
+
 Known limit: a TLS handshake timeout is not reported as `IsTimeoutError`; it comes back as `IsInternalError`.
 
 `Retryable()` returns `true` for network, timeout and internal errors, and the SDK retry engine makes the same attempts as before. `HTTPRequestSent` is now `true` on these errors, also on a refused connection where nothing reached the server: a write that fails after the request was sent may already have taken effect, so replay it only with a stable idempotency key (`sdkctx.WithIdempotencyKey`).

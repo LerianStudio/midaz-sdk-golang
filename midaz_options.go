@@ -166,6 +166,17 @@ func validateRetryOptions(opts ...retry.Option) error {
 // may have landed, so the ledger and Tracer plane clients stop retrying and hand
 // that response back, before the policy is asked.
 //
+// When the token refresh that follows a 401 fails transiently (the Access
+// Manager answers 408, 425, 429, 500, 502, 503 or 504, or does not answer), the
+// policy receives (nil, err) with the *auth.AccessManagerTokenRequestError in
+// the error chain. When the refresh is refused for good, it receives the 401
+// response as before.
+// When the deadline or cancellation of the request's own context ends while it
+// waits for the refresh, the policy receives (nil, context error) without the
+// token type. A policy that returns true does not make the engine repeat an
+// error with context.Canceled or context.DeadlineExceeded in its chain: the
+// engine rejects those, and stops once the request's context has ended.
+//
 // Layer note: on the two-plane path the policy runs at the transport layer,
 // BELOW the facade's error parsing. So the error argument carries only the HTTP
 // status (via a StatusCode() int method) on a >=400 response, or the raw

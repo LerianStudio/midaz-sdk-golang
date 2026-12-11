@@ -138,30 +138,30 @@ func TestFacadeTokenRefreshCauseAcrossResponseMappers(t *testing.T) {
 			return err
 		}},
 		{"ledger v2 one", http.StatusNotFound, refreshAccount},
-		{"ledger v2 list", http.StatusTooManyRequests, func(ctx context.Context, c *Client) error {
+		{"ledger v2 list", http.StatusForbidden, func(ctx context.Context, c *Client) error {
 			_, err := c.V2.Accounts.List(ctx, transportTestOrgID, transportTestLedgerID, models.AccountsListOpts{})
 			return err
 		}},
-		{"ledger v1 slice", http.StatusServiceUnavailable, func(ctx context.Context, c *Client) error {
+		{"ledger v1 slice", http.StatusForbidden, func(ctx context.Context, c *Client) error {
 			_, err := c.V1.Accounts.BalancesAtTimestamp(ctx, transportTestOrgID, transportTestLedgerID, transportTestOrgID, "2026-12-10T03:04:05Z")
 			return err
 		}},
-		{"ledger v2 delete", http.StatusServiceUnavailable, func(ctx context.Context, c *Client) error {
+		{"ledger v2 delete", http.StatusForbidden, func(ctx context.Context, c *Client) error {
 			return c.V2.Organizations.Delete(ctx, transportTestOrgID)
 		}},
-		{"ledger v1 cancel", http.StatusServiceUnavailable, func(ctx context.Context, c *Client) error {
+		{"ledger v1 cancel", http.StatusForbidden, func(ctx context.Context, c *Client) error {
 			_, err := c.V1.Transactions.Cancel(ctx, transportTestOrgID, transportTestLedgerID, transportTestOrgID)
 			return err
 		}},
-		{"ledger v2 cancel", http.StatusTooManyRequests, func(ctx context.Context, c *Client) error {
+		{"ledger v2 cancel", http.StatusForbidden, func(ctx context.Context, c *Client) error {
 			_, err := c.V2.Transactions.Cancel(ctx, transportTestOrgID, transportTestLedgerID, transportTestOrgID)
 			return err
 		}},
-		{"ledger v2 head", http.StatusServiceUnavailable, func(ctx context.Context, c *Client) error {
+		{"ledger v2 head", http.StatusForbidden, func(ctx context.Context, c *Client) error {
 			_, err := c.V2.Organizations.Count(ctx)
 			return err
 		}},
-		{"tracer rule delete", http.StatusServiceUnavailable, func(ctx context.Context, c *Client) error {
+		{"tracer rule delete", http.StatusForbidden, func(ctx context.Context, c *Client) error {
 			return c.Rules.Delete(ctx, transportTestOrgID)
 		}},
 		{"tracer limit delete", http.StatusNotFound, func(ctx context.Context, c *Client) error {
@@ -207,14 +207,35 @@ func TestFacadeTokenRefreshCauseAcrossResponseMappers(t *testing.T) {
 	}
 }
 
-func TestFacadeTokenRefreshCauseReceivesTokenTransportFailures(t *testing.T) {
+func TestFacadeTokenRefreshCauseReceivesInvalidTokenDocument(t *testing.T) {
+	var exchanges atomic.Int32
+	srv := refreshFacadeServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		if exchanges.Add(1) == 1 {
+			writeRefreshTestResponse(w, http.StatusOK, refreshTokenBody)
+			return
+		}
+		writeRefreshTestResponse(w, http.StatusOK, "invalid JSON")
+	}, func(w http.ResponseWriter, _ *http.Request) {
+		writeRefreshTestResponse(w, http.StatusUnauthorized, resourceProblem)
+	})
+	c := newFacadeTransportClient(t, srv.URL, WithAccessManager(refreshTestAccessManager(srv.URL)))
+	err := refreshAccount(t.Context(), c)
+	require.True(t, sdkerrors.IsAuthenticationError(err), "got %v", err)
+	requireRefreshCause(t, err, http.StatusOK)
+	assert.EqualValues(t, 2, exchanges.Load())
+}
+
+func TestFacadeTransientTokenRefreshFailuresSurfaceTokenError(t *testing.T) {
 	cases := []struct {
 		name   string
 		status int
 		reject http.HandlerFunc
 	}{
-		{"invalid token document", http.StatusOK, func(w http.ResponseWriter, _ *http.Request) {
-			writeRefreshTestResponse(w, http.StatusOK, "invalid JSON")
+		{"throttled", http.StatusTooManyRequests, func(w http.ResponseWriter, _ *http.Request) {
+			writeRefreshTestResponse(w, http.StatusTooManyRequests, "synthetic throttled body")
+		}},
+		{"unavailable", http.StatusServiceUnavailable, func(w http.ResponseWriter, _ *http.Request) {
+			writeRefreshTestResponse(w, http.StatusServiceUnavailable, "synthetic unavailable body")
 		}},
 		{"no token HTTP response", 0, func(w http.ResponseWriter, _ *http.Request) {
 			conn, _, err := http.NewResponseController(w).Hijack()
@@ -237,8 +258,13 @@ func TestFacadeTokenRefreshCauseReceivesTokenTransportFailures(t *testing.T) {
 			})
 			c := newFacadeTransportClient(t, srv.URL, WithAccessManager(refreshTestAccessManager(srv.URL)))
 			err := refreshAccount(t.Context(), c)
-			require.True(t, sdkerrors.IsAuthenticationError(err), "got %v", err)
-			requireRefreshCause(t, err, tc.status)
+			require.Error(t, err)
+			assert.True(t, auth.IsAccessManagerTokenFetchError(err), "got %v", err)
+			var token *auth.AccessManagerTokenRequestError
+			require.ErrorAs(t, err, &token)
+			assert.Equal(t, tc.status, token.StatusCode())
+			assert.False(t, sdkerrors.IsAuthenticationError(err))
+			requireNoRefreshCause(t, err)
 			assert.EqualValues(t, 2, exchanges.Load())
 		})
 	}
@@ -386,8 +412,8 @@ func TestFacadeTokenRefreshCausePreservesWriteAttempts(t *testing.T) {
 		{
 			name:           "refresh failure sends a single write",
 			resourceStatus: []int{http.StatusUnauthorized},
-			tokenStatus:    []int{http.StatusOK, http.StatusServiceUnavailable},
-			wantCause:      http.StatusServiceUnavailable,
+			tokenStatus:    []int{http.StatusOK, http.StatusForbidden},
+			wantCause:      http.StatusForbidden,
 		},
 		{
 			name:           "successful refresh replays the same write",
@@ -402,14 +428,14 @@ func TestFacadeTokenRefreshCausePreservesWriteAttempts(t *testing.T) {
 		{
 			name:           "policy retry succeeds after failed refresh",
 			resourceStatus: []int{http.StatusUnauthorized, http.StatusOK},
-			tokenStatus:    []int{http.StatusOK, http.StatusServiceUnavailable, http.StatusOK},
+			tokenStatus:    []int{http.StatusOK, http.StatusForbidden, http.StatusOK},
 			retry:          true,
 			wantPolicy:     []refreshPolicyCall{{http.StatusUnauthorized, http.StatusUnauthorized, "request-1"}},
 		},
 		{
 			name:           "policy retry retains the final refresh only",
 			resourceStatus: []int{http.StatusUnauthorized, http.StatusUnauthorized},
-			tokenStatus:    []int{http.StatusOK, http.StatusServiceUnavailable, http.StatusOK, http.StatusNotFound},
+			tokenStatus:    []int{http.StatusOK, http.StatusForbidden, http.StatusOK, http.StatusNotFound},
 			retry:          true,
 			wantPolicy:     []refreshPolicyCall{{http.StatusUnauthorized, http.StatusUnauthorized, "request-1"}, {http.StatusUnauthorized, http.StatusUnauthorized, "request-2"}},
 			wantCause:      http.StatusNotFound,
@@ -417,7 +443,7 @@ func TestFacadeTokenRefreshCausePreservesWriteAttempts(t *testing.T) {
 		{
 			name:           "policy retry has no final resource response",
 			resourceStatus: []int{http.StatusUnauthorized, 0},
-			tokenStatus:    []int{http.StatusOK, http.StatusServiceUnavailable, http.StatusOK},
+			tokenStatus:    []int{http.StatusOK, http.StatusForbidden, http.StatusOK},
 			retry:          true,
 			wantPolicy:     []refreshPolicyCall{{http.StatusUnauthorized, http.StatusUnauthorized, "request-1"}, {}},
 		},
@@ -568,7 +594,7 @@ func TestFacadeTokenRefreshCauseIsolatesCredentials(t *testing.T) {
 	var arrivals atomic.Int32
 	bothArrived := make(chan struct{})
 	exchanges := map[string]int{}
-	wantStatus := map[string]int{firstCredential: http.StatusNotFound, secondCredential: http.StatusServiceUnavailable}
+	wantStatus := map[string]int{firstCredential: http.StatusNotFound, secondCredential: http.StatusForbidden}
 	srv := refreshFacadeServer(t, func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			ClientID string `json:"clientId"`
