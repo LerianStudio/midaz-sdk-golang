@@ -12,6 +12,8 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
+	obslog "github.com/LerianStudio/lib-observability/v3/log"
+	obsruntime "github.com/LerianStudio/lib-observability/v3/runtime"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/auth"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 )
@@ -37,6 +39,11 @@ const refreshFlightTimeout = accessManagerTokenRequestCeiling + 5*time.Second
 // what the Access Manager answered, independent of the caller's configured
 // retry codes.
 var transientRefreshStatuses = slices.Clone(retry.DefaultRetryableHTTPCodes)
+
+// runtimeNopLogger feeds obsruntime.HandlePanicValue: the SDK logs nothing of
+// its own, and the panic still reaches the metrics, the span and the error
+// reporter the host configured.
+var runtimeNopLogger = obslog.NewNop() //nolint:forbidigo // lib-observability/runtime requires a lib-observability logger.
 
 // authRoundTripperConfig carries the per-plane auth wiring for
 // [newAuthRefreshRoundTripper].
@@ -221,10 +228,13 @@ func (rt *authRefreshRoundTripper) refreshToken(ctx context.Context) (token stri
 
 	resultCh := rt.refreshGroup.DoChan(key, func() (result any, err error) {
 		// A panic here (for example from a CredentialSource) would otherwise
-		// escape the singleflight goroutine and crash the process. It is
-		// reported as a plain error, so the original 401 is kept.
+		// escape the singleflight goroutine and crash the process. It goes
+		// through the lib-observability runtime and is reported as a plain
+		// error, so the original 401 is kept.
 		defer func() {
 			if r := recover(); r != nil {
+				obsruntime.HandlePanicValue(ctx, runtimeNopLogger, r, "midaz-sdk", "auth.token_refresh")
+
 				result, err = "", fmt.Errorf("token refresh panicked: %v", r)
 			}
 		}()

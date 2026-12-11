@@ -14,7 +14,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	obsruntime "github.com/LerianStudio/lib-observability/v3/runtime"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/auth"
 )
 
@@ -439,6 +443,62 @@ func TestAuthRefreshRoundTripper_RefreshFailure(t *testing.T) {
 			assert.True(t, body.closed.Load(), "the 401 body must be closed")
 		})
 	}
+}
+
+// TestAuthRefreshRoundTripper_RefreshPanicRecordedOnSpan checks that a panic
+// in the post-401 refresh goes through the lib-observability runtime: the
+// request's span gets the panic event and the error status, and the original
+// 401 is still handed back.
+func TestAuthRefreshRoundTripper_RefreshPanicRecordedOnSpan(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tracerProvider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+
+	t.Cleanup(func() { _ = tracerProvider.Shutdown(context.Background()) })
+
+	ctx, span := tracerProvider.Tracer("auth-refresh-panic-test").Start(context.Background(), "plane-request")
+
+	body := newTrackedBody("unauthorized-panic-payload")
+	base := unauthorizedTransport(body)
+
+	var providerCalls int32
+
+	rt := newAuthRefreshRoundTripper(base, authRoundTripperConfig{
+		tokenProvider: failingRefreshProvider(&providerCalls, nil, "boom"),
+	})
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://example.invalid/v1/x", nil)
+	require.NoError(t, err)
+
+	resp, err := rt.RoundTrip(req)
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	span.End()
+
+	spans := recorder.Ended()
+	require.Len(t, spans, 1)
+
+	var panicAttrs map[string]string
+
+	for _, event := range spans[0].Events() {
+		if event.Name != obsruntime.PanicSpanEventName {
+			continue
+		}
+
+		panicAttrs = make(map[string]string, len(event.Attributes))
+		for _, kv := range event.Attributes {
+			panicAttrs[string(kv.Key)] = kv.Value.AsString()
+		}
+	}
+
+	require.NotNil(t, panicAttrs, "the refresh panic must be recorded on the request's span")
+	assert.Equal(t, "midaz-sdk", panicAttrs["panic.component"])
+	assert.Equal(t, "auth.token_refresh", panicAttrs["panic.goroutine_name"])
+	assert.Equal(t, codes.Error, spans[0].Status().Code)
 }
 
 // refreshGate is a token provider whose post-401 exchange blocks until the
