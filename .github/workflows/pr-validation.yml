@@ -49,3 +49,19 @@ jobs:
         models/
         Makefile
     secrets: inherit
+
+  # Local: go-pr-validation has no runner-labels input; this runs the shared lint directly.
+  runner-labels:
+    name: Runner Labels Check
+    runs-on: ${{ (github.event.repository.visibility == 'public' && vars.PUBLIC_RUNNERS) || vars.GENERAL_RUNNERS || vars.FALLBACK_RUNNERS }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Runner Labels Check
+        uses: LerianStudio/shared-workflows-public/src/lint/runner-labels@tier-1
