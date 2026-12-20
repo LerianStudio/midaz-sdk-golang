@@ -84,6 +84,7 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"holder-not-found", sdkerrors.APICodeHolderNotFound, srvconst.ErrHolderNotFound},
 		{"holder-required", sdkerrors.APICodeHolderRequired, srvconst.ErrHolderRequired},
 		{"skip-not-permitted", sdkerrors.APICodeSkipNotPermitted, srvconst.ErrSkipNotPermitted},
+		{"transaction-control-not-supported", sdkerrors.APICodeTransactionControlNotSupported, srvconst.ErrTransactionControlNotSupported},
 		{"reservation-denied", sdkerrors.APICodeTransactionReservationDenied, srvconst.ErrTransactionReservationDenied},
 		{"reservation-review", sdkerrors.APICodeTransactionReservationReview, srvconst.ErrTransactionReservationReview},
 		{"reservation-rejected", sdkerrors.APICodeTransactionReservationRejected, srvconst.ErrTransactionReservationRejected},

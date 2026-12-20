@@ -2095,3 +2095,24 @@ func TestTransactionsV2_OperationsWithoutFees(t *testing.T) {
 		}
 	})
 }
+
+func TestTransactionsV2Facade_CreateBatch_CapToBatchCredit(t *testing.T) {
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(capturedV2BatchContractFieldsResponseJSON))
+	}))
+	defer srv.Close()
+
+	_, err := newTestTransactionsV2Facade(t, srv).CreateBatch(context.Background(), capturedV2OrgID, capturedV2LedgerID,
+		[]models.TransactionBatchItemV2{{Action: models.TransactionBatchActionHold, Order: 1, CapToBatchCredit: true, CreateTransactionV2Input: sampleV2Input()}})
+	require.NoError(t, err)
+	var request struct {
+		Transactions []map[string]json.RawMessage `json:"transactions"`
+	}
+	require.NoError(t, json.Unmarshal(body, &request))
+	require.Len(t, request.Transactions, 1)
+	assert.JSONEq(t, `true`, string(request.Transactions[0]["capToBatchCredit"]))
+}

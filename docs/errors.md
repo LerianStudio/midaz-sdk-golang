@@ -227,6 +227,7 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | Predicate | Server code | HTTP status | Condition |
 | --- | --- | --- | --- |
 | `IsSkipNotPermitted(err)` | `0490` | 422 | A per-call skip was requested without the enabling ledger override. |
+| `IsTransactionControlNotSupported(err)` | `0610` | 422 | A transaction control (`skip.debtSettlement`, `releaseSettlesDebt`, `capToBatchCredit`) was sent on an action or shape that does not accept it, or `capToBatchCredit` found no net left to hold. Midaz 4.8.0 and later. |
 | `IsTransactionReservationDenied(err)` | `0177`, `0531`, `0532`, `0535` | 422 | The Tracer refused the transaction's reservation: a usage limit (`0177`), a rule asking for review or failing to evaluate (`0531`), a rejected reservation request (`0532`) or a rule denial (`0535`). The 503 codes `0178` and `0536` (Tracer unavailable or credential rejected) do not match. |
 | `IsHolderRequired(err)` | `0491` | 422 | Account creation requires a holder (KYC). |
 | `IsHolderNotFound(err)` | `CRM-0006` | 404 | The referenced CRM holder does not exist. |
