@@ -147,6 +147,11 @@ type TransactionsFilters struct {
 	// endpoint declares no such parameter and the /v2 count ignores it, so the
 	// caller would read an unnarrowed count as a narrowed one.
 	ParentTransactionID string
+
+	// Restricted narrows the /v2 list to the transactions whose restricted label
+	// is true (true) or not true (false); nil lists both. It applies to the /v2
+	// List, Pages and All only: the /v1 list and both counts do not send it.
+	Restricted *bool
 }
 
 // Validate enforces SDK-side preconditions on TransactionsListOpts.
