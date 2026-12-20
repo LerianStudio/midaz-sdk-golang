@@ -175,7 +175,8 @@ func (f *transactionsV2Facade) CreateBatch(ctx context.Context, orgID, ledgerID 
 			return nil, err
 		}
 
-		scoped[i] = models.TransactionBatchItemV2{Action: item.Action, Order: item.Order, CreateTransactionV2Input: input}
+		scoped[i] = item
+		scoped[i].CreateTransactionV2Input = input
 	}
 
 	var params genledger.CreateAtomicTransactionBatchV2Params

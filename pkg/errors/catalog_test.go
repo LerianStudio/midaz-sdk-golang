@@ -14,6 +14,8 @@ func TestCatalogCodePredicates(t *testing.T) {
 		pred    func(error) bool
 		want    bool
 	}{
+		{"transaction-control match", "0610", IsTransactionControlNotSupported, true},
+		{"transaction-control miss", "0490", IsTransactionControlNotSupported, false},
 		{"skip-not-permitted match", "0490", IsSkipNotPermitted, true},
 		{"skip-not-permitted miss", "0491", IsSkipNotPermitted, false},
 		{"reservation-denied usage limit 0177", "0177", IsTransactionReservationDenied, true},
@@ -45,7 +47,7 @@ func TestCatalogCodePredicates(t *testing.T) {
 
 func TestCatalogPredicatesNilSafe(t *testing.T) {
 	for _, pred := range []func(error) bool{
-		IsSkipNotPermitted, IsTransactionReservationDenied, IsHolderRequired, IsHolderNotFound, IsFeeError,
+		IsSkipNotPermitted, IsTransactionControlNotSupported, IsTransactionReservationDenied, IsHolderRequired, IsHolderNotFound, IsFeeError,
 		IsFeatureNotAvailable,
 	} {
 		assert.False(t, pred(nil))

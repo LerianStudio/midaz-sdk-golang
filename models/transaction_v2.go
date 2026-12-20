@@ -120,6 +120,15 @@ type TransactionV2 struct {
 	// transaction. /v1 dropped this field; /v2 keeps it.
 	TracerSkipped bool `json:"tracerSkipped"`
 
+	// DebtSettlementSkipped reports that an honored skip.debtSettlement kept
+	// this transaction's credits from repaying overdraft or collecting fee debt.
+	// Empty (false) when the server does not serve the field.
+	DebtSettlementSkipped bool `json:"debtSettlementSkipped"`
+
+	// Restricted is the label the transaction declared; the ledger only records
+	// it. Nil when none was declared or the server does not serve the field.
+	Restricted *bool `json:"restricted,omitempty"`
+
 	// Operations are the individual debits and credits the transaction produced.
 	Operations []OperationV2 `json:"operations,omitempty"`
 
@@ -567,6 +576,16 @@ type CreateTransactionV2Input struct {
 	// Skip carries the per-call control opt-outs. Nil omits it from the wire.
 	Skip *TransactionV2Skip `json:"skip,omitempty"`
 
+	// ReleaseSettlesDebt makes hold cancellation repay overdraft and fee debt;
+	// commit settles nothing. Other actions return 0610; reads omit this field.
+	// See the controls guide for rollout requirements.
+	ReleaseSettlesDebt bool `json:"releaseSettlesDebt,omitempty"`
+
+	// Restricted is a label the ledger only records: returned on reads and
+	// inherited by a revert, it changes nothing about posting. Accepted on
+	// direct, hold, block and unblock. Same rollout rule as ReleaseSettlesDebt.
+	Restricted bool `json:"restricted,omitempty"`
+
 	// IdempotencyKey is the caller-supplied key for this create. It travels as
 	// the X-Idempotency HEADER, never in the body, which is why it is excluded
 	// from the wire shape. Leave it empty to let the SDK generate one.
@@ -589,16 +608,25 @@ const (
 type TransactionBatchItemV2 struct {
 	Action TransactionBatchAction `json:"action"`
 	Order  int                    `json:"order"`
+
+	// CapToBatchCredit caps a hold by earlier direct credits, less fees and
+	// earlier capped holds. Invalid items or no net credit return 0610.
+	// See the controls guide for eligibility and rollout requirements.
+	CapToBatchCredit bool `json:"capToBatchCredit,omitempty"`
+
 	*CreateTransactionV2Input
 }
 
-// TransactionV2Skip carries the per-call control opt-outs of a /v2 create.
-// Each flag is honoured only when the target ledger's settings enable it
-// (overrides.allowFeeSkip / overrides.allowTracerSkip); otherwise the server
-// answers 0490 (errors.IsSkipNotPermitted).
+// TransactionV2Skip carries /v2 control opt-outs. Each requires its ledger
+// override; otherwise the server answers 0490 (errors.IsSkipNotPermitted).
 type TransactionV2Skip struct {
 	Fees   bool `json:"fees,omitempty"`
 	Tracer bool `json:"tracer,omitempty"`
+
+	// DebtSettlement keeps the credits of a /v2 direct from repaying overdraft
+	// or collecting fee debt. Any other action or a cross-ledger body is
+	// refused with 0610.
+	DebtSettlement bool `json:"debtSettlement,omitempty"`
 }
 
 // TransactionV2Leg is one leg of a transaction side.

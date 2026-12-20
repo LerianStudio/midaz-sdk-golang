@@ -1078,7 +1078,7 @@ Each per-entity opts struct exposes:
 - `models.NewUpdateOrganizationInput()`
 - `models.NewCreateLedgerInput(name)`
 - `models.NewUpdateLedgerInput()`
-- `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, `WithTracerFlow` (`reserve` or `decide`, Midaz v4.7.0+; an older server refuses the field), `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field), and `WithBalancesDeletedRetentionDays(days int64)` (Midaz v4.5.0+; an older server refuses the field). The server accepts 0 to 3650 whole days for the retention, and 0 keeps deleted balances forever and is sent explicitly; the SDK does not check the range, and the server refuses a value outside it with `400` and code `0176`.
+- `models.NewUpdateLedgerSettingsInput()` with `WithRequireHolder`, `WithValidateAccountType`, `WithValidateRoutes`, `WithAllowFeeSkip`, `WithAllowHolderSkip`, `WithAllowTracerSkip`, `WithAllowDebtSettlementSkip`, `WithTracerFailPosture`, `WithTracerMode`, `WithTracerTimeoutMs`, `WithTracerFlow` (`reserve` or `decide`, Midaz v4.7.0+; an older server refuses the field), `WithCrossLedgerEnabled` (Midaz v4.1.0+; an older server refuses the field), and `WithBalancesDeletedRetentionDays(days int64)` (Midaz v4.5.0+; an older server refuses the field). The server accepts 0 to 3650 whole days for the retention, and 0 keeps deleted balances forever and is sent explicitly; the SDK does not check the range, and the server refuses a value outside it with `400` and code `0176`.
 - `models.NewCreateAccountInput(name, assetCode, accountType)`. `accountType` accepts `"external"` (Midaz v3.8.0-beta.31 and later; an older server refuses the type). For that type the server requires an alias: the SDK does not repeat that rule, so a create without an alias reaches the server and comes back as `400` with code `0009`. An alias containing `/`, such as `@external/BRL`, is refused locally by the alias format check, as for any account type.
 - `models.NewUpdateAccountInput()`
 - `models.NewCreateAccountTypeInput(name, keyValue)` with `WithDescription`, `WithDefaultDirection` ("credit" or "debit", Midaz v4.0.0+), and `WithMetadata`.
@@ -1236,3 +1236,11 @@ Use `github.com/LerianStudio/midaz-sdk-golang/v6/pkg/generator` for demo-data wo
 - `generator.GenerateTaxDocument(locale string, formatted bool) string` - Company tax document for the locale: a Brazilian CNPJ with valid check digits for `br` (case-insensitive), a US EIN otherwise. `formatted` adds the CNPJ punctuation and is ignored for the EIN. Non-cryptographic, for demo and fixture data only.
 
 The mass demo generator is example tooling, not an idempotent migration system. It creates remote resources and writes local report artifacts containing operational identifiers.
+
+### Generic transaction controls
+
+On `/v2` direct creates and batch direct items, `Skip.DebtSettlement` keeps credits from repaying overdraft or collecting fee debt. The ledger must enable `WithAllowDebtSettlementSkip`; otherwise Midaz returns 422 `0490`. On other actions and cross-ledger requests it returns 422 `0610`.
+
+`ReleaseSettlesDebt` makes canceling a hold settle the source's overdraft up to the released amount and collect its fee debt; commit does not settle it. Reads do not return this field. `Restricted` is a recorded label only, returned on reads and inherited by a revert. `CapToBatchCredit` on a batch hold item caps it to the net credited by preceding direct items, less preceding capped holds; deferrable fee credits do not count. Unsupported actions, shapes or an empty cap return 422 `0610`.
+
+Send these fields and enable the setting only after every ledger pod runs the release and migration 000099 has reached every database. Older pods reject the fields; follow the Midaz rollout and rollback instructions. `DebtSettlementSkipped` and `Restricted` on the transaction report the recorded outcome.

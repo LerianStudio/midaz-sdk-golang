@@ -79,6 +79,11 @@ type OverridePolicy struct {
 	AllowFeeSkip    bool `json:"allowFeeSkip"`
 	AllowHolderSkip bool `json:"allowHolderSkip"`
 	AllowTracerSkip bool `json:"allowTracerSkip"`
+
+	// AllowDebtSettlementSkip permits skip.debtSettlement on a /v2 direct
+	// (Midaz 4.8.0+). Omitted when false so a ledger create against an older
+	// server, whose strict decoder refuses the key, is unchanged.
+	AllowDebtSettlementSkip bool `json:"allowDebtSettlementSkip,omitempty"`
 }
 
 // TracerSettings configures the ledger's tracer failure posture, mode, timeout
@@ -107,6 +112,8 @@ type UpdateLedgerSettingsOverridesInput struct {
 	AllowFeeSkip    *bool `json:"allowFeeSkip,omitempty"`
 	AllowHolderSkip *bool `json:"allowHolderSkip,omitempty"`
 	AllowTracerSkip *bool `json:"allowTracerSkip,omitempty"`
+
+	AllowDebtSettlementSkip *bool `json:"allowDebtSettlementSkip,omitempty"`
 }
 
 // UpdateLedgerSettingsTracerInput is the partial tracer-settings payload.
@@ -244,6 +251,21 @@ func (input *UpdateLedgerSettingsInput) WithAllowTracerSkip(enabled bool) *Updat
 	return input
 }
 
+// WithAllowDebtSettlementSkip sets the allowDebtSettlementSkip override flag.
+func (input *UpdateLedgerSettingsInput) WithAllowDebtSettlementSkip(enabled bool) *UpdateLedgerSettingsInput {
+	if input == nil {
+		return nil
+	}
+
+	if input.Overrides == nil {
+		input.Overrides = &UpdateLedgerSettingsOverridesInput{}
+	}
+
+	input.Overrides.AllowDebtSettlementSkip = &enabled
+
+	return input
+}
+
 // WithTracerFailPosture sets the tracer failPosture.
 func (input *UpdateLedgerSettingsInput) WithTracerFailPosture(posture string) *UpdateLedgerSettingsInput {
 	if input == nil {
@@ -360,7 +382,8 @@ func (input *UpdateLedgerSettingsOverridesInput) hasChanges() bool {
 
 	return input.AllowFeeSkip != nil ||
 		input.AllowHolderSkip != nil ||
-		input.AllowTracerSkip != nil
+		input.AllowTracerSkip != nil ||
+		input.AllowDebtSettlementSkip != nil
 }
 
 // hasChanges reports whether any tracer field has been set.

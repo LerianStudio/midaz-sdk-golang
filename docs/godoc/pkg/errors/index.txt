@@ -240,6 +240,7 @@ func IsStatusPreconditionError(err error) bool
 func IsTimeoutError(err error) bool
 func IsTransactionAlreadyTransitioned(err error) bool
 func IsTransactionBatchInputLegsLimitExceeded(err error) bool
+func IsTransactionControlNotSupported(err error) bool
 func IsTransactionOutcomeUncertain(err error) bool
 func IsTransactionReservationDenied(err error) bool
 func IsUnprocessableError(err error) bool
