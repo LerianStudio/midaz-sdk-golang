@@ -502,7 +502,7 @@ Since Midaz v4.1.0 a `direct` or `hold` whose legs name **two or more** pairs is
 
 A V2 leg carries **exactly one** value expression: an explicit `Amount`, or a `Share` of the transaction total. Both, or neither, is refused before the request leaves.
 
-`CreateTransactionV2Input.Skip` (`*models.TransactionV2Skip{Fees, Tracer}`) opts one create out of the fee engine, the Tracer, or both, on all four V2 creates. Nil sends no `skip`; `&models.TransactionV2Skip{}` sends `"skip":{}`, which the server reads as no skip; a set flag sends only that flag. The server honours a flag only when the ledger's override policy allows it (`Ledgers.UpdateSettings` with `models.NewUpdateLedgerSettingsInput().WithAllowFeeSkip(true)` / `WithAllowTracerSkip(true)`) and otherwise refuses the create with `0490` (`errors.IsSkipNotPermitted`). The response's `FeesSkipped` / `TracerSkipped` report what actually ran.
+`CreateTransactionV2Input.Skip` (`*models.TransactionV2Skip{Fees, Tracer, DebtSettlement}`) opts one create out of the fee engine, the Tracer, the debt settlement of its credits, or any mix, on all four V2 creates. Nil sends no `skip`; `&models.TransactionV2Skip{}` sends `"skip":{}`, which the server reads as no skip; a set flag sends only that flag. The server honours a flag only when the ledger's override policy allows it (`Ledgers.UpdateSettings` with `models.NewUpdateLedgerSettingsInput().WithAllowFeeSkip(true)` / `WithAllowTracerSkip(true)`) and otherwise refuses the create with `0490` (`errors.IsSkipNotPermitted`). `DebtSettlement` keeps the credits of a `/v2` direct, single or batch item, from repaying overdraft or collecting fee debt; it needs `WithAllowDebtSettlementSkip(true)` on the ledger (otherwise `0490`), and any other action or a cross-ledger body is refused with `0610`. The response's `FeesSkipped` / `TracerSkipped` / `DebtSettlementSkipped` report what actually ran.
 
 #### Optional contract fields on a V2 create
 
@@ -515,6 +515,8 @@ A V2 leg carries **exactly one** value expression: an explicit `Amount`, or a `S
 | `RouteAlias` | `routeAlias` | transaction | alias of the transaction route, the alternative to `RouteID` |
 | `OperationRouteAlias` | `operationRouteAlias` | transaction and each leg | alias of the operation route link, the alternative to `OperationRouteID` |
 | `AccountBlockExceptionID` | `accountBlockExceptionId` | transaction | single-use account-block exception (UUID) that authorizes one debit out of a blocked account |
+| `Restricted` | `restricted` | transaction | label the ledger only records: returned on reads and inherited by a revert, it changes nothing about posting; accepted on direct, hold, block and unblock |
+| `ReleaseSettlesDebt` | `releaseSettlesDebt` | transaction, hold only | canceling the hold repays the source's overdraft up to the released amount and collects its fee debt; commit settles nothing; reads do not return it; any other action is refused with `0610` |
 | `Metadata` | `metadata` | each leg (`models.TransactionV2Leg`) | flat attributes stored on the operation the leg produces |
 
 **ID or alias, not both.** Each level takes the route ID or the route alias: `RouteID` or `RouteAlias` on the transaction, `OperationRouteID` or `OperationRouteAlias` on the transaction and on each leg. An operation route alias is resolved inside the transaction route. On a leg it MUST come with `RouteID` or `RouteAlias` on the transaction. On the transaction it MUST come with one of them only when some leg inherits it, that is, names neither `OperationRouteID` nor `OperationRouteAlias` of its own; when every leg names its own, the server discards the transaction-level alias unresolved and accepts the body.
@@ -541,13 +543,17 @@ Left to the server, because they depend on ledger state or on the action; the re
 | `0512` | 400 | leg metadata carries a key the ledger reserves, such as `feeLeg` |
 | `0053` | 400 | a ledger that predates a field refuses the body as carrying an unexpected field |
 
+**Rollout of `DebtSettlement`, `ReleaseSettlesDebt` and `Restricted`:** one-way. Send them, and enable the setting, only after every ledger pod of every role runs Midaz 4.8.0 or later and migration `000099` has reached every database. An older pod refuses a record that carries them, or cancels a hold carrying `ReleaseSettlesDebt` without settling the debt, so once a field was sent never roll Midaz back below that release.
+
+`CapToBatchCredit` on a `TransactionBatchItemV2` hold item caps it to the net credited by preceding direct items, less preceding capped holds; deferrable fee credits do not count. An unsupported shape, a direct item or an empty cap returns `0610`. It is not persisted and adds no rollback rule: an older pod refuses it, so send it only after every ledger pod runs the release.
+
 **Rollout of `SubType`:** send it only after Tracer and every ledger pod run a version that accepts it, Tracer first. Until then the ledger refuses the body with `0053`.
 
 A create the Tracer refuses (enforce mode) is refused before any balance moves with `0177` (limit exceeded), `0531` (rule asked for review or could not be evaluated), `0532` (reservation request rejected) or `0535` (rule denied), all matched by `errors.IsTransactionReservationDenied`. midaz emits these only as a 422, which the SDK's retry transport does not retry.
 
 On a transaction that belongs to a cross-ledger group, V2 `Commit`, `Cancel` and `Revert` act on the whole group and the server answers with the group; the SDK returns the member the call addressed (for `Revert`, the reversal whose `ParentTransactionID` is that transaction), and a group without it is a response-decode error naming the group.
 
-`models.TransactionV2` is not `models.Transaction` with fields added: it drops four V1 fields the surface does not serve (`chartOfAccountsGroupName`, `route`, `source`, `destination`), carries two V1 dropped (`FeesSkipped`, `TracerSkipped`), and names the participating aliases `Debit`/`Credit` rather than `Source`/`Destination`. It also carries `Fees`, the fee list of the transaction (below).
+`models.TransactionV2` is not `models.Transaction` with fields added: it drops four V1 fields the surface does not serve (`chartOfAccountsGroupName`, `route`, `source`, `destination`), carries two V1 dropped (`FeesSkipped`, `TracerSkipped`), and adds `DebtSettlementSkipped` and `Restricted` (both `bool`, false when absent). It names the participating aliases `Debit`/`Credit` rather than `Source`/`Destination`. It also carries `Fees`, the fee list of the transaction (below).
 
 On every operation that returns a `models.TransactionV2` (the creates, the batch, the cross-ledger groups, `Get`, `List`, the lifecycle actions), it also decodes `Scheme` (upper case), `SubType` (lower case) and `CreatedBy` (the user id or client id that created it) when the server sends them. Each is empty when the transaction declared none, when the ledger does not record creators, or when the server does not serve the field. Each `OperationV2.Metadata` carries the metadata of the leg that produced it.
 
@@ -1236,11 +1242,3 @@ Use `github.com/LerianStudio/midaz-sdk-golang/v6/pkg/generator` for demo-data wo
 - `generator.GenerateTaxDocument(locale string, formatted bool) string` - Company tax document for the locale: a Brazilian CNPJ with valid check digits for `br` (case-insensitive), a US EIN otherwise. `formatted` adds the CNPJ punctuation and is ignored for the EIN. Non-cryptographic, for demo and fixture data only.
 
 The mass demo generator is example tooling, not an idempotent migration system. It creates remote resources and writes local report artifacts containing operational identifiers.
-
-### Generic transaction controls
-
-On `/v2` direct creates and batch direct items, `Skip.DebtSettlement` keeps credits from repaying overdraft or collecting fee debt. The ledger must enable `WithAllowDebtSettlementSkip`; otherwise Midaz returns 422 `0490`. On other actions and cross-ledger requests it returns 422 `0610`.
-
-`ReleaseSettlesDebt` makes canceling a hold settle the source's overdraft up to the released amount and collect its fee debt; commit does not settle it. Reads do not return this field. `Restricted` is a recorded label only, returned on reads and inherited by a revert. `CapToBatchCredit` on a batch hold item caps it to the net credited by preceding direct items, less preceding capped holds; deferrable fee credits do not count. Unsupported actions, shapes or an empty cap return 422 `0610`.
-
-Send these fields and enable the setting only after every ledger pod runs the release and migration 000099 has reached every database. Older pods reject the fields; follow the Midaz rollout and rollback instructions. `DebtSettlementSkipped` and `Restricted` on the transaction report the recorded outcome.

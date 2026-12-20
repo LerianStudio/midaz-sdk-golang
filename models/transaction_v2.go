@@ -125,9 +125,9 @@ type TransactionV2 struct {
 	// Empty (false) when the server does not serve the field.
 	DebtSettlementSkipped bool `json:"debtSettlementSkipped"`
 
-	// Restricted is the label the transaction declared; the ledger only records
-	// it. Nil when none was declared or the server does not serve the field.
-	Restricted *bool `json:"restricted,omitempty"`
+	// Restricted reports the label the transaction declared; the ledger only
+	// records it. False when none was declared or the server does not serve it.
+	Restricted bool `json:"restricted,omitempty"`
 
 	// Operations are the individual debits and credits the transaction produced.
 	Operations []OperationV2 `json:"operations,omitempty"`
@@ -576,14 +576,14 @@ type CreateTransactionV2Input struct {
 	// Skip carries the per-call control opt-outs. Nil omits it from the wire.
 	Skip *TransactionV2Skip `json:"skip,omitempty"`
 
-	// ReleaseSettlesDebt makes hold cancellation repay overdraft and fee debt;
-	// commit settles nothing. Other actions return 0610; reads omit this field.
-	// See the controls guide for rollout requirements.
+	// ReleaseSettlesDebt makes canceling a hold repay overdraft and fee debt up
+	// to the released amount; commit settles nothing. Other actions return 0610.
+	// One-way: an older pod refuses it or drops it; never roll back once sent.
 	ReleaseSettlesDebt bool `json:"releaseSettlesDebt,omitempty"`
 
 	// Restricted is a label the ledger only records: returned on reads and
 	// inherited by a revert, it changes nothing about posting. Accepted on
-	// direct, hold, block and unblock. Same rollout rule as ReleaseSettlesDebt.
+	// direct, hold, block and unblock. Same one-way rollout as ReleaseSettlesDebt.
 	Restricted bool `json:"restricted,omitempty"`
 
 	// IdempotencyKey is the caller-supplied key for this create. It travels as
@@ -610,8 +610,8 @@ type TransactionBatchItemV2 struct {
 	Order  int                    `json:"order"`
 
 	// CapToBatchCredit caps a hold by earlier direct credits, less fees and
-	// earlier capped holds. Invalid items or no net credit return 0610.
-	// See the controls guide for eligibility and rollout requirements.
+	// earlier capped holds. Invalid items or no net credit return 0610. Not
+	// persisted: send only after every ledger pod runs the release; no rollback rule.
 	CapToBatchCredit bool `json:"capToBatchCredit,omitempty"`
 
 	*CreateTransactionV2Input

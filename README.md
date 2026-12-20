@@ -259,7 +259,7 @@ in `Fees`; `c.V2.Transactions.GetFees` reads only that list, and
 The `/v2` transaction controls support debt settlement skips, hold release
 settlement, a restricted label and capped batch holds. Use them only after all
 ledger pods run the accepting release and migration 000099 reaches every database;
-see the [transaction controls guide](docs/mapping/external_apis.md#generic-transaction-controls).
+see the [transaction controls](docs/mapping/external_apis.md#optional-contract-fields-on-a-v2-create).
 The transactions of a batch or cross-ledger group answer also carry their
 logical `Order` (on a batch, the order each item declared, not its array
 index), and every member of a cross-ledger group carries its `GroupID`.

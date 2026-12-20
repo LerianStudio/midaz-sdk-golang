@@ -23,7 +23,7 @@ error associated with the final facade response. A transient Access Manager
 failure returns the token error instead, with no cause. The example shows how to
 read the operation status and the token status. [Handling SDK errors](../README.md#errors)
 
-- [Transaction controls](./mapping/external_apis.md#generic-transaction-controls) - Debt settlement, hold release, restricted labels, batch caps, and rollout.
+- [Transaction controls](./mapping/external_apis.md#optional-contract-fields-on-a-v2-create) - Debt settlement, hold release, restricted labels, batch caps, and rollout.
 - [External API mapping](./mapping/external_apis.md) - Public SDK constructors, options, services, and model helpers.
 - [Internal API mapping](./mapping/internal_apis.md) - Maintainer-facing map of internal transport and service implementation patterns.
 

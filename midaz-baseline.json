@@ -10,12 +10,12 @@
   ],
   "branches": {
     "main": {
-      "commit": "bf0dce4043c1c7e7d552d08b2bccc992c9e9c7f0",
+      "commit": "bbc75ec09010fd6c9e7a3872c47f7798091ce9df",
       "pinned_at": "2026-11-27"
     },
     "develop": {
       "commit": "bf0dce4043c1c7e7d552d08b2bccc992c9e9c7f0",
-      "pinned_at": "2026-12-08"
+      "pinned_at": "2026-12-20"
     }
   }
 }

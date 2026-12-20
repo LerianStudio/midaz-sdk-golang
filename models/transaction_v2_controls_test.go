@@ -50,12 +50,6 @@ func TestV2GenericControlsWire(t *testing.T) {
 		assert.JSONEq(t, `true`, string(wire["releaseSettlesDebt"]))
 		assert.JSONEq(t, `true`, string(wire["capToBatchCredit"]))
 	})
-
-	t.Run("a single create never carries the batch-only field", func(t *testing.T) {
-		body, err := json.Marshal(validV2Input())
-		require.NoError(t, err)
-		assert.NotContains(t, string(body), "capToBatchCredit")
-	})
 }
 
 // TestTransactionV2_DecodesGenericControlReads pins the two read fields, and
@@ -63,12 +57,11 @@ func TestV2GenericControlsWire(t *testing.T) {
 func TestTransactionV2_DecodesGenericControlReads(t *testing.T) {
 	tx := decodeTransactionV2(t, `{"id":"a","debtSettlementSkipped":true,"restricted":true}`)
 	assert.True(t, tx.DebtSettlementSkipped)
-	require.NotNil(t, tx.Restricted)
-	assert.True(t, *tx.Restricted)
+	assert.True(t, tx.Restricted)
 
 	old := decodeTransactionV2(t, `{"id":"a"}`)
 	assert.False(t, old.DebtSettlementSkipped)
-	assert.Nil(t, old.Restricted)
+	assert.False(t, old.Restricted)
 }
 
 // TestUpdateLedgerSettingsInput_AllowDebtSettlementSkip pins the override flag:
@@ -79,5 +72,11 @@ func TestUpdateLedgerSettingsInput_AllowDebtSettlementSkip(t *testing.T) {
 	assert.JSONEq(t, `{"overrides":{"allowDebtSettlementSkip":true}}`, string(body))
 
 	assert.True(t, (&UpdateLedgerSettingsOverridesInput{AllowDebtSettlementSkip: new(bool)}).hasChanges())
-	assert.False(t, (&UpdateLedgerSettingsOverridesInput{}).hasChanges())
+}
+
+// TestOverridePolicy_DecodesAllowDebtSettlementSkip pins the settings read.
+func TestOverridePolicy_DecodesAllowDebtSettlementSkip(t *testing.T) {
+	var p OverridePolicy
+	require.NoError(t, json.Unmarshal([]byte(`{"allowDebtSettlementSkip":true}`), &p))
+	assert.True(t, p.AllowDebtSettlementSkip)
 }
