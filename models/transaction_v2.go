@@ -577,13 +577,13 @@ type CreateTransactionV2Input struct {
 	Skip *TransactionV2Skip `json:"skip,omitempty"`
 
 	// ReleaseSettlesDebt makes canceling a hold repay overdraft and fee debt up
-	// to the released amount; commit settles nothing. Other actions return 0610.
-	// One-way: an older pod refuses it or drops it; never roll back once sent.
+	// to the released amount; commit settles nothing. Any other action and any
+	// cross-ledger request (the cross-ledger hold too) return 0610. One-way.
 	ReleaseSettlesDebt bool `json:"releaseSettlesDebt,omitempty"`
 
 	// Restricted is a label the ledger only records: returned on reads and
-	// inherited by a revert, it changes nothing about posting. Accepted on
-	// direct, hold, block and unblock. Same one-way rollout as ReleaseSettlesDebt.
+	// inherited by a revert, it changes nothing about posting. Accepted wherever
+	// scheme is (cross-ledger direct and hold too). One-way, like ReleaseSettlesDebt.
 	Restricted bool `json:"restricted,omitempty"`
 
 	// IdempotencyKey is the caller-supplied key for this create. It travels as
