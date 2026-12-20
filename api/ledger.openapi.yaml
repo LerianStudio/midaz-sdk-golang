@@ -1767,7 +1767,7 @@ components:
           format: uuid
           type: string
         scheme:
-          description: "Optional payment scheme of the transaction, for example PIX, WIRE, CARD or CRYPTO. Any value of up to 50 letters, digits, underscores or hyphens is accepted; it is trimmed and upper-cased. CARD covers any card payment and is never the card brand. COURT-ORDER and PIX-CAUTELAR are legal markers: where the legal-markers permission is enforced (every multi-tenant install, and a single-tenant one with the permission declaration on), a credential without it is refused with 403 (0609); a single-tenant install without the declaration does not check it."
+          description: Optional payment scheme of the transaction, for example PIX, WIRE, CARD or CRYPTO. Any value of up to 50 letters, digits, underscores or hyphens is accepted; it is trimmed and upper-cased. CARD covers any card payment and is never the card brand.
           examples:
             - PIX
           maxLength: 50
@@ -2366,7 +2366,7 @@ components:
           format: uuid
           type: string
         scheme:
-          description: "Optional payment scheme of the transaction, for example PIX, WIRE, CARD or CRYPTO. Any value of up to 50 letters, digits, underscores or hyphens is accepted; it is trimmed and upper-cased. CARD covers any card payment and is never the card brand. COURT-ORDER and PIX-CAUTELAR are legal markers: where the legal-markers permission is enforced (every multi-tenant install, and a single-tenant one with the permission declaration on), a credential without it is refused with 403 (0609); a single-tenant install without the declaration does not check it."
+          description: Optional payment scheme of the transaction, for example PIX, WIRE, CARD or CRYPTO. Any value of up to 50 letters, digits, underscores or hyphens is accepted; it is trimmed and upper-cased. CARD covers any card payment and is never the card brand.
           examples:
             - PIX
           maxLength: 50
@@ -13631,7 +13631,7 @@ paths:
   /v1/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/cancel:
     post:
       deprecated: true
-      description: "A pending transaction whose scheme is a legal marker (COURT-ORDER, PIX-CAUTELAR) is committed or canceled only by a credential holding legal-markers:post; without it the request is refused with 403 (0609) before anything moves, where the permission is enforced. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
+      description: "On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
       operationId: cancelTransaction
       parameters:
         - description: Organization ID (UUID)
@@ -13712,7 +13712,7 @@ paths:
   /v1/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/commit:
     post:
       deprecated: true
-      description: "A pending transaction whose scheme is a legal marker (COURT-ORDER, PIX-CAUTELAR) is committed or canceled only by a credential holding legal-markers:post; without it the request is refused with 403 (0609) before anything moves, where the permission is enforced. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
+      description: "On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
       operationId: commitTransaction
       parameters:
         - description: Organization ID (UUID)
@@ -22221,7 +22221,7 @@ paths:
         - Transactions (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/cancel:
     post:
-      description: "A pending transaction whose scheme is a legal marker (COURT-ORDER, PIX-CAUTELAR) is committed or canceled only by a credential holding legal-markers:post; without it the request is refused with 403 (0609) before anything moves, where the permission is enforced. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
+      description: "On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
       operationId: cancelTransactionV2
       parameters:
         - description: Organization ID (UUID)
@@ -22303,7 +22303,7 @@ paths:
         - Transactions (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/transactions/{transaction_id}/commit:
     post:
-      description: "A pending transaction whose scheme is a legal marker (COURT-ORDER, PIX-CAUTELAR) is committed or canceled only by a credential holding legal-markers:post; without it the request is refused with 403 (0609) before anything moves, where the permission is enforced. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
+      description: "On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
       operationId: commitTransactionV2
       parameters:
         - description: Organization ID (UUID)

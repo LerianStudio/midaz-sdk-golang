@@ -1077,7 +1077,7 @@ type CreateAtomicTransactionBatchV2ItemRequest struct {
 	RouteAlias *string             `json:"routeAlias,omitempty"`
 	RouteId    *openapi_types.UUID `json:"routeId,omitempty"`
 
-	// Scheme Optional payment scheme of the transaction, for example PIX, WIRE, CARD or CRYPTO. Any value of up to 50 letters, digits, underscores or hyphens is accepted; it is trimmed and upper-cased. CARD covers any card payment and is never the card brand. COURT-ORDER and PIX-CAUTELAR are legal markers: where the legal-markers permission is enforced (every multi-tenant install, and a single-tenant one with the permission declaration on), a credential without it is refused with 403 (0609); a single-tenant install without the declaration does not check it.
+	// Scheme Optional payment scheme of the transaction, for example PIX, WIRE, CARD or CRYPTO. Any value of up to 50 letters, digits, underscores or hyphens is accepted; it is trimmed and upper-cased. CARD covers any card payment and is never the card brand.
 	Scheme *string          `json:"scheme,omitempty"`
 	Skip   *TransactionSkip `json:"skip,omitempty"`
 
@@ -1291,7 +1291,7 @@ type CreateTransactionV2Input struct {
 	RouteAlias *string             `json:"routeAlias,omitempty"`
 	RouteId    *openapi_types.UUID `json:"routeId,omitempty"`
 
-	// Scheme Optional payment scheme of the transaction, for example PIX, WIRE, CARD or CRYPTO. Any value of up to 50 letters, digits, underscores or hyphens is accepted; it is trimmed and upper-cased. CARD covers any card payment and is never the card brand. COURT-ORDER and PIX-CAUTELAR are legal markers: where the legal-markers permission is enforced (every multi-tenant install, and a single-tenant one with the permission declaration on), a credential without it is refused with 403 (0609); a single-tenant install without the declaration does not check it.
+	// Scheme Optional payment scheme of the transaction, for example PIX, WIRE, CARD or CRYPTO. Any value of up to 50 letters, digits, underscores or hyphens is accepted; it is trimmed and upper-cased. CARD covers any card payment and is never the card brand.
 	Scheme *string          `json:"scheme,omitempty"`
 	Skip   *TransactionSkip `json:"skip,omitempty"`
 
