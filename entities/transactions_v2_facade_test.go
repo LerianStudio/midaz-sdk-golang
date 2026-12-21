@@ -1692,8 +1692,18 @@ func TestTransactionsCountRefusesTheParentFilter(t *testing.T) {
 			return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
 		})
 
+		no := false
+		restricted := models.TransactionsListOpts{Filters: models.TransactionsFilters{Restricted: &no}}
+
+		assertCountRefuses(t, "Transactions.Count", "Restricted", func() (int, error) {
+			return newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, restricted)
+		})
+		assertCountRefuses(t, "V2.Transactions.Count", "Restricted", func() (int, error) {
+			return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, restricted)
+		})
+
 		if requests != 0 {
-			t.Fatalf("issued %d requests; the parent filter must be refused before the wire", requests)
+			t.Fatalf("issued %d requests; the parent and restricted filters must be refused before the wire", requests)
 		}
 	})
 

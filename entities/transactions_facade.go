@@ -486,6 +486,12 @@ func (f *transactionsFacade) List(ctx context.Context, orgID, ledgerID string, o
 				"which sends it as parent_transaction_id", nil)
 	}
 
+	if opts.Filters.Restricted != nil {
+		return nil, errors.NewValidationError(operation,
+			"the /v1 transaction list does not narrow by Restricted; use V2.Transactions.List, "+
+				"which sends it as restricted", nil)
+	}
+
 	//nolint:bodyclose // readList drains and closes the body via readRawResponse.
 	resp, err := f.ledger.GetAllTransactions(ctx, orgID, ledgerID, listTransactionsParams(opts), metadataFilterEditors(opts)...)
 

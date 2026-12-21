@@ -40,18 +40,18 @@ type TransactionsListOpts struct {
 // endpoint, so treat the field docs below as the contract:
 //
 //   - List, BOTH surfaces: the metadata predicate and the inherited date range
-//     narrow the result, and on /v2 only, ParentTransactionID as well. Setting
+//     narrow the result, and on /v2 only, ParentTransactionID and Restricted. Setting
 //     any other field here is REFUSED with a validation error naming it, because
 //     the ledger would return every transaction and a caller reads that as a
-//     narrowed result. Apart from ParentTransactionID, /v1 and /v2 behave
+//     narrowed result. Apart from those two, /v1 and /v2 behave
 //     identically because they are literally the same server function:
 //     transaction_handler.go:500 and transaction_v2_mirror_handler.go:148 both
-//     call handler.getAllTransactions. The SDK sends ParentTransactionID only on
-//     the /v2 list and refuses it on the /v1 list.
+//     call handler.getAllTransactions. The SDK sends them only on the /v2 list and
+//     refuses them on the /v1 list.
 //   - Count, BOTH surfaces: Status and Route, plus the date range
 //     (countTransactionsByFilters declares both filters). Every OTHER field —
 //     AssetCode, Reference, SourceAccount, DestinationAccount, the metadata
-//     predicate and ParentTransactionID — is REFUSED here too, for the same
+//     predicate, ParentTransactionID and Restricted — is REFUSED here too, for the same
 //     reason it is on List: the count endpoint would drop it (the /v2 count
 //     accepts parent_transaction_id and returns the same total without it), so
 //     the caller would read an unnarrowed count as a narrowed one.
@@ -70,7 +70,7 @@ type TransactionsListOpts struct {
 //
 // Read together: Status and Route are honoured on Count and refused on List; the
 // metadata predicate is honoured on List and refused on Count; ParentTransactionID
-// is honoured on the /v2 List only and refused on the /v1 List and on Count;
+// and Restricted are honoured on the /v2 List only and refused on the /v1 List and on Count;
 // AssetCode, Reference, SourceAccount and DestinationAccount are refused
 // everywhere.
 //
@@ -147,6 +147,11 @@ type TransactionsFilters struct {
 	// endpoint declares no such parameter and the /v2 count ignores it, so the
 	// caller would read an unnarrowed count as a narrowed one.
 	ParentTransactionID string
+
+	// Restricted narrows the /v2 list to the transactions whose restricted label
+	// is true (true) or not true (false); nil lists both. Honored by the /v2
+	// List, Pages and All only; REFUSED by the /v1 list and by both counts.
+	Restricted *bool
 }
 
 // Validate enforces SDK-side preconditions on TransactionsListOpts.

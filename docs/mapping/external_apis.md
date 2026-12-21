@@ -582,6 +582,8 @@ The metadata pair (`Filters.MetadataKey` + `MetadataValue`, rendered as `metadat
 | `V1.Transactions.List`, `Pages`, `All` | refused locally with a validation error naming `ParentTransactionID` and pointing at `V2.Transactions.List`; nothing is sent |
 | `V1.Transactions.Count`, `V2.Transactions.Count` | refused locally with a validation error naming `ParentTransactionID`; nothing is sent. The `/v1` count declares no such parameter and the `/v2` count returns the same total with or without it |
 
+`Filters.Restricted` (`*bool`, nil sends nothing) narrows the `V2.Transactions.List`, `Pages` and `All` to the transactions whose restricted label is true or not true, sent as `restricted=true` or `restricted=false` (Midaz v4.8.0+); the `/v1` list and both counts never send it.
+
 Lists are eventually consistent: right after a `Revert` the reversal may take a moment to appear, so an empty page means retry, not "no reversal". Without the filter, the query of both lists is unchanged.
 
 #### The fee list of a V2 transaction
