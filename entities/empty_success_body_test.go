@@ -782,6 +782,64 @@ func TestEmptySuccessBodyIsRefusedOnCustomFieldDefinitions(t *testing.T) {
 	}
 }
 
+// customFieldValueReads are the two per-key custom field value reads, one per
+// record. A 2xx with no resource is refused through readOne and the result is
+// nil, never a zero model. {"state":"absent"} is a valid body, tested apart.
+var customFieldValueReads = []struct {
+	name   string
+	status int
+	call   func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name:   "V2.Holders.GetCustomFieldValue",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newHoldersFacade(newTestLedgerClient(t, srv), false).GetCustomFieldValue(context.Background(), txOrgID, txID, "rg")
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.Instruments.GetCustomFieldValue",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newInstrumentsFacade(newTestLedgerClient(t, srv), false).GetCustomFieldValue(context.Background(), txOrgID, txID, txID, "rg")
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnCustomFieldValueReads runs every no-resource
+// shape against the two per-key value reads, and pins that the absent state is
+// not one of them.
+func TestEmptySuccessBodyIsRefusedOnCustomFieldValueReads(t *testing.T) {
+	for _, op := range customFieldValueReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
+			}
+
+			t.Run("absent is an answer", func(t *testing.T) {
+				isNil, err := op.call(t, emptyBodyServer(t, op.status, `{"state":"absent"}`))
+				if err != nil {
+					t.Fatalf("a 200 with state absent is a successful read, got %v", err)
+				}
+
+				if isNil {
+					t.Fatalf("%s must return the absent value, not nil", op.name)
+				}
+			})
+		})
+	}
+}
+
 // feeDebtsReads are the three fee debt operations that answer with a body: the
 // listing through guardListBody, the read through readOne and the collection
 // through writeJSON. The rows pin that each one refuses a 2xx with no resource
