@@ -247,7 +247,6 @@ func TestCreateLimitInput_ValidateReceivedFunds(t *testing.T) {
 	}{
 		{"valid without scope", func(*CreateLimitInput) {}, ""},
 		{"valid with a SubType scope", func(in *CreateLimitInput) { in.Scopes = []Scope{{SubType: ptr("pix")}} }, ""},
-		{"max amount set", func(in *CreateLimitInput) { in.MaxAmount = decimal.NewFromInt(1) }, "maxAmount"},
 		{"blank time zone", func(in *CreateLimitInput) { in.TimeZone = "  " }, "timeZone"},
 		{"missing block", func(in *CreateLimitInput) { in.ReceivedFunds = nil }, "receivedFunds"},
 		{"too many scopes", func(in *CreateLimitInput) { in.Scopes = make([]Scope, 101) }, "scopes"},

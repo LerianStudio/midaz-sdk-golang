@@ -4,7 +4,6 @@
 package models
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -36,14 +35,10 @@ type ReceivedFundsCaps struct {
 	NoHolder       *decimal.Decimal `json:"noHolder,omitempty"`
 }
 
-// validateReceivedFundsCreate checks the fields the type fixes: no ceiling on
-// MaxAmount (the caps live in the block), a time zone and the block itself.
-// Scopes are optional. The block's content is the server's to judge.
+// validateReceivedFundsCreate requires what the type adds (a time zone and the
+// block) and caps scopes like the other types; scopes are optional here, and
+// the block's content is the server's to judge.
 func validateReceivedFundsCreate(errs *validation.FieldErrors, input *CreateLimitInput) {
-	if !input.MaxAmount.IsZero() {
-		errs.Append("maxAmount", "must be 0 for RECEIVED_FUNDS; the caps live in receivedFunds.caps")
-	}
-
 	if strings.TrimSpace(input.TimeZone) == "" {
 		errs.Append("timeZone", "is required for RECEIVED_FUNDS")
 	}
@@ -52,8 +47,8 @@ func validateReceivedFundsCreate(errs *validation.FieldErrors, input *CreateLimi
 		errs.Append("receivedFunds", "is required for RECEIVED_FUNDS")
 	}
 
-	if len(input.Scopes) > maxLimitScopes {
-		errs.Append("scopes", fmt.Sprintf("must be at most %d entries", maxLimitScopes))
+	if len(input.Scopes) > 0 {
+		validateLimitScopes(errs, input.Scopes)
 	}
 }
 

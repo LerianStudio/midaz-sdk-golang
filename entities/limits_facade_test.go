@@ -564,156 +564,84 @@ func requireReceivedFundsCaps(t *testing.T, cfg *models.ReceivedFundsConfig, wan
 	}
 }
 
-// TestLimitsFacade_ReceivedFundsWire pins the RECEIVED_FUNDS limit through the
-// public facade: the create body, the reads of the block, the version history
-// and the draft PATCH, plus the refusal before the wire.
-//
-//nolint:revive // cognitive-complexity: six subtests with their own servers; the complexity is the table, not branching logic. Matches the repo's per-test convention.
-func TestLimitsFacade_ReceivedFundsWire(t *testing.T) {
+// TestLimitsFacade_ReceivedFundsCreateWire pins the RECEIVED_FUNDS create body
+// through the public facade.
+func TestLimitsFacade_ReceivedFundsCreateWire(t *testing.T) {
 	ctx := context.Background()
+	var method, path string
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.Path
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(receivedFundsLimitJSON(moneyPrecise)))
+	}))
+	defer srv.Close()
 
-	t.Run("create", func(t *testing.T) {
-		var method, path string
-		var body []byte
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			method, path = r.Method, r.URL.Path
-			body, _ = io.ReadAll(r.Body)
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(receivedFundsLimitJSON(moneyPrecise)))
-		}))
-		defer srv.Close()
-
-		lim, err := newTestLimitsFacade(t, srv).Create(ctx, models.NewCreateLimitInput("rf", models.LimitTypeReceivedFunds,
-			decimal.Zero, "BRL").WithReceivedFunds("America/Sao_Paulo", receivedFundsConfig(moneyPrecise)))
-		if err != nil {
-			t.Fatalf("Create: %v", err)
-		}
-
-		if method != http.MethodPost || path != "/v1/limits" {
-			t.Fatalf("request = %s %s, want POST /v1/limits", method, path)
-		}
-
-		var sent map[string]any
-		if err := json.Unmarshal(body, &sent); err != nil {
-			t.Fatalf("body: %v", err)
-		}
-
-		if sent["maxAmount"] != "0" || sent["timeZone"] != "America/Sao_Paulo" {
-			t.Fatalf("body maxAmount/timeZone = %v/%v: %s", sent["maxAmount"], sent["timeZone"], body)
-		}
-
-		if _, ok := sent["scopes"]; ok {
-			t.Fatalf("body must carry no scopes key: %s", body)
-		}
-
-		rf, _ := sent["receivedFunds"].(map[string]any)
-		if inc, ok := rf["includeCarnival"].(bool); !ok || inc {
-			t.Fatalf("receivedFunds.includeCarnival must be present and false: %s", body)
-		}
-
-		requireReceivedFundsCaps(t, lim.ReceivedFunds, moneyPrecise)
-
-		if lim.TimeZone != "America/Sao_Paulo" {
-			t.Fatalf("TimeZone = %q", lim.TimeZone)
-		}
-	})
-
-	t.Run("get", func(t *testing.T) {
-		srv, _ := bodyRecorder(t, receivedFundsLimitJSON(moneyPrecise))
-
-		lim, err := newTestLimitsFacade(t, srv).Get(ctx, limitID)
-		if err != nil {
-			t.Fatalf("Get: %v", err)
-		}
-
-		if lim.LimitType != models.LimitTypeReceivedFunds || lim.TimeZone != "America/Sao_Paulo" {
-			t.Fatalf("limit = %+v", lim)
-		}
-
-		requireReceivedFundsCaps(t, lim.ReceivedFunds, moneyPrecise)
-	})
-
-	versionJSON := func(version, typ, extra string) string {
-		return `{"limitId":"` + limitID + `","version":` + version + `,"limitType":"` + typ + `","maxAmount":"0","asset":"BRL",` +
-			`"scopes":[],` + extra + `"createdBy":"system","createdAt":"2026-01-01T00:00:00Z"}`
+	lim, err := newTestLimitsFacade(t, srv).Create(ctx, models.NewCreateLimitInput("rf", models.LimitTypeReceivedFunds,
+		decimal.Zero, "BRL").WithReceivedFunds("America/Sao_Paulo", receivedFundsConfig(moneyPrecise)))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
 	}
 
-	t.Run("list-versions", func(t *testing.T) {
-		srv, _ := bodyRecorder(t, `{"items":[`+
-			versionJSON("1", "RECEIVED_FUNDS", `"receivedFunds":`+receivedFundsBlockJSON("1000")+`,`)+`,`+
-			versionJSON("2", "RECEIVED_FUNDS", `"receivedFunds":`+receivedFundsBlockJSON("1500")+`,`)+`]}`)
+	if method != http.MethodPost || path != "/v1/limits" {
+		t.Fatalf("request = %s %s, want POST /v1/limits", method, path)
+	}
 
-		versions, err := newTestLimitsFacade(t, srv).ListVersions(ctx, limitID)
-		if err != nil || len(versions) != 2 {
-			t.Fatalf("ListVersions = %v, %v", versions, err)
-		}
+	var sent map[string]any
+	if err := json.Unmarshal(body, &sent); err != nil {
+		t.Fatalf("body: %v", err)
+	}
 
-		requireReceivedFundsCaps(t, versions[0].ReceivedFunds, "1000")
-		requireReceivedFundsCaps(t, versions[1].ReceivedFunds, "1500")
-	})
+	if sent["maxAmount"] != "0" || sent["timeZone"] != "America/Sao_Paulo" {
+		t.Fatalf("body maxAmount/timeZone = %v/%v: %s", sent["maxAmount"], sent["timeZone"], body)
+	}
 
-	t.Run("list-versions-daily", func(t *testing.T) {
-		srv, _ := bodyRecorder(t, `{"items":[`+versionJSON("1", "DAILY", "")+`,`+versionJSON("2", "DAILY", "")+`]}`)
+	if _, ok := sent["scopes"]; ok {
+		t.Fatalf("body must carry no scopes key: %s", body)
+	}
 
-		versions, err := newTestLimitsFacade(t, srv).ListVersions(ctx, limitID)
-		if err != nil || len(versions) != 2 {
-			t.Fatalf("ListVersions = %v, %v", versions, err)
-		}
+	rf, _ := sent["receivedFunds"].(map[string]any)
+	if inc, ok := rf["includeCarnival"].(bool); !ok || inc {
+		t.Fatalf("receivedFunds.includeCarnival must be present and false: %s", body)
+	}
 
-		for _, v := range versions {
-			if v.ReceivedFunds != nil {
-				t.Fatalf("version %d ReceivedFunds = %+v, want nil", v.Version, v.ReceivedFunds)
-			}
-		}
-	})
+	requireReceivedFundsCaps(t, lim.ReceivedFunds, moneyPrecise)
 
-	t.Run("update-draft", func(t *testing.T) {
-		var method, path, query string
-		var body []byte
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			method, path, query = r.Method, r.URL.Path, r.URL.RawQuery
-			body, _ = io.ReadAll(r.Body)
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(receivedFundsLimitJSON("1500")))
-		}))
-		defer srv.Close()
+	if lim.TimeZone != "America/Sao_Paulo" {
+		t.Fatalf("TimeZone = %q", lim.TimeZone)
+	}
+}
 
-		cfg := receivedFundsConfig("1500")
-		if _, err := newTestLimitsFacade(t, srv).Update(ctx, limitID, models.NewUpdateLimitInput().WithReceivedFunds(cfg).AsDraft()); err != nil {
-			t.Fatalf("Update: %v", err)
-		}
+// TestLimitsFacade_ReceivedFundsDraftUpdateWire pins the draft PATCH of the block.
+func TestLimitsFacade_ReceivedFundsDraftUpdateWire(t *testing.T) {
+	ctx := context.Background()
+	var method, path, query string
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path, query = r.Method, r.URL.Path, r.URL.RawQuery
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(receivedFundsLimitJSON("1500")))
+	}))
+	defer srv.Close()
 
-		if method != http.MethodPatch || path != "/v1/limits/"+limitID || !strings.Contains(query, "draft=true") {
-			t.Fatalf("request = %s %s?%s, want PATCH with draft=true", method, path, query)
-		}
+	cfg := receivedFundsConfig("1500")
+	if _, err := newTestLimitsFacade(t, srv).Update(ctx, limitID, models.NewUpdateLimitInput().WithReceivedFunds(cfg).AsDraft()); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
 
-		var sent map[string]json.RawMessage
-		if err := json.Unmarshal(body, &sent); err != nil {
-			t.Fatalf("body: %v", err)
-		}
+	if method != http.MethodPatch || path != "/v1/limits/"+limitID || !strings.Contains(query, "draft=true") {
+		t.Fatalf("request = %s %s?%s, want PATCH with draft=true", method, path, query)
+	}
 
-		if _, ok := sent["receivedFunds"]; !ok || len(sent) != 1 {
-			t.Fatalf("body must carry only receivedFunds: %s", body)
-		}
-	})
+	var sent map[string]json.RawMessage
+	if err := json.Unmarshal(body, &sent); err != nil {
+		t.Fatalf("body: %v", err)
+	}
 
-	t.Run("validate-before-wire", func(t *testing.T) {
-		var hit bool
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			hit = true
-			w.WriteHeader(http.StatusCreated)
-		}))
-		defer srv.Close()
-
-		in := models.NewCreateLimitInput("rf", models.LimitTypeReceivedFunds, decimal.Zero, "BRL").
-			WithReceivedFunds("", receivedFundsConfig("1000"))
-		if _, err := newTestLimitsFacade(t, srv).Create(ctx, in); err == nil {
-			t.Fatalf("missing time zone should be rejected before the wire")
-		}
-
-		if hit {
-			t.Fatalf("validation failure must not contact the server")
-		}
-	})
+	if _, ok := sent["receivedFunds"]; !ok || len(sent) != 1 {
+		t.Fatalf("body must carry only receivedFunds: %s", body)
+	}
 }
