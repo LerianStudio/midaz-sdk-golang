@@ -1,0 +1,58 @@
+// Copyright 2025 Lerian Studio
+// SPDX-License-Identifier: Elastic-2.0
+
+package entities
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+)
+
+// GetIdempotencyOutcome reads what the ledger holds under a create's
+// X-Idempotency key. It is a snapshot: only a fenced answer from
+// FenceIdempotencyKey proves that no create under the key moved money.
+// Requires Midaz 4.8.0 or later.
+func (f *transactionsV2Facade) GetIdempotencyOutcome(ctx context.Context, orgID, ledgerID, key string) (*models.TransactionIdempotency, error) {
+	const operation = "V2.Transactions.GetIdempotencyOutcome"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "key", key); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.GetTransactionIdempotencyV2(ctx, orgID, ledgerID, &genledger.GetTransactionIdempotencyV2Params{Key: key}, spaceAsPercent20)
+
+	return readOne[models.TransactionIdempotency](operation, resp, err)
+}
+
+// FenceIdempotencyKey holds a fence under the key so that no later create under
+// it applies. Only a fenced answer proves that no create under the key moved
+// money, and only when the creates were sent with X-TTL 604800 and the fence
+// lands within 7 days of the first send. It is idempotent, sends no
+// X-Idempotency header and is sent once. A ledger not on the PostgreSQL engine,
+// or switching, answers 503 with code 0570. Requires Midaz 4.8.0 or later.
+func (f *transactionsV2Facade) FenceIdempotencyKey(ctx context.Context, orgID, ledgerID, key string) (*models.TransactionIdempotency, error) {
+	const operation = "V2.Transactions.FenceIdempotencyKey"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "ledgerID", ledgerID, "key", key); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.FenceTransactionIdempotencyV2(ctx, orgID, ledgerID, &genledger.FenceTransactionIdempotencyV2Params{Key: key}, spaceAsPercent20)
+
+	return readOne[models.TransactionIdempotency](operation, resp, err)
+}
+
+// spaceAsPercent20 rewrites the generated form encoding of a space in the key
+// ("+") to "%20", which every query decoder reads as a space; a literal plus is
+// already "%2B".
+func spaceAsPercent20(_ context.Context, req *http.Request) error {
+	req.URL.RawQuery = strings.ReplaceAll(req.URL.RawQuery, "+", "%20")
+
+	return nil
+}

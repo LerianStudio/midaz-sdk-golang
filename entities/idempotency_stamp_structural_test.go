@@ -70,6 +70,8 @@ var unstampedWrites = map[string]string{
 	"DeactivateLimit": "see ActivateLimit",
 	"DraftLimit":      "see ActivateLimit",
 
+	"FenceTransactionIdempotencyV2": "a fence is idempotent by key and takes no X-Idempotency header; it is sent once",
+
 	"DeletePolicy":  "a resent delete answers 404/0604 after the first one landed, so the SDK sends it once",
 	"DeleteBinding": "a resent delete answers 0591 after the first one landed, so the SDK sends it once",
 
