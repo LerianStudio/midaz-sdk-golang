@@ -13,7 +13,7 @@ import (
 
 // ReceivedFundsConfig is the RECEIVED_FUNDS block of a limit or a limit version
 // (Midaz 4.8.0 and later). The hours are local to the limit's TimeZone and the
-// range may cross midnight. ExtraHolidays are local dates (YYYY-MM-DD). The
+// band must cross midnight (end before start, e.g. 20:00 to 06:00). ExtraHolidays are local dates (YYYY-MM-DD). The
 // server rejects unknown fields and requires both booleans, so neither is omitted.
 type ReceivedFundsConfig struct {
 	OffHoursStart        string            `json:"offHoursStart"`
@@ -36,9 +36,13 @@ type ReceivedFundsCaps struct {
 }
 
 // validateReceivedFundsCreate requires what the type adds (a time zone and the
-// block) and caps scopes like the other types; scopes are optional here, and
+// block), a zero MaxAmount, and caps scopes like the other types; scopes are optional here, and
 // the block's content is the server's to judge.
 func validateReceivedFundsCreate(errs *validation.FieldErrors, input *CreateLimitInput) {
+	if !input.MaxAmount.IsZero() {
+		errs.Append("maxAmount", "must be zero for RECEIVED_FUNDS")
+	}
+
 	if strings.TrimSpace(input.TimeZone) == "" {
 		errs.Append("timeZone", "is required for RECEIVED_FUNDS")
 	}

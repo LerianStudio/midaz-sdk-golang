@@ -144,7 +144,8 @@ type UsageSnapshot struct {
 
 // CreateLimitInput is the SDK-native limit creation payload. Name, LimitType,
 // MaxAmount, Asset, and at least one Scope are required. The date fields are
-// wire strings on input (the server parses them).
+// wire strings on input (the server parses them). RECEIVED_FUNDS instead needs
+// MaxAmount zero, a time zone and a block; scopes are optional.
 type CreateLimitInput struct {
 	Name            string          `json:"name"`
 	Description     *string         `json:"description,omitempty"`
