@@ -6,6 +6,7 @@ package models
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -72,6 +73,10 @@ func (v CustomFieldValue) IsPresent() bool {
 // UnmarshalJSON decodes the value member keeping its number exact; the state
 // decodes as usual.
 func (v *CustomFieldValue) UnmarshalJSON(data []byte) error {
+	if v == nil {
+		return errors.New("custom field value receiver cannot be nil")
+	}
+
 	var aux struct {
 		State string          `json:"state"`
 		Value json.RawMessage `json:"value"`
@@ -125,6 +130,10 @@ type CustomFieldValueChange struct {
 // UnmarshalJSON decodes before and after keeping their numbers exact; every
 // other member decodes as usual.
 func (c *CustomFieldValueChange) UnmarshalJSON(data []byte) error {
+	if c == nil {
+		return errors.New("custom field value change receiver cannot be nil")
+	}
+
 	type plain CustomFieldValueChange
 
 	aux := struct {
