@@ -229,6 +229,18 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 		{"account plan assignments", "accountID", func(ctx context.Context, c *Client) error {
 			return c.V2.AccountPlans.Unassign(ctx, "org-1", "led-1", "")
 		}},
+		{"custom field definitions listing", "orgID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.CustomFieldDefinitions.List(ctx, "", models.CustomFieldDefinitionsListOpts{Entity: models.CustomFieldEntityHolder})
+			return err
+		}},
+		{"custom field definitions", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.CustomFieldDefinitions.Get(ctx, "org-1", "")
+			return err
+		}},
+		{"custom field definition revisions", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.CustomFieldDefinitions.ListRevisions(ctx, "org-1", "", models.CustomFieldDefinitionRevisionsListOpts{})
+			return err
+		}},
 		{"fee debts listing", "ledgerID", func(ctx context.Context, c *Client) error {
 			_, err := c.V2.FeeDebts.List(ctx, "org-1", "", models.FeeDebtsListOpts{})
 			return err

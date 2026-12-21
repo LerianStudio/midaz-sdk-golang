@@ -5,6 +5,7 @@ package entities
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -704,6 +705,80 @@ func assertAccountPlanEmptyBodyRefused(t *testing.T, name string, status int, bo
 
 	if !isNil {
 		t.Fatalf("%s must return a nil result with the error, never a zero model", name)
+	}
+}
+
+// customFieldDefinitionObjectReads are the four custom field definition
+// operations that answer with one object: the read through readOne and the
+// create, the update and the preview through writeJSON. A 2xx with no resource
+// is refused and the result is nil, never a zero model. The preview answers
+// {"matches":false} as a valid body, which is tested apart.
+var customFieldDefinitionObjectReads = []struct {
+	name   string
+	status int
+	call   func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name:   "V2.CustomFieldDefinitions.Create",
+		status: http.StatusCreated,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newCustomFieldDefinitionsFacade(newTestLedgerClient(t, srv), false).Create(context.Background(), txOrgID,
+				models.NewCreateCustomFieldDefinitionInput(models.CustomFieldEntityHolder, "rg", "RG", models.CustomFieldTypeString))
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.CustomFieldDefinitions.Get",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newCustomFieldDefinitionsFacade(newTestLedgerClient(t, srv), false).Get(context.Background(), txOrgID, txID)
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.CustomFieldDefinitions.Update",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newCustomFieldDefinitionsFacade(newTestLedgerClient(t, srv), false).Update(context.Background(), txOrgID, txID,
+				models.NewUpdateCustomFieldDefinitionInput(1).WithLabel("x"))
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.CustomFieldDefinitions.Validate",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newCustomFieldDefinitionsFacade(newTestLedgerClient(t, srv), false).Validate(context.Background(), txOrgID,
+				models.NewValidateCustomFieldRuleInput(models.CustomFieldEntityHolder, models.CustomFieldTypeString, json.RawMessage(`"x"`)))
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnCustomFieldDefinitions runs every no-resource
+// shape against the four custom field definition operations that return an
+// object.
+func TestEmptySuccessBodyIsRefusedOnCustomFieldDefinitions(t *testing.T) {
+	for _, op := range customFieldDefinitionObjectReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
+			}
+		})
 	}
 }
 

@@ -82,6 +82,8 @@ func TestVersionGroups_MembershipMatchesServerSurface(t *testing.T) {
 				"ProtectionAudit", "BillingPackages", "FeePackages", "FeeEstimates",
 				"BillingCalculations", "AccountPlans", "FeeDebts", "FeeCharges",
 				"BillingCharges",
+				// The CRM custom field catalog exists on /v2 only.
+				"CustomFieldDefinitions",
 				// /v1 answers 404 (code 0484) for /v1/organizations/{id}/operation-routes.
 				"OrganizationOperationRoutes",
 				// /v1 answers 404 (code 0484) for /v1/organizations/{id}/transaction-routes.
@@ -105,6 +107,8 @@ func TestVersionGroups_MembershipMatchesServerSurface(t *testing.T) {
 				"FeeDebts",
 				"FeeCharges",
 				"BillingCharges",
+				// The CRM custom field catalog, /v2 only.
+				"CustomFieldDefinitions",
 				// Served from Midaz 4.1.0 on /v2 only.
 				"OrganizationOperationRoutes",
 				"OrganizationTransactionRoutes",
