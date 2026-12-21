@@ -548,7 +548,9 @@ type CreateLimitInput struct {
 	MaxAmount   string                    `json:"maxAmount"`
 
 	// Name Limit name, 1 to 255 characters.
-	Name                 string                 `json:"name"`
+	Name string `json:"name"`
+
+	// ResetTime Time of day (HH:MM, UTC) at which DAILY, WEEKLY and MONTHLY periods start; absent or null keeps midnight UTC. Refused on CUSTOM and PER_TRANSACTION limits, must not fall strictly inside the active time window (equal to either end is allowed), and cannot be changed after create. A DAILY, WEEKLY or MONTHLY limit whose active window contains midnight UTC needs a resetTime: without one, create and any edit that writes such a window are refused (400, 0611). A limit stored before keeps working and reads overnightWindowWithoutResetTime true.
 	ResetTime            *string                `json:"resetTime,omitempty"`
 	Scopes               []Scope                `json:"scopes"`
 	AdditionalProperties map[string]interface{} `json:"-"`
@@ -744,11 +746,14 @@ type Limit struct {
 	LimitType       string             `json:"limitType"`
 	MaxAmount       string             `json:"maxAmount"`
 	Name            string             `json:"name"`
-	ResetAt         *time.Time         `json:"resetAt,omitempty"`
-	ResetTime       *string            `json:"resetTime,omitempty"`
-	Scopes          *[]Scope           `json:"scopes"`
-	Status          string             `json:"status"`
-	UpdatedAt       time.Time          `json:"updatedAt"`
+
+	// OvernightWindowWithoutResetTime True when this DAILY, WEEKLY or MONTHLY limit has an active window that contains midnight UTC and no resetTime: a window that spans a period boundary is split across two periods (every night for DAILY, the Sunday night for WEEKLY, the last night of the month for MONTHLY), so up to twice maxAmount can pass in that window. Create a new limit with resetTime at the end of the window, or move the window off midnight UTC.
+	OvernightWindowWithoutResetTime *bool      `json:"overnightWindowWithoutResetTime,omitempty"`
+	ResetAt                         *time.Time `json:"resetAt,omitempty"`
+	ResetTime                       *string    `json:"resetTime,omitempty"`
+	Scopes                          *[]Scope   `json:"scopes"`
+	Status                          string     `json:"status"`
+	UpdatedAt                       time.Time  `json:"updatedAt"`
 }
 
 // LimitUsageDetail defines model for LimitUsageDetail.

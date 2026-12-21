@@ -86,6 +86,11 @@ const (
 	// written. A stored rule still loads. A Tracer before Midaz 4.7.0-beta.126
 	// does not refuse these expressions and never answers this code.
 	APICodeExpressionLiteral = "0606"
+
+	// APICodeLimitResetTimeRequired (0611, HTTP 400): a limit create or edit whose
+	// active window crosses midnight UTC was written without a reset time. Midaz
+	// 4.8.0 and later.
+	APICodeLimitResetTimeRequired = "0611"
 )
 
 // IsValidationSortArchivedDays reports whether err carries the server's 0588
@@ -188,6 +193,12 @@ func IsWriteOutcomeUnknown(err error) bool {
 // 400).
 func IsExpressionLiteral(err error) bool {
 	return apiCodeOf(err) == APICodeExpressionLiteral
+}
+
+// IsLimitResetTimeRequired reports whether err carries the server's 0611 code
+// (HTTP 400).
+func IsLimitResetTimeRequired(err error) bool {
+	return apiCodeOf(err) == APICodeLimitResetTimeRequired
 }
 
 // IsPolicyNotFound reports whether err carries the server's 0604 code (HTTP

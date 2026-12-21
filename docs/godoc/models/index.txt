@@ -173,6 +173,9 @@ type CollectFeeDebtsInput struct{ ... }
     func NewCollectFeeDebtsInput(accountAlias string) *CollectFeeDebtsInput
 type Contact struct{ ... }
 type ControlEvaluation struct{ ... }
+type Counterparty struct{ ... }
+type CounterpartyKind string
+    const CounterpartyKindExternalAccount CounterpartyKind = "EXTERNAL_ACCOUNT" ...
 type CreateAccountBlockExceptionsInput struct{ ... }
     func NewCreateAccountBlockExceptionsInput() *CreateAccountBlockExceptionsInput
 type CreateAccountInput struct{ ... }

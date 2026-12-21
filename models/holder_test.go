@@ -116,20 +116,28 @@ func TestHolderFinancialFiguresValidation(t *testing.T) {
 func TestUpdateHolderInputRemovesOneFigure(t *testing.T) {
 	input := NewUpdateHolderInput().
 		WithNaturalPerson(&NaturalPerson{MotherName: ptr("Maria Doe")}).
-		WithNullFields("naturalPerson.monthlyGrossIncome", "legalPerson.totalAssets")
+		WithNullFields("naturalPerson.monthlyGrossIncome", "legalPerson.totalAssets", "legalPerson.soleProprietor")
 	require.NoError(t, input.Validate())
 
 	data, err := json.Marshal(input)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{
 		"naturalPerson":{"motherName":"Maria Doe","monthlyGrossIncome":null},
-		"legalPerson":{"totalAssets":null}
+		"legalPerson":{"totalAssets":null,"soleProprietor":null}
 	}`, string(data))
 
 	assets := decimal.RequireFromString("10")
 	conflict := NewUpdateHolderInput().
 		WithLegalPerson(&LegalPerson{TotalAssets: &MonetaryAmount{Value: &assets, Currency: "BRL", ReferenceDate: "2026-06-30"}}).
 		WithNullField("legalPerson.totalAssets")
+	require.ErrorContains(t, conflict.Validate(), "cannot be set and cleared")
+
+	_, err = json.Marshal(conflict)
+	require.ErrorContains(t, err, "cannot be set and cleared")
+
+	conflict = NewUpdateHolderInput().
+		WithLegalPerson(&LegalPerson{SoleProprietor: ptr(true)}).
+		WithNullField("legalPerson.soleProprietor")
 	require.ErrorContains(t, conflict.Validate(), "cannot be set and cleared")
 
 	_, err = json.Marshal(conflict)
