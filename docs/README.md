@@ -131,6 +131,14 @@ balance key and asset; Midaz 4.4.0+).
   refused by the server with 409 `0559` (`errors.IsAccountPlanVersionConflict`)
   for a stale version or another version created concurrently; nothing is
   written, so re-read the plan before retrying
+- `CustomFieldDefinitions` (the catalog of CRM custom fields per organization and
+  entity, with a rule preview and a revision history), and on `Holders` and
+  `Instruments` the read of one custom field value by key and its change history
+  (`GetCustomFieldValue`, `ListCustomFieldValueChanges` and its iterators). The
+  histories are cursor-paginated and run oldest first; `Create` of a definition
+  follows the create rule for `X-Idempotency` and `Update` and `Validate` send
+  none, all three sent once; see
+  [the public API map](./mapping/external_apis.md#customfielddefinitions)
 - `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
 - `OrganizationOperationRoutes`, `OrganizationTransactionRoutes` (route CRUD

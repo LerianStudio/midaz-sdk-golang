@@ -160,11 +160,12 @@ The grouping is a fact about the server, not a style choice. Midaz carries the v
 - `Client.V1.Organizations`, `Client.V1.Ledgers`, `Client.V1.Accounts`, `Client.V1.AccountTypes`, `Client.V1.Assets`, `Client.V1.Portfolios`, `Client.V1.Segments`, `Client.V1.OperationRoutes`, `Client.V1.TransactionRoutes`, `Client.V1.MetadataIndexes`, `Client.V1.Balances`, `Client.V1.Operations`, `Client.V1.Transactions`, `Client.V1.Dashboards`
 - `Client.V1.AssetRates` - **V1 only.** /v2 dropped the resource.
 
-`V2Services`, 29 members — wider than V1, and the surface to build against:
+`V2Services`, 30 members — wider than V1, and the surface to build against:
 
 - Dual-served families: `Client.V2.Organizations`, `Client.V2.Ledgers`, `Client.V2.Accounts`, `Client.V2.AccountTypes`, `Client.V2.Assets`, `Client.V2.Portfolios`, `Client.V2.Segments`, `Client.V2.OperationRoutes`, `Client.V2.TransactionRoutes`, `Client.V2.MetadataIndexes`, `Client.V2.Balances`, `Client.V2.Operations`, `Client.V2.Transactions`, `Client.V2.Dashboards`
 - **V2 only** (Midaz removed these from /v1): `Client.V2.Holders`, `Client.V2.Instruments`, `Client.V2.Encryption`, `Client.V2.Composition`, `Client.V2.ProtectionAudit`, `Client.V2.BillingPackages`, `Client.V2.FeePackages`, `Client.V2.FeeEstimates`, `Client.V2.BillingCalculations`
 - **V2 only, never served on /v1** (Midaz 4.4.0+): `Client.V2.AccountPlans`
+- **V2 only**, CRM custom fields: `Client.V2.CustomFieldDefinitions` (the value reads and histories are methods of `Client.V2.Holders` and `Client.V2.Instruments`)
 - **V2 only**, contract adopted at Midaz 4.6.0: `Client.V2.FeeCharges`, `Client.V2.BillingCharges`, `Client.V2.FeeDebts`
 - **V2 only**, organization-scoped routes with no ledger in the path (Midaz 4.1.0+): `Client.V2.OrganizationOperationRoutes`, `Client.V2.OrganizationTransactionRoutes`
 
@@ -686,6 +687,9 @@ The server paginates holders by page number, with no `next_cursor` and no total:
 - `Update(ctx, organizationID, holderID, input)`
 - `Delete(ctx, organizationID, holderID)` - Use `sdkctx.WithHardDelete(ctx, true)` for irreversible hard delete.
 - `ListByIDs(ctx, organizationID, ids)` (`V2.Holders.ListByIDs`, Midaz 4.7.0+) - reads 1 to 100 holders in one response, sending only one comma-separated `ids` query value, as given, and no page, limit, cursor, sort order or filter, since the server refuses `ids` together with `page`, `limit` or a metadata filter. It answers each ID once and keeps its own list order rather than the order requested; the SDK neither deduplicates nor reorders. An empty list and more than 100 IDs are refused before sending, unlike `Accounts.ListByIDs`, which refuses only an empty list and leaves the upper bound to the server; the format of each ID is left to the server (`400` `0082`). A server older than 4.7.0 may ignore `ids` and answer the unfiltered list. It is a separate method: `HoldersListOpts` has no `ids` filter, and `List`, `Pages` and `All` never send one.
+- `GetCustomFieldValue(ctx, organizationID, holderID, key)` - reads one custom field value of a holder by key; returns `*models.CustomFieldValue`. See [CustomFieldDefinitions](#customfielddefinitions).
+- `ListCustomFieldValueChanges(ctx, organizationID, holderID, key, opts)` - one cursor page of the change history of that value, oldest first; `opts` is `models.CustomFieldValueChangesListOpts`; returns `*models.ListResponse[models.CustomFieldValueChange]`.
+- `CustomFieldValueChangePages(ctx, organizationID, holderID, key, opts)` / `AllCustomFieldValueChanges(ctx, organizationID, holderID, key, opts)`
 
 #### Aliases — removed, renamed to Instruments
 
@@ -855,6 +859,9 @@ Ledger plane. CRM instruments under a holder, plus the holder's accounts.
 - `ListAccountsByHolder(ctx, organizationID, ledgerID, holderID, opts)`
 - `ListAccountsByHolderPages(ctx, organizationID, ledgerID, holderID, opts)`
 - `ListAccountsByHolderAll(ctx, organizationID, ledgerID, holderID, opts)`
+- `GetCustomFieldValue(ctx, organizationID, holderID, instrumentID, key)` - reads one custom field value of an instrument by key; returns `*models.CustomFieldValue`. See [CustomFieldDefinitions](#customfielddefinitions).
+- `ListCustomFieldValueChanges(ctx, organizationID, holderID, instrumentID, key, opts)` - one cursor page of the change history of that value, oldest first; returns `*models.ListResponse[models.CustomFieldValueChange]`.
+- `ListCustomFieldValueChangesPages(ctx, organizationID, holderID, instrumentID, key, opts)` / `ListCustomFieldValueChangesAll(ctx, organizationID, holderID, instrumentID, key, opts)`
 
 **List filters.** Besides `Document` and `IncludeDeleted`, `models.InstrumentFilters` carries six filters, each sent only when set and as written: `BankingDetailsAccount` (`banking_details_account`), `BankingDetailsBranch` (`banking_details_branch`), `BankingDetailsIBAN` (`banking_details_iban`), `RegulatoryFieldsParticipantDocument` (`regulatory_fields_participant_document`), `RelatedPartyDocument` (`related_party_document`) and `RelatedPartyRole` (`related_party_role`). The server matches each one exactly against the stored value: case-sensitive, with no CPF/CNPJ formatting stripped, so a branch filter of `0002` does not match a stored `2`. Midaz 4.7.0 and later match `BankingDetailsAccount` and `BankingDetailsBranch` with or without surrounding spaces; earlier servers, and `BankingDetailsIBAN` on every version, match the stored value exactly. The first five are free text and the SDK neither validates nor reformats them. `RelatedPartyRole` MUST be exactly one of `models.RelatedPartyRolePrimaryHolder` (`PRIMARY_HOLDER`), `models.RelatedPartyRoleLegalRepresentative` (`LEGAL_REPRESENTATIVE`) or `models.RelatedPartyRoleResponsibleParty` (`RESPONSIBLE_PARTY`): the server answers a lowercase, padded or unknown role with an empty list rather than an error and ignores a whitespace-only one (every instrument comes back), so `InstrumentsListOpts.Validate` refuses all of them before the request with a validation error (`errors.IsValidationError`). All set filters travel in the same request, next to `holder_id`, and `ListAll` / `ListPages` send them on every page. With none of the six set the request is the same as before they existed. `Type` is deprecated and is not a filter: the ledger does not apply it, so it adds no narrowing, and `InstrumentsListOpts.Validate` refuses a set value, a whitespace-only one included, before the request with a validation error; clear only `Type` and keep `Document` or the six filters above, or filter client-side on the returned `Type`.
 
@@ -944,6 +951,29 @@ Ledger plane, **ledger-scoped**, /v2 only. Per-account fee plans: the plan and i
 **Rollout note on `received`.** `models.AccountPlanTriggerDirectionReceived` charges the account that receives, deducted from what it receives. Create a `received` fee only when every server pod runs Midaz 4.6.0 or later: during a rolling upgrade an older pod charges the sender instead.
 
 Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); the account plan codes (`0543` to `0560`) have no typed helper.
+
+#### CustomFieldDefinitions
+
+Ledger plane, **organization-scoped**, /v2 only. The CRM custom field catalog of an organization per entity (`models.CustomFieldEntityHolder`, `models.CustomFieldEntityInstrument`), a preview of a rule, and the revision history of a definition. The value of a field is read through `V2.Holders` and `V2.Instruments` (see above). The server routes are the ten custom field operations of the ledger client; the values themselves travel in the `customFields` member of the holder, instrument and composition inputs.
+
+- `List(ctx, organizationID, opts)` - `opts` is `models.CustomFieldDefinitionsListOpts` (`Entity` is required and refused locally when missing or not holder or instrument; `Limit` 1 to 100; `Cursor`); returns `*models.ListResponse[models.CustomFieldDefinition]`.
+- `Pages(ctx, organizationID, opts)` / `All(ctx, organizationID, opts)`
+- `Create(ctx, organizationID, input)` - `input` is `models.CreateCustomFieldDefinitionInput` (`models.NewCreateCustomFieldDefinitionInput(entity, key, label, type)`); returns `*models.CustomFieldDefinition`. The owner is the caller's, set by the server.
+- `Get(ctx, organizationID, id)`
+- `Update(ctx, organizationID, id, input)` - `input` is `models.UpdateCustomFieldDefinitionInput`; `ExpectedVersion` is required and only the members the input sets change. Returns the definition at its new version.
+- `Validate(ctx, organizationID, input)` - `input` is `models.ValidateCustomFieldRuleInput`; previews a rule against a sample and stores nothing. A sample that does not match answers `Matches: false`, not an error.
+- `ListRevisions(ctx, organizationID, id, opts)` - `opts` is `models.CustomFieldDefinitionRevisionsListOpts`; revisions oldest first; returns `*models.ListResponse[models.CustomFieldDefinitionRevision]`.
+- `RevisionPages(ctx, organizationID, id, opts)` / `AllRevisions(ctx, organizationID, id, opts)`
+
+**Reading a value.** `V2.Holders.GetCustomFieldValue` and `V2.Instruments.GetCustomFieldValue` answer `State` `absent` (`models.CustomFieldValueStateAbsent`) when the record has no value for a declared key: that is a successful read, not an error. A key that is not declared answers 404 `0007`, and a caller with no read access to the field answers 403 `0043`, the same with and without a value. A number is a `json.Number` holding the server's text, which can be in scientific notation: compare decimal values, not text.
+
+**Histories.** The four histories (definition revisions, holder value changes, instrument value changes) are cursor-paginated, oldest first, with no total: the iterators follow `next_cursor` and stop when it comes back empty or equal to the one sent. `Limit` is 1 to 100. A page whose items are `null` or empty is an empty page.
+
+**`X-Idempotency` and no automatic retry.** The server reads no key on any of the three writes. `Create` follows the create rule (the key from `sdkctx.WithIdempotencyKey`, else a new random key per call with `WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`, else none) and is sent once, with or without a key. `Update` and `Validate` send no key, not even one from the context, and are sent once. The four value reads send none. See [Errors](../errors.md#custom-field-routes).
+
+**No echo.** No error, log or message of these methods carries a field value, a sample, a pattern, an option or a label.
+
+Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); the custom field codes (`0615` to `0632`) have no typed helper yet.
 
 #### FeeCharges
 

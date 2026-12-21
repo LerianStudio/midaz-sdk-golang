@@ -190,6 +190,16 @@ On Midaz 4.7.0 and later, `models.UpdateAccountPlanInput.ExpectedVersion`
 version. A stale version, or another version of the plan created concurrently,
 answers 409 `0559` (`errors.IsAccountPlanVersionConflict`) and writes nothing:
 re-read the plan before retrying.
+CRM custom fields are `c.V2` only: `CustomFieldDefinitions` (the catalog of an
+organization per entity, holder or instrument: `List`, `Pages`, `All`, `Create`,
+`Get`, `Update`, `Validate` for a rule preview, and the revision history through
+`ListRevisions`, `RevisionPages`, `AllRevisions`), plus the read of one value by
+key and its change history on `Holders` and `Instruments`
+(`GetCustomFieldValue`, `ListCustomFieldValueChanges` and its iterators). The
+three definition writes are sent once and the four value reads send no
+`X-Idempotency`; a number comes back as a `json.Number` with the server's exact
+text; see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#customfielddefinitions).
 `FeeCharges`, `BillingCharges` and `FeeDebts` (service fee charges of an
 account, maintenance billing charges, fee debts; the SDK follows the Midaz
 4.6.0 contract) are `c.V2` only too. `FeeCharges.Charge` always sends
