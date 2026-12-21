@@ -40,7 +40,7 @@ type CreateHolderInput struct {
 	NaturalPerson *NaturalPerson `json:"naturalPerson,omitempty"`
 	LegalPerson   *LegalPerson   `json:"legalPerson,omitempty"`
 	Metadata      map[string]any `json:"metadata,omitempty"`
-	CustomFields  map[string]any `json:"customFields,omitempty"`
+	CustomFields  CustomFields   `json:"customFields,omitempty"`
 }
 
 // UpdateHolderInput is the payload for updating a CRM holder.
@@ -66,7 +66,7 @@ type UpdateHolderInput struct {
 	NaturalPerson *NaturalPerson `json:"naturalPerson,omitempty"`
 	LegalPerson   *LegalPerson   `json:"legalPerson,omitempty"`
 	Metadata      map[string]any `json:"metadata,omitempty"`
-	CustomFields  map[string]any `json:"customFields,omitempty"`
+	CustomFields  CustomFields   `json:"customFields,omitempty"`
 	NullFields    []string       `json:"-"`
 }
 
@@ -531,36 +531,6 @@ func (input *UpdateHolderInput) Validate() error {
 	return errs.OrNil()
 }
 
-// UnmarshalJSON decodes a holder keeping every customFields number as a
-// json.Number. Only that member is read with UseNumber; every other field
-// decodes exactly as before.
-func (h *Holder) UnmarshalJSON(data []byte) error {
-	type plain Holder
-
-	aux := struct {
-		*plain
-
-		CustomFields json.RawMessage `json:"customFields"`
-	}{plain: (*plain)(h)}
-
-	if err := json.Unmarshal(data, &aux); err != nil {
-		return err
-	}
-
-	if aux.CustomFields == nil {
-		return nil
-	}
-
-	values, err := decodeCustomFields(aux.CustomFields)
-	if err != nil {
-		return err
-	}
-
-	h.CustomFields = values
-
-	return nil
-}
-
 // Holder represents a CRM holder.
 //
 // CustomFields holds the values the caller is authorized to read, keyed by
@@ -578,7 +548,7 @@ type Holder struct {
 	NaturalPerson *NaturalPerson `json:"naturalPerson,omitempty"`
 	LegalPerson   *LegalPerson   `json:"legalPerson,omitempty"`
 	Metadata      map[string]any `json:"metadata,omitempty"`
-	CustomFields  map[string]any `json:"customFields,omitempty"`
+	CustomFields  CustomFields   `json:"customFields,omitempty"`
 	CreatedAt     time.Time      `json:"createdAt"`
 	UpdatedAt     time.Time      `json:"updatedAt"`
 	DeletedAt     *time.Time     `json:"deletedAt"`

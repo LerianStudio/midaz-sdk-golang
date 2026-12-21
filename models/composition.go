@@ -40,7 +40,7 @@ type CreateHolderAccountInput struct {
 	Type             string            `json:"type"`
 	Blocked          *bool             `json:"blocked"`
 	Metadata         map[string]any    `json:"metadata"`
-	CustomFields     map[string]any    `json:"customFields,omitempty"`
+	CustomFields     CustomFields      `json:"customFields,omitempty"`
 	Skip             *AccountSkip      `json:"skip,omitempty"`
 	BankingDetails   *BankingDetails   `json:"bankingDetails,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`

@@ -6,11 +6,42 @@ package models
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 )
+
+// CustomFields is the customFields member of a Holder, an Instrument and their
+// create and update inputs: the values of the organization's custom field
+// definitions, keyed by field key. A value is a string (text, date, enum), a
+// bool or a json.Number (number).
+//
+// The named type exists only to carry the exact-number decoding: whichever
+// decoder reads a response, every number inside customFields is a json.Number,
+// so no digit is lost to float64. The enclosing type keeps the options of the
+// caller's decoder for every other member. A map[string]any literal is
+// assignable to it.
+type CustomFields map[string]any
+
+// UnmarshalJSON decodes the object keeping every number as a json.Number. A
+// JSON null yields a nil map and {} an empty one; any other form is an error
+// that does not echo the value.
+func (c *CustomFields) UnmarshalJSON(data []byte) error {
+	if c == nil {
+		return errors.New("custom fields receiver cannot be nil")
+	}
+
+	values, err := decodeCustomFields(data)
+	if err != nil {
+		return err
+	}
+
+	*c = values
+
+	return nil
+}
 
 // maxCustomFieldWriteKeys is the number of keys the server accepts in one
 // customFields write; a larger map is refused there with 422 0631.
@@ -81,9 +112,11 @@ func isJSONNumber(text string) bool {
 		return false
 	}
 
-	first := text[0]
+	// json.Valid tolerates white space around a value, which json.Marshal then
+	// refuses while echoing the literal: accept the bare literal only.
+	first, last := text[0], text[len(text)-1]
 
-	return first == '-' || (first >= '0' && first <= '9')
+	return (first == '-' || (first >= '0' && first <= '9')) && last >= '0' && last <= '9'
 }
 
 // decodeCustomFields decodes a customFields object keeping every number as

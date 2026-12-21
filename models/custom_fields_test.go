@@ -77,6 +77,9 @@ func TestCustomFieldsWriteValueTypes(t *testing.T) {
 		{"json number that is text", json.Number("abc"), false},
 		{"json number that is a literal", json.Number("true"), false},
 		{"json number that is a string", json.Number(`"1"`), false},
+		{"json number with trailing space", json.Number("12345678901 "), false},
+		{"json number with leading space", json.Number(" 12345678901"), false},
+		{"json number with trailing newline", json.Number("12345678901\n"), false},
 	}
 
 	for _, v := range validators {
@@ -93,6 +96,7 @@ func TestCustomFieldsWriteValueTypes(t *testing.T) {
 				assert.Contains(t, err.Error(), "customFields.rg")
 				assert.NotContains(t, err.Error(), "secret-value", "the value MUST NOT be echoed")
 				assert.NotContains(t, err.Error(), "1.5", "the value MUST NOT be echoed")
+				assert.NotContains(t, err.Error(), "12345678901", "the value MUST NOT be echoed")
 			})
 		}
 	}
@@ -281,7 +285,7 @@ func TestHolderAndInstrumentDecodeCustomFieldNumbersExactly(t *testing.T) {
 	instrumentBody := `{"id":"11111111-1111-1111-1111-111111111111","holderId":"22222222-2222-2222-2222-222222222222",` + fields +
 		`,"createdAt":"2026-01-02T03:04:05Z","updatedAt":"2026-01-02T03:04:05Z","deletedAt":null}`
 
-	want := map[string]any{
+	want := CustomFields{
 		"big":     json.Number(customFieldBigInt),
 		"decimal": json.Number(customFieldBigDecimal),
 		"zero":    json.Number("0"),
@@ -356,7 +360,7 @@ func TestHolderUnmarshalKeepsOtherFieldsOnCustomFieldsDecode(t *testing.T) {
 	require.NotNil(t, holder.Name)
 	assert.Equal(t, "Ana", *holder.Name)
 	assert.Equal(t, map[string]any{"n": 1.5}, holder.Metadata)
-	assert.Equal(t, map[string]any{"n": json.Number("1.5")}, holder.CustomFields)
+	assert.Equal(t, CustomFields{"n": json.Number("1.5")}, holder.CustomFields)
 }
 
 // TestCreateHolderAccountCustomFieldsWire pins that the wire of the
