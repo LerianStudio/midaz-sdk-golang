@@ -56,6 +56,11 @@ const (
 	// to a ledger, so it cannot be deleted. Delete the bindings first.
 	APICodePolicyHasBindings = "0600"
 
+	// APICodeLimitResetTimeRequired (0611, HTTP 400): a limit create or edit whose
+	// active window crosses midnight UTC was written without a reset time. Midaz
+	// 4.8.0 and later.
+	APICodeLimitResetTimeRequired = "0611"
+
 	// APICodePolicyWriteConflict (0601, HTTP 409): a concurrent write won and
 	// nothing was written, so the same call can be sent again. The SDK does not
 	// resend it: the caller decides when.
@@ -158,6 +163,12 @@ func IsInvalidPolicy(err error) bool {
 // 409).
 func IsPolicyHasBindings(err error) bool {
 	return apiCodeOf(err) == APICodePolicyHasBindings
+}
+
+// IsLimitResetTimeRequired reports whether err carries the server's 0611 code
+// (HTTP 400).
+func IsLimitResetTimeRequired(err error) bool {
+	return apiCodeOf(err) == APICodeLimitResetTimeRequired
 }
 
 // IsPolicyWriteConflict reports whether err carries the server's 0601 code

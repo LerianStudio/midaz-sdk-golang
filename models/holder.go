@@ -398,6 +398,7 @@ func (input *UpdateHolderInput) validateNullFieldConflicts() error {
 	if lp := input.LegalPerson; lp != nil {
 		setFields["legalPerson.annualGrossRevenue"] = lp.AnnualGrossRevenue != nil
 		setFields["legalPerson.totalAssets"] = lp.TotalAssets != nil
+		setFields["legalPerson.soleProprietor"] = lp.SoleProprietor != nil
 	}
 
 	for _, field := range input.NullFields {
@@ -422,6 +423,7 @@ var validHolderNullFields = map[string]bool{
 	"naturalPerson.monthlyGrossIncome": true,
 	"legalPerson.annualGrossRevenue":   true,
 	"legalPerson.totalAssets":          true,
+	"legalPerson.soleProprietor":       true,
 }
 
 func isValidHolderType(holderType string) bool {

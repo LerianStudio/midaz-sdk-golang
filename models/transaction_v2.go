@@ -587,12 +587,8 @@ type CreateTransactionV2Input struct {
 	Restricted bool `json:"restricted,omitempty"`
 
 	// Counterparty is the optional counterparty of the transaction, accepted
-	// wherever Scheme is (direct, hold and batch item). The ledger validates it,
-	// does not record it, does not return it on reads and only forwards it to the
-	// Tracer. The SDK does not check it: the server refuses a bad shape.
-	//
-	// Rollout: send it only after every ledger pod of every role runs a version
-	// that accepts it; an older pod refuses the unknown key. No rollback rule.
+	// wherever Scheme is (all /v2 creates, cross-ledger included). The ledger
+	// only forwards it to the Tracer; the server refuses a bad shape.
 	Counterparty *Counterparty `json:"counterparty,omitempty"`
 
 	// IdempotencyKey is the caller-supplied key for this create. It travels as

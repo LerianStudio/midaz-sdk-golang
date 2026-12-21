@@ -218,6 +218,7 @@ func IsInternalError(err error) bool
 func IsInvalidPolicy(err error) bool
 func IsInvalidPolicyOrder(err error) bool
 func IsLimitReferencedByPolicy(err error) bool
+func IsLimitResetTimeRequired(err error) bool
 func IsNetworkError(err error) bool
 func IsNilInterfaceValue(value any) bool
 func IsNotFoundError(err error) bool

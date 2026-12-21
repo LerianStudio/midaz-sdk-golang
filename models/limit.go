@@ -82,10 +82,9 @@ type Limit struct {
 	// ResetAt is when the current accrual window next resets.
 	ResetAt *time.Time `json:"resetAt,omitempty"`
 
-	// ResetTime is the time of day the accrual window resets (e.g. 09:00), as
-	// Tracer 4.6.0 returns it. Nil when the server does not send it.
-	// Read-only here: it is immutable after create and UpdateLimitInput never
-	// carries it.
+	// ResetTime is the time of day the accrual window resets (e.g. 09:00). Nil
+	// when the server does not send it. Set it with CreateLimitInput.ResetTime;
+	// UpdateLimitInput never carries it.
 	ResetTime *string `json:"resetTime,omitempty"`
 
 	// OvernightWindowWithoutResetTime is read-only. True when this DAILY, WEEKLY
@@ -148,6 +147,11 @@ type CreateLimitInput struct {
 	ActiveTimeEnd   *string         `json:"activeTimeEnd,omitempty"`
 	CustomStartDate *string         `json:"customStartDate,omitempty"`
 	CustomEndDate   *string         `json:"customEndDate,omitempty"`
+
+	// ResetTime is the UTC time of day (HH:MM) the window resets. Required (0611)
+	// for a DAILY, WEEKLY or MONTHLY limit whose active window contains midnight
+	// UTC. Immutable after create.
+	ResetTime *string `json:"resetTime,omitempty"`
 }
 
 // NewCreateLimitInput builds a limit creation payload with the required fields.
@@ -201,6 +205,17 @@ func (input *CreateLimitInput) WithActiveTimeWindow(start, end string) *CreateLi
 
 	input.ActiveTimeStart = &start
 	input.ActiveTimeEnd = &end
+
+	return input
+}
+
+// WithResetTime sets the UTC time of day (HH:MM) the window resets.
+func (input *CreateLimitInput) WithResetTime(resetTime string) *CreateLimitInput {
+	if input == nil {
+		return nil
+	}
+
+	input.ResetTime = &resetTime
 
 	return input
 }

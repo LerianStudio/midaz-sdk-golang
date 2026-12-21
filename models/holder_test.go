@@ -277,3 +277,18 @@ func TestHolderReadBackKeepsReceivedScale(t *testing.T) {
 func ptr[T any](value T) *T {
 	return &value
 }
+
+func TestUpdateHolderInputClearsSoleProprietor(t *testing.T) {
+	input := NewUpdateHolderInput().WithNullField("legalPerson.soleProprietor")
+	require.NoError(t, input.Validate())
+
+	data, err := json.Marshal(input)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"legalPerson":{"soleProprietor":null}}`, string(data))
+
+	yes := true
+	conflict := NewUpdateHolderInput().
+		WithLegalPerson(&LegalPerson{SoleProprietor: &yes}).
+		WithNullField("legalPerson.soleProprietor")
+	require.ErrorContains(t, conflict.Validate(), "cannot be set and cleared")
+}

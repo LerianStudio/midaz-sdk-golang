@@ -370,6 +370,7 @@ Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and
 | `0604` | `IsPolicyNotFound` | 404 | `not_found` | The policy id names no policy, or the policy was deleted. |
 | `0605` | `IsWriteOutcomeUnknown` | 409 | `conflict` | An earlier request under the same idempotency key may have been applied. Check the resource before sending again, and never under a new key. |
 | `0606` | `IsExpressionLiteral` | 400 | `validation` | A rule create, update, draft edit or version edit compares `scheme`, `subType` or an id with a literal the Tracer never hands a rule, or reads a timestamp without a zone, and nothing was written. The message names the literal or the getter. Fix the expression and send again. A stored rule still loads. |
+| `0611` | `IsLimitResetTimeRequired` | 400 | `validation` | A limit create, or an edit that writes such a window, has an active window containing midnight UTC and no `resetTime` (DAILY, WEEKLY, MONTHLY). Midaz 4.8.0 and later. Send `resetTime` on create; it cannot change afterwards. |
 
 `0422` (504) is answered by `POST /v1/validations` and `POST /v1/validations/rules-only` (`Validations.Evaluate`, `Validations.EvaluateRulesOnly`) since Midaz 4.7.0 when the rule and limit work outlasts 2 seconds: no verdict was given, nothing was recorded, and a resend with the same `requestId` is evaluated again. `0564` (504) is unchanged: it is the request budget on both planes, a write cut by it may or may not have been applied, and a resend may replay a recorded verdict.
 

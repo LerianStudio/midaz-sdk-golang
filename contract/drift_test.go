@@ -25,6 +25,7 @@ import (
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	srvconst "github.com/LerianStudio/midaz/v4/pkg/constant"
+	v4mtransaction "github.com/LerianStudio/midaz/v4/pkg/mtransaction"
 )
 
 // TestTransactionStatusMatchesServer pins every SDK transaction-status constant
@@ -170,4 +171,12 @@ func TestMappedLedgerCodesMatchServer(t *testing.T) {
 			assert.Equal(t, c.want, sdkErr.Code, "server code %s no longer maps", c.server.Error())
 		})
 	}
+}
+
+// TestCounterpartyKindsMatchServer pins the counterparty kinds the SDK sends
+// against the server's mtransaction constants.
+func TestCounterpartyKindsMatchServer(t *testing.T) {
+	assert.Equal(t, string(v4mtransaction.CounterpartyKindExternalAccount), string(models.CounterpartyKindExternalAccount))
+	assert.Equal(t, string(v4mtransaction.CounterpartyKindInternalAccount), string(models.CounterpartyKindInternalAccount))
+	assert.Equal(t, string(v4mtransaction.CounterpartyKindBill), string(models.CounterpartyKindBill))
 }

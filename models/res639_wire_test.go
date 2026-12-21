@@ -63,12 +63,6 @@ func TestCounterpartyWire(t *testing.T) {
 		require.NoError(t, json.Unmarshal(body, &wire))
 		assert.JSONEq(t, `{"kind":"BILL"}`, string(wire["counterparty"]))
 	})
-
-	t.Run("kind constants match the contract", func(t *testing.T) {
-		assert.Equal(t, "EXTERNAL_ACCOUNT", string(CounterpartyKindExternalAccount))
-		assert.Equal(t, "INTERNAL_ACCOUNT", string(CounterpartyKindInternalAccount))
-		assert.Equal(t, "BILL", string(CounterpartyKindBill))
-	})
 }
 
 // TestLegalPersonSoleProprietorWire pins absent, false and true on create and

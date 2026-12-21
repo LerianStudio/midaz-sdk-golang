@@ -25,10 +25,6 @@ const (
 	// action or shape that does not accept it, or capToBatchCredit found no net.
 	APICodeTransactionControlNotSupported = "0610"
 
-	// APICodeLimitResetTimeRequired (0611, 400): a Tracer limit whose window
-	// crosses midnight was written without a reset time. Midaz 4.8.0 and later.
-	APICodeLimitResetTimeRequired = "0611"
-
 	// Tracer refusals of a transaction's reservation. midaz emits each only as a
 	// 422 (UnprocessableOperationError), which the retry round tripper does not
 	// retry: 0177 usage limit, 0531 review, 0532 rejected request, 0535 rule denied.
