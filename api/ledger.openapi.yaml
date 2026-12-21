@@ -7217,6 +7217,28 @@ components:
         - available
         - items
       type: object
+    TransactionIdempotencyV2:
+      additionalProperties: false
+      properties:
+        outcome:
+          description: "recorded: a create under the key is approved, held or noted. undetermined: one may still apply, or its outcome is not settled. absent: no key is held at the read. This is a snapshot, not proof of non-application: failover or restoration can lose an acknowledged key, and an earlier request may not yet have claimed it. A request timeout or an unexpired X-TTL does not establish otherwise. After X-TTL, absent proves nothing about history. Batch and cross-ledger keys read absent. fenced: a fence row is held at the read; a snapshot of the primary like absent, so only the fence operation's own answer proves."
+          enum:
+            - recorded
+            - undetermined
+            - absent
+            - fenced
+          examples:
+            - recorded
+          type: string
+        transactionId:
+          description: The transaction held under the key. Present exactly when outcome is recorded.
+          examples:
+            - 0199a700-0000-7000-8000-0000000000e1
+          format: uuid
+          type: string
+      required:
+        - outcome
+      type: object
     TransactionInput:
       additionalProperties: false
       properties:
@@ -21649,6 +21671,122 @@ paths:
       summary: Update ledger settings
       tags:
         - Ledgers (v2)
+  /v2/organizations/{organization_id}/ledgers/{ledger_id}/transaction-idempotency:
+    get:
+      description: "What the ledger holds under the X-Idempotency key of a single-transaction /v1 or /v2 create in this ledger: `recorded` with the transaction ID once approved, held or noted; `undetermined` while the outcome is unknown, with no deadline. `absent` when no key is held at the read. This is a snapshot, not proof of non-application: failover or restoration can lose an acknowledged key, and an earlier request may not yet have claimed it. A request timeout or an unexpired X-TTL does not establish otherwise. After X-TTL, absent proves nothing about history. Batch and cross-ledger keys read absent. An unreadable store or a PostgreSQL engine switch answers an error, never absent. Requires transactions:get."
+      operationId: getTransactionIdempotencyV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Ledger ID (UUID)
+          in: path
+          name: ledger_id
+          required: true
+          schema:
+            description: Ledger ID (UUID)
+            type: string
+        - description: The X-Idempotency value of the create
+          explode: false
+          in: query
+          name: key
+          required: true
+          schema:
+            description: The X-Idempotency value of the create
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionIdempotencyV2"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Get what a transaction idempotency key holds
+      tags:
+        - Transactions (v2)
+  /v2/organizations/{organization_id}/ledgers/{ledger_id}/transaction-idempotency/fence:
+    post:
+      description: "Proves on the PostgreSQL engine that no single-transaction /v1 or /v2 create under the key moved money and that none can: `fenced`. Valid only for creates whose X-TTL had not elapsed since their first send when the fence ran: send X-TTL 604800 and fence within 7 days of the first send. `recorded` names the transaction. `undetermined` means retry later; it covers the first 7 days after the tenant moved to the PostgreSQL engine. After `fenced`, every create under the key answers 409 (0084) for 7 days. A tenant the PostgreSQL engine does not serve, the Lua engine included, answers 503 (0570) and is never fenced. Requires transactions:post."
+      operationId: fenceTransactionIdempotencyV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Ledger ID (UUID)
+          in: path
+          name: ledger_id
+          required: true
+          schema:
+            description: Ledger ID (UUID)
+            type: string
+        - description: The X-Idempotency value of the create
+          explode: false
+          in: query
+          name: key
+          required: true
+          schema:
+            description: The X-Idempotency value of the create
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionIdempotencyV2"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Fence a transaction idempotency key
+      tags:
+        - Transactions (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/transaction-routes:
     get:
       operationId: listTransactionRoutesV2
