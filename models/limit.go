@@ -88,10 +88,8 @@ type Limit struct {
 	ResetTime *string `json:"resetTime,omitempty"`
 
 	// OvernightWindowWithoutResetTime is read-only. True when this DAILY, WEEKLY
-	// or MONTHLY limit has an active window that contains midnight UTC and no
-	// ResetTime: the window is split across two periods, so up to twice MaxAmount
-	// can pass in it. Create a new limit with ResetTime at the end of the window,
-	// or move the window off midnight UTC.
+	// or MONTHLY limit has an active window containing midnight UTC and no
+	// ResetTime, so up to twice MaxAmount can pass in that window.
 	OvernightWindowWithoutResetTime bool `json:"overnightWindowWithoutResetTime,omitempty"`
 
 	// CurrentVersion is the version evaluation reads (Midaz 4.7.0 and later).

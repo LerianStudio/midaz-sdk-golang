@@ -610,10 +610,9 @@ const (
 	CounterpartyKindBill CounterpartyKind = "BILL"
 )
 
-// Counterparty is the other side of a transaction. Kind is required. The four
-// account fields are required with EXTERNAL_ACCOUNT and INTERNAL_ACCOUNT and
-// refused with BILL. In Brazil Institution is the ISPB and AccountType is CACC,
-// SVGS, SLRY or TRAN.
+// Counterparty is the other side of a transaction. Kind is required; the four
+// account fields are required for EXTERNAL_ACCOUNT and INTERNAL_ACCOUNT and
+// refused for BILL.
 type Counterparty struct {
 	Kind          CounterpartyKind `json:"kind"`
 	Institution   string           `json:"institution,omitempty"`
