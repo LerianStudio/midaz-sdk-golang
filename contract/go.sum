@@ -29,6 +29,8 @@ github.com/LerianStudio/midaz/v4 v4.8.0-beta.49.0.20261219235643-1d8ce272094a h1
 github.com/LerianStudio/midaz/v4 v4.8.0-beta.49.0.20261219235643-1d8ce272094a/go.mod h1:KvbrHzZtnNWA78pUHt4RmcsLq6MNoIUuaBaoz9aiDHA=
 github.com/LerianStudio/midaz/v4 v4.8.0-beta.50 h1:Jnb0IRncODT/Fk9+anLCIMCodUlJ38BosJfFBOwhbRw=
 github.com/LerianStudio/midaz/v4 v4.8.0-beta.50/go.mod h1:KvbrHzZtnNWA78pUHt4RmcsLq6MNoIUuaBaoz9aiDHA=
+github.com/LerianStudio/midaz/v4 v4.8.0-beta.56 h1:jTCv2YtYsnzHWgmXkV135JTI4yeRztESBJgV2C0V3lg=
+github.com/LerianStudio/midaz/v4 v4.8.0-beta.56/go.mod h1:toOZRMcoB5VDfKW53BhwX/BUVI2Zv5xHzVu8K8EyJ7U=
 github.com/MicahParks/jwkset v0.11.3 h1:Phli4RdTDdIdLXZpuO7abkwZyzIk0RDTUPVVBHPRdkQ=
 github.com/MicahParks/jwkset v0.11.3/go.mod h1:U2oRhRaLgDCLjtpGL2GseNKGmZtLs/3O7p+OZaL5vo0=
 github.com/XSAM/otelsql v0.44.0 h1:KxCiv26Fh4okTPlgROE2BWk+lgi20pdgMGxuSwgbRls=

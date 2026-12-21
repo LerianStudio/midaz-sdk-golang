@@ -40,6 +40,27 @@ func (e AccountRuleRuleType) Valid() bool {
 	}
 }
 
+// Defines values for CounterpartyKind.
+const (
+	BILL            CounterpartyKind = "BILL"
+	EXTERNALACCOUNT CounterpartyKind = "EXTERNAL_ACCOUNT"
+	INTERNALACCOUNT CounterpartyKind = "INTERNAL_ACCOUNT"
+)
+
+// Valid indicates whether the value is a known member of the CounterpartyKind enum.
+func (e CounterpartyKind) Valid() bool {
+	switch e {
+	case BILL:
+		return true
+	case EXTERNALACCOUNT:
+		return true
+	case INTERNALACCOUNT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAtomicTransactionBatchV2ItemRequestAction.
 const (
 	Direct CreateAtomicTransactionBatchV2ItemRequestAction = "direct"
@@ -965,6 +986,27 @@ type Contact struct {
 	SecondaryEmail *string `json:"secondaryEmail,omitempty"`
 }
 
+// Counterparty defines model for Counterparty.
+type Counterparty struct {
+	// AccountNumber Account number.
+	AccountNumber *string `json:"accountNumber,omitempty"`
+
+	// AccountType Account type, upper case (in Brazil, CACC, SVGS, SLRY or TRAN).
+	AccountType *string `json:"accountType,omitempty"`
+
+	// Branch Branch of the account.
+	Branch *string `json:"branch,omitempty"`
+
+	// Institution Institution of the account (in Brazil, the ISPB).
+	Institution *string `json:"institution,omitempty"`
+
+	// Kind Kind of the counterparty. EXTERNAL_ACCOUNT is an account at another institution, INTERNAL_ACCOUNT an account at the same institution outside this ledger, BILL a bill (boleto). The four fields below are required unless kind is BILL, and refused with BILL.
+	Kind CounterpartyKind `json:"kind"`
+}
+
+// CounterpartyKind Kind of the counterparty. EXTERNAL_ACCOUNT is an account at another institution, INTERNAL_ACCOUNT an account at the same institution outside this ledger, BILL a bill (boleto). The four fields below are required unless kind is BILL, and refused with BILL.
+type CounterpartyKind string
+
 // CreateAccountBlockExceptionInput defines model for CreateAccountBlockExceptionInput.
 type CreateAccountBlockExceptionInput struct {
 	// AccountAlias Alias of the source account the exception authorizes
@@ -1051,11 +1093,12 @@ type CreateAtomicTransactionBatchV2ItemRequest struct {
 	Asset  string                                          `json:"asset"`
 
 	// CapToBatchCredit Hold items only. Lowers the hold to what the earlier direct items of this batch credited to its source balance, with received fees already deducted and a deferrable fee credit not counted, less what earlier capped holds of that balance took, cut to the decimal places of the request; it never raises the amount asked. The hold must be one source leg to one destination leg with explicit amounts equal to the total, and an earlier direct item must credit that balance beyond earlier capped holds. Refused with 422 0610 on a direct item, on any other hold shape, and when nothing is left to hold. Pair it with skip.debtSettlement on the crediting direct item to keep that credit from repaying debt. Not persisted: the hold carries the capped amount. Rollout: an older ledger pod's strict batch decoder refuses this field, so send it only after every ledger pod of every role runs this release; it adds no rollback constraint.
-	CapToBatchCredit *bool        `json:"capToBatchCredit,omitempty"`
-	Code             *string      `json:"code,omitempty"`
-	Credits          []V2LegInput `json:"credits"`
-	Debits           []V2LegInput `json:"debits"`
-	Description      *string      `json:"description,omitempty"`
+	CapToBatchCredit *bool         `json:"capToBatchCredit,omitempty"`
+	Code             *string       `json:"code,omitempty"`
+	Counterparty     *Counterparty `json:"counterparty,omitempty"`
+	Credits          []V2LegInput  `json:"credits"`
+	Debits           []V2LegInput  `json:"debits"`
+	Description      *string       `json:"description,omitempty"`
 
 	// Metadata Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text.
 	Metadata *map[string]interface{} `json:"metadata,omitempty"`
@@ -1270,6 +1313,7 @@ type CreateTransactionV2Input struct {
 	Amount                  string              `json:"amount"`
 	Asset                   string              `json:"asset"`
 	Code                    *string             `json:"code,omitempty"`
+	Counterparty            *Counterparty       `json:"counterparty,omitempty"`
 	Credits                 []V2LegInput        `json:"credits"`
 	Debits                  []V2LegInput        `json:"debits"`
 	Description             *string             `json:"description,omitempty"`
@@ -2550,10 +2594,13 @@ type LegalPerson struct {
 	FoundingDate       *openapi_types.Date `json:"foundingDate,omitempty"`
 	Representative     *Representative     `json:"representative,omitempty"`
 	Size               *string             `json:"size,omitempty"`
-	Status             *string             `json:"status,omitempty"`
-	TotalAssets        *MonetaryAmount     `json:"totalAssets,omitempty"`
-	TradeName          *string             `json:"tradeName,omitempty"`
-	Type               *string             `json:"type,omitempty"`
+
+	// SoleProprietor Marks a legal person registered as a sole proprietor (empresário individual, MEI included). The ledger only reads it to pick the holder class. Send it only after every ledger pod runs the release that introduces it: an older pod refuses the unknown key.
+	SoleProprietor *bool           `json:"soleProprietor,omitempty"`
+	Status         *string         `json:"status,omitempty"`
+	TotalAssets    *MonetaryAmount `json:"totalAssets,omitempty"`
+	TradeName      *string         `json:"tradeName,omitempty"`
+	Type           *string         `json:"type,omitempty"`
 }
 
 // LifecycleV2Input defines model for LifecycleV2Input.

@@ -1449,6 +1449,39 @@ components:
           maxLength: 256
           type: string
       type: object
+    Counterparty:
+      additionalProperties: false
+      properties:
+        accountNumber:
+          description: Account number.
+          maxLength: 34
+          pattern: ^[0-9A-Za-z]{1,34}$
+          type: string
+        accountType:
+          description: Account type, upper case (in Brazil, CACC, SVGS, SLRY or TRAN).
+          maxLength: 10
+          pattern: ^[A-Z0-9_]{1,10}$
+          type: string
+        branch:
+          description: Branch of the account.
+          maxLength: 10
+          pattern: ^[0-9A-Za-z]{1,10}$
+          type: string
+        institution:
+          description: Institution of the account (in Brazil, the ISPB).
+          maxLength: 20
+          pattern: ^[0-9A-Za-z]{1,20}$
+          type: string
+        kind:
+          description: Kind of the counterparty. EXTERNAL_ACCOUNT is an account at another institution, INTERNAL_ACCOUNT an account at the same institution outside this ledger, BILL a bill (boleto). The four fields below are required unless kind is BILL, and refused with BILL.
+          enum:
+            - EXTERNAL_ACCOUNT
+            - INTERNAL_ACCOUNT
+            - BILL
+          type: string
+      required:
+        - kind
+      type: object
     CreateAccountBlockExceptionInput:
       additionalProperties: false
       properties:
@@ -1707,6 +1740,9 @@ components:
           type: boolean
         code:
           type: string
+        counterparty:
+          $ref: "#/components/schemas/Counterparty"
+          description: "Optional counterparty of the transaction, accepted wherever scheme is. The ledger validates it, does not record it on the transaction, does not return it on reads and only forwards it to the Tracer. Send it only after every ledger pod of every role runs the release that introduces it: an older pod refuses the unknown key. There is no rollback restriction."
         credits:
           items:
             $ref: "#/components/schemas/V2LegInput"
@@ -2311,6 +2347,9 @@ components:
           type: string
         code:
           type: string
+        counterparty:
+          $ref: "#/components/schemas/Counterparty"
+          description: "Optional counterparty of the transaction, accepted wherever scheme is. The ledger validates it, does not record it on the transaction, does not return it on reads and only forwards it to the Tracer. Send it only after every ledger pod of every role runs the release that introduces it: an older pod refuses the unknown key. There is no rollback restriction."
         credits:
           items:
             $ref: "#/components/schemas/V2LegInput"
@@ -5652,6 +5691,11 @@ components:
             - Medium
           maxLength: 100
           type: string
+        soleProprietor:
+          description: "Marks a legal person registered as a sole proprietor (empresário individual, MEI included). The ledger only reads it to pick the holder class. Send it only after every ledger pod runs the release that introduces it: an older pod refuses the unknown key."
+          examples:
+            - true
+          type: boolean
         status:
           examples:
             - Active
