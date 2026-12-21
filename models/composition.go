@@ -19,9 +19,15 @@ import (
 // sourced from the path parameter, never a body value.
 //
 // The server writes an instrument if and only if ANY of BankingDetails,
-// RegulatoryFields, or RelatedParties is present. There is no nested
-// "instrument" object: the presence of any of those top-level fields is the
-// switch. When none are present the composition writes no instrument.
+// RegulatoryFields, RelatedParties or a non-empty CustomFields map is present.
+// There is no nested "instrument" object: the presence of any of those
+// top-level fields is the switch. When none are present the composition writes
+// no instrument.
+//
+// CustomFields are the values of the instrument custom field definitions only;
+// the account has none. A value is a string, a bool or a json.Number; a nil or
+// empty map is omitted from the wire. Validate refuses any other value type
+// (float64 included) and a nil value.
 type CreateHolderAccountInput struct {
 	Name             string            `json:"name"`
 	ParentAccountID  *string           `json:"parentAccountId"`
@@ -34,6 +40,7 @@ type CreateHolderAccountInput struct {
 	Type             string            `json:"type"`
 	Blocked          *bool             `json:"blocked"`
 	Metadata         map[string]any    `json:"metadata"`
+	CustomFields     map[string]any    `json:"customFields,omitempty"`
 	Skip             *AccountSkip      `json:"skip,omitempty"`
 	BankingDetails   *BankingDetails   `json:"bankingDetails,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
@@ -76,13 +83,16 @@ func (input *CreateHolderAccountInput) Validate() error {
 		errs.Append("relatedParties", err.Error())
 	}
 
+	validateCustomFieldValues(&errs, input.CustomFields, false)
+
 	return errs.OrNil()
 }
 
 // NewCreateHolderAccountInput builds a CreateHolderAccountInput with the required
 // asset code and account type. Optional account and instrument fields are set
 // with the With* methods; the composition writes an instrument if and only if
-// any of WithBankingDetails/WithRegulatoryFields/WithRelatedParties is set.
+// any of WithBankingDetails/WithRegulatoryFields/WithRelatedParties is set or
+// WithCustomFields gets a non-empty map.
 func NewCreateHolderAccountInput(assetCode, accountType string) *CreateHolderAccountInput {
 	return &CreateHolderAccountInput{AssetCode: assetCode, Type: accountType}
 }
@@ -226,6 +236,18 @@ func (input *CreateHolderAccountInput) WithRelatedParties(relatedParties []*Rela
 	}
 
 	input.RelatedParties = cloneRelatedParties(relatedParties)
+
+	return input
+}
+
+// WithCustomFields sets the instrument custom field values (a non-empty map
+// triggers an instrument write). Values must be string, bool or json.Number.
+func (input *CreateHolderAccountInput) WithCustomFields(customFields map[string]any) *CreateHolderAccountInput {
+	if input == nil {
+		return nil
+	}
+
+	input.CustomFields = cloneAnyMap(customFields)
 
 	return input
 }

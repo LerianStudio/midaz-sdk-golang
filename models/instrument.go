@@ -25,6 +25,11 @@ import (
 // openapi UUID alias, and the shared BankingDetails / RegulatoryFields /
 // RelatedParty types instead of their generated twins. HolderId is required
 // (non-pointer) because an instrument always belongs to a holder.
+//
+// CustomFields holds the values the caller is authorized to read, keyed by
+// field key; it is nil when the response carries none. Every number is a
+// json.Number, even when the instrument is decoded with a plain json.Unmarshal,
+// so no digit is lost to float64. Dates are strings and booleans are bool.
 type Instrument struct {
 	AccountID        *uuid.UUID        `json:"accountId"`
 	BankingDetails   *BankingDetails   `json:"bankingDetails,omitempty"`
@@ -35,6 +40,7 @@ type Instrument struct {
 	ID               *uuid.UUID        `json:"id,omitempty"`
 	LedgerID         *uuid.UUID        `json:"ledgerId"`
 	Metadata         map[string]any    `json:"metadata,omitempty"`
+	CustomFields     map[string]any    `json:"customFields,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
 	RelatedParties   *[]RelatedParty   `json:"relatedParties"`
 	Type             *string           `json:"type,omitempty"`
@@ -57,11 +63,18 @@ type Instrument struct {
 // which the endpoint accepts — and carried neither identifier, both of which it
 // requires. No body it produced could be created by any server, which is why
 // removing those two fields breaks no working caller.
+//
+// CustomFields carries the values of the organization's instrument custom field
+// definitions, keyed by field key. A value is a string (text, date, enum), a
+// bool or a json.Number (number); a nil or empty map is omitted from the wire.
+// Validate refuses any other value type (float64 included, which cannot carry
+// an exact number) and a nil value.
 type CreateInstrumentInput struct {
 	LedgerID         string            `json:"ledgerId"`
 	AccountID        string            `json:"accountId"`
 	BankingDetails   *BankingDetails   `json:"bankingDetails"`
 	Metadata         map[string]any    `json:"metadata"`
+	CustomFields     map[string]any    `json:"customFields,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
 	RelatedParties   []*RelatedParty   `json:"relatedParties,omitempty"`
 }
@@ -82,9 +95,17 @@ type CreateInstrumentInput struct {
 // MarshalJSON emits only set fields plus fields explicitly marked for null
 // removal (UpdateHolderInput/UpdateAliasInput pattern). Empty-payload
 // rejection lives in Validate(), not MarshalJSON.
+//
+// CustomFields follows JSON Merge Patch per key: a key that is omitted is
+// preserved, a key with a value is replaced and a key with a nil value is
+// removed (sent as null for that key). A nil or empty map is omitted from the
+// wire and is not a change. The member as a whole can never be sent as null,
+// and "customFields" is not accepted in NullFields. Values are string, bool or
+// json.Number, as in CreateInstrumentInput.
 type UpdateInstrumentInput struct {
 	BankingDetails   *BankingDetails   `json:"bankingDetails"`
 	Metadata         map[string]any    `json:"metadata"`
+	CustomFields     map[string]any    `json:"customFields,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
 	RelatedParties   []*RelatedParty   `json:"relatedParties,omitempty"`
 	NullFields       []string          `json:"-"`
@@ -145,6 +166,19 @@ func (input *CreateInstrumentInput) WithMetadata(metadata map[string]any) *Creat
 	return input
 }
 
+// WithCustomFields sets the instrument custom field values.
+//
+// Values must be string, bool or json.Number (see CreateInstrumentInput.Validate).
+func (input *CreateInstrumentInput) WithCustomFields(customFields map[string]any) *CreateInstrumentInput {
+	if input == nil {
+		return nil
+	}
+
+	input.CustomFields = cloneAnyMap(customFields)
+
+	return input
+}
+
 // Validate validates the CreateInstrumentInput fields against the server
 // contract: ledgerId, accountId, bankingDetails and metadata are all required,
 // and the two identifiers are declared format: uuid.
@@ -171,6 +205,8 @@ func (input *CreateInstrumentInput) Validate() error {
 	if err := validateRelatedParties(input.RelatedParties); err != nil {
 		errs.Append("relatedParties", err.Error())
 	}
+
+	validateCustomFieldValues(&errs, input.CustomFields, false)
 
 	return errs.OrNil()
 }
@@ -239,6 +275,19 @@ func (input *UpdateInstrumentInput) WithMetadata(metadata map[string]any) *Updat
 	return input
 }
 
+// WithCustomFields sets the instrument custom field values for update. A key
+// whose value is nil is removed (sent as null for that key); keys left out are
+// preserved.
+func (input *UpdateInstrumentInput) WithCustomFields(customFields map[string]any) *UpdateInstrumentInput {
+	if input == nil {
+		return nil
+	}
+
+	input.CustomFields = cloneAnyMap(customFields)
+
+	return input
+}
+
 // WithNullField marks one field for explicit null removal.
 func (input *UpdateInstrumentInput) WithNullField(field string) *UpdateInstrumentInput {
 	return input.WithNullFields(field)
@@ -300,6 +349,10 @@ func (input *UpdateInstrumentInput) MarshalJSON() ([]byte, error) {
 		payload["metadata"] = input.Metadata
 	}
 
+	if len(input.CustomFields) > 0 {
+		payload[customFieldsField] = input.CustomFields
+	}
+
 	for _, field := range input.NullFields {
 		field = strings.TrimSpace(field)
 		if !validInstrumentNullFields[field] {
@@ -323,6 +376,7 @@ func (input *UpdateInstrumentInput) hasChanges() bool {
 		input.RegulatoryFields != nil ||
 		input.RelatedParties != nil ||
 		input.Metadata != nil ||
+		len(input.CustomFields) > 0 ||
 		len(input.NullFields) > 0
 }
 
@@ -377,6 +431,8 @@ func (input *UpdateInstrumentInput) Validate() error {
 		errs.Append("relatedParties", err.Error())
 	}
 
+	validateCustomFieldValues(&errs, input.CustomFields, true)
+
 	input.validateNullFields(&errs)
 
 	if err := input.validateNullFieldConflicts(); err != nil {
@@ -407,6 +463,36 @@ func (input *UpdateInstrumentInput) validateNullFields(errs *validation.FieldErr
 			errs.Append("nullFields", fmt.Sprintf("unsupported null field %q", field))
 		}
 	}
+}
+
+// UnmarshalJSON decodes an instrument keeping every customFields number as a
+// json.Number. Only that member is read with UseNumber; every other field
+// decodes exactly as before.
+func (i *Instrument) UnmarshalJSON(data []byte) error {
+	type plain Instrument
+
+	aux := struct {
+		*plain
+
+		CustomFields json.RawMessage `json:"customFields"`
+	}{plain: (*plain)(i)}
+
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+
+	if aux.CustomFields == nil {
+		return nil
+	}
+
+	values, err := decodeCustomFields(aux.CustomFields)
+	if err != nil {
+		return err
+	}
+
+	i.CustomFields = values
+
+	return nil
 }
 
 // InstrumentsListOpts is the typed options struct for listing instruments and
