@@ -4,8 +4,11 @@
 package models
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
 	"github.com/shopspring/decimal"
 )
 
@@ -31,4 +34,25 @@ type ReceivedFundsCaps struct {
 	SoleProprietor decimal.Decimal  `json:"soleProprietor"`
 	LegalPerson    decimal.Decimal  `json:"legalPerson"`
 	NoHolder       *decimal.Decimal `json:"noHolder,omitempty"`
+}
+
+// validateReceivedFundsCreate checks the fields the type fixes: no ceiling on
+// MaxAmount (the caps live in the block), a time zone and the block itself.
+// Scopes are optional. The block's content is the server's to judge.
+func validateReceivedFundsCreate(errs *validation.FieldErrors, input *CreateLimitInput) {
+	if !input.MaxAmount.IsZero() {
+		errs.Append("maxAmount", "must be 0 for RECEIVED_FUNDS; the caps live in receivedFunds.caps")
+	}
+
+	if strings.TrimSpace(input.TimeZone) == "" {
+		errs.Append("timeZone", "is required for RECEIVED_FUNDS")
+	}
+
+	if input.ReceivedFunds == nil {
+		errs.Append("receivedFunds", "is required for RECEIVED_FUNDS")
+	}
+
+	if len(input.Scopes) > maxLimitScopes {
+		errs.Append("scopes", fmt.Sprintf("must be at most %d entries", maxLimitScopes))
+	}
 }

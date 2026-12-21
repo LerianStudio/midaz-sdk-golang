@@ -5,10 +5,13 @@ package models
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/validation"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -165,4 +168,107 @@ func TestLimitVersion_ReceivedFundsRead(t *testing.T) {
 	require.NotNil(t, with.ReceivedFunds)
 	assert.Equal(t, "3", with.ReceivedFunds.Caps.LegalPerson.String())
 	assert.Nil(t, without.ReceivedFunds)
+}
+
+func validReceivedFundsConfig() ReceivedFundsConfig {
+	return ReceivedFundsConfig{
+		OffHoursStart: "20:00",
+		OffHoursEnd:   "06:00",
+		Caps: ReceivedFundsCaps{
+			NaturalPerson:  decimal.RequireFromString("7000"),
+			SoleProprietor: decimal.RequireFromString("7000"),
+			LegalPerson:    decimal.RequireFromString("30000"),
+		},
+	}
+}
+
+func validReceivedFundsCreate() *CreateLimitInput {
+	return NewCreateLimitInput("rf-639", LimitTypeReceivedFunds, decimal.Zero, "BRL").
+		WithReceivedFunds("America/Sao_Paulo", validReceivedFundsConfig())
+}
+
+const receivedFundsCreateBody = `{"name":"rf-639","limitType":"RECEIVED_FUNDS","maxAmount":"0","asset":"BRL","timeZone":"America/Sao_Paulo","receivedFunds":{"offHoursStart":"20:00","offHoursEnd":"06:00","includeCarnival":false,"includeCorpusChristi":false,"caps":{"naturalPerson":"7000","soleProprietor":"7000","legalPerson":"30000"}}}`
+
+func TestCreateLimitInput_ReceivedFundsWire(t *testing.T) {
+	t.Run("minimal body has no scopes and both booleans", func(t *testing.T) {
+		in := validReceivedFundsCreate()
+		require.NoError(t, in.Validate())
+
+		body, err := json.Marshal(in)
+		require.NoError(t, err)
+		assert.JSONEq(t, receivedFundsCreateBody, string(body))
+	})
+
+	t.Run("optional fields reach the wire", func(t *testing.T) {
+		cfg := validReceivedFundsConfig()
+		zero := decimal.Zero
+		from := time.Date(2027, 3, 1, 0, 0, 0, 0, time.FixedZone("", -3*3600))
+		cfg.Caps.NoHolder = &zero
+		cfg.ExtraHolidays = []string{"2027-01-25"}
+		cfg.MandatoryFrom = &from
+
+		body, err := json.Marshal(NewCreateLimitInput("rf", LimitTypeReceivedFunds, decimal.Zero, "BRL").
+			WithReceivedFunds("America/Sao_Paulo", cfg))
+		require.NoError(t, err)
+		assert.Contains(t, string(body), `"noHolder":"0"`)
+		assert.Contains(t, string(body), `"extraHolidays":["2027-01-25"]`)
+		assert.Contains(t, string(body), `"mandatoryFrom":"2027-03-01T00:00:00-03:00"`)
+
+		cfg.ExtraHolidays = []string{}
+		body, err = json.Marshal(NewCreateLimitInput("rf", LimitTypeReceivedFunds, decimal.Zero, "BRL").
+			WithReceivedFunds("America/Sao_Paulo", cfg))
+		require.NoError(t, err)
+		assert.NotContains(t, string(body), "extraHolidays")
+	})
+}
+
+func TestUpdateLimitInput_ReceivedFundsWire(t *testing.T) {
+	cfg := validReceivedFundsConfig()
+	in := (&UpdateLimitInput{}).WithReceivedFunds(cfg)
+	require.NoError(t, in.Validate())
+
+	body, err := json.Marshal(in)
+	require.NoError(t, err)
+
+	var wire map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(body, &wire))
+	require.Len(t, wire, 1)
+	assert.NotContains(t, wire, "timeZone")
+
+	want, err := json.Marshal(cfg)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(want), string(wire["receivedFunds"]))
+}
+
+func TestCreateLimitInput_ValidateReceivedFunds(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*CreateLimitInput)
+		field  string
+	}{
+		{"valid without scope", func(*CreateLimitInput) {}, ""},
+		{"valid with a SubType scope", func(in *CreateLimitInput) { in.Scopes = []Scope{{SubType: ptr("pix")}} }, ""},
+		{"max amount set", func(in *CreateLimitInput) { in.MaxAmount = decimal.NewFromInt(1) }, "maxAmount"},
+		{"blank time zone", func(in *CreateLimitInput) { in.TimeZone = "  " }, "timeZone"},
+		{"missing block", func(in *CreateLimitInput) { in.ReceivedFunds = nil }, "receivedFunds"},
+		{"too many scopes", func(in *CreateLimitInput) { in.Scopes = make([]Scope, 101) }, "scopes"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := validReceivedFundsCreate()
+			tc.mutate(in)
+
+			err := in.Validate()
+			if tc.field == "" {
+				require.NoError(t, err)
+				return
+			}
+
+			var fe *validation.FieldErrors
+			require.True(t, errors.As(err, &fe))
+			assert.Equal(t, 1, fe.Len())
+			assert.ErrorContains(t, err, tc.field)
+		})
+	}
 }
