@@ -273,6 +273,8 @@ client: `c.Rules`, `c.Limits`, `c.Bindings`, `c.Validations`, `c.Reservations`,
 `c.AuditEvents`, `c.TracerDashboards`, `c.Policies`.
 Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
 `Publish` and `ListVersions` on `c.Rules` and `c.Limits`.
+Limits of type `RECEIVED_FUNDS` (Midaz 4.8.0 and later) are listed in the
+[mapping](./docs/mapping/external_apis.md).
 
 `c.Reservations` is **deprecated**: the Tracer stopped serving its routes in
 4.2.0, so against a Tracer from 4.2.0 on every call returns the server's 404.

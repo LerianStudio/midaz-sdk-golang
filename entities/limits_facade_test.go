@@ -6,6 +6,7 @@ package entities
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -521,4 +522,126 @@ func TestLimitsFacade_ListParamMapping(t *testing.T) {
 			return err
 		})
 	})
+}
+
+// receivedFundsLimitJSON is a RECEIVED_FUNDS limit as the server sends it: no
+// scopes, a zero maxAmount, a time zone and the block with precise caps.
+func receivedFundsLimitJSON(caps string) string {
+	return `{"limitId":"` + limitID + `","name":"rf","limitType":"RECEIVED_FUNDS","maxAmount":"0",` +
+		`"asset":"BRL","status":"DRAFT","timeZone":"America/Sao_Paulo",` +
+		`"receivedFunds":` + receivedFundsBlockJSON(caps) + `,` +
+		`"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}`
+}
+
+func receivedFundsBlockJSON(caps string) string {
+	return `{"offHoursStart":"20:00","offHoursEnd":"06:00","includeCarnival":false,"includeCorpusChristi":true,` +
+		`"caps":{"naturalPerson":"` + caps + `","soleProprietor":"2000","legalPerson":"3000"}}`
+}
+
+func receivedFundsConfig(caps string) models.ReceivedFundsConfig {
+	return models.ReceivedFundsConfig{
+		OffHoursStart:        "20:00",
+		OffHoursEnd:          "06:00",
+		IncludeCorpusChristi: true,
+		Caps: models.ReceivedFundsCaps{
+			NaturalPerson:  decimal.RequireFromString(caps),
+			SoleProprietor: decimal.RequireFromString("2000"),
+			LegalPerson:    decimal.RequireFromString("3000"),
+		},
+	}
+}
+
+func requireReceivedFundsCaps(t *testing.T, cfg *models.ReceivedFundsConfig, want string) {
+	t.Helper()
+
+	if cfg == nil {
+		t.Fatalf("ReceivedFunds = nil, want the block")
+	}
+
+	if !cfg.Caps.NaturalPerson.Equal(decimal.RequireFromString(want)) || cfg.OffHoursStart != "20:00" || cfg.OffHoursEnd != "06:00" ||
+		cfg.IncludeCarnival || !cfg.IncludeCorpusChristi || cfg.Caps.NoHolder != nil {
+		t.Fatalf("ReceivedFunds = %+v, want caps.naturalPerson %s and the sent block", cfg, want)
+	}
+}
+
+// TestLimitsFacade_ReceivedFundsCreateWire pins the RECEIVED_FUNDS create body
+// through the public facade.
+func TestLimitsFacade_ReceivedFundsCreateWire(t *testing.T) {
+	ctx := context.Background()
+	var method, path string
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.Path
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(receivedFundsLimitJSON(moneyPrecise)))
+	}))
+	defer srv.Close()
+
+	lim, err := newTestLimitsFacade(t, srv).Create(ctx, models.NewCreateLimitInput("rf", models.LimitTypeReceivedFunds,
+		decimal.Zero, "BRL").WithReceivedFunds("America/Sao_Paulo", receivedFundsConfig(moneyPrecise)))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if method != http.MethodPost || path != "/v1/limits" {
+		t.Fatalf("request = %s %s, want POST /v1/limits", method, path)
+	}
+
+	var sent map[string]any
+	if err := json.Unmarshal(body, &sent); err != nil {
+		t.Fatalf("body: %v", err)
+	}
+
+	if sent["maxAmount"] != "0" || sent["timeZone"] != "America/Sao_Paulo" {
+		t.Fatalf("body maxAmount/timeZone = %v/%v: %s", sent["maxAmount"], sent["timeZone"], body)
+	}
+
+	if _, ok := sent["scopes"]; ok {
+		t.Fatalf("body must carry no scopes key: %s", body)
+	}
+
+	rf, _ := sent["receivedFunds"].(map[string]any)
+	if inc, ok := rf["includeCarnival"].(bool); !ok || inc {
+		t.Fatalf("receivedFunds.includeCarnival must be present and false: %s", body)
+	}
+
+	requireReceivedFundsCaps(t, lim.ReceivedFunds, moneyPrecise)
+
+	if lim.TimeZone != "America/Sao_Paulo" {
+		t.Fatalf("TimeZone = %q", lim.TimeZone)
+	}
+}
+
+// TestLimitsFacade_ReceivedFundsDraftUpdateWire pins the draft PATCH of the block.
+func TestLimitsFacade_ReceivedFundsDraftUpdateWire(t *testing.T) {
+	ctx := context.Background()
+	var method, path, query string
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path, query = r.Method, r.URL.Path, r.URL.RawQuery
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(receivedFundsLimitJSON("1500")))
+	}))
+	defer srv.Close()
+
+	cfg := receivedFundsConfig("1500")
+	if _, err := newTestLimitsFacade(t, srv).Update(ctx, limitID, models.NewUpdateLimitInput().WithReceivedFunds(cfg).AsDraft()); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	if method != http.MethodPatch || path != "/v1/limits/"+limitID || !strings.Contains(query, "draft=true") {
+		t.Fatalf("request = %s %s?%s, want PATCH with draft=true", method, path, query)
+	}
+
+	var sent map[string]json.RawMessage
+	if err := json.Unmarshal(body, &sent); err != nil {
+		t.Fatalf("body: %v", err)
+	}
+
+	if _, ok := sent["receivedFunds"]; !ok || len(sent) != 1 {
+		t.Fatalf("body must carry only receivedFunds: %s", body)
+	}
 }
