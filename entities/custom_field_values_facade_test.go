@@ -218,7 +218,8 @@ func TestCustomFieldValueReads_List(t *testing.T) {
 			removal := got.Items[1]
 
 			assert.Equal(t, models.CustomFieldValueOperationRemove, removal.Operation)
-			assert.Equal(t, "", removal.Before, "an empty string is a value")
+			assert.IsType(t, "", removal.Before, "an empty string is a value")
+			assert.Empty(t, removal.Before, "an empty string is a value")
 			assert.Nil(t, removal.After, "a removal has no after")
 
 			assertReadOnlyRequest(t, rec.only(t), target.histPath, nil)
@@ -320,38 +321,56 @@ func TestCustomFieldValueReads_RefusesLocally(t *testing.T) {
 		call func(t *testing.T, srv *httptest.Server) error
 	}{
 		{"Holders.Get/empty org", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).GetCustomFieldValue(ctx, "", cfvHolderID, cfvKey)
 			return err
 		}},
 		{"Holders.Get/empty holder", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).GetCustomFieldValue(ctx, cfdOrgID, "", cfvKey)
 			return err
 		}},
 		{"Holders.Get/empty key", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).GetCustomFieldValue(ctx, cfdOrgID, cfvHolderID, "")
 			return err
 		}},
 		{"Holders.List/empty org", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).ListCustomFieldValueChanges(ctx, "", cfvHolderID, cfvKey, none)
 			return err
 		}},
 		{"Holders.List/empty holder", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).ListCustomFieldValueChanges(ctx, cfdOrgID, "", cfvKey, none)
 			return err
 		}},
 		{"Holders.List/empty key", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).ListCustomFieldValueChanges(ctx, cfdOrgID, cfvHolderID, "", none)
 			return err
 		}},
 		{"Holders.List/limit above the maximum", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).ListCustomFieldValueChanges(ctx, cfdOrgID, cfvHolderID, cfvKey, tooMany)
 			return err
 		}},
 		{"Holders.List/negative limit", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).ListCustomFieldValueChanges(ctx, cfdOrgID, cfvHolderID, cfvKey, models.CustomFieldValueChangesListOpts{Limit: -1})
 			return err
 		}},
 		{"Holders.Pages/refused on the first step", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			for _, err := range newTestHoldersFacade(t, srv).CustomFieldValueChangePages(ctx, cfdOrgID, cfvHolderID, "", none) {
 				return err
 			}
@@ -359,6 +378,8 @@ func TestCustomFieldValueReads_RefusesLocally(t *testing.T) {
 			return nil
 		}},
 		{"Holders.All/refused on the first step", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			for _, err := range newTestHoldersFacade(t, srv).AllCustomFieldValueChanges(ctx, cfdOrgID, cfvHolderID, cfvKey, tooMany) {
 				return err
 			}
@@ -366,42 +387,62 @@ func TestCustomFieldValueReads_RefusesLocally(t *testing.T) {
 			return nil
 		}},
 		{"Instruments.Get/empty org", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).GetCustomFieldValue(ctx, "", cfvHolderID, cfvInstrumentID, cfvKey)
 			return err
 		}},
 		{"Instruments.Get/empty holder", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).GetCustomFieldValue(ctx, cfdOrgID, "", cfvInstrumentID, cfvKey)
 			return err
 		}},
 		{"Instruments.Get/empty instrument", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).GetCustomFieldValue(ctx, cfdOrgID, cfvHolderID, "", cfvKey)
 			return err
 		}},
 		{"Instruments.Get/empty key", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).GetCustomFieldValue(ctx, cfdOrgID, cfvHolderID, cfvInstrumentID, "")
 			return err
 		}},
 		{"Instruments.List/empty org", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).ListCustomFieldValueChanges(ctx, "", cfvHolderID, cfvInstrumentID, cfvKey, none)
 			return err
 		}},
 		{"Instruments.List/empty holder", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).ListCustomFieldValueChanges(ctx, cfdOrgID, "", cfvInstrumentID, cfvKey, none)
 			return err
 		}},
 		{"Instruments.List/empty instrument", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).ListCustomFieldValueChanges(ctx, cfdOrgID, cfvHolderID, "", cfvKey, none)
 			return err
 		}},
 		{"Instruments.List/empty key", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).ListCustomFieldValueChanges(ctx, cfdOrgID, cfvHolderID, cfvInstrumentID, "", none)
 			return err
 		}},
 		{"Instruments.List/limit above the maximum", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).ListCustomFieldValueChanges(ctx, cfdOrgID, cfvHolderID, cfvInstrumentID, cfvKey, tooMany)
 			return err
 		}},
 		{"Instruments.Pages/refused on the first step", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			for _, err := range newTestInstrumentsFacade(t, srv).ListCustomFieldValueChangesPages(ctx, cfdOrgID, cfvHolderID, "", cfvKey, none) {
 				return err
 			}
@@ -409,6 +450,8 @@ func TestCustomFieldValueReads_RefusesLocally(t *testing.T) {
 			return nil
 		}},
 		{"Instruments.All/refused on the first step", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			for _, err := range newTestInstrumentsFacade(t, srv).ListCustomFieldValueChangesAll(ctx, cfdOrgID, cfvHolderID, cfvInstrumentID, cfvKey, tooMany) {
 				return err
 			}

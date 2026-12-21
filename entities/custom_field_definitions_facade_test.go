@@ -258,7 +258,6 @@ func TestCustomFieldDefinitionsFacade_Wire(t *testing.T) {
 			assert.Equal(t, wantQuery, req.query)
 
 			if tt.wantBody != "" {
-				//nolint:testifylint // byte-exact wire body; JSONEq would ignore key order and spacing.
 				assert.Equal(t, tt.wantBody, req.body)
 			} else {
 				assert.Empty(t, req.body)
@@ -615,18 +614,7 @@ func TestCustomFieldDefinitionsFacade_ServerErrors(t *testing.T) {
 func TestCustomFieldDefinitionsFacade_WritesGoOutOnce(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("Create follows the create rule and is sent once", func(t *testing.T) {
-		for _, cfg := range keyOnceConfigs() {
-			for _, status := range []int{http.StatusServiceUnavailable, http.StatusInternalServerError} {
-				t.Run(cfg.name+"/"+strconv.Itoa(status), func(t *testing.T) {
-					assertKeyOnce(t, cfg, status, func(ctx context.Context, v2 V2Services) error {
-						_, err := v2.CustomFieldDefinitions.Create(ctx, cfdOrgID, cfdCreateInput())
-						return err
-					})
-				})
-			}
-		}
-	})
+	t.Run("Create follows the create rule and is sent once", assertCreateSentOnce)
 
 	configs := []struct {
 		name string
@@ -653,17 +641,42 @@ func TestCustomFieldDefinitionsFacade_WritesGoOutOnce(t *testing.T) {
 		for _, cfg := range configs {
 			for _, status := range []int{http.StatusServiceUnavailable, http.StatusInternalServerError} {
 				t.Run(name+"/"+cfg.name+"/"+strconv.Itoa(status), func(t *testing.T) {
-					rec, srv := newAPServer(t, status, `{"code":"0046","title":"Server Error","status":`+strconv.Itoa(status)+`}`)
-
-					err := call(cfg.ctx, retryingV2Services(t, srv, cfg.gate))
-					require.Error(t, err)
-					assert.Equal(t, status, sdkerrors.GetStatusCode(err))
-
-					req := rec.only(t)
-					assert.Empty(t, req.header.Values("X-Idempotency"), "%s never sends X-Idempotency", name)
-					assert.Empty(t, req.header.Values("X-TTL"))
+					assertKeylessOnce(cfg.ctx, t, name, cfg.gate, status, call)
 				})
 			}
+		}
+	}
+}
+
+// assertKeylessOnce pins that a write is sent once, with no X-Idempotency or
+// X-TTL, whatever the context and the idempotency option say.
+func assertKeylessOnce(ctx context.Context, t *testing.T, name string, gate bool, status int, call func(ctx context.Context, v2 V2Services) error) {
+	t.Helper()
+
+	rec, srv := newAPServer(t, status, `{"code":"0046","title":"Server Error","status":`+strconv.Itoa(status)+`}`)
+
+	err := call(ctx, retryingV2Services(t, srv, gate))
+	require.Error(t, err)
+	assert.Equal(t, status, sdkerrors.GetStatusCode(err))
+
+	req := rec.only(t)
+	assert.Empty(t, req.header.Values("X-Idempotency"), "%s never sends X-Idempotency", name)
+	assert.Empty(t, req.header.Values("X-TTL"))
+}
+
+// assertCreateSentOnce pins that Create follows the create rule for the key and
+// is not resent after a 5xx.
+func assertCreateSentOnce(t *testing.T) {
+	t.Helper()
+
+	for _, cfg := range keyOnceConfigs() {
+		for _, status := range []int{http.StatusServiceUnavailable, http.StatusInternalServerError} {
+			t.Run(cfg.name+"/"+strconv.Itoa(status), func(t *testing.T) {
+				assertKeyOnce(t, cfg, status, func(ctx context.Context, v2 V2Services) error {
+					_, err := v2.CustomFieldDefinitions.Create(ctx, cfdOrgID, cfdCreateInput())
+					return err
+				})
+			})
 		}
 	}
 }

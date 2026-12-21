@@ -59,20 +59,21 @@ func assertCustomFieldsDecoded(t *testing.T, got models.CustomFields) {
 	assert.Equal(t, json.Number(cfvBigDecimal), got["decimal"])
 	assert.Equal(t, json.Number("0"), got["zero"])
 	assert.Equal(t, false, got["flag"])
-	assert.Equal(t, "", got["empty"])
+	assert.IsType(t, "", got["empty"])
+	assert.Empty(t, got["empty"])
 	assert.Equal(t, "abc", got["ref"])
 }
 
-// bodyMember returns the raw bytes of one top-level member of a request body
-// and whether it is there.
-func bodyMember(t *testing.T, body, member string) (string, bool) {
+// customFieldsMember returns the raw bytes of the customFields member of a
+// request body and whether it is there.
+func customFieldsMember(t *testing.T, body string) (string, bool) {
 	t.Helper()
 
 	var members map[string]json.RawMessage
 
 	require.NoError(t, json.Unmarshal([]byte(body), &members))
 
-	raw, ok := members[member]
+	raw, ok := members["customFields"]
 
 	return string(raw), ok
 }
@@ -164,9 +165,8 @@ func TestCRMWrites_CustomFieldsOnTheWire(t *testing.T) {
 			assert.Equal(t, tt.wantMethod, req.method)
 			assert.Equal(t, tt.wantPath, req.path)
 
-			member, ok := bodyMember(t, req.body, "customFields")
+			member, ok := customFieldsMember(t, req.body)
 			require.True(t, ok, "customFields is sent when set")
-			//nolint:testifylint // byte-exact wire member; JSONEq would ignore number text and key order.
 			assert.Equal(t, cfwExactMember, member)
 		})
 	}
@@ -257,11 +257,10 @@ func TestCRMWrites_PatchPresence(t *testing.T) {
 
 			require.NoError(t, tt.call(t, srv))
 
-			member, sent := bodyMember(t, rec.only(t).body, "customFields")
+			member, sent := customFieldsMember(t, rec.only(t).body)
 			assert.Equal(t, tt.wantSent, sent)
 
 			if tt.wantSent {
-				//nolint:testifylint // byte-exact wire member.
 				assert.Equal(t, tt.wantMember, member)
 			}
 		})
@@ -278,28 +277,40 @@ func TestCRMWrites_RefusedLocally(t *testing.T) {
 		call func(t *testing.T, srv *httptest.Server) error
 	}{
 		{"Holders.Create/nil value", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).Create(ctx, cfdOrgID,
 				models.NewCreateHolderInput(models.HolderTypeNaturalPerson, "Alice", "123").WithCustomFields(map[string]any{"rg": nil}))
 			return err
 		}},
 		{"Holders.Create/float", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).Create(ctx, cfdOrgID,
 				models.NewCreateHolderInput(models.HolderTypeNaturalPerson, "Alice", "123").WithCustomFields(map[string]any{"rg": 1.5}))
 			return err
 		}},
 		{"Instruments.Create/nil value", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).Create(ctx, cfdOrgID, cfwHolderID, validCreateInstrumentInput().WithCustomFields(map[string]any{"ref": nil}))
 			return err
 		}},
 		{"Instruments.Update/float", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestInstrumentsFacade(t, srv).Update(ctx, cfdOrgID, cfwHolderID, cfwInstrumentID, validUpdateInstrumentInput().WithCustomFields(map[string]any{"ref": 2.5}))
 			return err
 		}},
 		{"Holders.Update/customFields in NullFields", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestHoldersFacade(t, srv).Update(ctx, cfdOrgID, cfwHolderID, models.NewUpdateHolderInput().WithNullField("customFields"))
 			return err
 		}},
 		{"Composition/nil value", func(t *testing.T, srv *httptest.Server) error {
+			t.Helper()
+
 			_, err := newTestCompositionFacade(t, srv).CreateHolderAccount(ctx, cfdOrgID, cfwLedgerID, cfwHolderID,
 				models.NewCreateHolderAccountInput("USD", "deposit").WithCustomFields(map[string]any{"ref": nil}))
 			return err
@@ -422,9 +433,8 @@ func TestCompositionFacade_CustomFields(t *testing.T) {
 		assert.Equal(t, http.MethodPost, req.method)
 		assert.Equal(t, cfwCompositionURL, req.path)
 
-		member, ok := bodyMember(t, req.body, "customFields")
+		member, ok := customFieldsMember(t, req.body)
 		require.True(t, ok)
-		//nolint:testifylint // byte-exact wire member.
 		assert.Equal(t, cfwExactMember, member)
 	})
 
@@ -448,7 +458,7 @@ func TestCompositionFacade_CustomFields(t *testing.T) {
 		_, err := newTestCompositionFacade(t, srv).CreateHolderAccount(ctx, cfdOrgID, cfwLedgerID, cfwHolderID, models.NewCreateHolderAccountInput("USD", "deposit"))
 		require.NoError(t, err)
 
-		_, ok := bodyMember(t, rec.only(t).body, "customFields")
+		_, ok := customFieldsMember(t, rec.only(t).body)
 		assert.False(t, ok)
 	})
 }
