@@ -5,7 +5,6 @@ package models
 
 import (
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -266,7 +265,7 @@ func TestCreateLimitInput_ValidateReceivedFunds(t *testing.T) {
 			}
 
 			var fe *validation.FieldErrors
-			require.True(t, errors.As(err, &fe))
+			require.ErrorAs(t, err, &fe)
 			assert.Equal(t, 1, fe.Len())
 			assert.ErrorContains(t, err, tc.field)
 		})
