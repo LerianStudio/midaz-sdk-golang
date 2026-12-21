@@ -420,13 +420,19 @@ func TestCustomFieldBuildersCopyTheCallerSlices(t *testing.T) {
 	update := NewUpdateCustomFieldDefinitionInput(1).WithOptions(options...)
 	preview := NewValidateCustomFieldRuleInput("holder", "enum", nil).WithOptions(options...).WithSample(sample)
 
+	fromConstructor := json.RawMessage(`"c1"`)
+	ctor := NewValidateCustomFieldRuleInput("holder", "string", fromConstructor)
+
 	options[0] = "Z"
 	sample[1] = 'y'
+	fromConstructor[1] = 'y'
 
 	assert.Contains(t, marshalString(t, create), `"options":["A","B"]`)
 	assert.JSONEq(t, `{"expectedVersion":1,"options":["A","B"]}`, marshalString(t, update))
 	assert.Contains(t, marshalString(t, preview), `"options":["A","B"]`)
 	assert.Contains(t, marshalString(t, preview), `"sample":"x1"`)
+	assert.Contains(t, marshalString(t, ctor), `"sample":"c1"`)
+	assert.Nil(t, NewValidateCustomFieldRuleInput("holder", "string", nil).Sample)
 }
 
 // TestValidateCustomFieldRuleInput_SampleSupersedesProblem: a Sample assigned on

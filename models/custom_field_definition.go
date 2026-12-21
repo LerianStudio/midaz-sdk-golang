@@ -482,7 +482,7 @@ type ValidateCustomFieldRuleInput struct {
 // NewValidateCustomFieldRuleInput builds a preview for the entity and type,
 // tested against sample, which MUST be a valid JSON document.
 func NewValidateCustomFieldRuleInput(entity, fieldType string, sample json.RawMessage) *ValidateCustomFieldRuleInput {
-	return &ValidateCustomFieldRuleInput{Entity: entity, Type: fieldType, Sample: sample}
+	return &ValidateCustomFieldRuleInput{Entity: entity, Type: fieldType, Sample: append(json.RawMessage(nil), sample...)}
 }
 
 // WithRequired sets whether the proposed field is required.
