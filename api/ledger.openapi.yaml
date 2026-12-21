@@ -21994,6 +21994,13 @@ paths:
           schema:
             description: "Filter transactions by parent transaction UUID: the estorno (revert) of that transaction. Applies inside the date window like every other filter. Lists are eventually consistent: right after a 0087 the estorno may take a moment to appear, so an empty page means retry, not 'no estorno'"
             type: string
+        - description: "Keep only the transactions whose restricted label is this value: true lists the restricted ones, false the others; absent or empty lists both. Any other value answers 400 (0082). The ledger only records the label."
+          explode: false
+          in: query
+          name: restricted
+          schema:
+            description: "Keep only the transactions whose restricted label is this value: true lists the restricted ones, false the others; absent or empty lists both. Any other value answers 400 (0082). The ledger only records the label."
+            type: string
       responses:
         "200":
           content:

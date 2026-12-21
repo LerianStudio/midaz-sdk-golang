@@ -4660,6 +4660,9 @@ type GetAllTransactionsV2Params struct {
 
 	// ParentTransactionId Filter transactions by parent transaction UUID: the estorno (revert) of that transaction. Applies inside the date window like every other filter. Lists are eventually consistent: right after a 0087 the estorno may take a moment to appear, so an empty page means retry, not 'no estorno'
 	ParentTransactionId *string `form:"parent_transaction_id,omitempty" json:"parent_transaction_id,omitempty"`
+
+	// Restricted Keep only the transactions whose restricted label is this value: true lists the restricted ones, false the others; absent or empty lists both. Any other value answers 400 (0082). The ledger only records the label.
+	Restricted *string `form:"restricted,omitempty" json:"restricted,omitempty"`
 }
 
 // CountTransactionsByFiltersV2Params defines parameters for CountTransactionsByFiltersV2.
@@ -25973,6 +25976,18 @@ func NewGetAllTransactionsV2Request(server string, organizationId string, ledger
 		if params.ParentTransactionId != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "parent_transaction_id", *params.ParentTransactionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Restricted != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "restricted", *params.Restricted, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
