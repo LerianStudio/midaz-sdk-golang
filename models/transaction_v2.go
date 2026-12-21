@@ -586,10 +586,44 @@ type CreateTransactionV2Input struct {
 	// scheme is (cross-ledger direct and hold too). One-way, like ReleaseSettlesDebt.
 	Restricted bool `json:"restricted,omitempty"`
 
+	// Counterparty is the optional counterparty of the transaction, accepted
+	// wherever Scheme is (direct, hold and batch item). The ledger validates it,
+	// does not record it, does not return it on reads and only forwards it to the
+	// Tracer. The SDK does not check it: the server refuses a bad shape.
+	//
+	// Rollout: send it only after every ledger pod of every role runs a version
+	// that accepts it; an older pod refuses the unknown key. No rollback rule.
+	Counterparty *Counterparty `json:"counterparty,omitempty"`
+
 	// IdempotencyKey is the caller-supplied key for this create. It travels as
 	// the X-Idempotency HEADER, never in the body, which is why it is excluded
 	// from the wire shape. Leave it empty to let the SDK generate one.
 	IdempotencyKey string `json:"-"`
+}
+
+// CounterpartyKind is the kind of a transaction counterparty.
+type CounterpartyKind string
+
+// The kinds the /v2 create accepts.
+const (
+	// CounterpartyKindExternalAccount is an account at another institution.
+	CounterpartyKindExternalAccount CounterpartyKind = "EXTERNAL_ACCOUNT"
+	// CounterpartyKindInternalAccount is an account at the same institution outside this ledger.
+	CounterpartyKindInternalAccount CounterpartyKind = "INTERNAL_ACCOUNT"
+	// CounterpartyKindBill is a bill (boleto).
+	CounterpartyKindBill CounterpartyKind = "BILL"
+)
+
+// Counterparty is the other side of a transaction. Kind is required. The four
+// account fields are required with EXTERNAL_ACCOUNT and INTERNAL_ACCOUNT and
+// refused with BILL. In Brazil Institution is the ISPB and AccountType is CACC,
+// SVGS, SLRY or TRAN.
+type Counterparty struct {
+	Kind          CounterpartyKind `json:"kind"`
+	Institution   string           `json:"institution,omitempty"`
+	Branch        string           `json:"branch,omitempty"`
+	AccountNumber string           `json:"accountNumber,omitempty"`
+	AccountType   string           `json:"accountType,omitempty"`
 }
 
 // TransactionBatchAction is what one item of an atomic /v2 batch does.
