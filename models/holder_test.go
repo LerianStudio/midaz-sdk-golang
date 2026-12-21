@@ -134,6 +134,14 @@ func TestUpdateHolderInputRemovesOneFigure(t *testing.T) {
 
 	_, err = json.Marshal(conflict)
 	require.ErrorContains(t, err, "cannot be set and cleared")
+
+	conflict = NewUpdateHolderInput().
+		WithLegalPerson(&LegalPerson{SoleProprietor: ptr(true)}).
+		WithNullField("legalPerson.soleProprietor")
+	require.ErrorContains(t, conflict.Validate(), "cannot be set and cleared")
+
+	_, err = json.Marshal(conflict)
+	require.ErrorContains(t, err, "cannot be set and cleared")
 }
 
 // MonetaryAmount sends the scale its decimal carries: as many fraction digits as the
