@@ -21,8 +21,9 @@ import (
 // stamp. Adding an entry here should cost a sentence of justification.
 //
 // Every exemption is TRACER-plane, compute-only, a ledger account-plan write
-// other than the create, one of three fee operations that move a balance, or
-// the /v2 account close. The account-plan writes are configuration (they move
+// other than the create, the update and the rule preview of a CRM custom field
+// definition, one of three fee operations that move a balance, or the /v2
+// account close. The account-plan writes are configuration (they move
 // no balance), and Midaz 4.6 ignores X-Idempotency on their routes — the same
 // key and body answer 409/0543 on a create instead of a replay — so a key would
 // buy nothing, while keeping them keyless is what stops the retry engine from

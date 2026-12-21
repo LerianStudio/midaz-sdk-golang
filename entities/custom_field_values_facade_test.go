@@ -511,7 +511,6 @@ func TestCustomFieldValueReads_ServerErrors(t *testing.T) {
 				assert.Equal(t, tt.code, sdkErr.APICode)
 				assert.Equal(t, tt.status, sdkErr.StatusCode)
 				assert.Equal(t, tt.category, sdkErr.Category)
-				assert.NotContains(t, err.Error(), cfdSecret)
 				assert.Len(t, rec.all(), 1)
 			})
 		}

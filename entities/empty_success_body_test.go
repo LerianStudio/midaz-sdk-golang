@@ -1005,3 +1005,93 @@ func TestEmptySuccessBodyIsRefusedOnBillingCharges(t *testing.T) {
 		})
 	}
 }
+
+// customFieldListReads are the four custom field listings: the definitions, the
+// revisions of a definition and the value changes of a holder and of an
+// instrument. All go through guardListBody, so a 2xx with no body, null or {} is
+// refused and the result is nil, never an empty page. A body with an empty or
+// null items member is a valid empty page, tested apart.
+var customFieldListReads = []struct {
+	name string
+	call func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name: "V2.CustomFieldDefinitions.List",
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newTestCustomFieldDefinitionsFacade(t, srv).List(context.Background(), cfdOrgID,
+				models.CustomFieldDefinitionsListOpts{Entity: models.CustomFieldEntityHolder})
+
+			return got == nil, err
+		},
+	},
+	{
+		name: "V2.CustomFieldDefinitions.ListRevisions",
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newTestCustomFieldDefinitionsFacade(t, srv).ListRevisions(context.Background(), cfdOrgID, cfdDefID,
+				models.CustomFieldDefinitionRevisionsListOpts{})
+
+			return got == nil, err
+		},
+	},
+	{
+		name: "V2.Holders.ListCustomFieldValueChanges",
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newTestHoldersFacade(t, srv).ListCustomFieldValueChanges(context.Background(), cfdOrgID, cfvHolderID, cfvKey,
+				models.CustomFieldValueChangesListOpts{})
+
+			return got == nil, err
+		},
+	},
+	{
+		name: "V2.Instruments.ListCustomFieldValueChanges",
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newTestInstrumentsFacade(t, srv).ListCustomFieldValueChanges(context.Background(), cfdOrgID, cfvHolderID, cfvInstrumentID, cfvKey,
+				models.CustomFieldValueChangesListOpts{})
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnCustomFieldLists runs every no-resource shape
+// against the four custom field listings.
+func TestEmptySuccessBodyIsRefusedOnCustomFieldLists(t *testing.T) {
+	for _, op := range customFieldListReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, http.StatusOK, shape.body, op.call)
+				})
+			}
+		})
+	}
+}
+
+// TestCustomFieldListsAcceptAnEmptyPage pins that a page whose items member is
+// null, empty or missing is an empty page, not an error.
+func TestCustomFieldListsAcceptAnEmptyPage(t *testing.T) {
+	bodies := []string{`{"items":null,"limit":10}`, `{"items":[],"limit":10}`}
+
+	for _, op := range customFieldListReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, body := range bodies {
+				isNil, err := op.call(t, emptyBodyServer(t, http.StatusOK, body))
+				if err != nil {
+					t.Fatalf("%s must read as an empty page, got %v", body, err)
+				}
+
+				if isNil {
+					t.Fatalf("%s must return an empty page, not nil", body)
+				}
+			}
+		})
+	}
+}
