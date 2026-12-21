@@ -5,7 +5,9 @@ package models
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -106,4 +108,61 @@ func TestLimit_OvernightWindowWithoutResetTimeRead(t *testing.T) {
 	out, err := json.Marshal(plain)
 	require.NoError(t, err)
 	assert.NotContains(t, string(out), "overnightWindowWithoutResetTime")
+}
+
+const receivedFundsLimitJSON = `{"limitId":"l","limitType":"RECEIVED_FUNDS","maxAmount":"0","scopes":null,
+"timeZone":"America/Sao_Paulo","receivedFunds":{"offHoursStart":"20:00","offHoursEnd":"06:00",
+"includeCarnival":false,"includeCorpusChristi":true,
+"caps":{"naturalPerson":"100.333333333333333333","soleProprietor":"200","legalPerson":"300"},
+"mandatoryFrom":"2027-01-01T00:00:00-03:00"}}`
+
+// TestLimit_ReceivedFundsRead pins the RECEIVED_FUNDS block as the server sends it.
+func TestLimit_ReceivedFundsRead(t *testing.T) {
+	t.Run("minimal block", func(t *testing.T) {
+		var l Limit
+		require.NoError(t, json.Unmarshal([]byte(receivedFundsLimitJSON), &l))
+
+		assert.Equal(t, LimitTypeReceivedFunds, l.LimitType)
+		assert.Equal(t, "America/Sao_Paulo", l.TimeZone)
+		require.NotNil(t, l.ReceivedFunds)
+		rf := l.ReceivedFunds
+		assert.Equal(t, "20:00", rf.OffHoursStart)
+		assert.Equal(t, "06:00", rf.OffHoursEnd)
+		assert.True(t, rf.IncludeCorpusChristi)
+		assert.Equal(t, "100.333333333333333333", rf.Caps.NaturalPerson.String())
+		assert.Nil(t, rf.Caps.NoHolder)
+		assert.Nil(t, rf.ExtraHolidays)
+		require.NotNil(t, rf.MandatoryFrom)
+		assert.True(t, rf.MandatoryFrom.Equal(time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)))
+	})
+
+	t.Run("zero noHolder and holidays", func(t *testing.T) {
+		raw := strings.Replace(receivedFundsLimitJSON, `"legalPerson":"300"`, `"legalPerson":"300","noHolder":"0"`, 1)
+		raw = strings.Replace(raw, `"includeCarnival"`, `"extraHolidays":["2027-01-25"],"includeCarnival"`, 1)
+		var l Limit
+		require.NoError(t, json.Unmarshal([]byte(raw), &l))
+
+		require.NotNil(t, l.ReceivedFunds.Caps.NoHolder)
+		assert.True(t, l.ReceivedFunds.Caps.NoHolder.IsZero())
+		assert.Equal(t, []string{"2027-01-25"}, l.ReceivedFunds.ExtraHolidays)
+	})
+
+	t.Run("daily limit has neither", func(t *testing.T) {
+		var l Limit
+		require.NoError(t, json.Unmarshal([]byte(`{"limitId":"l","limitType":"DAILY","maxAmount":"10"}`), &l))
+		assert.Empty(t, l.TimeZone)
+		assert.Nil(t, l.ReceivedFunds)
+		assert.Equal(t, "10", l.MaxAmount.String())
+	})
+}
+
+// TestLimitVersion_ReceivedFundsRead pins the block on a version, with no time zone.
+func TestLimitVersion_ReceivedFundsRead(t *testing.T) {
+	var with, without LimitVersion
+	require.NoError(t, json.Unmarshal([]byte(`{"limitId":"l","version":1,"receivedFunds":{"offHoursStart":"20:00","offHoursEnd":"06:00","includeCarnival":false,"includeCorpusChristi":false,"caps":{"naturalPerson":"1","soleProprietor":"2","legalPerson":"3"}}}`), &with))
+	require.NoError(t, json.Unmarshal([]byte(`{"limitId":"l","version":2}`), &without))
+
+	require.NotNil(t, with.ReceivedFunds)
+	assert.Equal(t, "3", with.ReceivedFunds.Caps.LegalPerson.String())
+	assert.Nil(t, without.ReceivedFunds)
 }

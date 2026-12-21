@@ -23,6 +23,7 @@ const (
 	LimitTypeMonthly        = "MONTHLY"
 	LimitTypePerTransaction = "PER_TRANSACTION"
 	LimitTypeCustom         = "CUSTOM"
+	LimitTypeReceivedFunds  = "RECEIVED_FUNDS"
 )
 
 const (
@@ -52,7 +53,7 @@ type Limit struct {
 	Description *string `json:"description,omitempty"`
 
 	// LimitType is the accrual window (DAILY, WEEKLY, MONTHLY, PER_TRANSACTION,
-	// CUSTOM). Immutable after create — see UpdateLimitInput.
+	// CUSTOM, RECEIVED_FUNDS). Immutable after create — see UpdateLimitInput.
 	LimitType string `json:"limitType"`
 
 	// MaxAmount is the ceiling, as exact decimal money (never float).
@@ -91,6 +92,13 @@ type Limit struct {
 	// or MONTHLY limit has an active window containing midnight UTC and no
 	// ResetTime, so up to twice MaxAmount can pass in that window.
 	OvernightWindowWithoutResetTime bool `json:"overnightWindowWithoutResetTime,omitempty"`
+
+	// TimeZone is the IANA zone of a RECEIVED_FUNDS limit; empty on other types.
+	// Immutable after create.
+	TimeZone string `json:"timeZone,omitempty"`
+
+	// ReceivedFunds is the RECEIVED_FUNDS block; nil on other types.
+	ReceivedFunds *ReceivedFundsConfig `json:"receivedFunds,omitempty"`
 
 	// CurrentVersion is the version evaluation reads (Midaz 4.7.0 and later).
 	CurrentVersion *int64 `json:"currentVersion,omitempty"`
