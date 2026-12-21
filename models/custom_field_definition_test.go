@@ -409,3 +409,37 @@ func TestCustomFieldListOpts(t *testing.T) {
 		})
 	}
 }
+
+// TestCustomFieldBuildersCopyTheCallerSlices: changing the slice after the
+// builder ran MUST NOT change the body.
+func TestCustomFieldBuildersCopyTheCallerSlices(t *testing.T) {
+	options := []string{"A", "B"}
+	sample := json.RawMessage(`"x1"`)
+
+	create := NewCreateCustomFieldDefinitionInput("holder", "k", "K", "enum").WithOptions(options...)
+	update := NewUpdateCustomFieldDefinitionInput(1).WithOptions(options...)
+	preview := NewValidateCustomFieldRuleInput("holder", "enum", nil).WithOptions(options...).WithSample(sample)
+
+	options[0] = "Z"
+	sample[1] = 'y'
+
+	assert.Contains(t, marshalString(t, create), `"options":["A","B"]`)
+	assert.JSONEq(t, `{"expectedVersion":1,"options":["A","B"]}`, marshalString(t, update))
+	assert.Contains(t, marshalString(t, preview), `"options":["A","B"]`)
+	assert.Contains(t, marshalString(t, preview), `"sample":"x1"`)
+}
+
+// TestValidateCustomFieldRuleInput_SampleSupersedesProblem: a Sample assigned on
+// the exported field after a refused WithSampleValue clears the stored problem.
+func TestValidateCustomFieldRuleInput_SampleSupersedesProblem(t *testing.T) {
+	input := NewValidateCustomFieldRuleInput("holder", "number", nil).WithSampleValue(1.5)
+	require.Error(t, input.Validate())
+
+	input.Sample = json.RawMessage(`0`)
+	require.NoError(t, input.Validate())
+	assert.Contains(t, marshalString(t, input), `"sample":0`)
+
+	input = NewValidateCustomFieldRuleInput("holder", "number", nil).WithSampleValue(1.5)
+	input.Sample = json.RawMessage(`not json`)
+	require.ErrorContains(t, input.Validate(), "must be valid JSON")
+}

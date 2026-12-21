@@ -220,7 +220,7 @@ func (input *CreateCustomFieldDefinitionInput) WithOptions(options ...string) *C
 		return nil
 	}
 
-	input.Options = options
+	input.Options = append([]string(nil), options...)
 
 	return input
 }
@@ -384,11 +384,9 @@ func (input *UpdateCustomFieldDefinitionInput) WithOptions(options ...string) *U
 		return nil
 	}
 
-	if options == nil {
-		options = []string{}
-	}
+	copied := append([]string{}, options...)
 
-	input.Options = &options
+	input.Options = &copied
 
 	return input
 }
@@ -515,7 +513,7 @@ func (input *ValidateCustomFieldRuleInput) WithOptions(options ...string) *Valid
 		return nil
 	}
 
-	input.Options = options
+	input.Options = append([]string(nil), options...)
 
 	return input
 }
@@ -526,7 +524,7 @@ func (input *ValidateCustomFieldRuleInput) WithSample(sample json.RawMessage) *V
 		return nil
 	}
 
-	input.Sample = sample
+	input.Sample = append(json.RawMessage(nil), sample...)
 	input.sampleProblem = ""
 
 	return input
@@ -576,7 +574,9 @@ func (input *ValidateCustomFieldRuleInput) Validate() error {
 	validateCustomFieldType(&errs, input.Type)
 
 	switch {
-	case input.sampleProblem != "":
+	case len(input.Sample) == 0 && input.sampleProblem != "":
+		// Only while Sample is still empty: a Sample assigned afterwards on the
+		// exported field supersedes the problem WithSampleValue recorded.
 		errs.Append("sample", input.sampleProblem)
 	case len(input.Sample) == 0:
 		errs.Append("sample", "is required")
