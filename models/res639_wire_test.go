@@ -272,3 +272,51 @@ func TestCreateLimitInput_ValidateReceivedFunds(t *testing.T) {
 		})
 	}
 }
+
+// TestUsageSnapshot_ReceivedFundsRead pins the per-account block on a usage snapshot.
+func TestUsageSnapshot_ReceivedFundsRead(t *testing.T) {
+	t.Run("inside the block", func(t *testing.T) {
+		raw := `{"limitId":"l","currentUsage":"1","limitAmount":"2","utilizationPercent":50,"nearLimit":false,` +
+			`"receivedFunds":{"blockKey":"2027-03-05T20:00","openingBalance":"10.5","credited":"1.000000000000000001",` +
+			`"paid":"3","paidToRegistered":"2","used":"1"}}`
+		var s UsageSnapshot
+		require.NoError(t, json.Unmarshal([]byte(raw), &s))
+
+		require.NotNil(t, s.ReceivedFunds)
+		rf := s.ReceivedFunds
+		assert.Equal(t, "2027-03-05T20:00", rf.BlockKey)
+		assert.Equal(t, "10.5", rf.OpeningBalance.String())
+		assert.Equal(t, "1.000000000000000001", rf.Credited.String())
+		assert.Equal(t, "3", rf.Paid.String())
+		assert.Equal(t, "2", rf.PaidToRegistered.String())
+		assert.Equal(t, "1", rf.Used.String())
+	})
+
+	t.Run("outside the block", func(t *testing.T) {
+		raw := `{"limitId":"l","currentUsage":"0","limitAmount":"0","utilizationPercent":0,"nearLimit":false,` +
+			`"receivedFunds":{"blockKey":"","openingBalance":"0","credited":"0","paid":"0","paidToRegistered":"0","used":"0"}}`
+		var s UsageSnapshot
+		require.NoError(t, json.Unmarshal([]byte(raw), &s))
+
+		require.NotNil(t, s.ReceivedFunds)
+		assert.Empty(t, s.ReceivedFunds.BlockKey)
+		assert.True(t, s.ReceivedFunds.Used.IsZero())
+		assert.True(t, s.LimitAmount.IsZero())
+	})
+}
+
+// TestLimitUsageDetail_ReceivedFundsRead pins the block a reserve stored on its record.
+func TestLimitUsageDetail_ReceivedFundsRead(t *testing.T) {
+	raw := `{"limitId":"l","limitAmount":"0","currentUsage":"0","attemptedAmount":"5","exceeded":false,` +
+		`"period":"RECEIVED_FUNDS","scope":"x","receivedFunds":{"blockKey":"2027-03-05T20:00","accounts":[` +
+		`{"accountId":"a1","used":"1.000000000000000001","cap":"100"},{"accountId":"a2","used":"2","cap":"300"}]}}`
+	var d LimitUsageDetail
+	require.NoError(t, json.Unmarshal([]byte(raw), &d))
+
+	require.NotNil(t, d.ReceivedFunds)
+	assert.Equal(t, "2027-03-05T20:00", d.ReceivedFunds.BlockKey)
+	require.Len(t, d.ReceivedFunds.Accounts, 2)
+	assert.Equal(t, "a1", d.ReceivedFunds.Accounts[0].AccountID)
+	assert.Equal(t, "1.000000000000000001", d.ReceivedFunds.Accounts[0].Used.String())
+	assert.Equal(t, "300", d.ReceivedFunds.Accounts[1].Cap.String())
+}

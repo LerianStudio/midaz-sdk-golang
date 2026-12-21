@@ -56,3 +56,28 @@ func validateReceivedFundsCreate(errs *validation.FieldErrors, input *CreateLimi
 		errs.Append("scopes", fmt.Sprintf("must be at most %d entries", maxLimitScopes))
 	}
 }
+
+// ReceivedFundsUsage is one account's RECEIVED_FUNDS block on a usage snapshot.
+// Outside the block BlockKey is empty and every amount is zero.
+type ReceivedFundsUsage struct {
+	BlockKey         string          `json:"blockKey"`
+	OpeningBalance   decimal.Decimal `json:"openingBalance"`
+	Credited         decimal.Decimal `json:"credited"`
+	Paid             decimal.Decimal `json:"paid"`
+	PaidToRegistered decimal.Decimal `json:"paidToRegistered"`
+	Used             decimal.Decimal `json:"used"`
+}
+
+// ReceivedFundsUsageDetail is the block a reserve stored on its validation
+// record: only the accounts whose payment was checked, in account id order.
+type ReceivedFundsUsageDetail struct {
+	BlockKey string                      `json:"blockKey"`
+	Accounts []ReceivedFundsAccountUsage `json:"accounts"`
+}
+
+// ReceivedFundsAccountUsage is one account's used amount against its ceiling.
+type ReceivedFundsAccountUsage struct {
+	AccountID string          `json:"accountId"`
+	Used      decimal.Decimal `json:"used"`
+	Cap       decimal.Decimal `json:"cap"`
+}

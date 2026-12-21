@@ -137,6 +137,9 @@ type UsageSnapshot struct {
 
 	// ResetAt is when the current window resets.
 	ResetAt *time.Time `json:"resetAt,omitempty"`
+
+	// ReceivedFunds is the account's RECEIVED_FUNDS block; nil for other types.
+	ReceivedFunds *ReceivedFundsUsage `json:"receivedFunds,omitempty"`
 }
 
 // CreateLimitInput is the SDK-native limit creation payload. Name, LimitType,
