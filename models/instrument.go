@@ -40,7 +40,7 @@ type Instrument struct {
 	ID               *uuid.UUID        `json:"id,omitempty"`
 	LedgerID         *uuid.UUID        `json:"ledgerId"`
 	Metadata         map[string]any    `json:"metadata,omitempty"`
-	CustomFields     map[string]any    `json:"customFields,omitempty"`
+	CustomFields     CustomFields      `json:"customFields,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
 	RelatedParties   *[]RelatedParty   `json:"relatedParties"`
 	Type             *string           `json:"type,omitempty"`
@@ -74,7 +74,7 @@ type CreateInstrumentInput struct {
 	AccountID        string            `json:"accountId"`
 	BankingDetails   *BankingDetails   `json:"bankingDetails"`
 	Metadata         map[string]any    `json:"metadata"`
-	CustomFields     map[string]any    `json:"customFields,omitempty"`
+	CustomFields     CustomFields      `json:"customFields,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
 	RelatedParties   []*RelatedParty   `json:"relatedParties,omitempty"`
 }
@@ -105,7 +105,7 @@ type CreateInstrumentInput struct {
 type UpdateInstrumentInput struct {
 	BankingDetails   *BankingDetails   `json:"bankingDetails"`
 	Metadata         map[string]any    `json:"metadata"`
-	CustomFields     map[string]any    `json:"customFields,omitempty"`
+	CustomFields     CustomFields      `json:"customFields,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
 	RelatedParties   []*RelatedParty   `json:"relatedParties,omitempty"`
 	NullFields       []string          `json:"-"`
@@ -463,36 +463,6 @@ func (input *UpdateInstrumentInput) validateNullFields(errs *validation.FieldErr
 			errs.Append("nullFields", fmt.Sprintf("unsupported null field %q", field))
 		}
 	}
-}
-
-// UnmarshalJSON decodes an instrument keeping every customFields number as a
-// json.Number. Only that member is read with UseNumber; every other field
-// decodes exactly as before.
-func (i *Instrument) UnmarshalJSON(data []byte) error {
-	type plain Instrument
-
-	aux := struct {
-		*plain
-
-		CustomFields json.RawMessage `json:"customFields"`
-	}{plain: (*plain)(i)}
-
-	if err := json.Unmarshal(data, &aux); err != nil {
-		return err
-	}
-
-	if aux.CustomFields == nil {
-		return nil
-	}
-
-	values, err := decodeCustomFields(aux.CustomFields)
-	if err != nil {
-		return err
-	}
-
-	i.CustomFields = values
-
-	return nil
 }
 
 // InstrumentsListOpts is the typed options struct for listing instruments and

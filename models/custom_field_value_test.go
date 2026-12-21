@@ -151,3 +151,18 @@ func TestCustomFieldValueChange_Encode(t *testing.T) {
 	assert.Contains(t, out, `"before":0`)
 	assert.Contains(t, out, `"after":false`)
 }
+
+// TestCustomFieldUnmarshalNilReceivers keeps the new decoders from panicking.
+func TestCustomFieldUnmarshalNilReceivers(t *testing.T) {
+	var (
+		fields CustomFields
+		value  *CustomFieldValue
+		change *CustomFieldValueChange
+	)
+
+	require.ErrorContains(t, (*CustomFields)(nil).UnmarshalJSON([]byte(`{}`)), "receiver cannot be nil")
+	require.ErrorContains(t, value.UnmarshalJSON([]byte(`{"state":"absent"}`)), "receiver cannot be nil")
+	require.ErrorContains(t, change.UnmarshalJSON([]byte(`{}`)), "receiver cannot be nil")
+	require.NoError(t, fields.UnmarshalJSON([]byte(`{"a":1}`)))
+	assert.Equal(t, CustomFields{"a": json.Number("1")}, fields)
+}
