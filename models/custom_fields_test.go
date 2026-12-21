@@ -182,20 +182,20 @@ func TestCustomFieldsWireKeepsExactNumbersAndZeroValues(t *testing.T) {
 // member is never sent as a whole null.
 func TestUpdateCustomFieldsPresence(t *testing.T) {
 	t.Run("holder", func(t *testing.T) {
-		assert.Equal(t, `{"name":"Ana"}`, marshalString(t, NewUpdateHolderInput().WithName("Ana")))
-		assert.Equal(t, `{"name":"Ana"}`, marshalString(t, NewUpdateHolderInput().WithName("Ana").WithCustomFields(map[string]any{})))
-		assert.Equal(t, `{"name":"Ana"}`, marshalString(t, NewUpdateHolderInput().WithName("Ana").WithCustomFields(nil)))
-		assert.Equal(t, `{"customFields":{"rg":null}}`, marshalString(t, NewUpdateHolderInput().WithCustomFields(map[string]any{"rg": nil})))
-		assert.Equal(t, `{"customFields":{"a":0,"b":false,"c":"","rg":null}}`, marshalString(t,
+		assert.JSONEq(t, `{"name":"Ana"}`, marshalString(t, NewUpdateHolderInput().WithName("Ana")))
+		assert.JSONEq(t, `{"name":"Ana"}`, marshalString(t, NewUpdateHolderInput().WithName("Ana").WithCustomFields(map[string]any{})))
+		assert.JSONEq(t, `{"name":"Ana"}`, marshalString(t, NewUpdateHolderInput().WithName("Ana").WithCustomFields(nil)))
+		assert.JSONEq(t, `{"customFields":{"rg":null}}`, marshalString(t, NewUpdateHolderInput().WithCustomFields(map[string]any{"rg": nil})))
+		assert.JSONEq(t, `{"customFields":{"a":0,"b":false,"c":"","rg":null}}`, marshalString(t,
 			NewUpdateHolderInput().WithCustomFields(map[string]any{"rg": nil, "a": json.Number("0"), "b": false, "c": ""})))
 	})
 
 	t.Run("instrument", func(t *testing.T) {
 		const base = `{"bankingDetails":{},"metadata":{"k":"v"}}`
 
-		assert.Equal(t, base, marshalString(t, newTestUpdateInstrumentInput()))
-		assert.Equal(t, base, marshalString(t, newTestUpdateInstrumentInput().WithCustomFields(map[string]any{})))
-		assert.Equal(t, `{"bankingDetails":{},"customFields":{"rg":null},"metadata":{"k":"v"}}`, marshalString(t, newTestUpdateInstrumentInput().WithCustomFields(map[string]any{"rg": nil})))
+		assert.JSONEq(t, base, marshalString(t, newTestUpdateInstrumentInput()))
+		assert.JSONEq(t, base, marshalString(t, newTestUpdateInstrumentInput().WithCustomFields(map[string]any{})))
+		assert.JSONEq(t, `{"bankingDetails":{},"customFields":{"rg":null},"metadata":{"k":"v"}}`, marshalString(t, newTestUpdateInstrumentInput().WithCustomFields(map[string]any{"rg": nil})))
 	})
 }
 
