@@ -148,7 +148,7 @@ for a resource the other version does not have is a compile error instead of a
 404:
 
 **Build against `c.V2`.** Midaz deprecated all of `/v1`, and `c.V2` is the
-wider surface — 29 services against V1's 15, not a small add-on.
+wider surface — 30 services against V1's 15, not a small add-on.
 
 ```go
 orgs, err := c.V2.Organizations.List(ctx, opts)

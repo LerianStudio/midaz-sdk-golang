@@ -14,6 +14,9 @@
 //     SDK generate a random UUID per create, update and delete request instead;
 //     commit, cancel and revert carry a key only when you supply one, and the
 //     V2.AccountPlans writes never carry one and are never retried automatically.
+//     V2.CustomFieldDefinitions.Create follows that rule and is sent once;
+//     V2.CustomFieldDefinitions.Update and Validate carry none, not even a
+//     context key, and are sent once.
 //     V2.FeeCharges.Charge always carries one and is refused locally without
 //     it (a generated one is new per call); V2.FeeDebts.Collect carries one
 //     only when supplied or generated; V2.BillingCharges.Charge and the two

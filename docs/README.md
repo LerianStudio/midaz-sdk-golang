@@ -98,7 +98,7 @@ accessors are therefore grouped by the version that serves them, reached as
 `c.V1.<Service>` / `c.V2.<Service>` (or through the embedded `c.Entity` field).
 The version travels in the request path, not in the base URL.
 
-**Build against `c.V2`.** It is the wider surface: 29 services against V1's 15.
+**Build against `c.V2`.** It is the wider surface: 30 services against V1's 15.
 
 Served by both (14 families):
 

@@ -191,7 +191,7 @@ A transient failure of the token refresh that follows a `401` from the ledger or
 - Timeout (`IsTimeoutError`) when the token error carries `context.DeadlineExceeded`, such as the 30 second ceiling. It follows the timeout rule above (`Source` `transport`, `HTTPRequestSent` `true`).
 - When the deadline or cancellation of the request's own context ends while it waits for the refresh, the caller receives that context error, without the token type: `IsTimeoutError` for a deadline, `IsInternalError` for a cancellation.
 
-Retries follow the usual rules of the retry layer. With the default policy, an Access Manager status in the configured `RetryableHTTPCodes` is retried (the default set includes all the statuses above), and an error with no status is retried when its message matches a retryable network error such as "connection refused", "connection reset by peer" or "timeout". A `retry.WithErrorPredicate` predicate is asked first and can retry an error those checks would not. A `WithCustomRetryPolicy` policy replaces those checks and decides alone. In every case an error with `context.Canceled` or `context.DeadlineExceeded` in its chain, including the 30 second ceiling, is not retried. Which writes are resent does not change: reads, writes that carry an idempotency key (including the key the SDK derives for a keyless `/v1` annotation, block or unblock create) and the creates the ledger dedupes by body are resent, every other write is sent once, and `V2.AccountPlans.Create` and `V2.Accounts.CreateBlockExceptions` are sent once even with a key. See [Retry behavior](#retry-behavior).
+Retries follow the usual rules of the retry layer. With the default policy, an Access Manager status in the configured `RetryableHTTPCodes` is retried (the default set includes all the statuses above), and an error with no status is retried when its message matches a retryable network error such as "connection refused", "connection reset by peer" or "timeout". A `retry.WithErrorPredicate` predicate is asked first and can retry an error those checks would not. A `WithCustomRetryPolicy` policy replaces those checks and decides alone. In every case an error with `context.Canceled` or `context.DeadlineExceeded` in its chain, including the 30 second ceiling, is not retried. Which writes are resent does not change: reads, writes that carry an idempotency key (including the key the SDK derives for a keyless `/v1` annotation, block or unblock create) and the creates the ledger dedupes by body are resent, every other write is sent once, and `V2.AccountPlans.Create`, `V2.Accounts.CreateBlockExceptions` and `V2.CustomFieldDefinitions.Create` are sent once even with a key; `V2.CustomFieldDefinitions.Update` and `V2.CustomFieldDefinitions.Validate` send no key and are sent once. See [Retry behavior](#retry-behavior).
 
 To tell a token failure from a failure of the ledger or Tracer, use `auth.IsAccessManagerTokenFetchError(err)`. It is `true` when the request failed because the token request to the Access Manager failed, either before the request was sent or in the transient refresh after a `401`. It is `false` for:
 
@@ -401,7 +401,7 @@ The CRM custom field operations (`V2.CustomFieldDefinitions`, and the value read
 | `0623` | 409 | The rule would break the current value of an active record; the error names the key. |
 | `0624` | 500 | The server could not read or decrypt the values to check the rule; nothing was published. |
 | `0625` | 422 | The type is not one of the five. |
-| `0626` | 422 | The regular expression is invalid (the reason, never the pattern). |
+| `0626` | 422 | The regular expression is invalid (the reason, not the pattern). |
 | `0627` | 422 | The options are invalid. |
 | `0628` | 422 | The write state is not `writable` or `read_only`. |
 | `0629` | 422 | More than 100 required writable fields. |
@@ -409,11 +409,11 @@ The CRM custom field operations (`V2.CustomFieldDefinitions`, and the value read
 | `0631` | 422 | The `customFields` map is `null`, malformed or too large. |
 | `0632` | 409 | The write lost a race; nothing was written, repeat it. |
 
-Three more codes are reused: `0007` (404) for a definition or a key that is not declared, `0043` (403) for a field the caller cannot read, the same with and without a value, and `0082`, `0080`, `0009`, `0053` and `0094` (400) for a malformed request.
+Seven more codes are reused: `0007` (404) for a definition or a key that is not declared, `0043` (403) for a field the caller cannot read, the same with and without a value, and `0082`, `0080`, `0009`, `0053` and `0094` (400) for a malformed request.
 
 **No error carries a value.** The server names only the key and a safe reason, and the SDK adds nothing: no error, log or message of these methods carries a field value, a sample, a pattern, an option or a label.
 
-**Resending the three writes.** None of `V2.CustomFieldDefinitions.Create`, `Update` or `Validate` is resent by the retry layer, with or without a key. A `Create` repeated after the first one landed answers 409 `0617`, and an `Update` repeated with the same `ExpectedVersion` after the first one landed answers 409 `0620`, because the first one raised the version. After a timeout or a `5xx`, read the definition with `Get` before sending again. `Validate` stores nothing, so repeating it is safe. A `0632` means nothing was written and the same request can be sent again.
+**Resending the three writes.** None of `V2.CustomFieldDefinitions.Create`, `Update` or `Validate` is resent by the retry layer, with or without a key. A `Create` repeated after the first one landed answers 409 `0617`, and an `Update` repeated with the same `ExpectedVersion` after the first one landed answers 409 `0620`, because the first one raised the version. After a timeout or a `5xx`, check before sending again: for `Create`, list the entity (`List` or `All`) and look for the key; for `Update`, read the definition with `Get`. `Validate` stores nothing, so repeating it is safe. A `0632` means nothing was written and the same request can be sent again.
 
 An empty value is not an error: reading a declared key that has no value answers `State` `absent` with status 200.
 

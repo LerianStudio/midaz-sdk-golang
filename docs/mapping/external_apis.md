@@ -967,7 +967,7 @@ Ledger plane, **organization-scoped**, /v2 only. The CRM custom field catalog of
 
 **Reading a value.** `V2.Holders.GetCustomFieldValue` and `V2.Instruments.GetCustomFieldValue` answer `State` `absent` (`models.CustomFieldValueStateAbsent`) when the record has no value for a declared key: that is a successful read, not an error. A key that is not declared answers 404 `0007`, and a caller with no read access to the field answers 403 `0043`, the same with and without a value. A number is a `json.Number` holding the server's text, which can be in scientific notation: compare decimal values, not text.
 
-**Histories.** The four histories (definition revisions, holder value changes, instrument value changes) are cursor-paginated, oldest first, with no total: the iterators follow `next_cursor` and stop when it comes back empty or equal to the one sent. `Limit` is 1 to 100. A page whose items are `null` or empty is an empty page.
+**Histories.** The three histories (definition revisions, holder value changes, instrument value changes) are cursor-paginated, oldest first, with no total: the iterators follow `next_cursor` and stop when it comes back empty or equal to the one sent. `Limit` is 1 to 100. A page whose items are `null` or empty is an empty page.
 
 **`X-Idempotency` and no automatic retry.** The server reads no key on any of the three writes. `Create` follows the create rule (the key from `sdkctx.WithIdempotencyKey`, else a new random key per call with `WithIdempotency(true)` or `MIDAZ_IDEMPOTENCY=true`, else none) and is sent once, with or without a key. `Update` and `Validate` send no key, not even one from the context, and are sent once. The four value reads send none. See [Errors](../errors.md#custom-field-routes).
 
