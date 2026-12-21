@@ -6,6 +6,7 @@ package entities
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -520,5 +521,199 @@ func TestLimitsFacade_ListParamMapping(t *testing.T) {
 			_, err := newLimitsFacade(c, true).List(context.Background(), models.LimitsListOpts{Filters: models.LimitsFilters{Scheme: "P I X"}})
 			return err
 		})
+	})
+}
+
+// receivedFundsLimitJSON is a RECEIVED_FUNDS limit as the server sends it: no
+// scopes, a zero maxAmount, a time zone and the block with precise caps.
+func receivedFundsLimitJSON(caps string) string {
+	return `{"limitId":"` + limitID + `","name":"rf","limitType":"RECEIVED_FUNDS","maxAmount":"0",` +
+		`"asset":"BRL","status":"DRAFT","timeZone":"America/Sao_Paulo",` +
+		`"receivedFunds":` + receivedFundsBlockJSON(caps) + `,` +
+		`"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}`
+}
+
+func receivedFundsBlockJSON(caps string) string {
+	return `{"offHoursStart":"20:00","offHoursEnd":"06:00","includeCarnival":false,"includeCorpusChristi":true,` +
+		`"caps":{"naturalPerson":"` + caps + `","soleProprietor":"2000","legalPerson":"3000"}}`
+}
+
+func receivedFundsConfig(caps string) models.ReceivedFundsConfig {
+	return models.ReceivedFundsConfig{
+		OffHoursStart:        "20:00",
+		OffHoursEnd:          "06:00",
+		IncludeCorpusChristi: true,
+		Caps: models.ReceivedFundsCaps{
+			NaturalPerson:  decimal.RequireFromString(caps),
+			SoleProprietor: decimal.RequireFromString("2000"),
+			LegalPerson:    decimal.RequireFromString("3000"),
+		},
+	}
+}
+
+func requireReceivedFundsCaps(t *testing.T, cfg *models.ReceivedFundsConfig, want string) {
+	t.Helper()
+
+	if cfg == nil {
+		t.Fatalf("ReceivedFunds = nil, want the block")
+	}
+
+	if !cfg.Caps.NaturalPerson.Equal(decimal.RequireFromString(want)) || cfg.OffHoursStart != "20:00" || cfg.OffHoursEnd != "06:00" ||
+		cfg.IncludeCarnival || !cfg.IncludeCorpusChristi || cfg.Caps.NoHolder != nil {
+		t.Fatalf("ReceivedFunds = %+v, want caps.naturalPerson %s and the sent block", cfg, want)
+	}
+}
+
+// TestLimitsFacade_ReceivedFundsWire pins the RECEIVED_FUNDS limit through the
+// public facade: the create body, the reads of the block, the version history
+// and the draft PATCH, plus the refusal before the wire.
+//
+//nolint:revive // cognitive-complexity: six subtests with their own servers; the complexity is the table, not branching logic. Matches the repo's per-test convention.
+func TestLimitsFacade_ReceivedFundsWire(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("create", func(t *testing.T) {
+		var method, path string
+		var body []byte
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			method, path = r.Method, r.URL.Path
+			body, _ = io.ReadAll(r.Body)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(receivedFundsLimitJSON(moneyPrecise)))
+		}))
+		defer srv.Close()
+
+		lim, err := newTestLimitsFacade(t, srv).Create(ctx, models.NewCreateLimitInput("rf", models.LimitTypeReceivedFunds,
+			decimal.Zero, "BRL").WithReceivedFunds("America/Sao_Paulo", receivedFundsConfig(moneyPrecise)))
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+
+		if method != http.MethodPost || path != "/v1/limits" {
+			t.Fatalf("request = %s %s, want POST /v1/limits", method, path)
+		}
+
+		var sent map[string]any
+		if err := json.Unmarshal(body, &sent); err != nil {
+			t.Fatalf("body: %v", err)
+		}
+
+		if sent["maxAmount"] != "0" || sent["timeZone"] != "America/Sao_Paulo" {
+			t.Fatalf("body maxAmount/timeZone = %v/%v: %s", sent["maxAmount"], sent["timeZone"], body)
+		}
+
+		if _, ok := sent["scopes"]; ok {
+			t.Fatalf("body must carry no scopes key: %s", body)
+		}
+
+		rf, _ := sent["receivedFunds"].(map[string]any)
+		if inc, ok := rf["includeCarnival"].(bool); !ok || inc {
+			t.Fatalf("receivedFunds.includeCarnival must be present and false: %s", body)
+		}
+
+		requireReceivedFundsCaps(t, lim.ReceivedFunds, moneyPrecise)
+
+		if lim.TimeZone != "America/Sao_Paulo" {
+			t.Fatalf("TimeZone = %q", lim.TimeZone)
+		}
+	})
+
+	t.Run("get", func(t *testing.T) {
+		srv, _ := bodyRecorder(t, receivedFundsLimitJSON(moneyPrecise))
+
+		lim, err := newTestLimitsFacade(t, srv).Get(ctx, limitID)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+
+		if lim.LimitType != models.LimitTypeReceivedFunds || lim.TimeZone != "America/Sao_Paulo" {
+			t.Fatalf("limit = %+v", lim)
+		}
+
+		requireReceivedFundsCaps(t, lim.ReceivedFunds, moneyPrecise)
+	})
+
+	versionJSON := func(version, typ, extra string) string {
+		return `{"limitId":"` + limitID + `","version":` + version + `,"limitType":"` + typ + `","maxAmount":"0","asset":"BRL",` +
+			`"scopes":[],` + extra + `"createdBy":"system","createdAt":"2026-01-01T00:00:00Z"}`
+	}
+
+	t.Run("list-versions", func(t *testing.T) {
+		srv, _ := bodyRecorder(t, `{"items":[`+
+			versionJSON("1", "RECEIVED_FUNDS", `"receivedFunds":`+receivedFundsBlockJSON("1000")+`,`)+`,`+
+			versionJSON("2", "RECEIVED_FUNDS", `"receivedFunds":`+receivedFundsBlockJSON("1500")+`,`)+`]}`)
+
+		versions, err := newTestLimitsFacade(t, srv).ListVersions(ctx, limitID)
+		if err != nil || len(versions) != 2 {
+			t.Fatalf("ListVersions = %v, %v", versions, err)
+		}
+
+		requireReceivedFundsCaps(t, versions[0].ReceivedFunds, "1000")
+		requireReceivedFundsCaps(t, versions[1].ReceivedFunds, "1500")
+	})
+
+	t.Run("list-versions-daily", func(t *testing.T) {
+		srv, _ := bodyRecorder(t, `{"items":[`+versionJSON("1", "DAILY", "")+`,`+versionJSON("2", "DAILY", "")+`]}`)
+
+		versions, err := newTestLimitsFacade(t, srv).ListVersions(ctx, limitID)
+		if err != nil || len(versions) != 2 {
+			t.Fatalf("ListVersions = %v, %v", versions, err)
+		}
+
+		for _, v := range versions {
+			if v.ReceivedFunds != nil {
+				t.Fatalf("version %d ReceivedFunds = %+v, want nil", v.Version, v.ReceivedFunds)
+			}
+		}
+	})
+
+	t.Run("update-draft", func(t *testing.T) {
+		var method, path, query string
+		var body []byte
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			method, path, query = r.Method, r.URL.Path, r.URL.RawQuery
+			body, _ = io.ReadAll(r.Body)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(receivedFundsLimitJSON("1500")))
+		}))
+		defer srv.Close()
+
+		cfg := receivedFundsConfig("1500")
+		if _, err := newTestLimitsFacade(t, srv).Update(ctx, limitID, models.NewUpdateLimitInput().WithReceivedFunds(cfg).AsDraft()); err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+
+		if method != http.MethodPatch || path != "/v1/limits/"+limitID || !strings.Contains(query, "draft=true") {
+			t.Fatalf("request = %s %s?%s, want PATCH with draft=true", method, path, query)
+		}
+
+		var sent map[string]json.RawMessage
+		if err := json.Unmarshal(body, &sent); err != nil {
+			t.Fatalf("body: %v", err)
+		}
+
+		if _, ok := sent["receivedFunds"]; !ok || len(sent) != 1 {
+			t.Fatalf("body must carry only receivedFunds: %s", body)
+		}
+	})
+
+	t.Run("validate-before-wire", func(t *testing.T) {
+		var hit bool
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			hit = true
+			w.WriteHeader(http.StatusCreated)
+		}))
+		defer srv.Close()
+
+		in := models.NewCreateLimitInput("rf", models.LimitTypeReceivedFunds, decimal.Zero, "BRL").
+			WithReceivedFunds("", receivedFundsConfig("1000"))
+		if _, err := newTestLimitsFacade(t, srv).Create(ctx, in); err == nil {
+			t.Fatalf("missing time zone should be rejected before the wire")
+		}
+
+		if hit {
+			t.Fatalf("validation failure must not contact the server")
+		}
 	})
 }
