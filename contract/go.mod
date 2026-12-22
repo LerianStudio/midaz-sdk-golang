@@ -13,11 +13,13 @@ require (
 )
 
 require (
+	github.com/LerianStudio/lib-br-validators v1.8.0 // indirect
 	github.com/LerianStudio/lib-commons/v5 v5.10.0 // indirect
 	github.com/LerianStudio/lib-commons/v7 v7.54.0 // indirect
 	github.com/LerianStudio/lib-observability v1.1.0 // indirect
 	github.com/LerianStudio/lib-observability/v3 v3.2.0 // indirect
 	github.com/LerianStudio/lib-observability/v4 v4.13.1 // indirect
+	github.com/Masterminds/squirrel v1.5.4 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
@@ -29,6 +31,8 @@ require (
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
 	github.com/joho/godotenv v1.5.1 // indirect
 	github.com/klauspost/compress v1.20.3 // indirect
+	github.com/lann/builder v0.0.0-20180802200727-47ae307949d0 // indirect
+	github.com/lann/ps v0.0.0-20150810152359-62de8c46ede0 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
