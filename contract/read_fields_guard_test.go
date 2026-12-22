@@ -50,6 +50,7 @@ const readFieldsLegJSON = `{"accountAlias":"@ana","balanceKey":"asset-freeze",` 
 // the account line of the usage detail has its own fixture.
 const readFieldsReceivedFundsConfigJSON = `{"offHoursStart":"20:00","offHoursEnd":"06:00","includeCarnival":true,` +
 	`"includeCorpusChristi":true,"extraHolidays":["2027-12-24"],` +
+	`"excludedScopes":[{"scheme":"PIX-CAUTELAR","transactionType":"PIX-CAUTELAR","subType":"devolucao"}],` +
 	`"caps":{"naturalPerson":"1000","soleProprietor":"2000","legalPerson":"3000","noHolder":"500"},` +
 	`"mandatoryFrom":"2027-01-01T00:00:00Z"}`
 
