@@ -23,6 +23,11 @@ type ReceivedFundsConfig struct {
 	ExtraHolidays        []string          `json:"extraHolidays,omitempty"`
 	Caps                 ReceivedFundsCaps `json:"caps"`
 	MandatoryFrom        *time.Time        `json:"mandatoryFrom,omitempty"`
+	// ExcludedScopes lists the debits that are not payments (Midaz 4.8.0 and later): a debit of a
+	// transaction whose scheme and sub type match an entry is neither checked nor counted, whatever
+	// the limit's scopes; credits always count. Only Scheme (or TransactionType) and SubType may be set.
+	// A PATCH replaces the whole block, so leaving it empty clears the stored list.
+	ExcludedScopes []Scope `json:"excludedScopes,omitempty"`
 }
 
 // ReceivedFundsCaps are the per-holder-class ceilings. The three class caps are

@@ -320,3 +320,51 @@ func TestLimitUsageDetail_ReceivedFundsRead(t *testing.T) {
 	assert.Equal(t, "1.000000000000000001", d.ReceivedFunds.Accounts[0].Used.String())
 	assert.Equal(t, "300", d.ReceivedFunds.Accounts[1].Cap.String())
 }
+
+const receivedFundsExcludedScopes = `[{"scheme":"PIX-CAUTELAR","transactionType":"PIX-CAUTELAR"},{"subType":"devolucao"}]`
+
+// TestReceivedFunds_ExcludedScopesWire pins the exclusion list on read, create and PATCH.
+func TestReceivedFunds_ExcludedScopesWire(t *testing.T) {
+	t.Run("limit and version read", func(t *testing.T) {
+		raw := strings.Replace(receivedFundsLimitJSON, `"includeCarnival"`, `"excludedScopes":`+receivedFundsExcludedScopes+`,"includeCarnival"`, 1)
+		var l Limit
+		require.NoError(t, json.Unmarshal([]byte(raw), &l))
+		require.Len(t, l.ReceivedFunds.ExcludedScopes, 2)
+		assert.Equal(t, "PIX-CAUTELAR", *l.ReceivedFunds.ExcludedScopes[0].Scheme)
+		assert.Equal(t, "PIX-CAUTELAR", *l.ReceivedFunds.ExcludedScopes[0].TransactionType)
+		assert.Equal(t, "devolucao", *l.ReceivedFunds.ExcludedScopes[1].SubType)
+
+		var v LimitVersion
+		require.NoError(t, json.Unmarshal([]byte(`{"limitId":"l","version":1,"receivedFunds":{"offHoursStart":"20:00","offHoursEnd":"06:00","includeCarnival":false,"includeCorpusChristi":false,"excludedScopes":[{"subType":"devolucao"}],"caps":{"naturalPerson":"1","soleProprietor":"2","legalPerson":"3"}}}`), &v))
+		require.Len(t, v.ReceivedFunds.ExcludedScopes, 1)
+		assert.Equal(t, "devolucao", *v.ReceivedFunds.ExcludedScopes[0].SubType)
+	})
+
+	t.Run("create carries the list", func(t *testing.T) {
+		cfg := validReceivedFundsConfig()
+		cfg.ExcludedScopes = []Scope{{Scheme: ptr("PIX-CAUTELAR")}}
+		in := NewCreateLimitInput("rf-639", LimitTypeReceivedFunds, decimal.Zero, "BRL").
+			WithReceivedFunds("America/Sao_Paulo", cfg)
+		require.NoError(t, in.Validate())
+
+		body, err := json.Marshal(in)
+		require.NoError(t, err)
+		assert.Contains(t, string(body), `"excludedScopes":[{"scheme":"PIX-CAUTELAR"}]`)
+	})
+
+	t.Run("patch replaces the block with the list", func(t *testing.T) {
+		cfg := validReceivedFundsConfig()
+		cfg.ExcludedScopes = []Scope{{Scheme: ptr("PIX-CAUTELAR")}, {SubType: ptr("devolucao")}}
+		body, err := json.Marshal((&UpdateLimitInput{}).WithReceivedFunds(cfg))
+		require.NoError(t, err)
+
+		var wire struct {
+			ReceivedFunds struct {
+				ExcludedScopes []Scope `json:"excludedScopes"`
+			} `json:"receivedFunds"`
+		}
+		require.NoError(t, json.Unmarshal(body, &wire))
+		require.Len(t, wire.ReceivedFunds.ExcludedScopes, 2)
+		assert.Equal(t, "devolucao", *wire.ReceivedFunds.ExcludedScopes[1].SubType)
+	})
+}
