@@ -64,15 +64,15 @@ func TestTransactionsV2_Idempotency(t *testing.T) {
 			}
 		})
 
-		t.Run(op.name+"/key reaches the server escaped", func(t *testing.T) {
-			rec, srv := newAPServer(t, http.StatusOK, `{"outcome":"absent"}`)
+		t.Run(op.name+"/any key reaches the server as sent", func(t *testing.T) {
+			for _, key := range []string{"ted-in:ctl/1:9780", "a%2Fb", "50%", ".", "..", " padded ", "a+b c", "a+b c&d=é"} {
+				rec, srv := newAPServer(t, http.StatusOK, `{"outcome":"absent"}`)
 
-			_, err := op.call(newTestTransactionsV2Facade(t, srv), context.Background(), "a+b c&d=é")
-			require.NoError(t, err)
+				_, err := op.call(newTestTransactionsV2Facade(t, srv), context.Background(), key)
+				require.NoError(t, err, "key %q", key)
 
-			req := rec.only(t)
-			assert.Equal(t, "key=a%2Bb%20c%26d%3D%C3%A9", req.raw)
-			assert.Equal(t, "a+b c&d=é", req.query.Get("key"))
+				assert.Equal(t, key, rec.only(t).query.Get("key"))
+			}
 		})
 
 		t.Run(op.name+"/empty key is refused before the wire", func(t *testing.T) {
@@ -112,10 +112,19 @@ func TestTransactionsV2_Idempotency(t *testing.T) {
 		})
 	}
 
-	t.Run("FenceIdempotencyKey is sent once on a 503", func(t *testing.T) {
-		rec, srv := newAPServer(t, http.StatusServiceUnavailable, `{"code":"0570","message":"engine"}`)
+	t.Run("the fence is sent once on a 503 while a read under the same retrying client is retried", func(t *testing.T) {
+		attempts := fastRetryOpts().MaxRetries + 1
 
-		_, err := newTestTransactionsV2Facade(t, srv).FenceIdempotencyKey(context.Background(), txOrgID, txLedgerID, "k-1")
+		rec, srv := newAPServer(t, http.StatusServiceUnavailable, `{"code":"0570","message":"engine"}`)
+		f := newRetryingTransactionsV2Facade(t, srv)
+
+		_, err := f.GetIdempotencyOutcome(context.Background(), txOrgID, txLedgerID, "k-1")
+		require.Error(t, err)
+		assert.Len(t, rec.all(), attempts, "the retry layer is live: a read is resent")
+
+		rec, srv = newAPServer(t, http.StatusServiceUnavailable, `{"code":"0570","message":"engine"}`)
+
+		_, err = newRetryingTransactionsV2Facade(t, srv).FenceIdempotencyKey(context.Background(), txOrgID, txLedgerID, "k-1")
 		require.Error(t, err)
 		assert.Len(t, rec.all(), 1)
 	})
