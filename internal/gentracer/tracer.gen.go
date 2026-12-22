@@ -131,10 +131,32 @@ func (e CreateBindingRequestRulesAction) Valid() bool {
 	}
 }
 
+// Defines values for CreateLimitInputCountPer.
+const (
+	CreateLimitInputCountPerACCOUNT      CreateLimitInputCountPer = "ACCOUNT"
+	CreateLimitInputCountPerCOUNTERPARTY CreateLimitInputCountPer = "COUNTERPARTY"
+	CreateLimitInputCountPerSCOPE        CreateLimitInputCountPer = "SCOPE"
+)
+
+// Valid indicates whether the value is a known member of the CreateLimitInputCountPer enum.
+func (e CreateLimitInputCountPer) Valid() bool {
+	switch e {
+	case CreateLimitInputCountPerACCOUNT:
+		return true
+	case CreateLimitInputCountPerCOUNTERPARTY:
+		return true
+	case CreateLimitInputCountPerSCOPE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateLimitInputLimitType.
 const (
 	CUSTOM         CreateLimitInputLimitType = "CUSTOM"
 	DAILY          CreateLimitInputLimitType = "DAILY"
+	INTERVAL       CreateLimitInputLimitType = "INTERVAL"
 	MONTHLY        CreateLimitInputLimitType = "MONTHLY"
 	PERTRANSACTION CreateLimitInputLimitType = "PER_TRANSACTION"
 	RECEIVEDFUNDS  CreateLimitInputLimitType = "RECEIVED_FUNDS"
@@ -147,6 +169,8 @@ func (e CreateLimitInputLimitType) Valid() bool {
 	case CUSTOM:
 		return true
 	case DAILY:
+		return true
+	case INTERVAL:
 		return true
 	case MONTHLY:
 		return true
@@ -239,6 +263,27 @@ func (e EffectiveControlSource) Valid() bool {
 	case EffectiveControlSourceBINDING:
 		return true
 	case EffectiveControlSourceFALLBACK:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LimitCountPer.
+const (
+	LimitCountPerACCOUNT      LimitCountPer = "ACCOUNT"
+	LimitCountPerCOUNTERPARTY LimitCountPer = "COUNTERPARTY"
+	LimitCountPerSCOPE        LimitCountPer = "SCOPE"
+)
+
+// Valid indicates whether the value is a known member of the LimitCountPer enum.
+func (e LimitCountPer) Valid() bool {
+	switch e {
+	case LimitCountPerACCOUNT:
+		return true
+	case LimitCountPerCOUNTERPARTY:
+		return true
+	case LimitCountPerSCOPE:
 		return true
 	default:
 		return false
@@ -587,16 +632,22 @@ type CreateBindingRequestRulesAction string
 
 // CreateLimitInput defines model for CreateLimitInput.
 type CreateLimitInput struct {
-	ActiveTimeEnd   *string    `json:"activeTimeEnd,omitempty"`
-	ActiveTimeStart *string    `json:"activeTimeStart,omitempty"`
-	Asset           string     `json:"asset"`
-	CustomEndDate   *time.Time `json:"customEndDate,omitempty"`
-	CustomStartDate *time.Time `json:"customStartDate,omitempty"`
+	ActiveTimeEnd   *string `json:"activeTimeEnd,omitempty"`
+	ActiveTimeStart *string `json:"activeTimeStart,omitempty"`
+	Asset           string  `json:"asset"`
+
+	// CountPer Makes the limit count operations and maxAmount the maximum number of operations, a whole number: SCOPE keeps one counter for the whole scope, ACCOUNT one per source account, COUNTERPARTY one per counterparty. Only for DAILY, WEEKLY, MONTHLY, CUSTOM and INTERVAL limits (400, 0618) and cannot be changed after create. COUNTERPARTY counts only reservations that carry the counterparty account key (the rail guard); a ledger reservation does not count.
+	CountPer        *CreateLimitInputCountPer `json:"countPer,omitempty"`
+	CustomEndDate   *time.Time                `json:"customEndDate,omitempty"`
+	CustomStartDate *time.Time                `json:"customStartDate,omitempty"`
 
 	// Description Limit description, at most 1000 characters.
-	Description *string                   `json:"description,omitempty"`
-	LimitType   CreateLimitInputLimitType `json:"limitType"`
-	MaxAmount   string                    `json:"maxAmount"`
+	Description *string `json:"description,omitempty"`
+
+	// IntervalMinutes Length in minutes of an INTERVAL limit's bucket, 1 to 10080 (7 days). Buckets are fixed and start at whole multiples of intervalMinutes counted from 0001-01-01T00:00:00Z: a length that divides 24 hours starts a bucket at every midnight UTC, any other length only at some midnights. Up to twice maxAmount operations can pass across a bucket boundary. Required for INTERVAL together with countPer, refused for other types (400, 0619), and cannot be changed after create.
+	IntervalMinutes *int64                    `json:"intervalMinutes,omitempty"`
+	LimitType       CreateLimitInputLimitType `json:"limitType"`
+	MaxAmount       string                    `json:"maxAmount"`
 
 	// Name Limit name, 1 to 255 characters.
 	Name          string               `json:"name"`
@@ -612,6 +663,9 @@ type CreateLimitInput struct {
 	TimeZone             *string                `json:"timeZone,omitempty"`
 	AdditionalProperties map[string]interface{} `json:"-"`
 }
+
+// CreateLimitInputCountPer Makes the limit count operations and maxAmount the maximum number of operations, a whole number: SCOPE keeps one counter for the whole scope, ACCOUNT one per source account, COUNTERPARTY one per counterparty. Only for DAILY, WEEKLY, MONTHLY, CUSTOM and INTERVAL limits (400, 0618) and cannot be changed after create. COUNTERPARTY counts only reservations that carry the counterparty account key (the rail guard); a ledger reservation does not count.
+type CreateLimitInputCountPer string
 
 // CreateLimitInputLimitType defines model for CreateLimitInput.LimitType.
 type CreateLimitInputLimitType string
@@ -789,16 +843,22 @@ type HashChainVerificationResult struct {
 
 // Limit defines model for Limit.
 type Limit struct {
-	ActiveTimeEnd   *string            `json:"activeTimeEnd,omitempty"`
-	ActiveTimeStart *string            `json:"activeTimeStart,omitempty"`
-	Asset           string             `json:"asset"`
-	CreatedAt       time.Time          `json:"createdAt"`
-	CurrentVersion  *int64             `json:"currentVersion,omitempty"`
-	CustomEndDate   *time.Time         `json:"customEndDate,omitempty"`
-	CustomStartDate *time.Time         `json:"customStartDate,omitempty"`
-	DeletedAt       *time.Time         `json:"deletedAt,omitempty"`
-	Description     *string            `json:"description,omitempty"`
-	DraftVersion    *int64             `json:"draftVersion,omitempty"`
+	ActiveTimeEnd   *string `json:"activeTimeEnd,omitempty"`
+	ActiveTimeStart *string `json:"activeTimeStart,omitempty"`
+	Asset           string  `json:"asset"`
+
+	// CountPer When present, the limit counts operations and maxAmount is the maximum number of operations, a whole number. SCOPE keeps one counter for the whole scope, ACCOUNT one per source account, COUNTERPARTY one per counterparty. Only for DAILY, WEEKLY, MONTHLY, CUSTOM and INTERVAL limits, and immutable after create. COUNTERPARTY counts only reservations that carry the counterparty account key (the rail guard); a ledger reservation does not count.
+	CountPer        *LimitCountPer `json:"countPer,omitempty"`
+	CreatedAt       time.Time      `json:"createdAt"`
+	CurrentVersion  *int64         `json:"currentVersion,omitempty"`
+	CustomEndDate   *time.Time     `json:"customEndDate,omitempty"`
+	CustomStartDate *time.Time     `json:"customStartDate,omitempty"`
+	DeletedAt       *time.Time     `json:"deletedAt,omitempty"`
+	Description     *string        `json:"description,omitempty"`
+	DraftVersion    *int64         `json:"draftVersion,omitempty"`
+
+	// IntervalMinutes Length in minutes of an INTERVAL limit's bucket, 1 to 10080 (7 days). Buckets are fixed and start at whole multiples of intervalMinutes counted from 0001-01-01T00:00:00Z: a length that divides 24 hours starts a bucket at every midnight UTC, any other length only at some midnights. Up to twice maxAmount operations can pass across a bucket boundary. Required for INTERVAL together with countPer, refused for other types, and immutable after create.
+	IntervalMinutes *int64             `json:"intervalMinutes,omitempty"`
 	LimitId         openapi_types.UUID `json:"limitId"`
 	LimitType       string             `json:"limitType"`
 	MaxAmount       string             `json:"maxAmount"`
@@ -816,6 +876,9 @@ type Limit struct {
 	TimeZone  *string   `json:"timeZone,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
+
+// LimitCountPer When present, the limit counts operations and maxAmount is the maximum number of operations, a whole number. SCOPE keeps one counter for the whole scope, ACCOUNT one per source account, COUNTERPARTY one per counterparty. Only for DAILY, WEEKLY, MONTHLY, CUSTOM and INTERVAL limits, and immutable after create. COUNTERPARTY counts only reservations that carry the counterparty account key (the rail guard); a ledger reservation does not count.
+type LimitCountPer string
 
 // LimitSubject defines model for LimitSubject.
 type LimitSubject struct {
@@ -1165,7 +1228,7 @@ type ReorderBindingsRequest struct {
 
 // Reservation defines model for Reservation.
 type Reservation struct {
-	// Amount Amount held against the limit, a decimal string in the transaction's asset.
+	// Amount Amount held against the limit, a decimal string in the transaction's asset. On a count limit, the number of operations held.
 	Amount string `json:"amount"`
 
 	// ConfirmedAt When the ledger confirmed the transaction; absent until then.
@@ -1173,7 +1236,7 @@ type Reservation struct {
 	CreatedAt   time.Time          `json:"createdAt"`
 	LimitId     openapi_types.UUID `json:"limitId"`
 
-	// PeriodKey Usage period of the bucket: yyyy-mm-dd (DAILY), yyyy-mm (MONTHLY), yyyy-Www (WEEKLY) or custom (CUSTOM).
+	// PeriodKey Usage period of the bucket: yyyy-mm-dd (DAILY), yyyy-mm (MONTHLY), yyyy-Www (WEEKLY), custom (CUSTOM) or the bucket start yyyy-mm-ddThh:mm UTC (INTERVAL).
 	PeriodKey string `json:"periodKey"`
 
 	// ReleasedAt When the hold returned its amount, by release or expiry; absent otherwise. A hold confirmed after it expired carries both.
@@ -1183,7 +1246,7 @@ type Reservation struct {
 	ReservationExpiresAt time.Time          `json:"reservationExpiresAt"`
 	ReservationId        openapi_types.UUID `json:"reservationId"`
 
-	// ScopeKey Usage bucket the hold sits in: the scope's ids as acct:, port:, seg: and merch: entries joined by |; empty for a limit scoped only by scheme or sub type.
+	// ScopeKey Usage bucket the hold sits in: the scope's ids as acct:, port:, seg: and merch: entries joined by |, plus count-acct: or count-cpty: on a limit that counts per account or counterparty; empty for a limit scoped only by scheme or sub type.
 	ScopeKey string `json:"scopeKey"`
 
 	// Status State of the hold: RESERVED (held), CONFIRMED (the transaction committed; the amount counts as spent), RELEASED (the transaction was cancelled; the amount was returned) or EXPIRED (nothing settled it before reservationExpiresAt; the amount was returned).
@@ -1316,7 +1379,7 @@ type TransactionValidation struct {
 	// LedgerId Midaz ledger of the transaction this reservation decided on. Absent for a validation or rules-only request, and for records written before the ledger sent it.
 	LedgerId *openapi_types.UUID `json:"ledgerId,omitempty"`
 
-	// LimitUsageDetails Usage of every limit checked. Empty for a request a partner made.
+	// LimitUsageDetails Usage of every limit checked. Empty for a request a partner made. On a count limit, limitAmount, currentUsage and attemptedAmount count operations, not money.
 	LimitUsageDetails *[]LimitUsageDetail     `json:"limitUsageDetails"`
 	MatchedRuleIds    *[]openapi_types.UUID   `json:"matchedRuleIds"`
 	Merchant          *MerchantContext        `json:"merchant,omitempty"`
@@ -1572,7 +1635,7 @@ type ValidationResponse struct {
 	// LedgerId The ledgerId the request named, echoed. Absent when the request named none, and on a repeat answered from the stored record (see conclusive).
 	LedgerId *openapi_types.UUID `json:"ledgerId,omitempty"`
 
-	// LimitUsageDetails Usage of every limit checked. Empty for a request a partner made.
+	// LimitUsageDetails Usage of every limit checked. Empty for a request a partner made. On a count limit, limitAmount, currentUsage and attemptedAmount count operations, not money.
 	LimitUsageDetails *[]LimitUsageDetail   `json:"limitUsageDetails"`
 	MatchedRuleIds    *[]openapi_types.UUID `json:"matchedRuleIds"`
 
@@ -1822,7 +1885,7 @@ type ListLimitsParams struct {
 	// Status Filter by status (DRAFT, ACTIVE, INACTIVE)
 	Status *string `form:"status,omitempty" json:"status,omitempty"`
 
-	// LimitType Filter by limit type (DAILY, WEEKLY, MONTHLY, CUSTOM, PER_TRANSACTION, RECEIVED_FUNDS)
+	// LimitType Filter by limit type (DAILY, WEEKLY, MONTHLY, CUSTOM, PER_TRANSACTION, RECEIVED_FUNDS, INTERVAL)
 	LimitType *string `form:"limit_type,omitempty" json:"limit_type,omitempty"`
 
 	// AccountId Filter by scope account_id (UUID)
@@ -2160,6 +2223,14 @@ func (a *CreateLimitInput) UnmarshalJSON(b []byte) error {
 		delete(object, "asset")
 	}
 
+	if raw, found := object["countPer"]; found {
+		err = json.Unmarshal(raw, &a.CountPer)
+		if err != nil {
+			return fmt.Errorf("error reading 'countPer': %w", err)
+		}
+		delete(object, "countPer")
+	}
+
 	if raw, found := object["customEndDate"]; found {
 		err = json.Unmarshal(raw, &a.CustomEndDate)
 		if err != nil {
@@ -2182,6 +2253,14 @@ func (a *CreateLimitInput) UnmarshalJSON(b []byte) error {
 			return fmt.Errorf("error reading 'description': %w", err)
 		}
 		delete(object, "description")
+	}
+
+	if raw, found := object["intervalMinutes"]; found {
+		err = json.Unmarshal(raw, &a.IntervalMinutes)
+		if err != nil {
+			return fmt.Errorf("error reading 'intervalMinutes': %w", err)
+		}
+		delete(object, "intervalMinutes")
 	}
 
 	if raw, found := object["limitType"]; found {
@@ -2278,6 +2357,13 @@ func (a CreateLimitInput) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("error marshaling 'asset': %w", err)
 	}
 
+	if a.CountPer != nil {
+		object["countPer"], err = json.Marshal(a.CountPer)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'countPer': %w", err)
+		}
+	}
+
 	if a.CustomEndDate != nil {
 		object["customEndDate"], err = json.Marshal(a.CustomEndDate)
 		if err != nil {
@@ -2296,6 +2382,13 @@ func (a CreateLimitInput) MarshalJSON() ([]byte, error) {
 		object["description"], err = json.Marshal(a.Description)
 		if err != nil {
 			return nil, fmt.Errorf("error marshaling 'description': %w", err)
+		}
+	}
+
+	if a.IntervalMinutes != nil {
+		object["intervalMinutes"], err = json.Marshal(a.IntervalMinutes)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'intervalMinutes': %w", err)
 		}
 	}
 
