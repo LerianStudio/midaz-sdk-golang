@@ -91,7 +91,7 @@ var unstampedWrites = map[string]string{
 	"CancelBillingChargeV2": "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
 	"CancelFeeChargeV2":     "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
 
-	"UpdateCustomFieldDefinitionV2": "the server reads no key on the route; a resent update that landed answers 409/0620 because the first one raised the version, so it is sent once and the caller rereads the definition on an unknown outcome",
+	"UpdateCustomFieldDefinitionV2": "the server reads no key on the route; a resent update that landed answers 409/0625 because the first one raised the version, so it is sent once and the caller rereads the definition on an unknown outcome",
 	"ValidateCustomFieldRuleV2":     "the server reads no key on the route; a rule preview computes an answer and stores nothing, so there is nothing to deduplicate and it is sent once",
 
 	"CloseAccountV2": "the server ignores the key on the close; measured: the same key twice answered 204 and then 409/0521, so a key would buy nothing; closing is permanent and a resent close could only report 0521 for a close that landed, so it is sent once and the caller reads 0521 as already closed",

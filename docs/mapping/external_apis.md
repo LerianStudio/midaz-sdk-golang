@@ -986,7 +986,7 @@ Ledger plane, **organization-scoped**, /v2 only. The CRM custom field catalog of
 
 **No echo.** No error, log or message of these methods carries a field value, a sample, a pattern, an option or a label.
 
-Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); the custom field codes (`0615` to `0632`) have no typed helper yet.
+Server refusals keep their status and code (`errors.GetStatusCode`, `(*errors.Error).APICode`); the custom field codes (`0620` to `0638`) have no typed helper yet.
 
 #### FeeCharges
 

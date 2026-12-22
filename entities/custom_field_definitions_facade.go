@@ -25,10 +25,10 @@ import (
 // The server reads no X-Idempotency header on any of the three writes. Create
 // follows the create rule (the sdkctx.WithIdempotencyKey key, else a new random
 // key per call with WithIdempotency(true), else none) but is sent once, with or
-// without a key: a resend after a landed create would answer 409/0617 for a
+// without a key: a resend after a landed create would answer 409/0622 for a
 // definition that exists. Update and Validate never send the header and, being
 // keyless, are sent once too: a resent update after a landed one would answer
-// 409/0620, because the first one raised the version. Validate stores nothing,
+// 409/0625, because the first one raised the version. Validate stores nothing,
 // so a caller may repeat it freely.
 //
 // The auth layer, below the retry layer, may resend any of these writes once
@@ -127,7 +127,7 @@ func (f *customFieldDefinitionsFacade) Get(ctx context.Context, orgID, id string
 
 // Update patches a custom field definition and returns it at its new version.
 // Only the members the input sets change; input.ExpectedVersion is required and
-// a stale one answers 409/0620. It is sent once, without X-Idempotency: see the
+// a stale one answers 409/0625. It is sent once, without X-Idempotency: see the
 // type doc.
 func (f *customFieldDefinitionsFacade) Update(ctx context.Context, orgID, id string, input *models.UpdateCustomFieldDefinitionInput) (*models.CustomFieldDefinition, error) {
 	const operation = "V2.CustomFieldDefinitions.Update"

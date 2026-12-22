@@ -394,34 +394,35 @@ Envelope encryption in legacy mode (no KMS vendor configured) surfaces as a 404 
 
 ## Custom field routes
 
-The CRM custom field operations (`V2.CustomFieldDefinitions`, and the value reads and histories of `V2.Holders` and `V2.Instruments`) keep the status and code of a server refusal on `(*errors.Error).APICode`; read the four-digit part with `errors.APICodeSuffix`. The codes `0615` to `0632` have no constant and no predicate in `pkg/errors` yet: they get a name when the SDK pins the Midaz version that serves them, so until then compare the literal code. The table is provisional until that pin; a code can be renumbered in the Midaz review.
+The CRM custom field operations (`V2.CustomFieldDefinitions`, and the value reads and histories of `V2.Holders` and `V2.Instruments`) keep the status and code of a server refusal on `(*errors.Error).APICode`; read the four-digit part with `errors.APICodeSuffix`. The codes `0620` to `0638` have no constant and no predicate in `pkg/errors` yet: they get a name when the SDK pins the Midaz tag that serves them (today the pin is an unmerged branch commit), so until then compare the literal code. The table is provisional until that pin; a code can be renumbered in the Midaz review.
 
 | Code | HTTP | Meaning |
 |------|------|---------|
-| `0615` | 422 | The key is outside the key syntax. |
-| `0616` | 422 | The key is reserved. |
-| `0617` | 409 | The key already exists in the organization and entity. |
-| `0618` | 422 | An update touched the key, the type or another immutable member. |
-| `0619` | 422 | The body names the owner, which the server sets. |
-| `0620` | 409 | `expectedVersion` is stale. |
-| `0621` | 409 | The catalog revision is stale. |
-| `0622` | 409 | The sensitivity cannot change after the first value. |
-| `0623` | 409 | The rule would break the current value of an active record; the error names the key. |
-| `0624` | 500 | The server could not read or decrypt the values to check the rule; nothing was published. |
-| `0625` | 422 | The type is not one of the five. |
-| `0626` | 422 | The regular expression is invalid (the reason, not the pattern). |
-| `0627` | 422 | The options are invalid. |
-| `0628` | 422 | The write state is not `writable` or `read_only`. |
-| `0629` | 422 | More than 100 required writable fields. |
-| `0630` | 422 | A write is refused whole because of one key; the error names the key and a reason. |
-| `0631` | 422 | The `customFields` map is `null`, malformed or too large. |
-| `0632` | 409 | The write lost a race; nothing was written, repeat it. |
+| `0620` | 422 | The key is outside the key syntax. |
+| `0621` | 422 | The key is reserved. |
+| `0622` | 409 | The key already exists in the organization and entity. |
+| `0623` | 422 | An update touched the key, the type or another immutable member. |
+| `0624` | 422 | The body names the owner, which the server sets. |
+| `0625` | 409 | `expectedVersion` is stale. |
+| `0626` | 409 | The catalog revision is stale. |
+| `0627` | 409 | The sensitivity cannot change after the first value. |
+| `0628` | 409 | The rule would break the current value of an active record; the error names the key. |
+| `0629` | 500 | The server could not read or decrypt the values to check the rule; nothing was published. |
+| `0630` | 422 | The type is not one of the five. |
+| `0631` | 422 | The regular expression is invalid (the reason, not the pattern). |
+| `0632` | 422 | The options are invalid. |
+| `0633` | 422 | The write state is not `writable` or `read_only`. |
+| `0634` | 422 | More than 100 required writable fields. |
+| `0635` | 422 | A write is refused whole because of one key; the error names the key and a reason. |
+| `0636` | 422 | The `customFields` map is `null`, malformed or too large. |
+| `0637` | 409 | The write lost a race; nothing was written, repeat it. |
+| `0638` | 500 | Custom fields are not available in this installation (for example, a MongoDB without transactions). Repeating the request does not help. |
 
-Seven more codes are reused: `0007` (404) for a definition or a key that is not declared, `0043` (403) for a field the caller cannot read, the same with and without a value, and `0082`, `0080`, `0009`, `0053` and `0094` (400) for a malformed request.
+The routes also reuse general codes: `0007` (404) for a definition or a key that is not declared, `0043` (403) for a field the caller cannot read, the same with and without a value, `0082`, `0080`, `0009`, `0053` and `0094` (400) for a malformed request, `0042` (401) for an invalid token, `0046` (500) for an internal failure and `0567` (503) for a dependency that is unavailable.
 
 **No error carries a value.** The server names only the key and a safe reason, and the SDK adds nothing: no error, log or message of these methods carries a field value, a sample, a pattern, an option or a label.
 
-**Resending the three writes.** None of `V2.CustomFieldDefinitions.Create`, `Update` or `Validate` is resent by the retry layer, with or without a key. A `Create` repeated after the first one landed answers 409 `0617`, and an `Update` repeated with the same `ExpectedVersion` after the first one landed answers 409 `0620`, because the first one raised the version. After a timeout or a `5xx`, check before sending again: for `Create`, list the entity (`List` or `All`) and look for the key; for `Update`, read the definition with `Get`. `Validate` stores nothing, so repeating it is safe. A `0632` means nothing was written and the same request can be sent again.
+**Resending the three writes.** None of `V2.CustomFieldDefinitions.Create`, `Update` or `Validate` is resent by the retry layer, with or without a key. A `Create` repeated after the first one landed answers 409 `0622`, and an `Update` repeated with the same `ExpectedVersion` after the first one landed answers 409 `0625`, because the first one raised the version. After a timeout or a `5xx`, check before sending again: for `Create`, list the entity (`List` or `All`) and look for the key; for `Update`, read the definition with `Get`. `Validate` stores nothing, so repeating it is safe. A `0637` means nothing was written and the same request can be sent again.
 
 An empty value is not an error: reading a declared key that has no value answers `State` `absent` with status 200.
 

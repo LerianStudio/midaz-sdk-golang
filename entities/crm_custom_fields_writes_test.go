@@ -375,10 +375,11 @@ func TestCRMWrites_ValueServerErrors(t *testing.T) {
 		category sdkerrors.ErrorCategory
 	}{
 		{http.StatusForbidden, "0043", "Forbidden", "The caller is not allowed to write custom field values.", sdkerrors.CategoryAuthorization},
-		{http.StatusConflict, "0621", "Custom Field Catalog Revision Obsolete", "The catalog changed during the write. Please try again.", sdkerrors.CategoryConflict},
-		{http.StatusConflict, "0632", "Custom Field Write Conflict", "The write lost a race and nothing was stored. Please try again.", sdkerrors.CategoryConflict},
-		{http.StatusUnprocessableEntity, "0630", "Custom Field Value Rejected", "Key rg: unknown key.", sdkerrors.CategoryUnprocessable},
-		{http.StatusUnprocessableEntity, "0631", "Custom Field Map Invalid", "The custom fields map is invalid: more than 100 keys.", sdkerrors.CategoryUnprocessable},
+		{http.StatusConflict, "0626", "Custom Field Catalog Revision Obsolete", "The catalog changed during the write. Please try again.", sdkerrors.CategoryConflict},
+		{http.StatusConflict, "0637", "Custom Field Write Conflict", "The write lost a race and nothing was stored. Please try again.", sdkerrors.CategoryConflict},
+		{http.StatusUnprocessableEntity, "0635", "Custom Field Value Rejected", "Key rg: unknown key.", sdkerrors.CategoryUnprocessable},
+		{http.StatusUnprocessableEntity, "0636", "Custom Field Map Invalid", "The custom fields map is invalid: more than 100 keys.", sdkerrors.CategoryUnprocessable},
+		{http.StatusInternalServerError, "0638", "Custom Fields Unavailable", "Custom fields are not available in this installation.", sdkerrors.CategoryInternal},
 	}
 
 	for name, call := range calls {
@@ -439,7 +440,7 @@ func TestCompositionFacade_CustomFields(t *testing.T) {
 	})
 
 	t.Run("a 201 with instrumentError is a partial success", func(t *testing.T) {
-		for _, reason := range []string{"0630", "0631", "0632"} {
+		for _, reason := range []string{"0635", "0636", "0637"} {
 			_, srv := newAPServer(t, http.StatusCreated, `{`+account+`,"instrument":null,"instrumentError":{"status":"FAILED","reason":"`+reason+`"}}`)
 
 			got, err := newTestCompositionFacade(t, srv).CreateHolderAccount(ctx, cfdOrgID, cfwLedgerID, cfwHolderID, input())
