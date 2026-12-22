@@ -38,6 +38,14 @@ func tracerCodeCases() []tracerCodeCase {
 		{sdkerrors.APICodeWriteOutcomeUnknown, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsWriteOutcomeUnknown},
 		{sdkerrors.APICodeExpressionLiteral, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsExpressionLiteral},
 		{sdkerrors.APICodeLimitResetTimeRequired, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitResetTimeRequired},
+		{sdkerrors.APICodeLimitTimeZoneInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitTimeZoneInvalid},
+		{sdkerrors.APICodeReceivedFundsConfigInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsReceivedFundsConfigInvalid},
+		{sdkerrors.APICodeReceivedFundsLimitAlreadyActive, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsReceivedFundsLimitAlreadyActive},
+		{sdkerrors.APICodeLimitSubjectNotAllowed, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitSubjectNotAllowed},
+		{sdkerrors.APICodeLimitSubjectInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitSubjectInvalid},
+		{sdkerrors.APICodeLimitSubjectEffectiveTooSoon, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitSubjectEffectiveTooSoon},
+		{sdkerrors.APICodeLimitCountPerInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitCountPerInvalid},
+		{sdkerrors.APICodeLimitIntervalInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitIntervalInvalid},
 	}
 }
 

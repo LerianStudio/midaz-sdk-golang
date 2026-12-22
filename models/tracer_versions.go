@@ -71,6 +71,10 @@ type LimitVersion struct {
 	// ResetTime is the time of day the accrual window resets, when set.
 	ResetTime *string `json:"resetTime,omitempty"`
 
+	// ReceivedFunds is the RECEIVED_FUNDS block as of this version; nil on other
+	// types. The time zone is immutable and lives on the Limit.
+	ReceivedFunds *ReceivedFundsConfig `json:"receivedFunds,omitempty"`
+
 	// CreatedBy is who wrote the version: user:<sub>, api_key:<label> or system.
 	CreatedBy string `json:"createdBy"`
 

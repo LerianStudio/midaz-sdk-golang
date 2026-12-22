@@ -70,8 +70,13 @@ var unstampedWrites = map[string]string{
 	"DeactivateLimit": "see ActivateLimit",
 	"DraftLimit":      "see ActivateLimit",
 
+	"FenceTransactionIdempotencyV2": "a fence is idempotent by key and takes no X-Idempotency header; it is sent once",
+
 	"DeletePolicy":  "a resent delete answers 404/0604 after the first one landed, so the SDK sends it once",
 	"DeleteBinding": "a resent delete answers 0591 after the first one landed, so the SDK sends it once",
+
+	"PutLimitSubject":    "the route does not read the key (the idempotency guard is not on it at v4.8.0-beta.62); keyless, the retry layer sends it once, and a manual resend is last-writer-wins",
+	"DeleteLimitSubject": "the route does not read the key; the delete answers 204 also when no line is left; keyless, the retry layer sends it once",
 
 	"EstimateFeeCalculationV2": "fee estimation computes an answer and creates nothing",
 	"CalculateBillingV2":       "billing calculation computes an answer and creates nothing",
