@@ -358,3 +358,125 @@ func listLimitsParams(opts models.LimitsListOpts) *gentracer.ListLimitsParams {
 
 	return params
 }
+
+// ListSubjects retrieves one cursor page of the ACTIVE per-account lines of a
+// RECEIVED_FUNDS limit. Any other limit type answers 400 (0615).
+func (f *limitsFacade) ListSubjects(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) (*models.LimitSubjectPage, error) {
+	const operation = "Limits.ListSubjects"
+
+	if err := requirePathIDs(operation, "limitID", limitID); err != nil {
+		return nil, err
+	}
+
+	params := &gentracer.ListLimitSubjectsParams{}
+	if opts.AccountID != "" {
+		params.AccountId = strPtr(opts.AccountID)
+	}
+
+	if opts.ReviewDue {
+		params.ReviewDue = strPtr("true")
+	}
+
+	if opts.Limit > 0 {
+		params.Limit = strPtr(strconv.Itoa(opts.Limit))
+	}
+
+	if opts.Cursor != "" {
+		params.Cursor = strPtr(opts.Cursor)
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.ListLimitSubjects(ctx, limitID, params)
+
+	page, err := readOne[models.LimitSubjectPage](operation, resp, err)
+	if err != nil {
+		return nil, err
+	}
+
+	if page.Subjects == nil {
+		page.Subjects = []models.LimitSubject{}
+	}
+
+	return page, nil
+}
+
+// ListSubjectsPages yields one cursor page per iteration until the cursor is empty.
+func (f *limitsFacade) ListSubjectsPages(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) iter.Seq2[*models.LimitSubjectPage, error] {
+	return func(yield func(*models.LimitSubjectPage, error) bool) {
+		current := opts
+
+		for {
+			if ctx.Err() != nil {
+				yield(nil, ctx.Err())
+				return
+			}
+
+			page, err := f.ListSubjects(ctx, limitID, current)
+			if err != nil {
+				yield(nil, err)
+				return
+			}
+
+			if !yield(page, nil) || page.NextCursor == "" {
+				return
+			}
+
+			current.Cursor = page.NextCursor
+		}
+	}
+}
+
+// ListSubjectsAll yields every line across cursor pages.
+func (f *limitsFacade) ListSubjectsAll(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) iter.Seq2[models.LimitSubject, error] {
+	return func(yield func(models.LimitSubject, error) bool) {
+		for page, err := range f.ListSubjectsPages(ctx, limitID, opts) {
+			if err != nil {
+				yield(models.LimitSubject{}, err)
+				return
+			}
+
+			for _, s := range page.Subjects {
+				if !yield(s, nil) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// PutSubject writes one account line and ends the line it replaces, in one
+// server transaction. The route ignores X-Idempotency and a write names its own
+// state, so a resend converges; the SDK sends no key and sends it once (listed
+// in unstampedWrites). The 0615, 0616 and 0617 refusals are the server's.
+func (f *limitsFacade) PutSubject(ctx context.Context, limitID, accountID string, input models.LimitSubjectInput) (*models.LimitSubject, error) {
+	const operation = "Limits.PutSubject"
+
+	if err := requirePathIDs(operation, "limitID", limitID, "accountID", accountID); err != nil {
+		return nil, err
+	}
+
+	return writeJSON[models.LimitSubject](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.tracer.PutLimitSubjectWithBody(ctx, limitID, accountID, jsonContentType, body))
+	})
+}
+
+// DeleteSubject ends the account's line without a destination, or with a
+// non-empty destinationKey only the line of that destination. It answers 204
+// also when there was no line.
+func (f *limitsFacade) DeleteSubject(ctx context.Context, limitID, accountID, destinationKey string) error {
+	const operation = "Limits.DeleteSubject"
+
+	if err := requirePathIDs(operation, "limitID", limitID, "accountID", accountID); err != nil {
+		return err
+	}
+
+	params := &gentracer.DeleteLimitSubjectParams{}
+	if destinationKey != "" {
+		params.DestinationKey = strPtr(destinationKey)
+	}
+
+	//nolint:bodyclose // deleteResource drains and closes the body via readRawResponse.
+	resp, err := f.tracer.DeleteLimitSubject(ctx, limitID, accountID, params)
+
+	return deleteResource(operation, resp, err)
+}
