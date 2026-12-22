@@ -377,6 +377,8 @@ Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and
 | `0615` | `IsLimitSubjectNotAllowed` | 400 | `validation` | Account lines were sent to a limit that is not `RECEIVED_FUNDS`. Midaz 4.8.0 and later. |
 | `0616` | `IsLimitSubjectInvalid` | 400 | `validation` | An account line body breaks the documented contract. Midaz 4.8.0 and later. |
 | `0617` | `IsLimitSubjectEffectiveTooSoon` | 400 | `validation` | A registered destination takes effect less than 24 hours after the write. Midaz 4.8.0 and later. Send `effectiveFrom` at that instant or later, or omit it. |
+| `0618` | `IsLimitCountPerInvalid` | 400 | `validation` | A limit's `countPer` is not `SCOPE`, `ACCOUNT` or `COUNTERPARTY`, sits on a type that cannot count operations, or the ceiling is not a whole number. Midaz 4.8.0 and later. |
+| `0619` | `IsLimitIntervalInvalid` | 400 | `validation` | An `INTERVAL` limit has no `countPer` or no `intervalMinutes` from 1 to 10080, or another type sends `intervalMinutes`. Midaz 4.8.0 and later. |
 
 `0422` (504) is answered by `POST /v1/validations` and `POST /v1/validations/rules-only` (`Validations.Evaluate`, `Validations.EvaluateRulesOnly`) since Midaz 4.7.0 when the rule and limit work outlasts 2 seconds: no verdict was given, nothing was recorded, and a resend with the same `requestId` is evaluated again. `0564` (504) is unchanged: it is the request budget on both planes, a write cut by it may or may not have been applied, and a resend may replay a recorded verdict.
 

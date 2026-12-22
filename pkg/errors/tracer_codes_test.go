@@ -44,6 +44,8 @@ func tracerCodeCases() []tracerCodeCase {
 		{sdkerrors.APICodeLimitSubjectNotAllowed, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitSubjectNotAllowed},
 		{sdkerrors.APICodeLimitSubjectInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitSubjectInvalid},
 		{sdkerrors.APICodeLimitSubjectEffectiveTooSoon, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitSubjectEffectiveTooSoon},
+		{sdkerrors.APICodeLimitCountPerInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitCountPerInvalid},
+		{sdkerrors.APICodeLimitIntervalInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitIntervalInvalid},
 	}
 }
 

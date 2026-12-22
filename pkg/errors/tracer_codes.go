@@ -119,6 +119,16 @@ const (
 	// destination whose effectiveFrom is less than 24 hours after the write.
 	// Midaz 4.8.0 and later.
 	APICodeLimitSubjectEffectiveTooSoon = "0617"
+
+	// APICodeLimitCountPerInvalid (0618, HTTP 400): a countPer outside SCOPE,
+	// ACCOUNT and COUNTERPARTY, on a limit type that cannot count operations, or
+	// with a ceiling that is not a whole number. Midaz 4.8.0 and later.
+	APICodeLimitCountPerInvalid = "0618"
+
+	// APICodeLimitIntervalInvalid (0619, HTTP 400): an INTERVAL limit without
+	// countPer or without intervalMinutes from 1 to 10080, or another limit type
+	// that sends intervalMinutes. Midaz 4.8.0 and later.
+	APICodeLimitIntervalInvalid = "0619"
 )
 
 // IsValidationSortArchivedDays reports whether err carries the server's 0588
@@ -263,6 +273,18 @@ func IsLimitSubjectInvalid(err error) bool {
 // code (HTTP 400).
 func IsLimitSubjectEffectiveTooSoon(err error) bool {
 	return apiCodeOf(err) == APICodeLimitSubjectEffectiveTooSoon
+}
+
+// IsLimitCountPerInvalid reports whether err carries the server's 0618 code
+// (HTTP 400).
+func IsLimitCountPerInvalid(err error) bool {
+	return apiCodeOf(err) == APICodeLimitCountPerInvalid
+}
+
+// IsLimitIntervalInvalid reports whether err carries the server's 0619 code
+// (HTTP 400).
+func IsLimitIntervalInvalid(err error) bool {
+	return apiCodeOf(err) == APICodeLimitIntervalInvalid
 }
 
 // IsPolicyNotFound reports whether err carries the server's 0604 code (HTTP

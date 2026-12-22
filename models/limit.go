@@ -24,6 +24,14 @@ const (
 	LimitTypePerTransaction = "PER_TRANSACTION"
 	LimitTypeCustom         = "CUSTOM"
 	LimitTypeReceivedFunds  = "RECEIVED_FUNDS"
+	LimitTypeInterval       = "INTERVAL"
+)
+
+// CountPer values: what a count limit keeps one counter for.
+const (
+	LimitCountPerScope        = "SCOPE"
+	LimitCountPerAccount      = "ACCOUNT"
+	LimitCountPerCounterparty = "COUNTERPARTY"
 )
 
 const (
@@ -53,11 +61,20 @@ type Limit struct {
 	Description *string `json:"description,omitempty"`
 
 	// LimitType is the accrual window (DAILY, WEEKLY, MONTHLY, PER_TRANSACTION,
-	// CUSTOM, RECEIVED_FUNDS). Immutable after create — see UpdateLimitInput.
+	// CUSTOM, RECEIVED_FUNDS, INTERVAL). Immutable after create — see UpdateLimitInput.
 	LimitType string `json:"limitType"`
 
 	// MaxAmount is the ceiling, as exact decimal money (never float).
 	MaxAmount decimal.Decimal `json:"maxAmount"`
+
+	// CountPer, when set, makes the limit count operations: MaxAmount is then the
+	// maximum number of operations (a whole number) and the value is SCOPE,
+	// ACCOUNT or COUNTERPARTY. Immutable after create (Midaz 4.8.0 and later).
+	CountPer *string `json:"countPer,omitempty"`
+
+	// IntervalMinutes is the bucket length of an INTERVAL limit, 1 to 10080
+	// minutes. Immutable after create (Midaz 4.8.0 and later).
+	IntervalMinutes *int `json:"intervalMinutes,omitempty"`
 
 	// Asset is the ISO-4217 asset code. Immutable after create.
 	Asset string `json:"asset"`
@@ -167,6 +184,15 @@ type CreateLimitInput struct {
 	// after create; leave empty for every other type.
 	TimeZone string `json:"timeZone,omitempty"`
 
+	// CountPer, when set, makes the limit count operations: MaxAmount is then the
+	// maximum number of operations (a whole number) and the value is SCOPE,
+	// ACCOUNT or COUNTERPARTY. Immutable after create (Midaz 4.8.0 and later).
+	CountPer *string `json:"countPer,omitempty"`
+
+	// IntervalMinutes is the bucket length of an INTERVAL limit, 1 to 10080
+	// minutes. Immutable after create (Midaz 4.8.0 and later).
+	IntervalMinutes *int `json:"intervalMinutes,omitempty"`
+
 	// ReceivedFunds is the RECEIVED_FUNDS block, required for that type only.
 	ReceivedFunds *ReceivedFundsConfig `json:"receivedFunds,omitempty"`
 }
@@ -237,6 +263,29 @@ func (input *CreateLimitInput) WithResetTime(resetTime string) *CreateLimitInput
 	return input
 }
 
+// WithCountPer makes the limit count operations per SCOPE, ACCOUNT or
+// COUNTERPARTY; MaxAmount is then the maximum number of operations.
+func (input *CreateLimitInput) WithCountPer(per string) *CreateLimitInput {
+	if input == nil {
+		return nil
+	}
+
+	input.CountPer = &per
+
+	return input
+}
+
+// WithIntervalMinutes sets the bucket length of an INTERVAL limit, in minutes.
+func (input *CreateLimitInput) WithIntervalMinutes(minutes int) *CreateLimitInput {
+	if input == nil {
+		return nil
+	}
+
+	input.IntervalMinutes = &minutes
+
+	return input
+}
+
 // WithReceivedFunds sets the RECEIVED_FUNDS time zone and block. Leave MaxAmount
 // at zero for this type.
 func (input *CreateLimitInput) WithReceivedFunds(timeZone string, cfg ReceivedFundsConfig) *CreateLimitInput {
@@ -282,6 +331,15 @@ func (input *CreateLimitInput) Validate() error {
 	} else {
 		validateLimitMaxAmount(&errs, input.MaxAmount)
 		validateLimitScopes(&errs, input.Scopes)
+	}
+
+	if input.CountPer != nil {
+		switch *input.CountPer {
+		case LimitCountPerScope, LimitCountPerAccount, LimitCountPerCounterparty:
+		default:
+			errs.Append("countPer", fmt.Sprintf("must be one of %s, %s, %s",
+				LimitCountPerScope, LimitCountPerAccount, LimitCountPerCounterparty))
+		}
 	}
 
 	if input.Description != nil && len(*input.Description) > maxLimitDescriptionLength {
@@ -582,10 +640,10 @@ func validateLimitName(errs *validation.FieldErrors, name string) {
 
 func validateLimitType(errs *validation.FieldErrors, limitType string) {
 	switch limitType {
-	case LimitTypeDaily, LimitTypeWeekly, LimitTypeMonthly, LimitTypePerTransaction, LimitTypeCustom, LimitTypeReceivedFunds:
+	case LimitTypeDaily, LimitTypeWeekly, LimitTypeMonthly, LimitTypePerTransaction, LimitTypeCustom, LimitTypeReceivedFunds, LimitTypeInterval:
 	default:
-		errs.Append("limitType", fmt.Sprintf("must be one of %s, %s, %s, %s, %s, %s",
-			LimitTypeDaily, LimitTypeWeekly, LimitTypeMonthly, LimitTypePerTransaction, LimitTypeCustom, LimitTypeReceivedFunds))
+		errs.Append("limitType", fmt.Sprintf("must be one of %s, %s, %s, %s, %s, %s, %s",
+			LimitTypeDaily, LimitTypeWeekly, LimitTypeMonthly, LimitTypePerTransaction, LimitTypeCustom, LimitTypeReceivedFunds, LimitTypeInterval))
 	}
 }
 

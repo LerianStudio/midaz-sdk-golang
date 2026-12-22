@@ -217,6 +217,8 @@ func IsInsufficientBalanceError(err error) bool
 func IsInternalError(err error) bool
 func IsInvalidPolicy(err error) bool
 func IsInvalidPolicyOrder(err error) bool
+func IsLimitCountPerInvalid(err error) bool
+func IsLimitIntervalInvalid(err error) bool
 func IsLimitReferencedByPolicy(err error) bool
 func IsLimitResetTimeRequired(err error) bool
 func IsLimitSubjectEffectiveTooSoon(err error) bool
