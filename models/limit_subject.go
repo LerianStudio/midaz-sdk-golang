@@ -33,13 +33,6 @@ type LimitSubject struct {
 	SupersededAt   *time.Time `json:"supersededAt,omitempty"`
 }
 
-// LimitSubjectPage is one cursor page of LimitSubjects. Subjects is never nil.
-type LimitSubjectPage struct {
-	Subjects   []LimitSubject `json:"subjects"`
-	NextCursor string         `json:"nextCursor,omitempty"`
-	HasMore    bool           `json:"hasMore"`
-}
-
 // LimitSubjectDestination is a registered destination at another bank. The SDK
 // sends it as typed; the server judges the formats (0616).
 type LimitSubjectDestination struct {
@@ -50,9 +43,8 @@ type LimitSubjectDestination struct {
 }
 
 // LimitSubjectInput is the PUT body of one account line. Every field is optional
-// on the wire: the combinations (cap, exemption, destination, opt-in with an
-// empty body) and the justification and review date they need are the server's
-// to judge (0616, 0617).
+// on the wire; the combinations and the justification and review date they need
+// are the server's to judge (0616, 0617).
 type LimitSubjectInput struct {
 	MaxAmount            *decimal.Decimal         `json:"maxAmount,omitempty"`
 	Uncapped             bool                     `json:"uncapped,omitempty"`

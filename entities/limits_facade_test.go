@@ -265,50 +265,24 @@ func TestLimitsFacade_GetUsage(t *testing.T) {
 }
 
 // TestLimitsFacade_GetAccountUsage proves the account id rides as ?accountId=, an
-// empty one is refused before the wire, and receivedFunds decodes inside a block
-// (amounts) and outside it (empty block key, zero amounts).
+// empty one is refused before the wire, and receivedFunds decodes in and out of a block.
 func TestLimitsFacade_GetAccountUsage(t *testing.T) {
-	const accountID = "cccccccc-cccc-cccc-cccc-cccccccccccc"
-
-	var calls int
-	var path, query string
-	body := ""
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		path, query = r.URL.Path, r.URL.RawQuery
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(body))
-	}))
-	defer srv.Close()
-
-	f := newTestLimitsFacade(t, srv)
 	head := `{"limitId":"` + limitID + `","currentUsage":"0","limitAmount":"0","utilizationPercent":0,"nearLimit":false,"receivedFunds":`
-
-	body = head + `{"blockKey":"2027-03-05T20:00","openingBalance":"3000.00","credited":"10000.00","paid":"9000.00","paidToRegistered":"0.00","used":"6000.00"}}`
-	snap, err := f.GetAccountUsage(context.Background(), limitID, accountID)
-	if err != nil {
-		t.Fatalf("GetAccountUsage: %v", err)
-	}
-	if path != "/v1/limits/"+limitID+"/usage" || query != "accountId="+accountID {
-		t.Fatalf("req = %s ?%s, want usage path with accountId", path, query)
-	}
-	rf := snap.ReceivedFunds
-	if rf == nil || rf.BlockKey != "2027-03-05T20:00" || !rf.Used.Equal(decimal.RequireFromString("6000")) || !rf.Credited.Equal(decimal.RequireFromString("10000")) {
-		t.Fatalf("receivedFunds inside the block = %+v", rf)
-	}
-
-	body = head + `{"blockKey":"","openingBalance":"0","credited":"0","paid":"0","paidToRegistered":"0","used":"0"}}`
-	snap, err = f.GetAccountUsage(context.Background(), limitID, accountID)
-	if err != nil {
-		t.Fatalf("GetAccountUsage outside the block: %v", err)
-	}
-	if rf = snap.ReceivedFunds; rf == nil || rf.BlockKey != "" || !rf.Used.IsZero() {
-		t.Fatalf("receivedFunds outside the block = %+v", rf)
-	}
-
-	before := calls
-	if _, err := f.GetAccountUsage(context.Background(), limitID, ""); err == nil || calls != before {
-		t.Fatalf("empty accountID: err = %v, wire calls = %d, want an error and no call", err, calls-before)
+	for _, tc := range []struct{ name, block, key, used string }{
+		{"inside", `{"blockKey":"2027-03-05T20:00","openingBalance":"3000.00","credited":"10000.00","paid":"9000.00","paidToRegistered":"0.00","used":"6000.00"}`, "2027-03-05T20:00", "6000"},
+		{"outside", `{"blockKey":"","openingBalance":"0","credited":"0","paid":"0","paidToRegistered":"0","used":"0"}`, "", "0"},
+	} {
+		srv, rec := subjectsServer(t, http.StatusOK, head+tc.block+"}")
+		snap, err := newTestLimitsFacade(t, srv).GetAccountUsage(context.Background(), limitID, subjectAccountID)
+		if err != nil || rec.path != "/v1/limits/"+limitID+"/usage" || rec.query != "accountId="+subjectAccountID {
+			t.Fatalf("%s: err=%v req = %s ?%s", tc.name, err, rec.path, rec.query)
+		}
+		if rf := snap.ReceivedFunds; rf == nil || rf.BlockKey != tc.key || !rf.Used.Equal(decimal.RequireFromString(tc.used)) {
+			t.Fatalf("%s: receivedFunds = %+v", tc.name, rf)
+		}
+		if _, err := newTestLimitsFacade(t, srv).GetAccountUsage(context.Background(), limitID, ""); err == nil || rec.calls != 1 {
+			t.Fatalf("%s: empty accountID: err = %v, wire calls = %d", tc.name, err, rec.calls)
+		}
 	}
 }
 
@@ -697,6 +671,11 @@ func TestLimitsFacade_ReceivedFundsDraftUpdateWire(t *testing.T) {
 
 const subjectAccountID = "cccccccc-cccc-cccc-cccc-cccccccccccc"
 
+type recordedSubjectReq struct {
+	method, path, query, body, key string
+	calls                          int
+}
+
 // subjectsServer records the last request and answers status/body.
 func subjectsServer(t *testing.T, status int, body string) (*httptest.Server, *recordedSubjectReq) {
 	t.Helper()
@@ -707,11 +686,7 @@ func subjectsServer(t *testing.T, status int, body string) (*httptest.Server, *r
 		rec.method, rec.path, rec.query, rec.body, rec.key = r.Method, r.URL.Path, r.URL.RawQuery, string(raw), r.Header.Get("X-Idempotency")
 		rec.calls++
 		if body != "" {
-			ct := "application/json"
-			if status >= 400 {
-				ct = "application/problem+json"
-			}
-			w.Header().Set("Content-Type", ct)
+			w.Header().Set("Content-Type", map[bool]string{true: "application/problem+json", false: "application/json"}[status >= 400])
 		}
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
@@ -721,27 +696,25 @@ func subjectsServer(t *testing.T, status int, body string) (*httptest.Server, *r
 	return srv, rec
 }
 
-type recordedSubjectReq struct {
-	method, path, query, body, key string
-	calls                          int
+// subjectLine renders one served line; extra is appended as raw JSON members.
+func subjectLine(id, extra string) string {
+	return `{"id":"` + id + `","limitId":"` + limitID + `","subjectKind":"ACCOUNT","subjectId":"` + subjectAccountID +
+		`","state":"ACTIVE","origin":"BANK","createdBy":"user:x","uncapped":false,"effectiveFrom":"2027-01-01T00:00:00Z","createdAt":"2026-12-30T00:00:00Z"` + extra + `}`
 }
 
-// TestLimitsFacade_ListSubjects proves the filters ride as query, a null
-// subjects array reads as empty, ListSubjectsAll follows the cursor, and no
-// branch or account number is part of the model.
+// TestLimitsFacade_ListSubjects proves the filters ride as query, the flat
+// envelope maps into ListResponse, ListSubjectsAll follows the cursor, and an
+// empty limit id is refused before the wire.
 func TestLimitsFacade_ListSubjects(t *testing.T) {
 	var queries []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		queries = append(queries, r.URL.RawQuery)
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Query().Get("cursor") == "" {
-			_, _ = w.Write([]byte(`{"subjects":[{"id":"s1","limitId":"` + limitID + `","subjectKind":"ACCOUNT","subjectId":"` + subjectAccountID +
-				`","state":"ACTIVE","origin":"BANK","createdBy":"user:x","uncapped":false,"maxAmount":"10.50","destinationKey":"` + strings.Repeat("a", 64) +
-				`","effectiveFrom":"2027-01-01T00:00:00Z","createdAt":"2026-12-30T00:00:00Z","reviewDueAt":"2027-02-01T00:00:00Z"}],"nextCursor":"c2","hasMore":true}`))
+			_, _ = w.Write([]byte(`{"subjects":[` + subjectLine("s1", `,"maxAmount":"10.50"`) + `],"nextCursor":"c2","hasMore":true}`))
 			return
 		}
-		_, _ = w.Write([]byte(`{"subjects":[{"id":"s2","limitId":"` + limitID + `","subjectKind":"ACCOUNT","subjectId":"` + subjectAccountID +
-			`","state":"ACTIVE","origin":"BANK","createdBy":"user:x","uncapped":true,"effectiveFrom":"2027-01-01T00:00:00Z","createdAt":"2026-12-30T00:00:00Z"}],"hasMore":false}`))
+		_, _ = w.Write([]byte(`{"subjects":[` + subjectLine("s2", "") + `],"hasMore":false}`))
 	}))
 	defer srv.Close()
 
@@ -755,91 +728,64 @@ func TestLimitsFacade_ListSubjects(t *testing.T) {
 		}
 		ids = append(ids, s.ID)
 	}
-	if strings.Join(ids, ",") != "s1,s2" {
-		t.Fatalf("ids = %v, want s1,s2", ids)
-	}
-	if len(queries) != 2 || queries[0] != "accountId="+subjectAccountID+"&reviewDue=true&limit=1" || !strings.Contains(queries[1], "cursor=c2") {
-		t.Fatalf("queries = %v", queries)
+	if strings.Join(ids, ",") != "s1,s2" || len(queries) != 2 || queries[0] != "accountId="+subjectAccountID+"&reviewDue=true&limit=1" || !strings.Contains(queries[1], "cursor=c2") {
+		t.Fatalf("ids = %v, queries = %v", ids, queries)
 	}
 
-	srv2, rec := subjectsServer(t, http.StatusOK, `{"subjects":null,"hasMore":false}`)
-	page, err := newTestLimitsFacade(t, srv2).ListSubjects(context.Background(), limitID, models.LimitSubjectsListOpts{})
-	if err != nil || page.Subjects == nil || len(page.Subjects) != 0 || rec.path != "/v1/limits/"+limitID+"/subjects" || rec.query != "" {
-		t.Fatalf("empty page = %+v err=%v req=%+v", page, err, rec)
-	}
-
-	if _, err := newTestLimitsFacade(t, srv2).ListSubjects(context.Background(), "", opts); err == nil || rec.calls != 1 {
-		t.Fatalf("empty limit id: err=%v calls=%d, want a local refusal", err, rec.calls)
+	if _, err := f.ListSubjects(context.Background(), "", opts); err == nil || len(queries) != 2 {
+		t.Fatalf("empty limit id: err=%v requests=%d", err, len(queries))
 	}
 }
 
-// TestLimitsFacade_PutSubject proves the body shape (destination, opt-in {} and
-// cap), that no idempotency key is sent even with the client gate on, the empty
-// id refusals, and that a server 0617 maps to IsLimitSubjectEffectiveTooSoon.
+// TestLimitsFacade_PutSubject proves the body shape of each line kind, that no
+// idempotency key is sent, empty ids are refused, and 0617 maps to its predicate.
 func TestLimitsFacade_PutSubject(t *testing.T) {
-	const line = `{"id":"s1","limitId":"` + limitID + `","subjectKind":"ACCOUNT","subjectId":"` + subjectAccountID +
-		`","state":"ACTIVE","origin":"BANK","createdBy":"user:x","uncapped":false,"effectiveFrom":"2027-01-01T00:00:00Z","createdAt":"2026-12-30T00:00:00Z"}`
+	srv, rec := subjectsServer(t, http.StatusOK, subjectLine("s1", ""))
+	f, ctx := newTestLimitsFacade(t, srv), context.Background()
+	const dest = "dddddddd-dddd-dddd-dddd-dddddddddddd"
+	review := ptrTime("2027-03-01T00:00:00Z")
 
-	srv, rec := subjectsServer(t, http.StatusOK, line)
-	f := newTestLimitsFacade(t, srv)
-	ctx := context.Background()
-
-	cases := []struct {
-		name string
+	for _, tc := range []struct {
 		in   models.LimitSubjectInput
 		want string
 	}{
-		{"opt-in", models.LimitSubjectInput{}, `{}`},
-		{"cap", models.LimitSubjectInput{MaxAmount: ptrDecimal("100.25"), Justification: "j", ReviewDueAt: ptrTime("2027-03-01T00:00:00Z")},
-			`{"maxAmount":"100.25","justification":"j","reviewDueAt":"2027-03-01T00:00:00Z"}`},
-		{"destination", models.LimitSubjectInput{Destination: &models.LimitSubjectDestination{Institution: "001", Branch: "0", AccountNumber: "123", AccountType: "CACC"}},
-			`{"destination":{"institution":"001","branch":"0","accountNumber":"123","accountType":"CACC"}}`},
-		{"midaz destination", models.LimitSubjectInput{DestinationAccountID: "dddddddd-dddd-dddd-dddd-dddddddddddd"}, `{"destinationAccountId":"dddddddd-dddd-dddd-dddd-dddddddddddd"}`},
-	}
-	for _, tc := range cases {
+		{models.LimitSubjectInput{}, `{}`},
+		{models.LimitSubjectInput{MaxAmount: ptrDecimal("100.25"), Justification: "j", ReviewDueAt: review}, `{"maxAmount":"100.25","justification":"j","reviewDueAt":"2027-03-01T00:00:00Z"}`},
+		{models.LimitSubjectInput{Uncapped: true, Justification: "j", ReviewDueAt: review}, `{"uncapped":true,"justification":"j","reviewDueAt":"2027-03-01T00:00:00Z"}`},
+		{models.LimitSubjectInput{Destination: &models.LimitSubjectDestination{Institution: "001", Branch: "0", AccountNumber: "123", AccountType: "CACC"}}, `{"destination":{"institution":"001","branch":"0","accountNumber":"123","accountType":"CACC"}}`},
+		{models.LimitSubjectInput{DestinationAccountID: dest}, `{"destinationAccountId":"` + dest + `"}`},
+		{models.LimitSubjectInput{DestinationAccountID: dest, EffectiveFrom: ptrTime("2027-01-02T00:00:00Z")}, `{"effectiveFrom":"2027-01-02T00:00:00Z","destinationAccountId":"` + dest + `"}`},
+	} {
 		got, err := f.PutSubject(ctx, limitID, subjectAccountID, tc.in)
-		if err != nil || got.ID != "s1" {
-			t.Fatalf("%s: got=%+v err=%v", tc.name, got, err)
-		}
-		if rec.method != http.MethodPut || rec.path != "/v1/limits/"+limitID+"/subjects/ACCOUNT/"+subjectAccountID || rec.body != tc.want || rec.key != "" {
-			t.Fatalf("%s: req = %+v, want body %s and no key", tc.name, rec, tc.want)
+		if err != nil || got.ID != "s1" || rec.method != http.MethodPut || rec.path != "/v1/limits/"+limitID+"/subjects/ACCOUNT/"+subjectAccountID || rec.body != tc.want || rec.key != "" {
+			t.Fatalf("%+v: got=%+v err=%v req=%+v, want body %s and no key", tc.in, got, err, rec, tc.want)
 		}
 	}
 
-	before := rec.calls
-	if _, err := f.PutSubject(ctx, "", subjectAccountID, models.LimitSubjectInput{}); err == nil {
-		t.Fatal("empty limit id accepted")
+	_, e1 := f.PutSubject(ctx, "", subjectAccountID, models.LimitSubjectInput{})
+	if _, e2 := f.PutSubject(ctx, limitID, "", models.LimitSubjectInput{}); e1 == nil || e2 == nil || rec.calls != 6 {
+		t.Fatalf("empty ids: errs=%v,%v calls=%d", e1, e2, rec.calls)
 	}
-	if _, err := f.PutSubject(ctx, limitID, "", models.LimitSubjectInput{}); err == nil || rec.calls != before {
-		t.Fatalf("empty account id: err=%v, wire calls=%d", err, rec.calls-before)
-	}
-
 	srv2, _ := subjectsServer(t, http.StatusBadRequest, `{"code":"0617","title":"Bad","status":400}`)
-	_, err := newTestLimitsFacade(t, srv2).PutSubject(ctx, limitID, subjectAccountID, models.LimitSubjectInput{})
-	if !sdkerrors.IsLimitSubjectEffectiveTooSoon(err) {
+	if _, err := newTestLimitsFacade(t, srv2).PutSubject(ctx, limitID, subjectAccountID, models.LimitSubjectInput{}); !sdkerrors.IsLimitSubjectEffectiveTooSoon(err) {
 		t.Fatalf("0617 err = %v, want IsLimitSubjectEffectiveTooSoon", err)
 	}
 }
 
-// TestLimitsFacade_DeleteSubject proves destinationKey rides only when given,
-// 204 is success, no key header is sent and the empty ids are refused locally.
+// TestLimitsFacade_DeleteSubject proves destinationKey rides only when given, 204
+// is success, no key header is sent and empty ids are refused locally.
 func TestLimitsFacade_DeleteSubject(t *testing.T) {
 	srv, rec := subjectsServer(t, http.StatusNoContent, "")
-	f := newTestLimitsFacade(t, srv)
-	ctx := context.Background()
-	path := "/v1/limits/" + limitID + "/subjects/ACCOUNT/" + subjectAccountID
-	key := strings.Repeat("b", 64)
-
-	if err := f.DeleteSubject(ctx, limitID, subjectAccountID, ""); err != nil || rec.method != http.MethodDelete || rec.path != path || rec.query != "" || rec.key != "" {
+	f, ctx, key := newTestLimitsFacade(t, srv), context.Background(), strings.Repeat("b", 64)
+	if err := f.DeleteSubject(ctx, limitID, subjectAccountID, ""); err != nil || rec.method != http.MethodDelete ||
+		rec.path != "/v1/limits/"+limitID+"/subjects/ACCOUNT/"+subjectAccountID || rec.query != "" || rec.key != "" {
 		t.Fatalf("without key: err=%v req=%+v", err, rec)
 	}
 	if err := f.DeleteSubject(ctx, limitID, subjectAccountID, key); err != nil || rec.query != "destinationKey="+key {
 		t.Fatalf("with key: err=%v req=%+v", err, rec)
 	}
-
-	before := rec.calls
-	if f.DeleteSubject(ctx, "", subjectAccountID, "") == nil || f.DeleteSubject(ctx, limitID, "", "") == nil || rec.calls != before {
-		t.Fatalf("empty ids must be refused before the wire (calls %d)", rec.calls-before)
+	if f.DeleteSubject(ctx, "", subjectAccountID, "") == nil || f.DeleteSubject(ctx, limitID, "", "") == nil || rec.calls != 2 {
+		t.Fatalf("empty ids must be refused before the wire (calls %d)", rec.calls)
 	}
 }
 

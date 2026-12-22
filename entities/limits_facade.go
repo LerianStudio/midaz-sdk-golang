@@ -361,7 +361,7 @@ func listLimitsParams(opts models.LimitsListOpts) *gentracer.ListLimitsParams {
 
 // ListSubjects retrieves one cursor page of the ACTIVE per-account lines of a
 // RECEIVED_FUNDS limit. Any other limit type answers 400 (0615).
-func (f *limitsFacade) ListSubjects(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) (*models.LimitSubjectPage, error) {
+func (f *limitsFacade) ListSubjects(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) (*models.ListResponse[models.LimitSubject], error) {
 	const operation = "Limits.ListSubjects"
 
 	if err := requirePathIDs(operation, "limitID", limitID); err != nil {
@@ -385,24 +385,33 @@ func (f *limitsFacade) ListSubjects(ctx context.Context, limitID string, opts mo
 		params.Cursor = strPtr(opts.Cursor)
 	}
 
-	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.tracer.ListLimitSubjects(ctx, limitID, params)
-
-	page, err := readOne[models.LimitSubjectPage](operation, resp, err)
+	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
+	httpResp, body, err := readRawResponse(f.tracer.ListLimitSubjects(ctx, limitID, params))
 	if err != nil {
+		return nil, transportErr(operation, err)
+	}
+
+	if err := guardListBody(operation, httpResp.StatusCode, body, httpResp); err != nil {
 		return nil, err
 	}
 
-	if page.Subjects == nil {
-		page.Subjects = []models.LimitSubject{}
+	var env struct {
+		Subjects   []models.LimitSubject `json:"subjects"`
+		NextCursor string                `json:"nextCursor"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return nil, errors.NewResponseDecodeError(operation, httpResp.StatusCode, err)
 	}
 
-	return page, nil
+	return &models.ListResponse[models.LimitSubject]{
+		Items:      env.Subjects,
+		Pagination: models.Pagination{NextCursor: env.NextCursor},
+	}, nil
 }
 
 // ListSubjectsPages yields one cursor page per iteration until the cursor is empty.
-func (f *limitsFacade) ListSubjectsPages(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) iter.Seq2[*models.LimitSubjectPage, error] {
-	return func(yield func(*models.LimitSubjectPage, error) bool) {
+func (f *limitsFacade) ListSubjectsPages(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) iter.Seq2[*models.ListResponse[models.LimitSubject], error] {
+	return func(yield func(*models.ListResponse[models.LimitSubject], error) bool) {
 		current := opts
 
 		for {
@@ -417,37 +426,23 @@ func (f *limitsFacade) ListSubjectsPages(ctx context.Context, limitID string, op
 				return
 			}
 
-			if !yield(page, nil) || page.NextCursor == "" {
+			if !yield(page, nil) || page.Pagination.NextCursor == "" {
 				return
 			}
 
-			current.Cursor = page.NextCursor
+			current.Cursor = page.Pagination.NextCursor
 		}
 	}
 }
 
 // ListSubjectsAll yields every line across cursor pages.
 func (f *limitsFacade) ListSubjectsAll(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) iter.Seq2[models.LimitSubject, error] {
-	return func(yield func(models.LimitSubject, error) bool) {
-		for page, err := range f.ListSubjectsPages(ctx, limitID, opts) {
-			if err != nil {
-				yield(models.LimitSubject{}, err)
-				return
-			}
-
-			for _, s := range page.Subjects {
-				if !yield(s, nil) {
-					return
-				}
-			}
-		}
-	}
+	return flattenPages(f.ListSubjectsPages(ctx, limitID, opts))
 }
 
-// PutSubject writes one account line and ends the line it replaces, in one
-// server transaction. The route ignores X-Idempotency and a write names its own
-// state, so a resend converges; the SDK sends no key and sends it once (listed
-// in unstampedWrites). The 0615, 0616 and 0617 refusals are the server's.
+// PutSubject writes one account line and ends the line it replaces. No key is
+// sent, once only (unstampedWrites): after a timeout read the account's lines
+// (ListSubjects by account) before writing again. 0615-0617 are the server's.
 func (f *limitsFacade) PutSubject(ctx context.Context, limitID, accountID string, input models.LimitSubjectInput) (*models.LimitSubject, error) {
 	const operation = "Limits.PutSubject"
 

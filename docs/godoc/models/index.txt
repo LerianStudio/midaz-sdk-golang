@@ -305,7 +305,6 @@ type Limit struct{ ... }
 type LimitSubject struct{ ... }
 type LimitSubjectDestination struct{ ... }
 type LimitSubjectInput struct{ ... }
-type LimitSubjectPage struct{ ... }
 type LimitSubjectsListOpts struct{ ... }
 type LimitUsageDetail struct{ ... }
 type LimitVersion struct{ ... }

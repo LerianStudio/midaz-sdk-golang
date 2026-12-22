@@ -61,6 +61,11 @@ const readFieldsReceivedFundsDetailJSON = `{"blockKey":"2027-01-12T20:00","accou
 
 const readFieldsReceivedFundsAccountJSON = `{"accountId":"0190a5f5-6f70-7182-8d34-456789abcdef","used":"3500.00","cap":"7000.00"}`
 
+const readFieldsLimitSubjectJSON = `{"id":"0190a5f5-1111-7182-8d34-456789abcdef","limitId":"0190a5f5-2222-7182-8d34-456789abcdef",` +
+	`"subjectKind":"ACCOUNT","subjectId":"0190a5f5-3333-7182-8d34-456789abcdef","state":"ACTIVE","origin":"BANK","createdBy":"user:x",` +
+	`"maxAmount":"100.25","uncapped":true,"justification":"j","reviewDueAt":"2027-02-01T00:00:00Z","effectiveFrom":"2027-01-01T00:00:00Z",` +
+	`"destinationKey":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","supersededAt":"2027-01-05T00:00:00Z","createdAt":"2026-12-30T00:00:00Z"}`
+
 // readFieldsOffModel lists, per SDK model, the served keys the model leaves out
 // on purpose, with the reason. Each entry MUST still be served: an entry the
 // server stops sending is reported as stale.
@@ -71,6 +76,7 @@ var readFieldsOffModel = map[string]map[string]string{
 	"models.ReceivedFundsUsage":        {},
 	"models.ReceivedFundsUsageDetail":  {},
 	"models.ReceivedFundsAccountUsage": {},
+	"models.LimitSubject":              {},
 	"models.FeeAdjustedFromTo": {
 		"balanceKey": "not asked for, and no estimate response captured from the ledger carries it",
 		"isFrom":     "not asked for, and no estimate response captured from the ledger carries it",
@@ -137,10 +143,14 @@ func TestReadFieldsGuard(t *testing.T) {
 		var account v4model.ReceivedFundsAccountUsage
 		require.NoError(t, json.Unmarshal([]byte(readFieldsReceivedFundsAccountJSON), &account))
 
+		var line v4model.LimitSubject
+		require.NoError(t, json.Unmarshal([]byte(readFieldsLimitSubjectJSON), &line))
+
 		for _, tt := range []struct {
 			server any
 			sdk    any
 		}{
+			{line, models.LimitSubject{}},
 			{cfg, models.ReceivedFundsConfig{}},
 			{usage, models.ReceivedFundsUsage{}},
 			{detail, models.ReceivedFundsUsageDetail{}},
