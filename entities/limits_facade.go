@@ -182,6 +182,22 @@ func (f *limitsFacade) GetUsage(ctx context.Context, id string) (*models.UsageSn
 	return readOne[models.UsageSnapshot](operation, resp, err)
 }
 
+// GetAccountUsage reads the usage snapshot of one account (200), sent as
+// ?accountId=. A RECEIVED_FUNDS limit needs it and answers receivedFunds; the
+// server ignores it on every other type. The UUID format is the server's (0082).
+func (f *limitsFacade) GetAccountUsage(ctx context.Context, id, accountID string) (*models.UsageSnapshot, error) {
+	const operation = "Limits.GetAccountUsage"
+
+	if err := requirePathIDs(operation, "id", id, "accountID", accountID); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.GetLimitUsage(ctx, id, &gentracer.GetLimitUsageParams{AccountId: &accountID})
+
+	return readOne[models.UsageSnapshot](operation, resp, err)
+}
+
 // limitTransition runs a body-less lifecycle POST through the raw call so success
 // is decided on 2xx (never the status-exact generated parser) and the 200 body
 // decodes into models.Limit. Lifecycle transitions are actions (autoGen=false):

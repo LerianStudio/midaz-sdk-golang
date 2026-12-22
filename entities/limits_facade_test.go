@@ -263,6 +263,54 @@ func TestLimitsFacade_GetUsage(t *testing.T) {
 	}
 }
 
+// TestLimitsFacade_GetAccountUsage proves the account id rides as ?accountId=, an
+// empty one is refused before the wire, and receivedFunds decodes inside a block
+// (amounts) and outside it (empty block key, zero amounts).
+func TestLimitsFacade_GetAccountUsage(t *testing.T) {
+	const accountID = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+
+	var calls int
+	var path, query string
+	body := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		path, query = r.URL.Path, r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	f := newTestLimitsFacade(t, srv)
+	head := `{"limitId":"` + limitID + `","currentUsage":"0","limitAmount":"0","utilizationPercent":0,"nearLimit":false,"receivedFunds":`
+
+	body = head + `{"blockKey":"2027-03-05T20:00","openingBalance":"3000.00","credited":"10000.00","paid":"9000.00","paidToRegistered":"0.00","used":"6000.00"}}`
+	snap, err := f.GetAccountUsage(context.Background(), limitID, accountID)
+	if err != nil {
+		t.Fatalf("GetAccountUsage: %v", err)
+	}
+	if path != "/v1/limits/"+limitID+"/usage" || query != "accountId="+accountID {
+		t.Fatalf("req = %s ?%s, want usage path with accountId", path, query)
+	}
+	rf := snap.ReceivedFunds
+	if rf == nil || rf.BlockKey != "2027-03-05T20:00" || !rf.Used.Equal(decimal.RequireFromString("6000")) || !rf.Credited.Equal(decimal.RequireFromString("10000")) {
+		t.Fatalf("receivedFunds inside the block = %+v", rf)
+	}
+
+	body = head + `{"blockKey":"","openingBalance":"0","credited":"0","paid":"0","paidToRegistered":"0","used":"0"}}`
+	snap, err = f.GetAccountUsage(context.Background(), limitID, accountID)
+	if err != nil {
+		t.Fatalf("GetAccountUsage outside the block: %v", err)
+	}
+	if rf = snap.ReceivedFunds; rf == nil || rf.BlockKey != "" || !rf.Used.IsZero() {
+		t.Fatalf("receivedFunds outside the block = %+v", rf)
+	}
+
+	before := calls
+	if _, err := f.GetAccountUsage(context.Background(), limitID, ""); err == nil || calls != before {
+		t.Fatalf("empty accountID: err = %v, wire calls = %d, want an error and no call", err, calls-before)
+	}
+}
+
 // TestLimitsFacade_Error maps a non-2xx problem+json into *errors.Error with the
 // server request-ID threaded through.
 func TestLimitsFacade_Error(t *testing.T) {
