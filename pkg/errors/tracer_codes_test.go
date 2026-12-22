@@ -37,6 +37,13 @@ func tracerCodeCases() []tracerCodeCase {
 		{sdkerrors.APICodePolicyNotFound, http.StatusNotFound, sdkerrors.CategoryNotFound, sdkerrors.IsPolicyNotFound},
 		{sdkerrors.APICodeWriteOutcomeUnknown, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsWriteOutcomeUnknown},
 		{sdkerrors.APICodeExpressionLiteral, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsExpressionLiteral},
+		{sdkerrors.APICodeLimitResetTimeRequired, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitResetTimeRequired},
+		{sdkerrors.APICodeLimitTimeZoneInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitTimeZoneInvalid},
+		{sdkerrors.APICodeReceivedFundsConfigInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsReceivedFundsConfigInvalid},
+		{sdkerrors.APICodeReceivedFundsLimitAlreadyActive, http.StatusConflict, sdkerrors.CategoryConflict, sdkerrors.IsReceivedFundsLimitAlreadyActive},
+		{sdkerrors.APICodeLimitSubjectNotAllowed, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitSubjectNotAllowed},
+		{sdkerrors.APICodeLimitSubjectInvalid, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitSubjectInvalid},
+		{sdkerrors.APICodeLimitSubjectEffectiveTooSoon, http.StatusBadRequest, sdkerrors.CategoryValidation, sdkerrors.IsLimitSubjectEffectiveTooSoon},
 	}
 }
 
@@ -45,7 +52,7 @@ func tracerCodeErr(c tracerCodeCase) error {
 }
 
 // TestTracerCodesPredicateMatrix checks that each predicate accepts its own
-// code and refuses the other seventeen, and refuses nil and a code with a prefix.
+// code and refuses the others, and refuses nil and a code with a prefix.
 func TestTracerCodesPredicateMatrix(t *testing.T) {
 	cases := tracerCodeCases()
 

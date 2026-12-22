@@ -312,6 +312,7 @@ components:
             - PER_TRANSACTION
             - WEEKLY
             - CUSTOM
+            - RECEIVED_FUNDS
           examples:
             - DAILY
           type: string
@@ -324,20 +325,29 @@ components:
           maxLength: 255
           minLength: 1
           type: string
+        receivedFunds:
+          $ref: "#/components/schemas/ReceivedFundsConfig"
+          description: Off-hours band, calendar flags, per-class caps and mandatoryFrom of a RECEIVED_FUNDS limit. Required for that type, refused for other types, and an unknown field or malformed value is refused (400, 0613). excludedScopes lists the debits that are not payments.
         resetTime:
+          description: "Time of day (HH:MM, UTC) at which DAILY, WEEKLY and MONTHLY periods start; absent or null keeps midnight UTC. Refused on CUSTOM and PER_TRANSACTION limits, must not fall strictly inside the active time window (equal to either end is allowed), and cannot be changed after create. A DAILY, WEEKLY or MONTHLY limit whose active window contains midnight UTC needs a resetTime: without one, create and any edit that writes such a window are refused (400, 0611). A limit stored before keeps working and reads overnightWindowWithoutResetTime true."
           examples:
             - "09:00"
           type: string
         scopes:
+          description: Scopes the limit applies to, 1 to 100 entries. Required for every type except RECEIVED_FUNDS, where an empty or absent list covers every account.
           items:
             $ref: "#/components/schemas/Scope"
           type: array
+        timeZone:
+          description: IANA time zone that places offHoursStart and offHoursEnd and the business calendar. Required for RECEIVED_FUNDS (not Local), refused for other types (400, 0612), and cannot be changed after create.
+          examples:
+            - America/Sao_Paulo
+          type: string
       required:
         - name
         - limitType
         - maxAmount
         - asset
-        - scopes
       type: object
     CreatePolicyRequest:
       additionalProperties: false
@@ -808,6 +818,13 @@ components:
             - Daily USD spending cap
           maxLength: 255
           type: string
+        overnightWindowWithoutResetTime:
+          description: "True when this DAILY, WEEKLY or MONTHLY limit has an active window that contains midnight UTC and no resetTime: a window that spans a period boundary is split across two periods (every night for DAILY, the Sunday night for WEEKLY, the last night of the month for MONTHLY), so up to twice maxAmount can pass in that window. Create a new limit with resetTime at the end of the window, or move the window off midnight UTC."
+          readOnly: true
+          type: boolean
+        receivedFunds:
+          $ref: "#/components/schemas/ReceivedFundsConfig"
+          description: Off-hours band, calendar flags, per-class caps, mandatoryFrom and the debits that are not payments (excludedScopes) of a RECEIVED_FUNDS limit. Required for that type, refused for other types, and versioned like maxAmount.
         resetAt:
           examples:
             - "2021-01-02T00:00:00Z"
@@ -827,6 +844,11 @@ components:
           examples:
             - ACTIVE
           type: string
+        timeZone:
+          description: IANA time zone that places offHoursStart and offHoursEnd and the business calendar. Required for RECEIVED_FUNDS, refused for other types, and immutable after create.
+          examples:
+            - America/Sao_Paulo
+          type: string
         updatedAt:
           examples:
             - "2021-01-01T00:00:00Z"
@@ -842,6 +864,140 @@ components:
         - status
         - createdAt
         - updatedAt
+      type: object
+    LimitSubject:
+      additionalProperties: false
+      properties:
+        createdAt:
+          description: Instant of the write.
+          format: date-time
+          type: string
+        createdBy:
+          description: "Author of the write: user:<sub>, api_key:<label> or system."
+          type: string
+        destinationKey:
+          description: "C4 key of a registered destination. It does not anonymise: bank, branch and account form a small space that can be enumerated."
+          type: string
+        effectiveFrom:
+          description: Instant the line takes effect.
+          format: date-time
+          type: string
+        id:
+          description: Line id.
+          type: string
+        justification:
+          description: "Ground of the line, or the free label of a registered destination. Never type a branch, an account or personal data: the text stays in clear in the table, the list and the audit trail."
+          type: string
+        limitId:
+          description: Limit the line belongs to.
+          type: string
+        maxAmount:
+          description: Own cap, a decimal string; present only on an own-cap line.
+          type: string
+        origin:
+          description: Who wrote the line.
+          enum:
+            - BANK
+          type: string
+        reviewDueAt:
+          description: Instant by which the bank reviews the line.
+          format: date-time
+          type: string
+        state:
+          description: ACTIVE until a later write or a DELETE supersedes the line.
+          enum:
+            - ACTIVE
+            - SUPERSEDED
+          type: string
+        subjectId:
+          description: Account id the line is about.
+          type: string
+        subjectKind:
+          description: Kind of subject the line is about.
+          enum:
+            - ACCOUNT
+          type: string
+        supersededAt:
+          description: Instant a later write or a DELETE ended the line.
+          format: date-time
+          type: string
+        uncapped:
+          description: True when the account is out of every count of the limit.
+          type: boolean
+      required:
+        - id
+        - limitId
+        - subjectKind
+        - subjectId
+        - state
+        - origin
+        - createdBy
+        - uncapped
+        - effectiveFrom
+        - createdAt
+      type: object
+    LimitSubjectDestination:
+      additionalProperties: false
+      properties:
+        accountNumber:
+          description: Account number, 1 to 34 letters or digits.
+          type: string
+        accountType:
+          description: Account type, 1 to 10 of A-Z, 0-9 and underscore.
+          type: string
+        branch:
+          description: Branch, 1 to 10 letters or digits; send "0" when the account has no branch, as Pix JD does.
+          type: string
+        institution:
+          description: Institution code, 1 to 20 letters or digits.
+          type: string
+      required:
+        - institution
+        - branch
+        - accountNumber
+        - accountType
+      type: object
+    LimitSubjectInput:
+      additionalProperties: false
+      properties:
+        destination:
+          $ref: "#/components/schemas/LimitSubjectDestination"
+          description: Registered destination at another bank; excludes destinationAccountId, maxAmount and uncapped.
+        destinationAccountId:
+          description: Registered destination that is a Midaz account; excludes destination.
+          type: string
+        effectiveFrom:
+          description: "Absent or past: the server clock. On a destination line, absent means the write plus 24 hours and an earlier value is refused."
+          format: date-time
+          type: string
+        justification:
+          description: 1 to 1000 characters after trimming, no angle brackets; required with maxAmount or uncapped. Never type a branch, an account or personal data.
+          type: string
+        maxAmount:
+          description: Own cap, zero or more; excludes uncapped.
+          type: string
+        reviewDueAt:
+          description: After the write and up to 366 days later, inclusive; required with maxAmount or uncapped.
+          format: date-time
+          type: string
+        uncapped:
+          description: True takes the account out of every count; excludes maxAmount.
+          type: boolean
+      type: object
+    LimitSubjectPage:
+      additionalProperties: false
+      properties:
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+        subjects:
+          items:
+            $ref: "#/components/schemas/LimitSubject"
+          type: array
+      required:
+        - subjects
+        - hasMore
       type: object
     LimitUsageDetail:
       additionalProperties: false
@@ -869,6 +1025,8 @@ components:
           examples:
             - DAILY
           type: string
+        receivedFunds:
+          $ref: "#/components/schemas/ReceivedFundsUsageDetail"
         scope:
           examples:
             - account:00000000-0000-0000-0000-000000000000
@@ -915,6 +1073,9 @@ components:
           type: string
         maxAmount:
           type: string
+        receivedFunds:
+          $ref: "#/components/schemas/ReceivedFundsConfig"
+          description: Off-hours band, calendar flags, per-class caps, mandatoryFrom and excludedScopes this version holds. Present only for a RECEIVED_FUNDS limit.
         resetTime:
           type: string
         scopes:
@@ -1302,6 +1463,131 @@ components:
         - id
         - version
         - policyRevisions
+      type: object
+    ReceivedFundsAccountUsage:
+      additionalProperties: false
+      properties:
+        accountId:
+          format: uuid
+          type: string
+        cap:
+          examples:
+            - "7000.00"
+          type: string
+        used:
+          examples:
+            - "3500.00"
+          type: string
+      required:
+        - accountId
+        - used
+        - cap
+      type: object
+    ReceivedFundsCaps:
+      additionalProperties: false
+      properties:
+        legalPerson:
+          type: string
+        naturalPerson:
+          type: string
+        noHolder:
+          type: string
+        soleProprietor:
+          type: string
+      required:
+        - naturalPerson
+        - soleProprietor
+        - legalPerson
+      type: object
+    ReceivedFundsConfig:
+      additionalProperties: false
+      properties:
+        caps:
+          $ref: "#/components/schemas/ReceivedFundsCaps"
+        excludedScopes:
+          description: "Debits that are not payments, for example the MED cautionary hold (scheme PIX-CAUTELAR): a debit of a transaction whose scheme and subType match an entry is neither checked nor counted as a payment, whatever the scopes; credits always count. Each entry sets scheme (or its alias transactionType), subType or both, under the rules of scopes; at most 100. A PATCH replaces the whole receivedFunds block, so a block without this list clears it."
+          items:
+            $ref: "#/components/schemas/Scope"
+          maxItems: 100
+          type:
+            - array
+            - "null"
+        extraHolidays:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        includeCarnival:
+          type: boolean
+        includeCorpusChristi:
+          type: boolean
+        mandatoryFrom:
+          format: date-time
+          type: string
+        offHoursEnd:
+          type: string
+        offHoursStart:
+          type: string
+      required:
+        - offHoursStart
+        - offHoursEnd
+        - includeCarnival
+        - includeCorpusChristi
+        - caps
+      type: object
+    ReceivedFundsUsage:
+      additionalProperties: false
+      properties:
+        blockKey:
+          description: Start of the current off-hours block in local time; empty outside a block.
+          examples:
+            - 2027-03-05T20:00
+          type: string
+        credited:
+          examples:
+            - "10000.00"
+          type: string
+        openingBalance:
+          examples:
+            - "3000.00"
+          type: string
+        paid:
+          examples:
+            - "9000.00"
+          type: string
+        paidToRegistered:
+          examples:
+            - "0.00"
+          type: string
+        used:
+          examples:
+            - "6000.00"
+          type: string
+      required:
+        - blockKey
+        - openingBalance
+        - credited
+        - paid
+        - paidToRegistered
+        - used
+      type: object
+    ReceivedFundsUsageDetail:
+      additionalProperties: false
+      properties:
+        accounts:
+          items:
+            $ref: "#/components/schemas/ReceivedFundsAccountUsage"
+          type:
+            - array
+            - "null"
+        blockKey:
+          examples:
+            - 2027-01-12T20:00
+          type: string
+      required:
+        - blockKey
+        - accounts
       type: object
     ReorderBindingsRequest:
       additionalProperties: false
@@ -1879,6 +2165,9 @@ components:
           maxLength: 255
           minLength: 1
           type: string
+        receivedFunds:
+          $ref: "#/components/schemas/ReceivedFundsConfig"
+          description: New off-hours configuration of a RECEIVED_FUNDS limit, versioned like maxAmount. Refused for other types and for an unknown field (400, 0613). excludedScopes lists the debits that are not payments. timeZone cannot be changed.
         scopes:
           items:
             $ref: "#/components/schemas/Scope"
@@ -1956,6 +2245,9 @@ components:
           examples:
             - false
           type: boolean
+        receivedFunds:
+          $ref: "#/components/schemas/ReceivedFundsUsage"
+          description: Block counters of the account asked for in accountId. Present only for a RECEIVED_FUNDS limit.
         resetAt:
           format: date-time
           type: string
@@ -3474,12 +3766,12 @@ paths:
           schema:
             description: Filter by status (DRAFT, ACTIVE, INACTIVE)
             type: string
-        - description: Filter by limit type (DAILY, WEEKLY, MONTHLY, CUSTOM, PER_TRANSACTION)
+        - description: Filter by limit type (DAILY, WEEKLY, MONTHLY, CUSTOM, PER_TRANSACTION, RECEIVED_FUNDS)
           explode: false
           in: query
           name: limit_type
           schema:
-            description: Filter by limit type (DAILY, WEEKLY, MONTHLY, CUSTOM, PER_TRANSACTION)
+            description: Filter by limit type (DAILY, WEEKLY, MONTHLY, CUSTOM, PER_TRANSACTION, RECEIVED_FUNDS)
             type: string
         - description: Filter by scope account_id (UUID)
           explode: false
@@ -3826,7 +4118,7 @@ paths:
         - Limits
   /limits/{limit_id}/activate:
     post:
-      description: Use this endpoint to activate a spending limit. Activates the limit for enforcement in validations.
+      description: "Use this endpoint to activate a spending limit. Activates the limit for enforcement in validations. A tenant holds at most one ACTIVE RECEIVED_FUNDS limit: activating a second one answers 409 with code 0614."
       operationId: activateLimit
       parameters:
         - description: Limit ID (UUID)
@@ -4045,9 +4337,215 @@ paths:
       summary: Publish a limit's draft version
       tags:
         - Limits
+  /limits/{limit_id}/subjects:
+    get:
+      description: Lists the ACTIVE per-account lines of a RECEIVED_FUNDS limit, in effect or scheduled, ordered by account and line id, with cursor pagination. A line whose review date has passed keeps applying until the bank writes another or removes it (reviewDue=true lists those). A registered destination counts only when a single account pays in the transaction. The Tracer does not check that the account exists in the ledger. A request a partner made answers 404, as for an unknown limit. A limit of another type answers 400 (0615).
+      operationId: listLimitSubjects
+      parameters:
+        - description: Limit ID (UUID)
+          in: path
+          name: limit_id
+          required: true
+          schema:
+            description: Limit ID (UUID)
+            type: string
+        - description: Only the lines of this account (UUID).
+          explode: false
+          in: query
+          name: accountId
+          schema:
+            description: Only the lines of this account (UUID).
+            type: string
+        - description: true lists only the lines whose review date has passed; false or absent lists all.
+          explode: false
+          in: query
+          name: reviewDue
+          schema:
+            description: true lists only the lines whose review date has passed; false or absent lists all.
+            type: string
+        - description: "Max items per page (1-100, default: 10)"
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: "Max items per page (1-100, default: 10)"
+            type: string
+        - description: Pagination cursor (empty for first page)
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Pagination cursor (empty for first page)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LimitSubjectPage"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: List the per-account lines of a limit
+      tags:
+        - Limits
+  /limits/{limit_id}/subjects/ACCOUNT/{account_id}:
+    delete:
+      description: "Ends the ACTIVE lines of the account and destination pair: without destinationKey, only the line without a destination (registered destinations stay ACTIVE); with it, only that destination. Answers 204 even when there was none. Each destination needs its own destinationKey. The removal takes effect at the instant written and never recalculates movements before it. A line whose review date has passed keeps applying until the bank writes another or removes it (reviewDue=true lists those). A registered destination counts only when a single account pays in the transaction. The Tracer does not check that the account exists in the ledger. A request a partner made answers 404, as for an unknown limit. A limit of another type answers 400 (0615)."
+      operationId: deleteLimitSubject
+      parameters:
+        - description: Limit ID (UUID)
+          in: path
+          name: limit_id
+          required: true
+          schema:
+            description: Limit ID (UUID)
+            type: string
+        - description: Account ID (UUID)
+          in: path
+          name: account_id
+          required: true
+          schema:
+            description: Account ID (UUID)
+            type: string
+        - description: "Ends only the registered-destination line with this key: 64 lowercase hexadecimal characters. Without it, only the line without a destination ends; each registered destination needs its own key."
+          explode: false
+          in: query
+          name: destinationKey
+          schema:
+            description: "Ends only the registered-destination line with this key: 64 lowercase hexadecimal characters. Without it, only the line without a destination ends; each registered destination needs its own key."
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Remove the per-account lines of an account
+      tags:
+        - Limits
+    put:
+      description: "Writes an own cap, an exemption (uncapped) or a registered destination for one account and ends the line it replaces, in one transaction. The line takes effect at its effectiveFrom (default and floor: the instant written; for a destination line, the write plus 24 hours) and never recalculates movements before it. Under published policies, decide reads a policy view cached per pod and refreshed at each policy sync (RULE_SYNC_POLL_INTERVAL_SECONDS, default 10 seconds). While that view shows the limit with no ACTIVE line, decide applies none of its lines, so the first line (or the first after every line was removed), and any line written before the next sync, can take until that sync to reach decide; once the view shows a line, every write and removal is read on every decide. A line whose review date has passed keeps applying until the bank writes another or removes it (reviewDue=true lists those). A registered destination counts only when a single account pays in the transaction. The Tracer does not check that the account exists in the ledger. A request a partner made answers 404, as for an unknown limit. A limit of another type answers 400 (0615); a body that breaks the contract, an unknown field included, answers 400 (0616); a destination that takes effect less than 24 hours after the write answers 400 (0617). Never type a branch, an account or personal data in the justification."
+      operationId: putLimitSubject
+      parameters:
+        - description: Limit ID (UUID)
+          in: path
+          name: limit_id
+          required: true
+          schema:
+            description: Limit ID (UUID)
+            type: string
+        - description: Account ID (UUID)
+          in: path
+          name: account_id
+          required: true
+          schema:
+            description: Account ID (UUID)
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LimitSubjectInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LimitSubject"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Write a per-account line
+      tags:
+        - Limits
   /limits/{limit_id}/usage:
     get:
-      description: "Use this endpoint to retrieve the current usage snapshot for a spending limit. A request a partner made answers 404, as for an unknown limit: a limit's usage spans other accounts."
+      description: "Use this endpoint to retrieve the current usage snapshot for a spending limit. For a RECEIVED_FUNDS limit, pass accountId: the snapshot is that account's usage in the current off-hours block. A request a partner made answers 404, as for an unknown limit: a limit's usage spans other accounts."
       operationId: getLimitUsage
       parameters:
         - description: Limit ID (UUID)
@@ -4056,6 +4554,13 @@ paths:
           required: true
           schema:
             description: Limit ID (UUID)
+            type: string
+        - description: "Account ID (UUID). Required for a RECEIVED_FUNDS limit, whose usage is per account: without it the request answers 400 (0142), and a value that is not a UUID answers 400 (0082). Ignored for every other limit type."
+          explode: false
+          in: query
+          name: accountId
+          schema:
+            description: "Account ID (UUID). Required for a RECEIVED_FUNDS limit, whose usage is per account: without it the request answers 400 (0142), and a value that is not a UUID answers 400 (0082). Ignored for every other limit type."
             type: string
       responses:
         "200":

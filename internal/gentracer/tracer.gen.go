@@ -137,6 +137,7 @@ const (
 	DAILY          CreateLimitInputLimitType = "DAILY"
 	MONTHLY        CreateLimitInputLimitType = "MONTHLY"
 	PERTRANSACTION CreateLimitInputLimitType = "PER_TRANSACTION"
+	RECEIVEDFUNDS  CreateLimitInputLimitType = "RECEIVED_FUNDS"
 	WEEKLY         CreateLimitInputLimitType = "WEEKLY"
 )
 
@@ -150,6 +151,8 @@ func (e CreateLimitInputLimitType) Valid() bool {
 	case MONTHLY:
 		return true
 	case PERTRANSACTION:
+		return true
+	case RECEIVEDFUNDS:
 		return true
 	case WEEKLY:
 		return true
@@ -236,6 +239,54 @@ func (e EffectiveControlSource) Valid() bool {
 	case EffectiveControlSourceBINDING:
 		return true
 	case EffectiveControlSourceFALLBACK:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LimitSubjectOrigin.
+const (
+	BANK LimitSubjectOrigin = "BANK"
+)
+
+// Valid indicates whether the value is a known member of the LimitSubjectOrigin enum.
+func (e LimitSubjectOrigin) Valid() bool {
+	switch e {
+	case BANK:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LimitSubjectState.
+const (
+	ACTIVE     LimitSubjectState = "ACTIVE"
+	SUPERSEDED LimitSubjectState = "SUPERSEDED"
+)
+
+// Valid indicates whether the value is a known member of the LimitSubjectState enum.
+func (e LimitSubjectState) Valid() bool {
+	switch e {
+	case ACTIVE:
+		return true
+	case SUPERSEDED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LimitSubjectSubjectKind.
+const (
+	ACCOUNT LimitSubjectSubjectKind = "ACCOUNT"
+)
+
+// Valid indicates whether the value is a known member of the LimitSubjectSubjectKind enum.
+func (e LimitSubjectSubjectKind) Valid() bool {
+	switch e {
+	case ACCOUNT:
 		return true
 	default:
 		return false
@@ -548,9 +599,17 @@ type CreateLimitInput struct {
 	MaxAmount   string                    `json:"maxAmount"`
 
 	// Name Limit name, 1 to 255 characters.
-	Name                 string                 `json:"name"`
-	ResetTime            *string                `json:"resetTime,omitempty"`
-	Scopes               []Scope                `json:"scopes"`
+	Name          string               `json:"name"`
+	ReceivedFunds *ReceivedFundsConfig `json:"receivedFunds,omitempty"`
+
+	// ResetTime Time of day (HH:MM, UTC) at which DAILY, WEEKLY and MONTHLY periods start; absent or null keeps midnight UTC. Refused on CUSTOM and PER_TRANSACTION limits, must not fall strictly inside the active time window (equal to either end is allowed), and cannot be changed after create. A DAILY, WEEKLY or MONTHLY limit whose active window contains midnight UTC needs a resetTime: without one, create and any edit that writes such a window are refused (400, 0611). A limit stored before keeps working and reads overnightWindowWithoutResetTime true.
+	ResetTime *string `json:"resetTime,omitempty"`
+
+	// Scopes Scopes the limit applies to, 1 to 100 entries. Required for every type except RECEIVED_FUNDS, where an empty or absent list covers every account.
+	Scopes *[]Scope `json:"scopes,omitempty"`
+
+	// TimeZone IANA time zone that places offHoursStart and offHoursEnd and the business calendar. Required for RECEIVED_FUNDS (not Local), refused for other types (400, 0612), and cannot be changed after create.
+	TimeZone             *string                `json:"timeZone,omitempty"`
 	AdditionalProperties map[string]interface{} `json:"-"`
 }
 
@@ -744,24 +803,134 @@ type Limit struct {
 	LimitType       string             `json:"limitType"`
 	MaxAmount       string             `json:"maxAmount"`
 	Name            string             `json:"name"`
-	ResetAt         *time.Time         `json:"resetAt,omitempty"`
-	ResetTime       *string            `json:"resetTime,omitempty"`
-	Scopes          *[]Scope           `json:"scopes"`
-	Status          string             `json:"status"`
-	UpdatedAt       time.Time          `json:"updatedAt"`
+
+	// OvernightWindowWithoutResetTime True when this DAILY, WEEKLY or MONTHLY limit has an active window that contains midnight UTC and no resetTime: a window that spans a period boundary is split across two periods (every night for DAILY, the Sunday night for WEEKLY, the last night of the month for MONTHLY), so up to twice maxAmount can pass in that window. Create a new limit with resetTime at the end of the window, or move the window off midnight UTC.
+	OvernightWindowWithoutResetTime *bool                `json:"overnightWindowWithoutResetTime,omitempty"`
+	ReceivedFunds                   *ReceivedFundsConfig `json:"receivedFunds,omitempty"`
+	ResetAt                         *time.Time           `json:"resetAt,omitempty"`
+	ResetTime                       *string              `json:"resetTime,omitempty"`
+	Scopes                          *[]Scope             `json:"scopes"`
+	Status                          string               `json:"status"`
+
+	// TimeZone IANA time zone that places offHoursStart and offHoursEnd and the business calendar. Required for RECEIVED_FUNDS, refused for other types, and immutable after create.
+	TimeZone  *string   `json:"timeZone,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// LimitSubject defines model for LimitSubject.
+type LimitSubject struct {
+	// CreatedAt Instant of the write.
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CreatedBy Author of the write: user:<sub>, api_key:<label> or system.
+	CreatedBy string `json:"createdBy"`
+
+	// DestinationKey C4 key of a registered destination. It does not anonymise: bank, branch and account form a small space that can be enumerated.
+	DestinationKey *string `json:"destinationKey,omitempty"`
+
+	// EffectiveFrom Instant the line takes effect.
+	EffectiveFrom time.Time `json:"effectiveFrom"`
+
+	// Id Line id.
+	Id string `json:"id"`
+
+	// Justification Ground of the line, or the free label of a registered destination. Never type a branch, an account or personal data: the text stays in clear in the table, the list and the audit trail.
+	Justification *string `json:"justification,omitempty"`
+
+	// LimitId Limit the line belongs to.
+	LimitId string `json:"limitId"`
+
+	// MaxAmount Own cap, a decimal string; present only on an own-cap line.
+	MaxAmount *string `json:"maxAmount,omitempty"`
+
+	// Origin Who wrote the line.
+	Origin LimitSubjectOrigin `json:"origin"`
+
+	// ReviewDueAt Instant by which the bank reviews the line.
+	ReviewDueAt *time.Time `json:"reviewDueAt,omitempty"`
+
+	// State ACTIVE until a later write or a DELETE supersedes the line.
+	State LimitSubjectState `json:"state"`
+
+	// SubjectId Account id the line is about.
+	SubjectId string `json:"subjectId"`
+
+	// SubjectKind Kind of subject the line is about.
+	SubjectKind LimitSubjectSubjectKind `json:"subjectKind"`
+
+	// SupersededAt Instant a later write or a DELETE ended the line.
+	SupersededAt *time.Time `json:"supersededAt,omitempty"`
+
+	// Uncapped True when the account is out of every count of the limit.
+	Uncapped bool `json:"uncapped"`
+}
+
+// LimitSubjectOrigin Who wrote the line.
+type LimitSubjectOrigin string
+
+// LimitSubjectState ACTIVE until a later write or a DELETE supersedes the line.
+type LimitSubjectState string
+
+// LimitSubjectSubjectKind Kind of subject the line is about.
+type LimitSubjectSubjectKind string
+
+// LimitSubjectDestination defines model for LimitSubjectDestination.
+type LimitSubjectDestination struct {
+	// AccountNumber Account number, 1 to 34 letters or digits.
+	AccountNumber string `json:"accountNumber"`
+
+	// AccountType Account type, 1 to 10 of A-Z, 0-9 and underscore.
+	AccountType string `json:"accountType"`
+
+	// Branch Branch, 1 to 10 letters or digits; send "0" when the account has no branch, as Pix JD does.
+	Branch string `json:"branch"`
+
+	// Institution Institution code, 1 to 20 letters or digits.
+	Institution string `json:"institution"`
+}
+
+// LimitSubjectInput defines model for LimitSubjectInput.
+type LimitSubjectInput struct {
+	Destination *LimitSubjectDestination `json:"destination,omitempty"`
+
+	// DestinationAccountId Registered destination that is a Midaz account; excludes destination.
+	DestinationAccountId *string `json:"destinationAccountId,omitempty"`
+
+	// EffectiveFrom Absent or past: the server clock. On a destination line, absent means the write plus 24 hours and an earlier value is refused.
+	EffectiveFrom *time.Time `json:"effectiveFrom,omitempty"`
+
+	// Justification 1 to 1000 characters after trimming, no angle brackets; required with maxAmount or uncapped. Never type a branch, an account or personal data.
+	Justification *string `json:"justification,omitempty"`
+
+	// MaxAmount Own cap, zero or more; excludes uncapped.
+	MaxAmount *string `json:"maxAmount,omitempty"`
+
+	// ReviewDueAt After the write and up to 366 days later, inclusive; required with maxAmount or uncapped.
+	ReviewDueAt *time.Time `json:"reviewDueAt,omitempty"`
+
+	// Uncapped True takes the account out of every count; excludes maxAmount.
+	Uncapped *bool `json:"uncapped,omitempty"`
+}
+
+// LimitSubjectPage defines model for LimitSubjectPage.
+type LimitSubjectPage struct {
+	HasMore    bool           `json:"hasMore"`
+	NextCursor *string        `json:"nextCursor,omitempty"`
+	Subjects   []LimitSubject `json:"subjects"`
 }
 
 // LimitUsageDetail defines model for LimitUsageDetail.
 type LimitUsageDetail struct {
-	AttemptedAmount string             `json:"attemptedAmount"`
-	CurrentUsage    string             `json:"currentUsage"`
-	Exceeded        bool               `json:"exceeded"`
-	LimitAmount     string             `json:"limitAmount"`
-	LimitId         openapi_types.UUID `json:"limitId"`
-	Period          string             `json:"period"`
-	Scope           string             `json:"scope"`
-	SkipReason      *string            `json:"skipReason,omitempty"`
-	Skipped         *bool              `json:"skipped,omitempty"`
+	AttemptedAmount string                    `json:"attemptedAmount"`
+	CurrentUsage    string                    `json:"currentUsage"`
+	Exceeded        bool                      `json:"exceeded"`
+	LimitAmount     string                    `json:"limitAmount"`
+	LimitId         openapi_types.UUID        `json:"limitId"`
+	Period          string                    `json:"period"`
+	ReceivedFunds   *ReceivedFundsUsageDetail `json:"receivedFunds,omitempty"`
+	Scope           string                    `json:"scope"`
+	SkipReason      *string                   `json:"skipReason,omitempty"`
+	Skipped         *bool                     `json:"skipped,omitempty"`
 }
 
 // LimitVersionResponse defines model for LimitVersionResponse.
@@ -772,15 +941,16 @@ type LimitVersionResponse struct {
 	CreatedAt       time.Time `json:"createdAt"`
 
 	// CreatedBy Who wrote the version: user:<sub>, api_key:<label>, or system.
-	CreatedBy       string     `json:"createdBy"`
-	CustomEndDate   *time.Time `json:"customEndDate,omitempty"`
-	CustomStartDate *time.Time `json:"customStartDate,omitempty"`
-	LimitId         string     `json:"limitId"`
-	LimitType       string     `json:"limitType"`
-	MaxAmount       string     `json:"maxAmount"`
-	ResetTime       *string    `json:"resetTime,omitempty"`
-	Scopes          *[]Scope   `json:"scopes"`
-	Version         int64      `json:"version"`
+	CreatedBy       string               `json:"createdBy"`
+	CustomEndDate   *time.Time           `json:"customEndDate,omitempty"`
+	CustomStartDate *time.Time           `json:"customStartDate,omitempty"`
+	LimitId         string               `json:"limitId"`
+	LimitType       string               `json:"limitType"`
+	MaxAmount       string               `json:"maxAmount"`
+	ReceivedFunds   *ReceivedFundsConfig `json:"receivedFunds,omitempty"`
+	ResetTime       *string              `json:"resetTime,omitempty"`
+	Scopes          *[]Scope             `json:"scopes"`
+	Version         int64                `json:"version"`
 }
 
 // LimitVersionsResponse defines model for LimitVersionsResponse.
@@ -937,6 +1107,52 @@ type PublishedVersionResponse struct {
 
 	// Version Version now current.
 	Version int64 `json:"version"`
+}
+
+// ReceivedFundsAccountUsage defines model for ReceivedFundsAccountUsage.
+type ReceivedFundsAccountUsage struct {
+	AccountId openapi_types.UUID `json:"accountId"`
+	Cap       string             `json:"cap"`
+	Used      string             `json:"used"`
+}
+
+// ReceivedFundsCaps defines model for ReceivedFundsCaps.
+type ReceivedFundsCaps struct {
+	LegalPerson    string  `json:"legalPerson"`
+	NaturalPerson  string  `json:"naturalPerson"`
+	NoHolder       *string `json:"noHolder,omitempty"`
+	SoleProprietor string  `json:"soleProprietor"`
+}
+
+// ReceivedFundsConfig defines model for ReceivedFundsConfig.
+type ReceivedFundsConfig struct {
+	Caps ReceivedFundsCaps `json:"caps"`
+
+	// ExcludedScopes Debits that are not payments, for example the MED cautionary hold (scheme PIX-CAUTELAR): a debit of a transaction whose scheme and subType match an entry is neither checked nor counted as a payment, whatever the scopes; credits always count. Each entry sets scheme (or its alias transactionType), subType or both, under the rules of scopes; at most 100. A PATCH replaces the whole receivedFunds block, so a block without this list clears it.
+	ExcludedScopes       *[]Scope   `json:"excludedScopes,omitempty"`
+	ExtraHolidays        *[]string  `json:"extraHolidays,omitempty"`
+	IncludeCarnival      bool       `json:"includeCarnival"`
+	IncludeCorpusChristi bool       `json:"includeCorpusChristi"`
+	MandatoryFrom        *time.Time `json:"mandatoryFrom,omitempty"`
+	OffHoursEnd          string     `json:"offHoursEnd"`
+	OffHoursStart        string     `json:"offHoursStart"`
+}
+
+// ReceivedFundsUsage defines model for ReceivedFundsUsage.
+type ReceivedFundsUsage struct {
+	// BlockKey Start of the current off-hours block in local time; empty outside a block.
+	BlockKey         string `json:"blockKey"`
+	Credited         string `json:"credited"`
+	OpeningBalance   string `json:"openingBalance"`
+	Paid             string `json:"paid"`
+	PaidToRegistered string `json:"paidToRegistered"`
+	Used             string `json:"used"`
+}
+
+// ReceivedFundsUsageDetail defines model for ReceivedFundsUsageDetail.
+type ReceivedFundsUsageDetail struct {
+	Accounts *[]ReceivedFundsAccountUsage `json:"accounts"`
+	BlockKey string                       `json:"blockKey"`
 }
 
 // ReorderBindingsRequest defines model for ReorderBindingsRequest.
@@ -1176,6 +1392,7 @@ type UpdateLimitInput struct {
 
 	// Name Limit name, 1 to 255 characters.
 	Name                 *string                `json:"name,omitempty"`
+	ReceivedFunds        *ReceivedFundsConfig   `json:"receivedFunds,omitempty"`
 	Scopes               *[]Scope               `json:"scopes,omitempty"`
 	AdditionalProperties map[string]interface{} `json:"-"`
 }
@@ -1219,12 +1436,13 @@ type Upstream struct {
 
 // UsageSnapshot defines model for UsageSnapshot.
 type UsageSnapshot struct {
-	CurrentUsage       string             `json:"currentUsage"`
-	LimitAmount        string             `json:"limitAmount"`
-	LimitId            openapi_types.UUID `json:"limitId"`
-	NearLimit          bool               `json:"nearLimit"`
-	ResetAt            *time.Time         `json:"resetAt,omitempty"`
-	UtilizationPercent float64            `json:"utilizationPercent"`
+	CurrentUsage       string              `json:"currentUsage"`
+	LimitAmount        string              `json:"limitAmount"`
+	LimitId            openapi_types.UUID  `json:"limitId"`
+	NearLimit          bool                `json:"nearLimit"`
+	ReceivedFunds      *ReceivedFundsUsage `json:"receivedFunds,omitempty"`
+	ResetAt            *time.Time          `json:"resetAt,omitempty"`
+	UtilizationPercent float64             `json:"utilizationPercent"`
 }
 
 // ValidationQueryAccount defines model for ValidationQueryAccount.
@@ -1604,7 +1822,7 @@ type ListLimitsParams struct {
 	// Status Filter by status (DRAFT, ACTIVE, INACTIVE)
 	Status *string `form:"status,omitempty" json:"status,omitempty"`
 
-	// LimitType Filter by limit type (DAILY, WEEKLY, MONTHLY, CUSTOM, PER_TRANSACTION)
+	// LimitType Filter by limit type (DAILY, WEEKLY, MONTHLY, CUSTOM, PER_TRANSACTION, RECEIVED_FUNDS)
 	LimitType *string `form:"limit_type,omitempty" json:"limit_type,omitempty"`
 
 	// AccountId Filter by scope account_id (UUID)
@@ -1663,6 +1881,33 @@ type PublishLimitVersionParams struct {
 
 	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// ListLimitSubjectsParams defines parameters for ListLimitSubjects.
+type ListLimitSubjectsParams struct {
+	// AccountId Only the lines of this account (UUID).
+	AccountId *string `form:"accountId,omitempty" json:"accountId,omitempty"`
+
+	// ReviewDue true lists only the lines whose review date has passed; false or absent lists all.
+	ReviewDue *string `form:"reviewDue,omitempty" json:"reviewDue,omitempty"`
+
+	// Limit Max items per page (1-100, default: 10)
+	Limit *string `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Pagination cursor (empty for first page)
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// DeleteLimitSubjectParams defines parameters for DeleteLimitSubject.
+type DeleteLimitSubjectParams struct {
+	// DestinationKey Ends only the registered-destination line with this key: 64 lowercase hexadecimal characters. Without it, only the line without a destination ends; each registered destination needs its own key.
+	DestinationKey *string `form:"destinationKey,omitempty" json:"destinationKey,omitempty"`
+}
+
+// GetLimitUsageParams defines parameters for GetLimitUsage.
+type GetLimitUsageParams struct {
+	// AccountId Account ID (UUID). Required for a RECEIVED_FUNDS limit, whose usage is per account: without it the request answers 400 (0142), and a value that is not a UUID answers 400 (0082). Ignored for every other limit type.
+	AccountId *string `form:"accountId,omitempty" json:"accountId,omitempty"`
 }
 
 // CreatePolicyParams defines parameters for CreatePolicy.
@@ -1833,6 +2078,9 @@ type CreateLimitJSONRequestBody = CreateLimitInput
 // UpdateLimitJSONRequestBody defines body for UpdateLimit for application/json ContentType.
 type UpdateLimitJSONRequestBody = UpdateLimitInput
 
+// PutLimitSubjectJSONRequestBody defines body for PutLimitSubject for application/json ContentType.
+type PutLimitSubjectJSONRequestBody = LimitSubjectInput
+
 // CreatePolicyJSONRequestBody defines body for CreatePolicy for application/json ContentType.
 type CreatePolicyJSONRequestBody = CreatePolicyRequest
 
@@ -1960,6 +2208,14 @@ func (a *CreateLimitInput) UnmarshalJSON(b []byte) error {
 		delete(object, "name")
 	}
 
+	if raw, found := object["receivedFunds"]; found {
+		err = json.Unmarshal(raw, &a.ReceivedFunds)
+		if err != nil {
+			return fmt.Errorf("error reading 'receivedFunds': %w", err)
+		}
+		delete(object, "receivedFunds")
+	}
+
 	if raw, found := object["resetTime"]; found {
 		err = json.Unmarshal(raw, &a.ResetTime)
 		if err != nil {
@@ -1974,6 +2230,14 @@ func (a *CreateLimitInput) UnmarshalJSON(b []byte) error {
 			return fmt.Errorf("error reading 'scopes': %w", err)
 		}
 		delete(object, "scopes")
+	}
+
+	if raw, found := object["timeZone"]; found {
+		err = json.Unmarshal(raw, &a.TimeZone)
+		if err != nil {
+			return fmt.Errorf("error reading 'timeZone': %w", err)
+		}
+		delete(object, "timeZone")
 	}
 
 	if len(object) != 0 {
@@ -2050,6 +2314,13 @@ func (a CreateLimitInput) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("error marshaling 'name': %w", err)
 	}
 
+	if a.ReceivedFunds != nil {
+		object["receivedFunds"], err = json.Marshal(a.ReceivedFunds)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'receivedFunds': %w", err)
+		}
+	}
+
 	if a.ResetTime != nil {
 		object["resetTime"], err = json.Marshal(a.ResetTime)
 		if err != nil {
@@ -2061,6 +2332,13 @@ func (a CreateLimitInput) MarshalJSON() ([]byte, error) {
 		object["scopes"], err = json.Marshal(a.Scopes)
 		if err != nil {
 			return nil, fmt.Errorf("error marshaling 'scopes': %w", err)
+		}
+	}
+
+	if a.TimeZone != nil {
+		object["timeZone"], err = json.Marshal(a.TimeZone)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'timeZone': %w", err)
 		}
 	}
 
@@ -2449,6 +2727,14 @@ func (a *UpdateLimitInput) UnmarshalJSON(b []byte) error {
 		delete(object, "name")
 	}
 
+	if raw, found := object["receivedFunds"]; found {
+		err = json.Unmarshal(raw, &a.ReceivedFunds)
+		if err != nil {
+			return fmt.Errorf("error reading 'receivedFunds': %w", err)
+		}
+		delete(object, "receivedFunds")
+	}
+
 	if raw, found := object["scopes"]; found {
 		err = json.Unmarshal(raw, &a.Scopes)
 		if err != nil {
@@ -2522,6 +2808,13 @@ func (a UpdateLimitInput) MarshalJSON() ([]byte, error) {
 		object["name"], err = json.Marshal(a.Name)
 		if err != nil {
 			return nil, fmt.Errorf("error marshaling 'name': %w", err)
+		}
+	}
+
+	if a.ReceivedFunds != nil {
+		object["receivedFunds"], err = json.Marshal(a.ReceivedFunds)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'receivedFunds': %w", err)
 		}
 	}
 
@@ -2821,8 +3114,19 @@ type ClientInterface interface {
 	// PublishLimitVersion request
 	PublishLimitVersion(ctx context.Context, limitId string, params *PublishLimitVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListLimitSubjects request
+	ListLimitSubjects(ctx context.Context, limitId string, params *ListLimitSubjectsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteLimitSubject request
+	DeleteLimitSubject(ctx context.Context, limitId string, accountId string, params *DeleteLimitSubjectParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutLimitSubjectWithBody request with any body
+	PutLimitSubjectWithBody(ctx context.Context, limitId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	PutLimitSubject(ctx context.Context, limitId string, accountId string, body PutLimitSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetLimitUsage request
-	GetLimitUsage(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetLimitUsage(ctx context.Context, limitId string, params *GetLimitUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListLimitVersions request
 	ListLimitVersions(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3277,8 +3581,56 @@ func (c *Client) PublishLimitVersion(ctx context.Context, limitId string, params
 	return c.Client.Do(req)
 }
 
-func (c *Client) GetLimitUsage(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetLimitUsageRequest(c.Server, limitId)
+func (c *Client) ListLimitSubjects(ctx context.Context, limitId string, params *ListLimitSubjectsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLimitSubjectsRequest(c.Server, limitId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteLimitSubject(ctx context.Context, limitId string, accountId string, params *DeleteLimitSubjectParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteLimitSubjectRequest(c.Server, limitId, accountId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) PutLimitSubjectWithBody(ctx context.Context, limitId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutLimitSubjectRequestWithBody(c.Server, limitId, accountId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) PutLimitSubject(ctx context.Context, limitId string, accountId string, body PutLimitSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutLimitSubjectRequest(c.Server, limitId, accountId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetLimitUsage(ctx context.Context, limitId string, params *GetLimitUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLimitUsageRequest(c.Server, limitId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5386,8 +5738,227 @@ func NewPublishLimitVersionRequest(server string, limitId string, params *Publis
 	return req, nil
 }
 
+// NewListLimitSubjectsRequest generates requests for ListLimitSubjects
+func NewListLimitSubjectsRequest(server string, limitId string, params *ListLimitSubjectsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "limit_id", limitId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/limits/%s/subjects", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.AccountId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "accountId", *params.AccountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ReviewDue != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "reviewDue", *params.ReviewDue, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteLimitSubjectRequest generates requests for DeleteLimitSubject
+func NewDeleteLimitSubjectRequest(server string, limitId string, accountId string, params *DeleteLimitSubjectParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "limit_id", limitId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/limits/%s/subjects/ACCOUNT/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DestinationKey != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "destinationKey", *params.DestinationKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutLimitSubjectRequest calls the generic PutLimitSubject builder with application/json body
+func NewPutLimitSubjectRequest(server string, limitId string, accountId string, body PutLimitSubjectJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutLimitSubjectRequestWithBody(server, limitId, accountId, "application/json", bodyReader)
+}
+
+// NewPutLimitSubjectRequestWithBody generates requests for PutLimitSubject with any type of body
+func NewPutLimitSubjectRequestWithBody(server string, limitId string, accountId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "limit_id", limitId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/limits/%s/subjects/ACCOUNT/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetLimitUsageRequest generates requests for GetLimitUsage
-func NewGetLimitUsageRequest(server string, limitId string) (*http.Request, error) {
+func NewGetLimitUsageRequest(server string, limitId string, params *GetLimitUsageParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5410,6 +5981,33 @@ func NewGetLimitUsageRequest(server string, limitId string) (*http.Request, erro
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.AccountId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "accountId", *params.AccountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -7295,8 +7893,19 @@ type ClientWithResponsesInterface interface {
 	// PublishLimitVersionWithResponse request
 	PublishLimitVersionWithResponse(ctx context.Context, limitId string, params *PublishLimitVersionParams, reqEditors ...RequestEditorFn) (*PublishLimitVersionResp, error)
 
+	// ListLimitSubjectsWithResponse request
+	ListLimitSubjectsWithResponse(ctx context.Context, limitId string, params *ListLimitSubjectsParams, reqEditors ...RequestEditorFn) (*ListLimitSubjectsResp, error)
+
+	// DeleteLimitSubjectWithResponse request
+	DeleteLimitSubjectWithResponse(ctx context.Context, limitId string, accountId string, params *DeleteLimitSubjectParams, reqEditors ...RequestEditorFn) (*DeleteLimitSubjectResp, error)
+
+	// PutLimitSubjectWithBodyWithResponse request with any body
+	PutLimitSubjectWithBodyWithResponse(ctx context.Context, limitId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutLimitSubjectResp, error)
+
+	PutLimitSubjectWithResponse(ctx context.Context, limitId string, accountId string, body PutLimitSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*PutLimitSubjectResp, error)
+
 	// GetLimitUsageWithResponse request
-	GetLimitUsageWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*GetLimitUsageResp, error)
+	GetLimitUsageWithResponse(ctx context.Context, limitId string, params *GetLimitUsageParams, reqEditors ...RequestEditorFn) (*GetLimitUsageResp, error)
 
 	// ListLimitVersionsWithResponse request
 	ListLimitVersionsWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*ListLimitVersionsResp, error)
@@ -8212,6 +8821,110 @@ func (r PublishLimitVersionResp) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PublishLimitVersionResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListLimitSubjectsResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *LimitSubjectPage
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLimitSubjectsResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLimitSubjectsResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListLimitSubjectsResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteLimitSubjectResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteLimitSubjectResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteLimitSubjectResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteLimitSubjectResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutLimitSubjectResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *LimitSubject
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r PutLimitSubjectResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutLimitSubjectResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutLimitSubjectResp) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9611,9 +10324,44 @@ func (c *ClientWithResponses) PublishLimitVersionWithResponse(ctx context.Contex
 	return ParsePublishLimitVersionResp(rsp)
 }
 
+// ListLimitSubjectsWithResponse request returning *ListLimitSubjectsResp
+func (c *ClientWithResponses) ListLimitSubjectsWithResponse(ctx context.Context, limitId string, params *ListLimitSubjectsParams, reqEditors ...RequestEditorFn) (*ListLimitSubjectsResp, error) {
+	rsp, err := c.ListLimitSubjects(ctx, limitId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLimitSubjectsResp(rsp)
+}
+
+// DeleteLimitSubjectWithResponse request returning *DeleteLimitSubjectResp
+func (c *ClientWithResponses) DeleteLimitSubjectWithResponse(ctx context.Context, limitId string, accountId string, params *DeleteLimitSubjectParams, reqEditors ...RequestEditorFn) (*DeleteLimitSubjectResp, error) {
+	rsp, err := c.DeleteLimitSubject(ctx, limitId, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteLimitSubjectResp(rsp)
+}
+
+// PutLimitSubjectWithBodyWithResponse request with arbitrary body returning *PutLimitSubjectResp
+func (c *ClientWithResponses) PutLimitSubjectWithBodyWithResponse(ctx context.Context, limitId string, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutLimitSubjectResp, error) {
+	rsp, err := c.PutLimitSubjectWithBody(ctx, limitId, accountId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutLimitSubjectResp(rsp)
+}
+
+func (c *ClientWithResponses) PutLimitSubjectWithResponse(ctx context.Context, limitId string, accountId string, body PutLimitSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*PutLimitSubjectResp, error) {
+	rsp, err := c.PutLimitSubject(ctx, limitId, accountId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutLimitSubjectResp(rsp)
+}
+
 // GetLimitUsageWithResponse request returning *GetLimitUsageResp
-func (c *ClientWithResponses) GetLimitUsageWithResponse(ctx context.Context, limitId string, reqEditors ...RequestEditorFn) (*GetLimitUsageResp, error) {
-	rsp, err := c.GetLimitUsage(ctx, limitId, reqEditors...)
+func (c *ClientWithResponses) GetLimitUsageWithResponse(ctx context.Context, limitId string, params *GetLimitUsageParams, reqEditors ...RequestEditorFn) (*GetLimitUsageResp, error) {
+	rsp, err := c.GetLimitUsage(ctx, limitId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -11346,6 +12094,182 @@ func ParsePublishLimitVersionResp(rsp *http.Response) (*PublishLimitVersionResp,
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest PublishedVersionResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListLimitSubjectsResp parses an HTTP response from a ListLimitSubjectsWithResponse call
+func ParseListLimitSubjectsResp(rsp *http.Response) (*ListLimitSubjectsResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLimitSubjectsResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LimitSubjectPage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteLimitSubjectResp parses an HTTP response from a DeleteLimitSubjectWithResponse call
+func ParseDeleteLimitSubjectResp(rsp *http.Response) (*DeleteLimitSubjectResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteLimitSubjectResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutLimitSubjectResp parses an HTTP response from a PutLimitSubjectWithResponse call
+func ParsePutLimitSubjectResp(rsp *http.Response) (*PutLimitSubjectResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutLimitSubjectResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LimitSubject
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

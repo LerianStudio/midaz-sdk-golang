@@ -398,6 +398,7 @@ func (input *UpdateHolderInput) validateNullFieldConflicts() error {
 	if lp := input.LegalPerson; lp != nil {
 		setFields["legalPerson.annualGrossRevenue"] = lp.AnnualGrossRevenue != nil
 		setFields["legalPerson.totalAssets"] = lp.TotalAssets != nil
+		setFields["legalPerson.soleProprietor"] = lp.SoleProprietor != nil
 	}
 
 	for _, field := range input.NullFields {
@@ -422,6 +423,7 @@ var validHolderNullFields = map[string]bool{
 	"naturalPerson.monthlyGrossIncome": true,
 	"legalPerson.annualGrossRevenue":   true,
 	"legalPerson.totalAssets":          true,
+	"legalPerson.soleProprietor":       true,
 }
 
 func isValidHolderType(holderType string) bool {
@@ -539,6 +541,10 @@ type LegalPerson struct {
 	AnnualGrossRevenue *MonetaryAmount `json:"annualGrossRevenue,omitempty"`
 	// TotalAssets is the company's total assets.
 	TotalAssets *MonetaryAmount `json:"totalAssets,omitempty"`
+	// SoleProprietor marks the holder as a sole proprietor. Only meaningful on a
+	// legal-person holder. Nil is absent from the wire: on an update the stored
+	// value is kept; false and true overwrite it.
+	SoleProprietor *bool `json:"soleProprietor,omitempty"`
 }
 
 // MonetaryAmount is a declared financial figure: an amount in one currency as of a

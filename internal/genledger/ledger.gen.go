@@ -40,6 +40,27 @@ func (e AccountRuleRuleType) Valid() bool {
 	}
 }
 
+// Defines values for CounterpartyKind.
+const (
+	BILL            CounterpartyKind = "BILL"
+	EXTERNALACCOUNT CounterpartyKind = "EXTERNAL_ACCOUNT"
+	INTERNALACCOUNT CounterpartyKind = "INTERNAL_ACCOUNT"
+)
+
+// Valid indicates whether the value is a known member of the CounterpartyKind enum.
+func (e CounterpartyKind) Valid() bool {
+	switch e {
+	case BILL:
+		return true
+	case EXTERNALACCOUNT:
+		return true
+	case INTERNALACCOUNT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAtomicTransactionBatchV2ItemRequestAction.
 const (
 	Direct CreateAtomicTransactionBatchV2ItemRequestAction = "direct"
@@ -535,6 +556,30 @@ func (e StatusRequestCode) Valid() bool {
 	}
 }
 
+// Defines values for TransactionIdempotencyV2Outcome.
+const (
+	Absent       TransactionIdempotencyV2Outcome = "absent"
+	Fenced       TransactionIdempotencyV2Outcome = "fenced"
+	Recorded     TransactionIdempotencyV2Outcome = "recorded"
+	Undetermined TransactionIdempotencyV2Outcome = "undetermined"
+)
+
+// Valid indicates whether the value is a known member of the TransactionIdempotencyV2Outcome enum.
+func (e TransactionIdempotencyV2Outcome) Valid() bool {
+	switch e {
+	case Absent:
+		return true
+	case Fenced:
+		return true
+	case Recorded:
+		return true
+	case Undetermined:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account defines model for Account.
 type Account struct {
 	Alias     *string `json:"alias"`
@@ -797,16 +842,19 @@ type AtomicTransactionBatchV2Transaction struct {
 	CreatedAt       time.Time                   `json:"createdAt"`
 
 	// CreatedBy The authenticated caller that created the transaction: a person's user id, or an application's client id; absent when the ledger does not record creators.
-	CreatedBy   *string             `json:"createdBy,omitempty"`
-	Credit      *[]string           `json:"credit"`
-	Debit       *[]string           `json:"debit"`
-	DeletedAt   *time.Time          `json:"deletedAt"`
-	Description string              `json:"description"`
-	Fees        *TransactionFeesV2  `json:"fees,omitempty"`
-	FeesSkipped bool                `json:"feesSkipped"`
-	GroupId     *openapi_types.UUID `json:"groupId,omitempty"`
-	Id          openapi_types.UUID  `json:"id"`
-	LedgerId    openapi_types.UUID  `json:"ledgerId"`
+	CreatedBy *string   `json:"createdBy,omitempty"`
+	Credit    *[]string `json:"credit"`
+	Debit     *[]string `json:"debit"`
+
+	// DebtSettlementSkipped Whether an honored per-call skip.debtSettlement credited this transaction in full to the available balance, leaving overdraft and fee debt unsettled.
+	DebtSettlementSkipped bool                `json:"debtSettlementSkipped"`
+	DeletedAt             *time.Time          `json:"deletedAt"`
+	Description           string              `json:"description"`
+	Fees                  *TransactionFeesV2  `json:"fees,omitempty"`
+	FeesSkipped           bool                `json:"feesSkipped"`
+	GroupId               *openapi_types.UUID `json:"groupId,omitempty"`
+	Id                    openapi_types.UUID  `json:"id"`
+	LedgerId              openapi_types.UUID  `json:"ledgerId"`
 
 	// Metadata Additional custom attributes. The ledger writes seven fee keys on this field itself and reserves them: feeApplied is the string true when the fee engine actually charged this transaction; packageAppliedID is the identifier of the fee package the engine applied, written when that package charged a fee or recorded an exemption (including a package that priced the transaction at zero), and absent when no package applied, which includes a route whose packages all exclude the amount by their bounds, or when the applied package's fees only rounded down to zero; feeDeductedAmount is the decimal total the fees deducted from the transferred amount, written only when a deductible fee took part of it, so a caller reading a hold learns the destination receives less than requested without reading the fee package; feeExemption is a string holding a JSON object with exempt, reason and message, present when every account on one side of the transaction is exempt from fees, which is how a caller tells an exemption apart from no package having matched; feeExemption is also present, with reason cross_ledger_bridge, when the only account on one side that would have paid a fee is the @external/<asset> bridge closing a part of a cross-ledger group, because that bridge never pays a fee; feeExemption is also present, with reason zero_fee_amount, when the package priced the transaction at zero, for instance a band configured with no fee, so no fee leg was posted and feeApplied is absent; a transaction recorded before v4.1.1 stored feeExemption as that object itself, and a read returns it as the string too; feeDebtOpenings and feeDebtSettlements are strings holding a JSON array, in the order the ledger applied them, of the fee debts this transaction opened because its payer could not fund a deferrable fee (debtId, debtorRef, creditRef, opened, seq) and of the fee debts it settled (debtId, debtorRef, creditRef, amount, opened, seq), each absent when there is none; feeDebtCollection is the string true on a standalone fee-debt collection, whose amount is what it settled and which cannot be reverted; billingChargeId, on the fee transaction of a billing maintenance charge, is the id of the durable charge record that posted it; feeChargeId, on the fee transaction of a service fee charge, is the id of the charge that posted it; feeDebtOriginId, on the transaction that gives back to its debtor what a later credit paid of the fee debts of a charge recorded without a transaction, written when that charge is canceled, is the id of the execution that opened those debts, which no transaction carries, and such a transaction cannot be reverted. feeApplied, packageAppliedID and feeExemption are deprecated: the fees list answers the same per fee, with what each fee amounted to and why an exempt one charged nothing; they are still written and returned as described here. A request body carrying feeApplied, packageAppliedID, feeDeductedAmount, feeExemption, feeDebtOpenings, feeDebtSettlements, feeDebtCollection, billingChargeId, feeChargeId, feeDebtOriginId or feeDeferPair is refused with 400 naming the offending key, on every body that carries transaction metadata: a create, a metadata update and a fee estimate. A metadata update, including one that clears the metadata, never changes them. So a value present here is always the ledger's own word about the charge and never one a caller supplied. feeLeg and feeDeferPair, on operation metadata, are reserved the same way. Transaction-level metadata is additive, so caller-supplied keys on this field are preserved alongside the ledger keys.
 	Metadata   *map[string]interface{} `json:"metadata,omitempty"`
@@ -816,7 +864,10 @@ type AtomicTransactionBatchV2Transaction struct {
 	Order               int64               `json:"order"`
 	OrganizationId      openapi_types.UUID  `json:"organizationId"`
 	ParentTransactionId *openapi_types.UUID `json:"parentTransactionId,omitempty"`
-	RouteId             *openapi_types.UUID `json:"routeId,omitempty"`
+
+	// Restricted Restricted label the transaction declared; absent when none. The ledger only records it.
+	Restricted *bool               `json:"restricted,omitempty"`
+	RouteId    *openapi_types.UUID `json:"routeId,omitempty"`
 
 	// Scheme Payment scheme the transaction declared, normalized to upper case; absent when none.
 	Scheme *string           `json:"scheme,omitempty"`
@@ -959,6 +1010,27 @@ type Contact struct {
 	SecondaryEmail *string `json:"secondaryEmail,omitempty"`
 }
 
+// Counterparty defines model for Counterparty.
+type Counterparty struct {
+	// AccountNumber Account number.
+	AccountNumber *string `json:"accountNumber,omitempty"`
+
+	// AccountType Account type, upper case (in Brazil, CACC, SVGS, SLRY or TRAN).
+	AccountType *string `json:"accountType,omitempty"`
+
+	// Branch Branch of the account.
+	Branch *string `json:"branch,omitempty"`
+
+	// Institution Institution of the account (in Brazil, the ISPB).
+	Institution *string `json:"institution,omitempty"`
+
+	// Kind Kind of the counterparty. EXTERNAL_ACCOUNT is an account at another institution, INTERNAL_ACCOUNT an account at the same institution outside this ledger, BILL a bill (boleto). The four fields below are required unless kind is BILL, and refused with BILL.
+	Kind CounterpartyKind `json:"kind"`
+}
+
+// CounterpartyKind Kind of the counterparty. EXTERNAL_ACCOUNT is an account at another institution, INTERNAL_ACCOUNT an account at the same institution outside this ledger, BILL a bill (boleto). The four fields below are required unless kind is BILL, and refused with BILL.
+type CounterpartyKind string
+
 // CreateAccountBlockExceptionInput defines model for CreateAccountBlockExceptionInput.
 type CreateAccountBlockExceptionInput struct {
 	// AccountAlias Alias of the source account the exception authorizes
@@ -1040,13 +1112,17 @@ type CreateAtomicTransactionBatchV2ItemRequest struct {
 	AccountBlockExceptionId *openapi_types.UUID `json:"accountBlockExceptionId,omitempty"`
 
 	// Action Transaction action.
-	Action      CreateAtomicTransactionBatchV2ItemRequestAction `json:"action"`
-	Amount      string                                          `json:"amount"`
-	Asset       string                                          `json:"asset"`
-	Code        *string                                         `json:"code,omitempty"`
-	Credits     []V2LegInput                                    `json:"credits"`
-	Debits      []V2LegInput                                    `json:"debits"`
-	Description *string                                         `json:"description,omitempty"`
+	Action CreateAtomicTransactionBatchV2ItemRequestAction `json:"action"`
+	Amount string                                          `json:"amount"`
+	Asset  string                                          `json:"asset"`
+
+	// CapToBatchCredit Hold items only. Lowers the hold to what the earlier direct items of this batch credited to its source balance, with received fees already deducted and a deferrable fee credit not counted, less what earlier capped holds of that balance took, cut to the decimal places of the request; it never raises the amount asked. The hold must be one source leg to one destination leg with explicit amounts equal to the total, and an earlier direct item must credit that balance beyond earlier capped holds. Refused with 422 0610 on a direct item, on any other hold shape, and when nothing is left to hold. Pair it with skip.debtSettlement on the crediting direct item to keep that credit from repaying debt. Not persisted: the hold carries the capped amount. Rollout: an older ledger pod's strict batch decoder refuses this field, so send it only after every ledger pod of every role runs this release; it adds no rollback constraint.
+	CapToBatchCredit *bool         `json:"capToBatchCredit,omitempty"`
+	Code             *string       `json:"code,omitempty"`
+	Counterparty     *Counterparty `json:"counterparty,omitempty"`
+	Credits          []V2LegInput  `json:"credits"`
+	Debits           []V2LegInput  `json:"debits"`
+	Description      *string       `json:"description,omitempty"`
 
 	// Metadata Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text.
 	Metadata *map[string]interface{} `json:"metadata,omitempty"`
@@ -1057,6 +1133,12 @@ type CreateAtomicTransactionBatchV2ItemRequest struct {
 
 	// Order One-based logical execution order.
 	Order int64 `json:"order"`
+
+	// ReleaseSettlesDebt Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release.
+	ReleaseSettlesDebt *bool `json:"releaseSettlesDebt,omitempty"`
+
+	// Restricted Optional label that marks the transaction as restricted, accepted wherever scheme is. The ledger only records it: it is returned on reads, inherited by a revert and never changes how the transaction posts, commits, cancels or reverts, and it is not sent to the Tracer. One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release.
+	Restricted *bool `json:"restricted,omitempty"`
 
 	// RouteAlias Optional alias of the transaction route, the alternative to routeId: 1 to 100 letters, digits, '_' or '-', compared exactly and never shaped as a UUID. It is resolved to the route's UUID before the transaction is processed, so the transaction stores and answers routeId. Send routeId or routeAlias, not both.
 	RouteAlias *string             `json:"routeAlias,omitempty"`
@@ -1255,6 +1337,7 @@ type CreateTransactionV2Input struct {
 	Amount                  string              `json:"amount"`
 	Asset                   string              `json:"asset"`
 	Code                    *string             `json:"code,omitempty"`
+	Counterparty            *Counterparty       `json:"counterparty,omitempty"`
 	Credits                 []V2LegInput        `json:"credits"`
 	Debits                  []V2LegInput        `json:"debits"`
 	Description             *string             `json:"description,omitempty"`
@@ -1265,6 +1348,12 @@ type CreateTransactionV2Input struct {
 	// OperationRouteAlias Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
 	OperationRouteAlias *string             `json:"operationRouteAlias,omitempty"`
 	OperationRouteId    *openapi_types.UUID `json:"operationRouteId,omitempty"`
+
+	// ReleaseSettlesDebt Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release.
+	ReleaseSettlesDebt *bool `json:"releaseSettlesDebt,omitempty"`
+
+	// Restricted Optional label that marks the transaction as restricted, accepted wherever scheme is. The ledger only records it: it is returned on reads, inherited by a revert and never changes how the transaction posts, commits, cancels or reverts, and it is not sent to the Tracer. One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release.
+	Restricted *bool `json:"restricted,omitempty"`
 
 	// RouteAlias Optional alias of the transaction route, the alternative to routeId: 1 to 100 letters, digits, '_' or '-', compared exactly and never shaped as a UUID. It is resolved to the route's UUID before the transaction is processed, so the transaction stores and answers routeId. Send routeId or routeAlias, not both.
 	RouteAlias *string             `json:"routeAlias,omitempty"`
@@ -1288,23 +1377,29 @@ type CreatedTransactionV2 struct {
 	CreatedAt       time.Time                   `json:"createdAt"`
 
 	// CreatedBy The authenticated caller that created the transaction: a person's user id, or an application's client id; absent when the ledger does not record creators.
-	CreatedBy   *string             `json:"createdBy,omitempty"`
-	Credit      *[]string           `json:"credit"`
-	Debit       *[]string           `json:"debit"`
-	DeletedAt   *time.Time          `json:"deletedAt"`
-	Description string              `json:"description"`
-	Fees        TransactionFeesV2   `json:"fees"`
-	FeesSkipped bool                `json:"feesSkipped"`
-	GroupId     *openapi_types.UUID `json:"groupId,omitempty"`
-	Id          openapi_types.UUID  `json:"id"`
-	LedgerId    openapi_types.UUID  `json:"ledgerId"`
+	CreatedBy *string   `json:"createdBy,omitempty"`
+	Credit    *[]string `json:"credit"`
+	Debit     *[]string `json:"debit"`
+
+	// DebtSettlementSkipped Whether an honored per-call skip.debtSettlement credited this transaction in full to the available balance, leaving overdraft and fee debt unsettled.
+	DebtSettlementSkipped bool                `json:"debtSettlementSkipped"`
+	DeletedAt             *time.Time          `json:"deletedAt"`
+	Description           string              `json:"description"`
+	Fees                  TransactionFeesV2   `json:"fees"`
+	FeesSkipped           bool                `json:"feesSkipped"`
+	GroupId               *openapi_types.UUID `json:"groupId,omitempty"`
+	Id                    openapi_types.UUID  `json:"id"`
+	LedgerId              openapi_types.UUID  `json:"ledgerId"`
 
 	// Metadata Additional custom attributes. The ledger writes seven fee keys on this field itself and reserves them: feeApplied is the string true when the fee engine actually charged this transaction; packageAppliedID is the identifier of the fee package the engine applied, written when that package charged a fee or recorded an exemption (including a package that priced the transaction at zero), and absent when no package applied, which includes a route whose packages all exclude the amount by their bounds, or when the applied package's fees only rounded down to zero; feeDeductedAmount is the decimal total the fees deducted from the transferred amount, written only when a deductible fee took part of it, so a caller reading a hold learns the destination receives less than requested without reading the fee package; feeExemption is a string holding a JSON object with exempt, reason and message, present when every account on one side of the transaction is exempt from fees, which is how a caller tells an exemption apart from no package having matched; feeExemption is also present, with reason cross_ledger_bridge, when the only account on one side that would have paid a fee is the @external/<asset> bridge closing a part of a cross-ledger group, because that bridge never pays a fee; feeExemption is also present, with reason zero_fee_amount, when the package priced the transaction at zero, for instance a band configured with no fee, so no fee leg was posted and feeApplied is absent; a transaction recorded before v4.1.1 stored feeExemption as that object itself, and a read returns it as the string too; feeDebtOpenings and feeDebtSettlements are strings holding a JSON array, in the order the ledger applied them, of the fee debts this transaction opened because its payer could not fund a deferrable fee (debtId, debtorRef, creditRef, opened, seq) and of the fee debts it settled (debtId, debtorRef, creditRef, amount, opened, seq), each absent when there is none; feeDebtCollection is the string true on a standalone fee-debt collection, whose amount is what it settled and which cannot be reverted; billingChargeId, on the fee transaction of a billing maintenance charge, is the id of the durable charge record that posted it; feeChargeId, on the fee transaction of a service fee charge, is the id of the charge that posted it; feeDebtOriginId, on the transaction that gives back to its debtor what a later credit paid of the fee debts of a charge recorded without a transaction, written when that charge is canceled, is the id of the execution that opened those debts, which no transaction carries, and such a transaction cannot be reverted. feeApplied, packageAppliedID and feeExemption are deprecated: the fees list answers the same per fee, with what each fee amounted to and why an exempt one charged nothing; they are still written and returned as described here. A request body carrying feeApplied, packageAppliedID, feeDeductedAmount, feeExemption, feeDebtOpenings, feeDebtSettlements, feeDebtCollection, billingChargeId, feeChargeId, feeDebtOriginId or feeDeferPair is refused with 400 naming the offending key, on every body that carries transaction metadata: a create, a metadata update and a fee estimate. A metadata update, including one that clears the metadata, never changes them. So a value present here is always the ledger's own word about the charge and never one a caller supplied. feeLeg and feeDeferPair, on operation metadata, are reserved the same way. Transaction-level metadata is additive, so caller-supplied keys on this field are preserved alongside the ledger keys.
 	Metadata            *map[string]interface{} `json:"metadata,omitempty"`
 	Operations          *[]OperationV2          `json:"operations"`
 	OrganizationId      openapi_types.UUID      `json:"organizationId"`
 	ParentTransactionId *openapi_types.UUID     `json:"parentTransactionId,omitempty"`
-	RouteId             *openapi_types.UUID     `json:"routeId,omitempty"`
+
+	// Restricted Restricted label the transaction declared; absent when none. The ledger only records it.
+	Restricted *bool               `json:"restricted,omitempty"`
+	RouteId    *openapi_types.UUID `json:"routeId,omitempty"`
 
 	// Scheme Payment scheme the transaction declared, normalized to upper case; absent when none.
 	Scheme *string           `json:"scheme,omitempty"`
@@ -2523,10 +2618,13 @@ type LegalPerson struct {
 	FoundingDate       *openapi_types.Date `json:"foundingDate,omitempty"`
 	Representative     *Representative     `json:"representative,omitempty"`
 	Size               *string             `json:"size,omitempty"`
-	Status             *string             `json:"status,omitempty"`
-	TotalAssets        *MonetaryAmount     `json:"totalAssets,omitempty"`
-	TradeName          *string             `json:"tradeName,omitempty"`
-	Type               *string             `json:"type,omitempty"`
+
+	// SoleProprietor Marks a legal person registered as a sole proprietor (empresário individual, MEI included). The ledger only reads it to pick the holder class. Send it only after every ledger pod runs the release that introduces it: an older pod refuses the unknown key.
+	SoleProprietor *bool           `json:"soleProprietor,omitempty"`
+	Status         *string         `json:"status,omitempty"`
+	TotalAssets    *MonetaryAmount `json:"totalAssets,omitempty"`
+	TradeName      *string         `json:"tradeName,omitempty"`
+	Type           *string         `json:"type,omitempty"`
 }
 
 // LifecycleV2Input defines model for LifecycleV2Input.
@@ -2550,6 +2648,24 @@ type MonetaryAmount struct {
 	Currency      string             `json:"currency"`
 	ReferenceDate openapi_types.Date `json:"referenceDate"`
 	Value         string             `json:"value"`
+}
+
+// MoveTransactionRouteAliasInput defines model for MoveTransactionRouteAliasInput.
+type MoveTransactionRouteAliasInput struct {
+	// Alias The flow name being moved: 1 to 100 letters, digits, '_' or '-'. It must be the alias the source route holds now.
+	Alias string `json:"alias"`
+
+	// FromTransactionRouteId The transaction route that holds the alias now. The route in the path receives it.
+	FromTransactionRouteId openapi_types.UUID `json:"fromTransactionRouteId"`
+}
+
+// MoveTransactionRouteAliasResult defines model for MoveTransactionRouteAliasResult.
+type MoveTransactionRouteAliasResult struct {
+	From TransactionRouteV2 `json:"from"`
+
+	// Moved True when this call changed the name; false when the receiving route already held it, so nothing changed.
+	Moved bool               `json:"moved"`
+	To    TransactionRouteV2 `json:"to"`
 }
 
 // NaturalPerson defines model for NaturalPerson.
@@ -2685,16 +2801,19 @@ type Organization struct {
 
 // OverridePolicy defines model for OverridePolicy.
 type OverridePolicy struct {
-	AllowFeeSkip    bool `json:"allowFeeSkip"`
-	AllowHolderSkip bool `json:"allowHolderSkip"`
-	AllowTracerSkip bool `json:"allowTracerSkip"`
+	AllowDebtSettlementSkip bool `json:"allowDebtSettlementSkip"`
+	AllowFeeSkip            bool `json:"allowFeeSkip"`
+	AllowHolderSkip         bool `json:"allowHolderSkip"`
+	AllowTracerSkip         bool `json:"allowTracerSkip"`
 }
 
 // OverridePolicyInput defines model for OverridePolicyInput.
 type OverridePolicyInput struct {
-	AllowFeeSkip    *bool `json:"allowFeeSkip,omitempty"`
-	AllowHolderSkip *bool `json:"allowHolderSkip,omitempty"`
-	AllowTracerSkip *bool `json:"allowTracerSkip,omitempty"`
+	// AllowDebtSettlementSkip Permits skip.debtSettlement on a /v2 direct: the credit repays no overdraft and collects no fee debt. Default false. Turn it on only after every ledger pod of every role runs this release; never roll back below it once used.
+	AllowDebtSettlementSkip *bool `json:"allowDebtSettlementSkip,omitempty"`
+	AllowFeeSkip            *bool `json:"allowFeeSkip,omitempty"`
+	AllowHolderSkip         *bool `json:"allowHolderSkip,omitempty"`
+	AllowTracerSkip         *bool `json:"allowTracerSkip,omitempty"`
 }
 
 // Pagination defines model for Pagination.
@@ -2785,23 +2904,29 @@ type RetrievedTransactionV2 struct {
 	CreatedAt time.Time `json:"createdAt"`
 
 	// CreatedBy The authenticated caller that created the transaction: a person's user id, or an application's client id; absent when the ledger does not record creators.
-	CreatedBy   *string             `json:"createdBy,omitempty"`
-	Credit      *[]string           `json:"credit"`
-	Debit       *[]string           `json:"debit"`
-	DeletedAt   *time.Time          `json:"deletedAt"`
-	Description string              `json:"description"`
-	Fees        *TransactionFeesV2  `json:"fees,omitempty"`
-	FeesSkipped bool                `json:"feesSkipped"`
-	GroupId     *openapi_types.UUID `json:"groupId,omitempty"`
-	Id          openapi_types.UUID  `json:"id"`
-	LedgerId    openapi_types.UUID  `json:"ledgerId"`
+	CreatedBy *string   `json:"createdBy,omitempty"`
+	Credit    *[]string `json:"credit"`
+	Debit     *[]string `json:"debit"`
+
+	// DebtSettlementSkipped Whether an honored per-call skip.debtSettlement credited this transaction in full to the available balance, leaving overdraft and fee debt unsettled.
+	DebtSettlementSkipped bool                `json:"debtSettlementSkipped"`
+	DeletedAt             *time.Time          `json:"deletedAt"`
+	Description           string              `json:"description"`
+	Fees                  *TransactionFeesV2  `json:"fees,omitempty"`
+	FeesSkipped           bool                `json:"feesSkipped"`
+	GroupId               *openapi_types.UUID `json:"groupId,omitempty"`
+	Id                    openapi_types.UUID  `json:"id"`
+	LedgerId              openapi_types.UUID  `json:"ledgerId"`
 
 	// Metadata Additional custom attributes. The ledger writes seven fee keys on this field itself and reserves them: feeApplied is the string true when the fee engine actually charged this transaction; packageAppliedID is the identifier of the fee package the engine applied, written when that package charged a fee or recorded an exemption (including a package that priced the transaction at zero), and absent when no package applied, which includes a route whose packages all exclude the amount by their bounds, or when the applied package's fees only rounded down to zero; feeDeductedAmount is the decimal total the fees deducted from the transferred amount, written only when a deductible fee took part of it, so a caller reading a hold learns the destination receives less than requested without reading the fee package; feeExemption is a string holding a JSON object with exempt, reason and message, present when every account on one side of the transaction is exempt from fees, which is how a caller tells an exemption apart from no package having matched; feeExemption is also present, with reason cross_ledger_bridge, when the only account on one side that would have paid a fee is the @external/<asset> bridge closing a part of a cross-ledger group, because that bridge never pays a fee; feeExemption is also present, with reason zero_fee_amount, when the package priced the transaction at zero, for instance a band configured with no fee, so no fee leg was posted and feeApplied is absent; a transaction recorded before v4.1.1 stored feeExemption as that object itself, and a read returns it as the string too; feeDebtOpenings and feeDebtSettlements are strings holding a JSON array, in the order the ledger applied them, of the fee debts this transaction opened because its payer could not fund a deferrable fee (debtId, debtorRef, creditRef, opened, seq) and of the fee debts it settled (debtId, debtorRef, creditRef, amount, opened, seq), each absent when there is none; feeDebtCollection is the string true on a standalone fee-debt collection, whose amount is what it settled and which cannot be reverted; billingChargeId, on the fee transaction of a billing maintenance charge, is the id of the durable charge record that posted it; feeChargeId, on the fee transaction of a service fee charge, is the id of the charge that posted it; feeDebtOriginId, on the transaction that gives back to its debtor what a later credit paid of the fee debts of a charge recorded without a transaction, written when that charge is canceled, is the id of the execution that opened those debts, which no transaction carries, and such a transaction cannot be reverted. feeApplied, packageAppliedID and feeExemption are deprecated: the fees list answers the same per fee, with what each fee amounted to and why an exempt one charged nothing; they are still written and returned as described here. A request body carrying feeApplied, packageAppliedID, feeDeductedAmount, feeExemption, feeDebtOpenings, feeDebtSettlements, feeDebtCollection, billingChargeId, feeChargeId, feeDebtOriginId or feeDeferPair is refused with 400 naming the offending key, on every body that carries transaction metadata: a create, a metadata update and a fee estimate. A metadata update, including one that clears the metadata, never changes them. So a value present here is always the ledger's own word about the charge and never one a caller supplied. feeLeg and feeDeferPair, on operation metadata, are reserved the same way. Transaction-level metadata is additive, so caller-supplied keys on this field are preserved alongside the ledger keys.
 	Metadata            *map[string]interface{} `json:"metadata,omitempty"`
 	Operations          *[]OperationV2          `json:"operations"`
 	OrganizationId      openapi_types.UUID      `json:"organizationId"`
 	ParentTransactionId *openapi_types.UUID     `json:"parentTransactionId,omitempty"`
-	RouteId             *openapi_types.UUID     `json:"routeId,omitempty"`
+
+	// Restricted Restricted label the transaction declared; absent when none. The ledger only records it.
+	Restricted *bool               `json:"restricted,omitempty"`
+	RouteId    *openapi_types.UUID `json:"routeId,omitempty"`
 
 	// Scheme Payment scheme the transaction declared, normalized to upper case; absent when none.
 	Scheme *string           `json:"scheme,omitempty"`
@@ -2941,6 +3066,18 @@ type TransactionFeesV2 struct {
 	TransactionId openapi_types.UUID `json:"transactionId"`
 }
 
+// TransactionIdempotencyV2 defines model for TransactionIdempotencyV2.
+type TransactionIdempotencyV2 struct {
+	// Outcome recorded: a create under the key is approved, held or noted. undetermined: one may still apply, or its outcome is not settled. absent: no key is held at the read. This is a snapshot, not proof of non-application: failover or restoration can lose an acknowledged key, and an earlier request may not yet have claimed it. A request timeout or an unexpired X-TTL does not establish otherwise. After X-TTL, absent proves nothing about history. Batch and cross-ledger keys read absent. fenced: a fence row is held at the read; a snapshot of the primary like absent, so only the fence operation's own answer proves.
+	Outcome TransactionIdempotencyV2Outcome `json:"outcome"`
+
+	// TransactionId The transaction held under the key. Present exactly when outcome is recorded.
+	TransactionId *openapi_types.UUID `json:"transactionId,omitempty"`
+}
+
+// TransactionIdempotencyV2Outcome recorded: a create under the key is approved, held or noted. undetermined: one may still apply, or its outcome is not settled. absent: no key is held at the read. This is a snapshot, not proof of non-application: failover or restoration can lose an acknowledged key, and an earlier request may not yet have claimed it. A request timeout or an unexpired X-TTL does not establish otherwise. After X-TTL, absent proves nothing about history. Batch and cross-ledger keys read absent. fenced: a fence row is held at the read; a snapshot of the primary like absent, so only the fence operation's own answer proves.
+type TransactionIdempotencyV2Outcome string
+
 // TransactionInput defines model for TransactionInput.
 type TransactionInput struct {
 	ChartOfAccountsGroupName *string                 `json:"chartOfAccountsGroupName,omitempty"`
@@ -3028,8 +3165,10 @@ type TransactionRouteV2 struct {
 
 // TransactionSkip defines model for TransactionSkip.
 type TransactionSkip struct {
-	Fees   *bool `json:"fees,omitempty"`
-	Tracer *bool `json:"tracer,omitempty"`
+	// DebtSettlement Direct only. Credits the destination legs of this transaction in full to the available balance: no overdraft is repaid and no fee debt is collected. Honored only when the ledger sets overrides.allowDebtSettlementSkip; otherwise 422 (0490). Hold, block, unblock and cross-ledger requests refuse it with 422 (0610). One-way rollout: honoring it writes a record older pods refuse, so enable the setting only after every ledger pod of every role runs this release.
+	DebtSettlement *bool `json:"debtSettlement,omitempty"`
+	Fees           *bool `json:"fees,omitempty"`
+	Tracer         *bool `json:"tracer,omitempty"`
 }
 
 // TransactionStatus defines model for TransactionStatus.
@@ -3051,22 +3190,28 @@ type TransactionV2 struct {
 	CreatedAt time.Time `json:"createdAt"`
 
 	// CreatedBy The authenticated caller that created the transaction: a person's user id, or an application's client id; absent when the ledger does not record creators.
-	CreatedBy   *string             `json:"createdBy,omitempty"`
-	Credit      *[]string           `json:"credit"`
-	Debit       *[]string           `json:"debit"`
-	DeletedAt   *time.Time          `json:"deletedAt"`
-	Description string              `json:"description"`
-	FeesSkipped bool                `json:"feesSkipped"`
-	GroupId     *openapi_types.UUID `json:"groupId,omitempty"`
-	Id          openapi_types.UUID  `json:"id"`
-	LedgerId    openapi_types.UUID  `json:"ledgerId"`
+	CreatedBy *string   `json:"createdBy,omitempty"`
+	Credit    *[]string `json:"credit"`
+	Debit     *[]string `json:"debit"`
+
+	// DebtSettlementSkipped Whether an honored per-call skip.debtSettlement credited this transaction in full to the available balance, leaving overdraft and fee debt unsettled.
+	DebtSettlementSkipped bool                `json:"debtSettlementSkipped"`
+	DeletedAt             *time.Time          `json:"deletedAt"`
+	Description           string              `json:"description"`
+	FeesSkipped           bool                `json:"feesSkipped"`
+	GroupId               *openapi_types.UUID `json:"groupId,omitempty"`
+	Id                    openapi_types.UUID  `json:"id"`
+	LedgerId              openapi_types.UUID  `json:"ledgerId"`
 
 	// Metadata Additional custom attributes. The ledger writes seven fee keys on this field itself and reserves them: feeApplied is the string true when the fee engine actually charged this transaction; packageAppliedID is the identifier of the fee package the engine applied, written when that package charged a fee or recorded an exemption (including a package that priced the transaction at zero), and absent when no package applied, which includes a route whose packages all exclude the amount by their bounds, or when the applied package's fees only rounded down to zero; feeDeductedAmount is the decimal total the fees deducted from the transferred amount, written only when a deductible fee took part of it, so a caller reading a hold learns the destination receives less than requested without reading the fee package; feeExemption is a string holding a JSON object with exempt, reason and message, present when every account on one side of the transaction is exempt from fees, which is how a caller tells an exemption apart from no package having matched; feeExemption is also present, with reason cross_ledger_bridge, when the only account on one side that would have paid a fee is the @external/<asset> bridge closing a part of a cross-ledger group, because that bridge never pays a fee; feeExemption is also present, with reason zero_fee_amount, when the package priced the transaction at zero, for instance a band configured with no fee, so no fee leg was posted and feeApplied is absent; a transaction recorded before v4.1.1 stored feeExemption as that object itself, and a read returns it as the string too; feeDebtOpenings and feeDebtSettlements are strings holding a JSON array, in the order the ledger applied them, of the fee debts this transaction opened because its payer could not fund a deferrable fee (debtId, debtorRef, creditRef, opened, seq) and of the fee debts it settled (debtId, debtorRef, creditRef, amount, opened, seq), each absent when there is none; feeDebtCollection is the string true on a standalone fee-debt collection, whose amount is what it settled and which cannot be reverted; billingChargeId, on the fee transaction of a billing maintenance charge, is the id of the durable charge record that posted it; feeChargeId, on the fee transaction of a service fee charge, is the id of the charge that posted it; feeDebtOriginId, on the transaction that gives back to its debtor what a later credit paid of the fee debts of a charge recorded without a transaction, written when that charge is canceled, is the id of the execution that opened those debts, which no transaction carries, and such a transaction cannot be reverted. feeApplied, packageAppliedID and feeExemption are deprecated: the fees list answers the same per fee, with what each fee amounted to and why an exempt one charged nothing; they are still written and returned as described here. A request body carrying feeApplied, packageAppliedID, feeDeductedAmount, feeExemption, feeDebtOpenings, feeDebtSettlements, feeDebtCollection, billingChargeId, feeChargeId, feeDebtOriginId or feeDeferPair is refused with 400 naming the offending key, on every body that carries transaction metadata: a create, a metadata update and a fee estimate. A metadata update, including one that clears the metadata, never changes them. So a value present here is always the ledger's own word about the charge and never one a caller supplied. feeLeg and feeDeferPair, on operation metadata, are reserved the same way. Transaction-level metadata is additive, so caller-supplied keys on this field are preserved alongside the ledger keys.
 	Metadata            *map[string]interface{} `json:"metadata,omitempty"`
 	Operations          *[]OperationV2          `json:"operations"`
 	OrganizationId      openapi_types.UUID      `json:"organizationId"`
 	ParentTransactionId *openapi_types.UUID     `json:"parentTransactionId,omitempty"`
-	RouteId             *openapi_types.UUID     `json:"routeId,omitempty"`
+
+	// Restricted Restricted label the transaction declared; absent when none. The ledger only records it.
+	Restricted *bool               `json:"restricted,omitempty"`
+	RouteId    *openapi_types.UUID `json:"routeId,omitempty"`
 
 	// Scheme Payment scheme the transaction declared, normalized to upper case; absent when none.
 	Scheme *string           `json:"scheme,omitempty"`
@@ -3191,7 +3336,7 @@ type UpdateTransactionRouteInput struct {
 
 // UpdateTransactionRouteInputV2 defines model for UpdateTransactionRouteInputV2.
 type UpdateTransactionRouteInputV2 struct {
-	// Alias Names a transaction route that has none, under the same rules as on create. Omit it to keep the alias as it is. Once set, an alias cannot change or be removed: a different value or null is refused.
+	// Alias Names a transaction route that has none, under the same rules as on create. Omit it to keep the alias as it is. Once set, an alias cannot change or be removed here: a different value or null is refused. To give the name to another route, use the alias move.
 	Alias                   *string                                               `json:"alias,omitempty"`
 	Description             *string                                               `json:"description,omitempty"`
 	Metadata                *map[string]interface{}                               `json:"metadata,omitempty"`
@@ -4546,6 +4691,18 @@ type CreateSegmentV2Params struct {
 // UpdateLedgerSettingsV2JSONBody defines parameters for UpdateLedgerSettingsV2.
 type UpdateLedgerSettingsV2JSONBody map[string]interface{}
 
+// GetTransactionIdempotencyV2Params defines parameters for GetTransactionIdempotencyV2.
+type GetTransactionIdempotencyV2Params struct {
+	// Key The X-Idempotency value of the create
+	Key string `form:"key" json:"key"`
+}
+
+// FenceTransactionIdempotencyV2Params defines parameters for FenceTransactionIdempotencyV2.
+type FenceTransactionIdempotencyV2Params struct {
+	// Key The X-Idempotency value of the create
+	Key string `form:"key" json:"key"`
+}
+
 // ListTransactionRoutesV2Params defines parameters for ListTransactionRoutesV2.
 type ListTransactionRoutesV2Params struct {
 	// Limit Max items per page (default 10)
@@ -4598,6 +4755,9 @@ type GetAllTransactionsV2Params struct {
 
 	// ParentTransactionId Filter transactions by parent transaction UUID: the estorno (revert) of that transaction. Applies inside the date window like every other filter. Lists are eventually consistent: right after a 0087 the estorno may take a moment to appear, so an empty page means retry, not 'no estorno'
 	ParentTransactionId *string `form:"parent_transaction_id,omitempty" json:"parent_transaction_id,omitempty"`
+
+	// Restricted Keep only the transactions whose restricted label is this value: true lists the restricted ones, false the others; absent or empty lists both. Any other value answers 400 (0082). The ledger only records the label.
+	Restricted *string `form:"restricted,omitempty" json:"restricted,omitempty"`
 }
 
 // CountTransactionsByFiltersV2Params defines parameters for CountTransactionsByFiltersV2.
@@ -4713,6 +4873,12 @@ type ListOrganizationTransactionRoutesV2Params struct {
 
 // CreateOrganizationTransactionRouteV2Params defines parameters for CreateOrganizationTransactionRouteV2.
 type CreateOrganizationTransactionRouteV2Params struct {
+	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
+	XIdempotency *string `json:"X-Idempotency,omitempty"`
+}
+
+// MoveOrganizationTransactionRouteAliasV2Params defines parameters for MoveOrganizationTransactionRouteAliasV2.
+type MoveOrganizationTransactionRouteAliasV2Params struct {
 	// XIdempotency Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before.
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
@@ -5020,6 +5186,9 @@ type CreateOrganizationTransactionRouteV2JSONRequestBody = CreateTransactionRout
 
 // UpdateOrganizationTransactionRouteV2JSONRequestBody defines body for UpdateOrganizationTransactionRouteV2 for application/json ContentType.
 type UpdateOrganizationTransactionRouteV2JSONRequestBody = UpdateTransactionRouteInputV2
+
+// MoveOrganizationTransactionRouteAliasV2JSONRequestBody defines body for MoveOrganizationTransactionRouteAliasV2 for application/json ContentType.
+type MoveOrganizationTransactionRouteAliasV2JSONRequestBody = MoveTransactionRouteAliasInput
 
 // CreateMetadataIndexV2JSONRequestBody defines body for CreateMetadataIndexV2 for application/json ContentType.
 type CreateMetadataIndexV2JSONRequestBody = CreateMetadataIndexInput
@@ -6478,6 +6647,12 @@ type ClientInterface interface {
 
 	UpdateLedgerSettingsV2(ctx context.Context, organizationId string, ledgerId string, body UpdateLedgerSettingsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetTransactionIdempotencyV2 request
+	GetTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FenceTransactionIdempotencyV2 request
+	FenceTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListTransactionRoutesV2 request
 	ListTransactionRoutesV2(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -6575,6 +6750,11 @@ type ClientInterface interface {
 	UpdateOrganizationTransactionRouteV2WithBody(ctx context.Context, organizationId string, transactionRouteId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateOrganizationTransactionRouteV2(ctx context.Context, organizationId string, transactionRouteId string, body UpdateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MoveOrganizationTransactionRouteAliasV2WithBody request with any body
+	MoveOrganizationTransactionRouteAliasV2WithBody(ctx context.Context, organizationId string, transactionRouteId string, params *MoveOrganizationTransactionRouteAliasV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	MoveOrganizationTransactionRouteAliasV2(ctx context.Context, organizationId string, transactionRouteId string, params *MoveOrganizationTransactionRouteAliasV2Params, body MoveOrganizationTransactionRouteAliasV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAllMetadataIndexesV2 request
 	GetAllMetadataIndexesV2(ctx context.Context, params *GetAllMetadataIndexesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -9925,6 +10105,30 @@ func (c *Client) UpdateLedgerSettingsV2(ctx context.Context, organizationId stri
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTransactionIdempotencyV2Request(c.Server, organizationId, ledgerId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) FenceTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFenceTransactionIdempotencyV2Request(c.Server, organizationId, ledgerId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ListTransactionRoutesV2(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListTransactionRoutesV2Request(c.Server, organizationId, ledgerId, params)
 	if err != nil {
@@ -10347,6 +10551,30 @@ func (c *Client) UpdateOrganizationTransactionRouteV2WithBody(ctx context.Contex
 
 func (c *Client) UpdateOrganizationTransactionRouteV2(ctx context.Context, organizationId string, transactionRouteId string, body UpdateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateOrganizationTransactionRouteV2Request(c.Server, organizationId, transactionRouteId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) MoveOrganizationTransactionRouteAliasV2WithBody(ctx context.Context, organizationId string, transactionRouteId string, params *MoveOrganizationTransactionRouteAliasV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMoveOrganizationTransactionRouteAliasV2RequestWithBody(c.Server, organizationId, transactionRouteId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) MoveOrganizationTransactionRouteAliasV2(ctx context.Context, organizationId string, transactionRouteId string, params *MoveOrganizationTransactionRouteAliasV2Params, body MoveOrganizationTransactionRouteAliasV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMoveOrganizationTransactionRouteAliasV2Request(c.Server, organizationId, transactionRouteId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -25390,6 +25618,134 @@ func NewUpdateLedgerSettingsV2RequestWithBody(server string, organizationId stri
 	return req, nil
 }
 
+// NewGetTransactionIdempotencyV2Request generates requests for GetTransactionIdempotencyV2
+func NewGetTransactionIdempotencyV2Request(server string, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ledger_id", ledgerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/ledgers/%s/transaction-idempotency", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "key", params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFenceTransactionIdempotencyV2Request generates requests for FenceTransactionIdempotencyV2
+func NewFenceTransactionIdempotencyV2Request(server string, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ledger_id", ledgerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/ledgers/%s/transaction-idempotency/fence", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "key", params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListTransactionRoutesV2Request generates requests for ListTransactionRoutesV2
 func NewListTransactionRoutesV2Request(server string, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params) (*http.Request, error) {
 	var err error
@@ -25873,6 +26229,18 @@ func NewGetAllTransactionsV2Request(server string, organizationId string, ledger
 		if params.ParentTransactionId != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "parent_transaction_id", *params.ParentTransactionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Restricted != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "restricted", *params.Restricted, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -27256,6 +27624,75 @@ func NewUpdateOrganizationTransactionRouteV2RequestWithBody(server string, organ
 	return req, nil
 }
 
+// NewMoveOrganizationTransactionRouteAliasV2Request calls the generic MoveOrganizationTransactionRouteAliasV2 builder with application/json body
+func NewMoveOrganizationTransactionRouteAliasV2Request(server string, organizationId string, transactionRouteId string, params *MoveOrganizationTransactionRouteAliasV2Params, body MoveOrganizationTransactionRouteAliasV2JSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMoveOrganizationTransactionRouteAliasV2RequestWithBody(server, organizationId, transactionRouteId, params, "application/json", bodyReader)
+}
+
+// NewMoveOrganizationTransactionRouteAliasV2RequestWithBody generates requests for MoveOrganizationTransactionRouteAliasV2 with any type of body
+func NewMoveOrganizationTransactionRouteAliasV2RequestWithBody(server string, organizationId string, transactionRouteId string, params *MoveOrganizationTransactionRouteAliasV2Params, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "transaction_route_id", transactionRouteId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/transaction-routes/%s/alias", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XIdempotency != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Idempotency", *params.XIdempotency, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Idempotency", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetAllMetadataIndexesV2Request generates requests for GetAllMetadataIndexesV2
 func NewGetAllMetadataIndexesV2Request(server string, params *GetAllMetadataIndexesV2Params) (*http.Request, error) {
 	var err error
@@ -28545,6 +28982,12 @@ type ClientWithResponsesInterface interface {
 
 	UpdateLedgerSettingsV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body UpdateLedgerSettingsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLedgerSettingsV2Resp, error)
 
+	// GetTransactionIdempotencyV2WithResponse request
+	GetTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*GetTransactionIdempotencyV2Resp, error)
+
+	// FenceTransactionIdempotencyV2WithResponse request
+	FenceTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*FenceTransactionIdempotencyV2Resp, error)
+
 	// ListTransactionRoutesV2WithResponse request
 	ListTransactionRoutesV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*ListTransactionRoutesV2Resp, error)
 
@@ -28642,6 +29085,11 @@ type ClientWithResponsesInterface interface {
 	UpdateOrganizationTransactionRouteV2WithBodyWithResponse(ctx context.Context, organizationId string, transactionRouteId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationTransactionRouteV2Resp, error)
 
 	UpdateOrganizationTransactionRouteV2WithResponse(ctx context.Context, organizationId string, transactionRouteId string, body UpdateOrganizationTransactionRouteV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationTransactionRouteV2Resp, error)
+
+	// MoveOrganizationTransactionRouteAliasV2WithBodyWithResponse request with any body
+	MoveOrganizationTransactionRouteAliasV2WithBodyWithResponse(ctx context.Context, organizationId string, transactionRouteId string, params *MoveOrganizationTransactionRouteAliasV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveOrganizationTransactionRouteAliasV2Resp, error)
+
+	MoveOrganizationTransactionRouteAliasV2WithResponse(ctx context.Context, organizationId string, transactionRouteId string, params *MoveOrganizationTransactionRouteAliasV2Params, body MoveOrganizationTransactionRouteAliasV2JSONRequestBody, reqEditors ...RequestEditorFn) (*MoveOrganizationTransactionRouteAliasV2Resp, error)
 
 	// GetAllMetadataIndexesV2WithResponse request
 	GetAllMetadataIndexesV2WithResponse(ctx context.Context, params *GetAllMetadataIndexesV2Params, reqEditors ...RequestEditorFn) (*GetAllMetadataIndexesV2Resp, error)
@@ -35467,6 +35915,72 @@ func (r UpdateLedgerSettingsV2Resp) ContentType() string {
 	return ""
 }
 
+type GetTransactionIdempotencyV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *TransactionIdempotencyV2
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTransactionIdempotencyV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTransactionIdempotencyV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTransactionIdempotencyV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FenceTransactionIdempotencyV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *TransactionIdempotencyV2
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r FenceTransactionIdempotencyV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FenceTransactionIdempotencyV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FenceTransactionIdempotencyV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTransactionRoutesV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -36318,6 +36832,39 @@ func (r UpdateOrganizationTransactionRouteV2Resp) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateOrganizationTransactionRouteV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MoveOrganizationTransactionRouteAliasV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *MoveTransactionRouteAliasResult
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r MoveOrganizationTransactionRouteAliasV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MoveOrganizationTransactionRouteAliasV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MoveOrganizationTransactionRouteAliasV2Resp) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -39017,6 +39564,24 @@ func (c *ClientWithResponses) UpdateLedgerSettingsV2WithResponse(ctx context.Con
 	return ParseUpdateLedgerSettingsV2Resp(rsp)
 }
 
+// GetTransactionIdempotencyV2WithResponse request returning *GetTransactionIdempotencyV2Resp
+func (c *ClientWithResponses) GetTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*GetTransactionIdempotencyV2Resp, error) {
+	rsp, err := c.GetTransactionIdempotencyV2(ctx, organizationId, ledgerId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTransactionIdempotencyV2Resp(rsp)
+}
+
+// FenceTransactionIdempotencyV2WithResponse request returning *FenceTransactionIdempotencyV2Resp
+func (c *ClientWithResponses) FenceTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*FenceTransactionIdempotencyV2Resp, error) {
+	rsp, err := c.FenceTransactionIdempotencyV2(ctx, organizationId, ledgerId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFenceTransactionIdempotencyV2Resp(rsp)
+}
+
 // ListTransactionRoutesV2WithResponse request returning *ListTransactionRoutesV2Resp
 func (c *ClientWithResponses) ListTransactionRoutesV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*ListTransactionRoutesV2Resp, error) {
 	rsp, err := c.ListTransactionRoutesV2(ctx, organizationId, ledgerId, params, reqEditors...)
@@ -39329,6 +39894,23 @@ func (c *ClientWithResponses) UpdateOrganizationTransactionRouteV2WithResponse(c
 		return nil, err
 	}
 	return ParseUpdateOrganizationTransactionRouteV2Resp(rsp)
+}
+
+// MoveOrganizationTransactionRouteAliasV2WithBodyWithResponse request with arbitrary body returning *MoveOrganizationTransactionRouteAliasV2Resp
+func (c *ClientWithResponses) MoveOrganizationTransactionRouteAliasV2WithBodyWithResponse(ctx context.Context, organizationId string, transactionRouteId string, params *MoveOrganizationTransactionRouteAliasV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveOrganizationTransactionRouteAliasV2Resp, error) {
+	rsp, err := c.MoveOrganizationTransactionRouteAliasV2WithBody(ctx, organizationId, transactionRouteId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMoveOrganizationTransactionRouteAliasV2Resp(rsp)
+}
+
+func (c *ClientWithResponses) MoveOrganizationTransactionRouteAliasV2WithResponse(ctx context.Context, organizationId string, transactionRouteId string, params *MoveOrganizationTransactionRouteAliasV2Params, body MoveOrganizationTransactionRouteAliasV2JSONRequestBody, reqEditors ...RequestEditorFn) (*MoveOrganizationTransactionRouteAliasV2Resp, error) {
+	rsp, err := c.MoveOrganizationTransactionRouteAliasV2(ctx, organizationId, transactionRouteId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMoveOrganizationTransactionRouteAliasV2Resp(rsp)
 }
 
 // GetAllMetadataIndexesV2WithResponse request returning *GetAllMetadataIndexesV2Resp
@@ -48833,6 +49415,100 @@ func ParseUpdateLedgerSettingsV2Resp(rsp *http.Response) (*UpdateLedgerSettingsV
 	return response, nil
 }
 
+// ParseGetTransactionIdempotencyV2Resp parses an HTTP response from a GetTransactionIdempotencyV2WithResponse call
+func ParseGetTransactionIdempotencyV2Resp(rsp *http.Response) (*GetTransactionIdempotencyV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTransactionIdempotencyV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionIdempotencyV2
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFenceTransactionIdempotencyV2Resp parses an HTTP response from a FenceTransactionIdempotencyV2WithResponse call
+func ParseFenceTransactionIdempotencyV2Resp(rsp *http.Response) (*FenceTransactionIdempotencyV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FenceTransactionIdempotencyV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionIdempotencyV2
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListTransactionRoutesV2Resp parses an HTTP response from a ListTransactionRoutesV2WithResponse call
 func ParseListTransactionRoutesV2Resp(rsp *http.Response) (*ListTransactionRoutesV2Resp, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -50014,6 +50690,53 @@ func ParseUpdateOrganizationTransactionRouteV2Resp(rsp *http.Response) (*UpdateO
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest TransactionRouteV2
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMoveOrganizationTransactionRouteAliasV2Resp parses an HTTP response from a MoveOrganizationTransactionRouteAliasV2WithResponse call
+func ParseMoveOrganizationTransactionRouteAliasV2Resp(rsp *http.Response) (*MoveOrganizationTransactionRouteAliasV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MoveOrganizationTransactionRouteAliasV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MoveTransactionRouteAliasResult
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

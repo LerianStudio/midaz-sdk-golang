@@ -266,3 +266,23 @@ func TestLimit_ResetTimeRead(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateLimitInput_ResetTimeWire(t *testing.T) {
+	base := NewCreateLimitInput("daily-cap", LimitTypeDaily, decimal.RequireFromString("10"), "BRL")
+
+	body, err := json.Marshal(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "resetTime") {
+		t.Fatalf("unset resetTime on the wire: %s", body)
+	}
+
+	body, err = json.Marshal(base.WithResetTime("06:00"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"resetTime":"06:00"`) {
+		t.Fatalf("resetTime missing: %s", body)
+	}
+}

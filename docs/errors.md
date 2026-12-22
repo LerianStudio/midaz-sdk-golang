@@ -227,6 +227,7 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | Predicate | Server code | HTTP status | Condition |
 | --- | --- | --- | --- |
 | `IsSkipNotPermitted(err)` | `0490` | 422 | A per-call skip was requested without the enabling ledger override. |
+| `IsTransactionControlNotSupported(err)` | `0610` | 422 | A transaction control (`skip.debtSettlement`, `releaseSettlesDebt`, `capToBatchCredit`) was sent on an action or shape that does not accept it, or `capToBatchCredit` found no net left to hold. Midaz 4.8.0 and later. |
 | `IsTransactionReservationDenied(err)` | `0177`, `0531`, `0532`, `0535` | 422 | The Tracer refused the transaction's reservation: a usage limit (`0177`), a rule asking for review or failing to evaluate (`0531`), a rejected reservation request (`0532`) or a rule denial (`0535`). The 503 codes `0178` and `0536` (Tracer unavailable or credential rejected) do not match. |
 | `IsHolderRequired(err)` | `0491` | 422 | Account creation requires a holder (KYC). |
 | `IsHolderNotFound(err)` | `CRM-0006` | 404 | The referenced CRM holder does not exist. |
@@ -369,6 +370,13 @@ Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and
 | `0604` | `IsPolicyNotFound` | 404 | `not_found` | The policy id names no policy, or the policy was deleted. |
 | `0605` | `IsWriteOutcomeUnknown` | 409 | `conflict` | An earlier request under the same idempotency key may have been applied. Check the resource before sending again, and never under a new key. |
 | `0606` | `IsExpressionLiteral` | 400 | `validation` | A rule create, update, draft edit or version edit compares `scheme`, `subType` or an id with a literal the Tracer never hands a rule, or reads a timestamp without a zone, and nothing was written. The message names the literal or the getter. Fix the expression and send again. A stored rule still loads. |
+| `0611` | `IsLimitResetTimeRequired` | 400 | `validation` | A limit create, or an edit that writes such a window, has an active window containing midnight UTC and no `resetTime` (DAILY, WEEKLY, MONTHLY). Midaz 4.8.0 and later. Send `resetTime` on create; it cannot change afterwards. |
+| `0612` | `IsLimitTimeZoneInvalid` | 400 | `validation` | A `RECEIVED_FUNDS` limit has no `timeZone` that is a valid IANA zone name (`Local` is refused), or another limit type sends one. Midaz 4.8.0 and later. Send a zone such as `America/Sao_Paulo`; it cannot change afterwards. |
+| `0613` | `IsReceivedFundsConfigInvalid` | 400 | `validation` | The `receivedFunds` block of a `RECEIVED_FUNDS` limit breaks its contract (unknown fields, `maxAmount` not zero, an active time window, a scope beyond `transactionType` and `subType`), or another limit type sends one. Midaz 4.8.0 and later. |
+| `0614` | `IsReceivedFundsLimitAlreadyActive` | 409 | `conflict` | The tenant already has an ACTIVE `RECEIVED_FUNDS` limit. Midaz 4.8.0 and later. Deactivate it before activating another. |
+| `0615` | `IsLimitSubjectNotAllowed` | 400 | `validation` | Account lines were sent to a limit that is not `RECEIVED_FUNDS`. Midaz 4.8.0 and later. |
+| `0616` | `IsLimitSubjectInvalid` | 400 | `validation` | An account line body breaks the documented contract. Midaz 4.8.0 and later. |
+| `0617` | `IsLimitSubjectEffectiveTooSoon` | 400 | `validation` | A registered destination takes effect less than 24 hours after the write. Midaz 4.8.0 and later. Send `effectiveFrom` at that instant or later, or omit it. |
 
 `0422` (504) is answered by `POST /v1/validations` and `POST /v1/validations/rules-only` (`Validations.Evaluate`, `Validations.EvaluateRulesOnly`) since Midaz 4.7.0 when the rule and limit work outlasts 2 seconds: no verdict was given, nothing was recorded, and a resend with the same `requestId` is evaluated again. `0564` (504) is unchanged: it is the request budget on both planes, a write cut by it may or may not have been applied, and a resend may replay a recorded verdict.
 

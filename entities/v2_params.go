@@ -4,6 +4,8 @@
 package entities
 
 import (
+	"strconv"
+
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 )
@@ -300,6 +302,10 @@ func listTransactionsV2Params(opts models.TransactionsListOpts) *genledger.GetAl
 	// the query keeps no parent_transaction_id key.
 	if opts.Filters.ParentTransactionID != "" {
 		params.ParentTransactionId = strPtr(opts.Filters.ParentTransactionID)
+	}
+
+	if opts.Filters.Restricted != nil {
+		params.Restricted = strPtr(strconv.FormatBool(*opts.Filters.Restricted))
 	}
 
 	return params

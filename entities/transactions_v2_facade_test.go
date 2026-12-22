@@ -1692,8 +1692,18 @@ func TestTransactionsCountRefusesTheParentFilter(t *testing.T) {
 			return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, opts)
 		})
 
+		no := false
+		restricted := models.TransactionsListOpts{Filters: models.TransactionsFilters{Restricted: &no}}
+
+		assertCountRefuses(t, "Transactions.Count", "Restricted", func() (int, error) {
+			return newTestTransactionsFacade(t, srv).Count(context.Background(), txOrgID, txLedgerID, restricted)
+		})
+		assertCountRefuses(t, "V2.Transactions.Count", "Restricted", func() (int, error) {
+			return newTestTransactionsV2Facade(t, srv).Count(context.Background(), txOrgID, txLedgerID, restricted)
+		})
+
 		if requests != 0 {
-			t.Fatalf("issued %d requests; the parent filter must be refused before the wire", requests)
+			t.Fatalf("issued %d requests; the parent and restricted filters must be refused before the wire", requests)
 		}
 	})
 
@@ -2094,4 +2104,25 @@ func TestTransactionsV2_OperationsWithoutFees(t *testing.T) {
 			assert.Nil(t, tx.Fees, "Items[%d] %s", i, tx.ID)
 		}
 	})
+}
+
+func TestTransactionsV2Facade_CreateBatch_CapToBatchCredit(t *testing.T) {
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(capturedV2BatchContractFieldsResponseJSON))
+	}))
+	defer srv.Close()
+
+	_, err := newTestTransactionsV2Facade(t, srv).CreateBatch(context.Background(), capturedV2OrgID, capturedV2LedgerID,
+		[]models.TransactionBatchItemV2{{Action: models.TransactionBatchActionHold, Order: 1, CapToBatchCredit: true, CreateTransactionV2Input: sampleV2Input()}})
+	require.NoError(t, err)
+	var request struct {
+		Transactions []map[string]json.RawMessage `json:"transactions"`
+	}
+	require.NoError(t, json.Unmarshal(body, &request))
+	require.Len(t, request.Transactions, 1)
+	assert.JSONEq(t, `true`, string(request.Transactions[0]["capToBatchCredit"]))
 }

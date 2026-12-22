@@ -23,6 +23,7 @@ const (
 	LimitTypeMonthly        = "MONTHLY"
 	LimitTypePerTransaction = "PER_TRANSACTION"
 	LimitTypeCustom         = "CUSTOM"
+	LimitTypeReceivedFunds  = "RECEIVED_FUNDS"
 )
 
 const (
@@ -52,7 +53,7 @@ type Limit struct {
 	Description *string `json:"description,omitempty"`
 
 	// LimitType is the accrual window (DAILY, WEEKLY, MONTHLY, PER_TRANSACTION,
-	// CUSTOM). Immutable after create — see UpdateLimitInput.
+	// CUSTOM, RECEIVED_FUNDS). Immutable after create — see UpdateLimitInput.
 	LimitType string `json:"limitType"`
 
 	// MaxAmount is the ceiling, as exact decimal money (never float).
@@ -82,11 +83,22 @@ type Limit struct {
 	// ResetAt is when the current accrual window next resets.
 	ResetAt *time.Time `json:"resetAt,omitempty"`
 
-	// ResetTime is the time of day the accrual window resets (e.g. 09:00), as
-	// Tracer 4.6.0 returns it. Nil when the server does not send it.
-	// Read-only here: it is immutable after create and UpdateLimitInput never
-	// carries it.
+	// ResetTime is the time of day the accrual window resets (e.g. 09:00). Nil
+	// when the server does not send it. Set it with CreateLimitInput.ResetTime;
+	// UpdateLimitInput never carries it.
 	ResetTime *string `json:"resetTime,omitempty"`
+
+	// OvernightWindowWithoutResetTime is read-only. True when this DAILY, WEEKLY
+	// or MONTHLY limit has an active window containing midnight UTC and no
+	// ResetTime, so up to twice MaxAmount can pass in that window.
+	OvernightWindowWithoutResetTime bool `json:"overnightWindowWithoutResetTime,omitempty"`
+
+	// TimeZone is the IANA zone of a RECEIVED_FUNDS limit; empty on other types.
+	// Immutable after create.
+	TimeZone string `json:"timeZone,omitempty"`
+
+	// ReceivedFunds is the RECEIVED_FUNDS block; nil on other types.
+	ReceivedFunds *ReceivedFundsConfig `json:"receivedFunds,omitempty"`
 
 	// CurrentVersion is the version evaluation reads (Midaz 4.7.0 and later).
 	CurrentVersion *int64 `json:"currentVersion,omitempty"`
@@ -125,11 +137,15 @@ type UsageSnapshot struct {
 
 	// ResetAt is when the current window resets.
 	ResetAt *time.Time `json:"resetAt,omitempty"`
+
+	// ReceivedFunds is the account's RECEIVED_FUNDS block; nil for other types.
+	ReceivedFunds *ReceivedFundsUsage `json:"receivedFunds,omitempty"`
 }
 
 // CreateLimitInput is the SDK-native limit creation payload. Name, LimitType,
 // MaxAmount, Asset, and at least one Scope are required. The date fields are
-// wire strings on input (the server parses them).
+// wire strings on input (the server parses them). RECEIVED_FUNDS instead needs
+// MaxAmount zero, a time zone and a block; scopes are optional.
 type CreateLimitInput struct {
 	Name            string          `json:"name"`
 	Description     *string         `json:"description,omitempty"`
@@ -141,6 +157,18 @@ type CreateLimitInput struct {
 	ActiveTimeEnd   *string         `json:"activeTimeEnd,omitempty"`
 	CustomStartDate *string         `json:"customStartDate,omitempty"`
 	CustomEndDate   *string         `json:"customEndDate,omitempty"`
+
+	// ResetTime is the UTC time of day (HH:MM) the window resets. Required (0611)
+	// for a DAILY, WEEKLY or MONTHLY limit whose active window contains midnight
+	// UTC. Immutable after create.
+	ResetTime *string `json:"resetTime,omitempty"`
+
+	// TimeZone is the IANA zone of a RECEIVED_FUNDS limit's hours. Immutable
+	// after create; leave empty for every other type.
+	TimeZone string `json:"timeZone,omitempty"`
+
+	// ReceivedFunds is the RECEIVED_FUNDS block, required for that type only.
+	ReceivedFunds *ReceivedFundsConfig `json:"receivedFunds,omitempty"`
 }
 
 // NewCreateLimitInput builds a limit creation payload with the required fields.
@@ -198,6 +226,30 @@ func (input *CreateLimitInput) WithActiveTimeWindow(start, end string) *CreateLi
 	return input
 }
 
+// WithResetTime sets the UTC time of day (HH:MM) the window resets.
+func (input *CreateLimitInput) WithResetTime(resetTime string) *CreateLimitInput {
+	if input == nil {
+		return nil
+	}
+
+	input.ResetTime = &resetTime
+
+	return input
+}
+
+// WithReceivedFunds sets the RECEIVED_FUNDS time zone and block. Leave MaxAmount
+// at zero for this type.
+func (input *CreateLimitInput) WithReceivedFunds(timeZone string, cfg ReceivedFundsConfig) *CreateLimitInput {
+	if input == nil {
+		return nil
+	}
+
+	input.TimeZone = timeZone
+	input.ReceivedFunds = &cfg
+
+	return input
+}
+
 // WithCustomDateRange sets the CUSTOM-window date bounds (wire date strings).
 func (input *CreateLimitInput) WithCustomDateRange(start, end string) *CreateLimitInput {
 	if input == nil {
@@ -222,9 +274,15 @@ func (input *CreateLimitInput) Validate() error {
 
 	validateLimitName(&errs, input.Name)
 	validateLimitType(&errs, input.LimitType)
-	validateLimitMaxAmount(&errs, input.MaxAmount)
 	validateLimitAsset(&errs, input.Asset)
-	validateLimitScopes(&errs, input.Scopes)
+
+	// The type decides which fields apply, as on the server.
+	if input.LimitType == LimitTypeReceivedFunds {
+		validateReceivedFundsCreate(&errs, input)
+	} else {
+		validateLimitMaxAmount(&errs, input.MaxAmount)
+		validateLimitScopes(&errs, input.Scopes)
+	}
 
 	if input.Description != nil && len(*input.Description) > maxLimitDescriptionLength {
 		errs.Append("description", fmt.Sprintf("must be at most %d characters", maxLimitDescriptionLength))
@@ -249,6 +307,11 @@ type UpdateLimitInput struct {
 	ActiveTimeEnd   *string          `json:"-"`
 	CustomStartDate *string          `json:"-"`
 	CustomEndDate   *string          `json:"-"`
+
+	// ReceivedFunds replaces the whole RECEIVED_FUNDS block (Midaz 4.8.0 and
+	// later). The time zone is immutable and has no field here. Leave MaxAmount
+	// unset for this type: the server refuses a non-zero one.
+	ReceivedFunds *ReceivedFundsConfig `json:"-"`
 
 	// Draft writes the change as the draft version instead of applying it at once
 	// (Midaz 4.7.0 and later), sent as the draft query parameter. A Tracer older
@@ -350,6 +413,17 @@ func (input *UpdateLimitInput) AsDraft() *UpdateLimitInput {
 	return input
 }
 
+// WithReceivedFunds replaces the RECEIVED_FUNDS block.
+func (input *UpdateLimitInput) WithReceivedFunds(cfg ReceivedFundsConfig) *UpdateLimitInput {
+	if input == nil {
+		return nil
+	}
+
+	input.ReceivedFunds = &cfg
+
+	return input
+}
+
 // isEmpty reports whether the PATCH carries no changes (a no-op update).
 func (input *UpdateLimitInput) isEmpty() bool {
 	if input == nil {
@@ -363,7 +437,8 @@ func (input *UpdateLimitInput) isEmpty() bool {
 		input.ActiveTimeStart == nil &&
 		input.ActiveTimeEnd == nil &&
 		input.CustomStartDate == nil &&
-		input.CustomEndDate == nil
+		input.CustomEndDate == nil &&
+		input.ReceivedFunds == nil
 }
 
 // Validate rejects an empty PATCH and checks each set field against the same
@@ -440,6 +515,10 @@ func (input *UpdateLimitInput) MarshalJSON() ([]byte, error) {
 		payload["customEndDate"] = input.CustomEndDate
 	}
 
+	if input.ReceivedFunds != nil {
+		payload["receivedFunds"] = input.ReceivedFunds
+	}
+
 	return json.Marshal(payload)
 }
 
@@ -503,10 +582,10 @@ func validateLimitName(errs *validation.FieldErrors, name string) {
 
 func validateLimitType(errs *validation.FieldErrors, limitType string) {
 	switch limitType {
-	case LimitTypeDaily, LimitTypeWeekly, LimitTypeMonthly, LimitTypePerTransaction, LimitTypeCustom:
+	case LimitTypeDaily, LimitTypeWeekly, LimitTypeMonthly, LimitTypePerTransaction, LimitTypeCustom, LimitTypeReceivedFunds:
 	default:
-		errs.Append("limitType", fmt.Sprintf("must be one of %s, %s, %s, %s, %s",
-			LimitTypeDaily, LimitTypeWeekly, LimitTypeMonthly, LimitTypePerTransaction, LimitTypeCustom))
+		errs.Append("limitType", fmt.Sprintf("must be one of %s, %s, %s, %s, %s, %s",
+			LimitTypeDaily, LimitTypeWeekly, LimitTypeMonthly, LimitTypePerTransaction, LimitTypeCustom, LimitTypeReceivedFunds))
 	}
 }
 

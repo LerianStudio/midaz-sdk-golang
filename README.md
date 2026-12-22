@@ -213,6 +213,9 @@ reverse transaction and an account-block exception, `models.RevertTransactionV2I
 and its shortcut `Transactions.RevertWithDescription` (description only). A
 revert sends `X-Idempotency` only from `sdkctx.WithIdempotencyKey` and is not
 retried without it, so set a key when the revert carries an exception.
+Midaz 4.8.0 adds `Transactions.GetIdempotencyOutcome` (what the ledger holds
+under the key of a single-transaction create) and `Transactions.FenceIdempotencyKey`
+(stops later creates under it; batch and cross-ledger keys are not covered).
 `OrganizationOperationRoutes` and `OrganizationTransactionRoutes` (Midaz 4.1.0+)
 are `c.V2` only: the route CRUD scoped to an organization, with no ledger in the
 path. A route created there comes back with a zero `LedgerID`, and both also
@@ -256,6 +259,7 @@ contract a `/v2` transaction also carries the fees the ledger evaluated for it,
 in `Fees`; `c.V2.Transactions.GetFees` reads only that list, and
 `sdkctx.WithoutTransactionFees(ctx)` reads a transaction without it — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#the-fee-list-of-a-v2-transaction).
+The optional `/v2` transaction controls and their rollout are in the [optional contract fields](docs/mapping/external_apis.md#optional-contract-fields-on-a-v2-create).
 The transactions of a batch or cross-ledger group answer also carry their
 logical `Order` (on a batch, the order each item declared, not its array
 index), and every member of a cross-ledger group carries its `GroupID`.
@@ -272,6 +276,9 @@ client: `c.Rules`, `c.Limits`, `c.Bindings`, `c.Validations`, `c.Reservations`,
 `c.AuditEvents`, `c.TracerDashboards`, `c.Policies`.
 Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
 `Publish` and `ListVersions` on `c.Rules` and `c.Limits`.
+Limits of type `RECEIVED_FUNDS` (Midaz 4.8.0 and later), with their per-account
+lines (`ListSubjects`, `PutSubject`, `DeleteSubject` on `c.Limits`), are listed in the
+[mapping](./docs/mapping/external_apis.md).
 
 `c.Reservations` is **deprecated**: the Tracer stopped serving its routes in
 4.2.0, so against a Tracer from 4.2.0 on every call returns the server's 404.

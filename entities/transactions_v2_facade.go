@@ -175,7 +175,8 @@ func (f *transactionsV2Facade) CreateBatch(ctx context.Context, orgID, ledgerID 
 			return nil, err
 		}
 
-		scoped[i] = models.TransactionBatchItemV2{Action: item.Action, Order: item.Order, CreateTransactionV2Input: input}
+		scoped[i] = item
+		scoped[i].CreateTransactionV2Input = input
 	}
 
 	var params genledger.CreateAtomicTransactionBatchV2Params
@@ -683,6 +684,12 @@ func refuseUndeclaredListFilters(operation string, filters models.TransactionsFi
 // carries no metadata editor, so every one of them was previously sent nowhere
 // and reported as honoured.
 func refuseUndeclaredCountFilters(operation string, filters models.TransactionsFilters) error {
+	// A *bool has no empty string: a non-nil pointer, false included, is a value the caller set.
+	restricted := ""
+	if filters.Restricted != nil {
+		restricted = "set"
+	}
+
 	undeclared := []struct {
 		field string
 		value string
@@ -698,6 +705,8 @@ func refuseUndeclaredCountFilters(operation string, filters models.TransactionsF
 		// accepts it but returns the same total with or without it, so on both
 		// surfaces it would be reported as honoured while counting everything.
 		{"ParentTransactionID", filters.ParentTransactionID},
+		// No count route declares restricted, so it would count every transaction.
+		{"Restricted", restricted},
 	}
 
 	var named []string

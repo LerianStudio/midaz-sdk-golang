@@ -20,6 +20,11 @@ const (
 	// enabling ledger override.
 	APICodeSkipNotPermitted = "0490"
 
+	// APICodeTransactionControlNotSupported (0610, 422): a transaction control
+	// (skip.debtSettlement, releaseSettlesDebt, capToBatchCredit) was sent on an
+	// action or shape that does not accept it, or capToBatchCredit found no net.
+	APICodeTransactionControlNotSupported = "0610"
+
 	// Tracer refusals of a transaction's reservation. midaz emits each only as a
 	// 422 (UnprocessableOperationError), which the retry round tripper does not
 	// retry: 0177 usage limit, 0531 review, 0532 rejected request, 0535 rule denied.
@@ -61,6 +66,12 @@ var ErrFeatureNotAvailable = errors.New("feature not available")
 // IsSkipNotPermitted reports whether err carries the server's 0490 code (a
 // per-call skip requested without the enabling ledger override).
 func IsSkipNotPermitted(err error) bool { return apiCodeOf(err) == APICodeSkipNotPermitted }
+
+// IsTransactionControlNotSupported reports whether err carries the server's
+// 0610 code (a transaction control sent where it is not accepted).
+func IsTransactionControlNotSupported(err error) bool {
+	return apiCodeOf(err) == APICodeTransactionControlNotSupported
+}
 
 // IsTransactionReservationDenied reports whether err carries one of the server's
 // 422 Tracer refusal codes (0177, 0531, 0532, 0535). The 503 unavailability

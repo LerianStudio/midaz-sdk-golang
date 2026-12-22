@@ -589,9 +589,9 @@ func firstSeqError[T any](seq iter.Seq2[T, error]) error {
 	return nil
 }
 
-// assertParentRefusedOnV1 checks one /v1 refusal of the parent filter: a
+// assertListFilterRefusedOnV1 checks one /v1 refusal of a /v2-only list filter: a
 // validation error naming the filter and the /v2 list, and no request sent.
-func assertParentRefusedOnV1(t *testing.T, err error, reached bool) {
+func assertListFilterRefusedOnV1(t *testing.T, err error, reached bool, field string) {
 	t.Helper()
 
 	if err == nil {
@@ -602,7 +602,7 @@ func assertParentRefusedOnV1(t *testing.T, err error, reached bool) {
 		t.Fatalf("want a validation error, got %v", err)
 	}
 
-	for _, want := range []string{"ParentTransactionID", "V2.Transactions.List"} {
+	for _, want := range []string{field, "V2.Transactions.List"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("the refusal must name %s, got %v", want, err)
 		}
@@ -617,7 +617,20 @@ func assertParentRefusedOnV1(t *testing.T, err error, reached bool) {
 // two iterators built on it, refuse the parent filter before any request is
 // built, naming the filter and pointing at the /v2 list that honours it.
 func TestTransactionsListRefusesTheParentFilterOnV1(t *testing.T) {
-	opts := models.TransactionsListOpts{Filters: models.TransactionsFilters{ParentTransactionID: parentFilterUUID}}
+	no := false
+
+	for field, filters := range map[string]models.TransactionsFilters{
+		"ParentTransactionID": {ParentTransactionID: parentFilterUUID},
+		"Restricted":          {Restricted: &no},
+	} {
+		t.Run(field, func(t *testing.T) { refusesV1ListFilter(t, field, filters) })
+	}
+}
+
+func refusesV1ListFilter(t *testing.T, field string, filters models.TransactionsFilters) {
+	t.Helper()
+
+	opts := models.TransactionsListOpts{Filters: filters}
 
 	calls := []struct {
 		name string
@@ -640,7 +653,7 @@ func TestTransactionsListRefusesTheParentFilterOnV1(t *testing.T) {
 			var reached bool
 
 			err := tt.call(newTestTransactionsFacade(t, pageServer(t, &reached, nil)))
-			assertParentRefusedOnV1(t, err, reached)
+			assertListFilterRefusedOnV1(t, err, reached, field)
 		})
 	}
 }

@@ -876,6 +876,11 @@ components:
           type:
             - array
             - "null"
+        debtSettlementSkipped:
+          description: Whether an honored per-call skip.debtSettlement credited this transaction in full to the available balance, leaving overdraft and fee debt unsettled.
+          examples:
+            - false
+          type: boolean
         deletedAt:
           examples:
             - "2021-01-01T00:00:00Z"
@@ -935,6 +940,11 @@ components:
             - 00000000-0000-0000-0000-000000000000
           format: uuid
           type: string
+        restricted:
+          description: Restricted label the transaction declared; absent when none. The ledger only records it.
+          examples:
+            - true
+          type: boolean
         routeId:
           examples:
             - 00000000-0000-0000-0000-000000000000
@@ -976,6 +986,7 @@ components:
         - organizationId
         - feesSkipped
         - tracerSkipped
+        - debtSettlementSkipped
         - createdAt
         - updatedAt
         - deletedAt
@@ -1438,6 +1449,39 @@ components:
           maxLength: 256
           type: string
       type: object
+    Counterparty:
+      additionalProperties: false
+      properties:
+        accountNumber:
+          description: Account number.
+          maxLength: 34
+          pattern: ^[0-9A-Za-z]{1,34}$
+          type: string
+        accountType:
+          description: Account type, upper case (in Brazil, CACC, SVGS, SLRY or TRAN).
+          maxLength: 10
+          pattern: ^[A-Z0-9_]{1,10}$
+          type: string
+        branch:
+          description: Branch of the account.
+          maxLength: 10
+          pattern: ^[0-9A-Za-z]{1,10}$
+          type: string
+        institution:
+          description: Institution of the account (in Brazil, the ISPB).
+          maxLength: 20
+          pattern: ^[0-9A-Za-z]{1,20}$
+          type: string
+        kind:
+          description: Kind of the counterparty. EXTERNAL_ACCOUNT is an account at another institution, INTERNAL_ACCOUNT an account at the same institution outside this ledger, BILL a bill (boleto). The four fields below are required unless kind is BILL, and refused with BILL.
+          enum:
+            - EXTERNAL_ACCOUNT
+            - INTERNAL_ACCOUNT
+            - BILL
+          type: string
+      required:
+        - kind
+      type: object
     CreateAccountBlockExceptionInput:
       additionalProperties: false
       properties:
@@ -1691,8 +1735,14 @@ components:
           type: string
         asset:
           type: string
+        capToBatchCredit:
+          description: "Hold items only. Lowers the hold to what the earlier direct items of this batch credited to its source balance, with received fees already deducted and a deferrable fee credit not counted, less what earlier capped holds of that balance took, cut to the decimal places of the request; it never raises the amount asked. The hold must be one source leg to one destination leg with explicit amounts equal to the total, and an earlier direct item must credit that balance beyond earlier capped holds. Refused with 422 0610 on a direct item, on any other hold shape, and when nothing is left to hold. Pair it with skip.debtSettlement on the crediting direct item to keep that credit from repaying debt. Not persisted: the hold carries the capped amount. Rollout: an older ledger pod's strict batch decoder refuses this field, so send it only after every ledger pod of every role runs this release; it adds no rollback constraint."
+          type: boolean
         code:
           type: string
+        counterparty:
+          $ref: "#/components/schemas/Counterparty"
+          description: "Optional counterparty of the transaction, accepted wherever scheme is. The ledger validates it, does not record it on the transaction, does not return it on reads and only forwards it to the Tracer. Send it only after every ledger pod of every role runs the release that introduces it: an older pod refuses the unknown key. There is no rollback restriction."
         credits:
           items:
             $ref: "#/components/schemas/V2LegInput"
@@ -1729,6 +1779,16 @@ components:
           format: int64
           minimum: 1
           type: integer
+        releaseSettlesDebt:
+          description: "Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release."
+          examples:
+            - false
+          type: boolean
+        restricted:
+          description: "Optional label that marks the transaction as restricted, accepted wherever scheme is. The ledger only records it: it is returned on reads, inherited by a revert and never changes how the transaction posts, commits, cancels or reverts, and it is not sent to the Tracer. One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release."
+          examples:
+            - false
+          type: boolean
         routeAlias:
           description: "Optional alias of the transaction route, the alternative to routeId: 1 to 100 letters, digits, '_' or '-', compared exactly and never shaped as a UUID. It is resolved to the route's UUID before the transaction is processed, so the transaction stores and answers routeId. Send routeId or routeAlias, not both."
           examples:
@@ -2287,6 +2347,9 @@ components:
           type: string
         code:
           type: string
+        counterparty:
+          $ref: "#/components/schemas/Counterparty"
+          description: "Optional counterparty of the transaction, accepted wherever scheme is. The ledger validates it, does not record it on the transaction, does not return it on reads and only forwards it to the Tracer. Send it only after every ledger pod of every role runs the release that introduces it: an older pod refuses the unknown key. There is no rollback restriction."
         credits:
           items:
             $ref: "#/components/schemas/V2LegInput"
@@ -2318,6 +2381,16 @@ components:
             - 00000000-0000-0000-0000-000000000000
           format: uuid
           type: string
+        releaseSettlesDebt:
+          description: "Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release."
+          examples:
+            - false
+          type: boolean
+        restricted:
+          description: "Optional label that marks the transaction as restricted, accepted wherever scheme is. The ledger only records it: it is returned on reads, inherited by a revert and never changes how the transaction posts, commits, cancels or reverts, and it is not sent to the Tracer. One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release."
+          examples:
+            - false
+          type: boolean
         routeAlias:
           description: "Optional alias of the transaction route, the alternative to routeId: 1 to 100 letters, digits, '_' or '-', compared exactly and never shaped as a UUID. It is resolved to the route's UUID before the transaction is processed, so the transaction stores and answers routeId. Send routeId or routeAlias, not both."
           examples:
@@ -2401,6 +2474,11 @@ components:
           type:
             - array
             - "null"
+        debtSettlementSkipped:
+          description: Whether an honored per-call skip.debtSettlement credited this transaction in full to the available balance, leaving overdraft and fee debt unsettled.
+          examples:
+            - false
+          type: boolean
         deletedAt:
           examples:
             - "2021-01-01T00:00:00Z"
@@ -2455,6 +2533,11 @@ components:
             - 00000000-0000-0000-0000-000000000000
           format: uuid
           type: string
+        restricted:
+          description: Restricted label the transaction declared; absent when none. The ledger only records it.
+          examples:
+            - true
+          type: boolean
         routeId:
           examples:
             - 00000000-0000-0000-0000-000000000000
@@ -2496,6 +2579,7 @@ components:
         - organizationId
         - feesSkipped
         - tracerSkipped
+        - debtSettlementSkipped
         - createdAt
         - updatedAt
         - deletedAt
@@ -5607,6 +5691,11 @@ components:
             - Medium
           maxLength: 100
           type: string
+        soleProprietor:
+          description: "Marks a legal person registered as a sole proprietor (empresário individual, MEI included). The ledger only reads it to pick the holder class. Send it only after every ledger pod runs the release that introduces it: an older pod refuses the unknown key."
+          examples:
+            - true
+          type: boolean
         status:
           examples:
             - Active
@@ -5689,6 +5778,43 @@ components:
         - value
         - currency
         - referenceDate
+      type: object
+    MoveTransactionRouteAliasInput:
+      additionalProperties: false
+      properties:
+        alias:
+          description: "The flow name being moved: 1 to 100 letters, digits, '_' or '-'. It must be the alias the source route holds now."
+          examples:
+            - pix-out
+          maxLength: 100
+          minLength: 1
+          pattern: ^[a-zA-Z0-9_-]{1,100}$
+          type: string
+        fromTransactionRouteId:
+          description: The transaction route that holds the alias now. The route in the path receives it.
+          examples:
+            - 0192f6a0-5c1e-7b3a-9d2e-4f6a8b0c1d2e
+          format: uuid
+          type: string
+      required:
+        - alias
+        - fromTransactionRouteId
+      type: object
+    MoveTransactionRouteAliasResult:
+      additionalProperties: false
+      properties:
+        from:
+          $ref: "#/components/schemas/TransactionRouteV2"
+          description: The source route as it is after the call. Its alias is absent when moved is true; when moved is false it may hold another alias.
+        moved:
+          description: True when this call changed the name; false when the receiving route already held it, so nothing changed.
+          type: boolean
+        to:
+          $ref: "#/components/schemas/TransactionRouteV2"
+      required:
+        - moved
+        - from
+        - to
       type: object
     NaturalPerson:
       additionalProperties: false
@@ -6231,6 +6357,10 @@ components:
     OverridePolicy:
       additionalProperties: false
       properties:
+        allowDebtSettlementSkip:
+          examples:
+            - false
+          type: boolean
         allowFeeSkip:
           examples:
             - false
@@ -6247,10 +6377,16 @@ components:
         - allowFeeSkip
         - allowTracerSkip
         - allowHolderSkip
+        - allowDebtSettlementSkip
       type: object
     OverridePolicyInput:
       additionalProperties: false
       properties:
+        allowDebtSettlementSkip:
+          description: "Permits skip.debtSettlement on a /v2 direct: the credit repays no overdraft and collects no fee debt. Default false. Turn it on only after every ledger pod of every role runs this release; never roll back below it once used."
+          examples:
+            - false
+          type: boolean
         allowFeeSkip:
           examples:
             - false
@@ -6569,6 +6705,11 @@ components:
           type:
             - array
             - "null"
+        debtSettlementSkipped:
+          description: Whether an honored per-call skip.debtSettlement credited this transaction in full to the available balance, leaving overdraft and fee debt unsettled.
+          examples:
+            - false
+          type: boolean
         deletedAt:
           examples:
             - "2021-01-01T00:00:00Z"
@@ -6623,6 +6764,11 @@ components:
             - 00000000-0000-0000-0000-000000000000
           format: uuid
           type: string
+        restricted:
+          description: Restricted label the transaction declared; absent when none. The ledger only records it.
+          examples:
+            - true
+          type: boolean
         routeId:
           examples:
             - 00000000-0000-0000-0000-000000000000
@@ -6663,6 +6809,7 @@ components:
         - organizationId
         - feesSkipped
         - tracerSkipped
+        - debtSettlementSkipped
         - createdAt
         - updatedAt
         - deletedAt
@@ -7070,6 +7217,28 @@ components:
         - available
         - items
       type: object
+    TransactionIdempotencyV2:
+      additionalProperties: false
+      properties:
+        outcome:
+          description: "recorded: a create under the key is approved, held or noted. undetermined: one may still apply, or its outcome is not settled. absent: no key is held at the read. This is a snapshot, not proof of non-application: failover or restoration can lose an acknowledged key, and an earlier request may not yet have claimed it. A request timeout or an unexpired X-TTL does not establish otherwise. After X-TTL, absent proves nothing about history. Batch and cross-ledger keys read absent. fenced: a fence row is held at the read; a snapshot of the primary like absent, so only the fence operation's own answer proves."
+          enum:
+            - recorded
+            - undetermined
+            - absent
+            - fenced
+          examples:
+            - recorded
+          type: string
+        transactionId:
+          description: The transaction held under the key. Present exactly when outcome is recorded.
+          examples:
+            - 0199a700-0000-7000-8000-0000000000e1
+          format: uuid
+          type: string
+      required:
+        - outcome
+      type: object
     TransactionInput:
       additionalProperties: false
       properties:
@@ -7337,6 +7506,11 @@ components:
     TransactionSkip:
       additionalProperties: false
       properties:
+        debtSettlement:
+          description: "Direct only. Credits the destination legs of this transaction in full to the available balance: no overdraft is repaid and no fee debt is collected. Honored only when the ledger sets overrides.allowDebtSettlementSkip; otherwise 422 (0490). Hold, block, unblock and cross-ledger requests refuse it with 422 (0610). One-way rollout: honoring it writes a record older pods refuse, so enable the setting only after every ledger pod of every role runs this release."
+          examples:
+            - false
+          type: boolean
         fees:
           examples:
             - false
@@ -7419,6 +7593,11 @@ components:
           type:
             - array
             - "null"
+        debtSettlementSkipped:
+          description: Whether an honored per-call skip.debtSettlement credited this transaction in full to the available balance, leaving overdraft and fee debt unsettled.
+          examples:
+            - false
+          type: boolean
         deletedAt:
           examples:
             - "2021-01-01T00:00:00Z"
@@ -7470,6 +7649,11 @@ components:
             - 00000000-0000-0000-0000-000000000000
           format: uuid
           type: string
+        restricted:
+          description: Restricted label the transaction declared; absent when none. The ledger only records it.
+          examples:
+            - true
+          type: boolean
         routeId:
           examples:
             - 00000000-0000-0000-0000-000000000000
@@ -7510,6 +7694,7 @@ components:
         - organizationId
         - feesSkipped
         - tracerSkipped
+        - debtSettlementSkipped
         - createdAt
         - updatedAt
         - deletedAt
@@ -7796,7 +7981,7 @@ components:
       additionalProperties: false
       properties:
         alias:
-          description: "Names a transaction route that has none, under the same rules as on create. Omit it to keep the alias as it is. Once set, an alias cannot change or be removed: a different value or null is refused."
+          description: "Names a transaction route that has none, under the same rules as on create. Omit it to keep the alias as it is. Once set, an alias cannot change or be removed here: a different value or null is refused. To give the name to another route, use the alias move."
           examples:
             - pix-in
           maxLength: 100
@@ -21486,6 +21671,122 @@ paths:
       summary: Update ledger settings
       tags:
         - Ledgers (v2)
+  /v2/organizations/{organization_id}/ledgers/{ledger_id}/transaction-idempotency:
+    get:
+      description: "What the ledger holds under the X-Idempotency key of a single-transaction /v1 or /v2 create in this ledger: `recorded` with the transaction ID once approved, held or noted; `undetermined` while the outcome is unknown, with no deadline. `absent` when no key is held at the read. This is a snapshot, not proof of non-application: failover or restoration can lose an acknowledged key, and an earlier request may not yet have claimed it. A request timeout or an unexpired X-TTL does not establish otherwise. After X-TTL, absent proves nothing about history. Batch and cross-ledger keys read absent. An unreadable store or a PostgreSQL engine switch answers an error, never absent. Requires transactions:get."
+      operationId: getTransactionIdempotencyV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Ledger ID (UUID)
+          in: path
+          name: ledger_id
+          required: true
+          schema:
+            description: Ledger ID (UUID)
+            type: string
+        - description: The X-Idempotency value of the create
+          explode: false
+          in: query
+          name: key
+          required: true
+          schema:
+            description: The X-Idempotency value of the create
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionIdempotencyV2"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Get what a transaction idempotency key holds
+      tags:
+        - Transactions (v2)
+  /v2/organizations/{organization_id}/ledgers/{ledger_id}/transaction-idempotency/fence:
+    post:
+      description: "Proves on the PostgreSQL engine that no single-transaction /v1 or /v2 create under the key moved money and that none can: `fenced`. Valid only for creates whose X-TTL had not elapsed since their first send when the fence ran: send X-TTL 604800 and fence within 7 days of the first send. `recorded` names the transaction. `undetermined` means retry later; it covers the first 7 days after the tenant moved to the PostgreSQL engine. After `fenced`, every create under the key answers 409 (0084) for at least 7 days after the fence request reached the ledger, however long the answer took. The fence is as durable as a transaction the engine acknowledges: without a synchronous standby a failover can lose it. A tenant the PostgreSQL engine does not serve, the Lua engine included, answers 503 (0570) and is never fenced. Requires transactions:post."
+      operationId: fenceTransactionIdempotencyV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Ledger ID (UUID)
+          in: path
+          name: ledger_id
+          required: true
+          schema:
+            description: Ledger ID (UUID)
+            type: string
+        - description: The X-Idempotency value of the create
+          explode: false
+          in: query
+          name: key
+          required: true
+          schema:
+            description: The X-Idempotency value of the create
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionIdempotencyV2"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Fence a transaction idempotency key
+      tags:
+        - Transactions (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/transaction-routes:
     get:
       operationId: listTransactionRoutesV2
@@ -21874,6 +22175,13 @@ paths:
           name: parent_transaction_id
           schema:
             description: "Filter transactions by parent transaction UUID: the estorno (revert) of that transaction. Applies inside the date window like every other filter. Lists are eventually consistent: right after a 0087 the estorno may take a moment to appear, so an empty page means retry, not 'no estorno'"
+            type: string
+        - description: "Keep only the transactions whose restricted label is this value: true lists the restricted ones, false the others; absent or empty lists both. Any other value answers 400 (0082). The ledger only records the label."
+          explode: false
+          in: query
+          name: restricted
+          schema:
+            description: "Keep only the transactions whose restricted label is this value: true lists the restricted ones, false the others; absent or empty lists both. Any other value answers 400 (0082). The ledger only records the label."
             type: string
       responses:
         "200":
@@ -23197,6 +23505,66 @@ paths:
       security:
         - BearerAuth: []
       summary: Update an organization Transaction Route
+      tags:
+        - Transaction Routes (v2)
+  /v2/organizations/{organization_id}/transaction-routes/{transaction_route_id}/alias:
+    patch:
+      description: "Gives a flow name to another active transaction route of the organization and leaves the old route alive, to commit, cancel and revert what was posted on it. The path route receives the name; fromTransactionRouteId is the route that holds it now, and alias must be the name that route holds. Both routes must post identically (the same roles, optionality, account rules and overdraft entries for every action the source has). The name changes in one transaction, and a posting by name that starts after the answer uses the receiving route. moved is false when the receiving route already held the name, and then from is the source as it is now: it may hold another alias. A retry of a move whose answer was lost is safe only with the same X-Idempotency key and body, which replays the first answer; an unkeyed retry after another operator moved the name back moves it again. A posting that names legs by operationRouteId keeps naming the source route's operation routes after a move: on a validating ledger it is refused (0116, 0117) unless the receiving route links the operation route the leg names (routes may share operation routes); use operationRouteAlias. PATCH on a route still refuses to change an alias."
+      operationId: moveOrganizationTransactionRouteAliasV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: The Transaction Route ID (UUID) that receives the alias
+          in: path
+          name: transaction_route_id
+          required: true
+          schema:
+            description: The Transaction Route ID (UUID) that receives the alias
+            type: string
+        - description: "Optional idempotency key to safely retry the request. A retry with the same key, path, query string and body after the first request completed returns its recorded response with X-Idempotency-Replayed true and changes nothing again; the same key with another body or query string, or a retry while the first request is still running, answers 409 (0084). The key is scoped to the request path, so one key may be reused on different resources. A refused request (4xx) keeps nothing, so a corrected request may reuse the key. The key is kept for seven days; a key whose first request was lost mid-flight frees itself after two minutes, except on a billing package create, which keeps the key with the package: once the claim frees, any later use of the key replays the first package with no expiry, whatever its body, once that body passes request validation; a replay under another body is kept for seven days under that body, so the first body then answers 409 (0084): send a key only with the body it first carried. When the key cannot be claimed before the request starts it answers 503 (0567) without X-Idempotency-Fenced and nothing ran: retry with the same key. A 503 after the request started answers 409 (0605) like any other fenced failure, and every other 5xx carries X-Idempotency-Fenced: either may follow a write that landed, so do not retry it blindly. A request that failed after it may have written, or whose record could not be kept, answers 409 (0605) on every later use of the key while it is kept: check the resource before sending it again, and never under a new key. When even that mark could not be stored the response carries X-Idempotency-Fenced false and only what is left of the first request's two-minute claim (taken before the handler ran, possibly nothing) holds the key: a later use may answer 409 (0084) meanwhile, and once the claim frees the same key runs the create again, so check the resource before any resend. Without the header the request behaves as before."
+          in: header
+          name: X-Idempotency
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoveTransactionRouteAliasInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoveTransactionRouteAliasResult"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Move a flow name to another organization Transaction Route
       tags:
         - Transaction Routes (v2)
   /v2/settings/metadata-indexes:

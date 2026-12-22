@@ -218,6 +218,11 @@ func IsInternalError(err error) bool
 func IsInvalidPolicy(err error) bool
 func IsInvalidPolicyOrder(err error) bool
 func IsLimitReferencedByPolicy(err error) bool
+func IsLimitResetTimeRequired(err error) bool
+func IsLimitSubjectEffectiveTooSoon(err error) bool
+func IsLimitSubjectInvalid(err error) bool
+func IsLimitSubjectNotAllowed(err error) bool
+func IsLimitTimeZoneInvalid(err error) bool
 func IsNetworkError(err error) bool
 func IsNilInterfaceValue(value any) bool
 func IsNotFoundError(err error) bool
@@ -231,6 +236,8 @@ func IsPolicyNotFound(err error) bool
 func IsPolicyRevisionNotFound(err error) bool
 func IsPolicyWriteConflict(err error) bool
 func IsRateLimitError(err error) bool
+func IsReceivedFundsConfigInvalid(err error) bool
+func IsReceivedFundsLimitAlreadyActive(err error) bool
 func IsResponseDecodeError(err error) bool
 func IsRevertAlreadyExistsError(err error) bool
 func IsRuleReferencedByPolicy(err error) bool
@@ -240,6 +247,7 @@ func IsStatusPreconditionError(err error) bool
 func IsTimeoutError(err error) bool
 func IsTransactionAlreadyTransitioned(err error) bool
 func IsTransactionBatchInputLegsLimitExceeded(err error) bool
+func IsTransactionControlNotSupported(err error) bool
 func IsTransactionOutcomeUncertain(err error) bool
 func IsTransactionReservationDenied(err error) bool
 func IsUnprocessableError(err error) bool
