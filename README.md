@@ -273,7 +273,8 @@ client: `c.Rules`, `c.Limits`, `c.Bindings`, `c.Validations`, `c.Reservations`,
 `c.AuditEvents`, `c.TracerDashboards`, `c.Policies`.
 Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
 `Publish` and `ListVersions` on `c.Rules` and `c.Limits`.
-Limits of type `RECEIVED_FUNDS` (Midaz 4.8.0 and later) are listed in the
+Limits of type `RECEIVED_FUNDS` (Midaz 4.8.0 and later), with their per-account
+lines (`ListSubjects`, `PutSubject`, `DeleteSubject` on `c.Limits`), are listed in the
 [mapping](./docs/mapping/external_apis.md).
 
 `c.Reservations` is **deprecated**: the Tracer stopped serving its routes in
