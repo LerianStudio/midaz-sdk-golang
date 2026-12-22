@@ -734,7 +734,7 @@ Tracer plane. Limit definitions, their lifecycle, and point-in-time usage.
 - `List(ctx, opts)` - `models.LimitsFilters.Scheme` sends the `scheme` query parameter verbatim when not empty. The server reads `transaction_type` (`models.LimitsFilters.TransactionType`) as the former name of `scheme`: when both are sent they must carry the same value.
 - `ListPages(ctx, opts)`
 - `ListAll(ctx, opts)`
-- `ListSubjects(ctx, id, opts)`, `ListSubjectsPages`, `ListSubjectsAll` - the ACTIVE per-account lines of a `RECEIVED_FUNDS` limit (Midaz 4.8.0 and later), `models.LimitSubjectsListOpts{AccountID, ReviewDue, Limit, Cursor}`; they return `*models.ListResponse[models.LimitSubject]`.
+- `ListSubjects(ctx, id, opts)`, `ListSubjectsPages`, `ListSubjectsAll` - the ACTIVE per-account lines of a `RECEIVED_FUNDS` limit (Midaz 4.8.0 and later), `models.LimitSubjectsListOpts{AccountID, ReviewDue, Limit, Cursor}`; `ListSubjects` returns `*models.ListResponse[models.LimitSubject]`, `ListSubjectsPages` an `iter.Seq2[*models.ListResponse[models.LimitSubject], error]` and `ListSubjectsAll` an `iter.Seq2[models.LimitSubject, error]`; a negative `Limit` is refused before the wire.
 - `PutSubject(ctx, id, accountID, input)` - writes one line (own cap, exemption, registered destination, or the empty body) and ends the one it replaces; returns `*models.LimitSubject`.
 - `DeleteSubject(ctx, id, accountID, destinationKey)` - ends the line without a destination, or with a non-empty `destinationKey` only that destination's line; 204 also when there is none.
 

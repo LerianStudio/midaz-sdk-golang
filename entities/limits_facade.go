@@ -368,6 +368,10 @@ func (f *limitsFacade) ListSubjects(ctx context.Context, limitID string, opts mo
 		return nil, err
 	}
 
+	if err := models.ValidateCursorListOptsNoDates(operation, models.CursorListOpts{Limit: opts.Limit}); err != nil {
+		return nil, err
+	}
+
 	params := &gentracer.ListLimitSubjectsParams{}
 	if opts.AccountID != "" {
 		params.AccountId = strPtr(opts.AccountID)

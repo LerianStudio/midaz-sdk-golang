@@ -732,8 +732,9 @@ func TestLimitsFacade_ListSubjects(t *testing.T) {
 		t.Fatalf("ids = %v, queries = %v", ids, queries)
 	}
 
-	if _, err := f.ListSubjects(context.Background(), "", opts); err == nil || len(queries) != 2 {
-		t.Fatalf("empty limit id: err=%v requests=%d", err, len(queries))
+	_, e1 := f.ListSubjects(context.Background(), "", opts)
+	if _, e2 := f.ListSubjects(context.Background(), limitID, models.LimitSubjectsListOpts{Limit: -1}); e1 == nil || e2 == nil || len(queries) != 2 {
+		t.Fatalf("empty limit id / negative limit: errs=%v,%v requests=%d", e1, e2, len(queries))
 	}
 }
 
@@ -741,15 +742,14 @@ func TestLimitsFacade_ListSubjects(t *testing.T) {
 // idempotency key is sent, empty ids are refused, and 0617 maps to its predicate.
 func TestLimitsFacade_PutSubject(t *testing.T) {
 	srv, rec := subjectsServer(t, http.StatusOK, subjectLine("s1", ""))
-	f, ctx := newTestLimitsFacade(t, srv), context.Background()
+	f, ctx, review := newTestLimitsFacade(t, srv), context.Background(), ptrTime("2027-03-01T00:00:00Z")
 	const dest = "dddddddd-dddd-dddd-dddd-dddddddddddd"
-	review := ptrTime("2027-03-01T00:00:00Z")
-
 	for _, tc := range []struct {
 		in   models.LimitSubjectInput
 		want string
 	}{
 		{models.LimitSubjectInput{}, `{}`},
+		{models.LimitSubjectInput{MaxAmount: ptrDecimal("0")}, `{"maxAmount":"0"}`},
 		{models.LimitSubjectInput{MaxAmount: ptrDecimal("100.25"), Justification: "j", ReviewDueAt: review}, `{"maxAmount":"100.25","justification":"j","reviewDueAt":"2027-03-01T00:00:00Z"}`},
 		{models.LimitSubjectInput{Uncapped: true, Justification: "j", ReviewDueAt: review}, `{"uncapped":true,"justification":"j","reviewDueAt":"2027-03-01T00:00:00Z"}`},
 		{models.LimitSubjectInput{Destination: &models.LimitSubjectDestination{Institution: "001", Branch: "0", AccountNumber: "123", AccountType: "CACC"}}, `{"destination":{"institution":"001","branch":"0","accountNumber":"123","accountType":"CACC"}}`},
@@ -763,7 +763,7 @@ func TestLimitsFacade_PutSubject(t *testing.T) {
 	}
 
 	_, e1 := f.PutSubject(ctx, "", subjectAccountID, models.LimitSubjectInput{})
-	if _, e2 := f.PutSubject(ctx, limitID, "", models.LimitSubjectInput{}); e1 == nil || e2 == nil || rec.calls != 6 {
+	if _, e2 := f.PutSubject(ctx, limitID, "", models.LimitSubjectInput{}); e1 == nil || e2 == nil || rec.calls != 7 {
 		t.Fatalf("empty ids: errs=%v,%v calls=%d", e1, e2, rec.calls)
 	}
 	srv2, _ := subjectsServer(t, http.StatusBadRequest, `{"code":"0617","title":"Bad","status":400}`)
