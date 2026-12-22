@@ -213,6 +213,9 @@ reverse transaction and an account-block exception, `models.RevertTransactionV2I
 and its shortcut `Transactions.RevertWithDescription` (description only). A
 revert sends `X-Idempotency` only from `sdkctx.WithIdempotencyKey` and is not
 retried without it, so set a key when the revert carries an exception.
+Midaz 4.8.0 adds `Transactions.GetIdempotencyOutcome` (what the ledger holds
+under the key of a single-transaction create) and `Transactions.FenceIdempotencyKey`
+(stops later creates under it; batch and cross-ledger keys are not covered).
 `OrganizationOperationRoutes` and `OrganizationTransactionRoutes` (Midaz 4.1.0+)
 are `c.V2` only: the route CRUD scoped to an organization, with no ledger in the
 path. A route created there comes back with a zero `LedgerID`, and both also

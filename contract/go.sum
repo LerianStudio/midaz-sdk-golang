@@ -24,6 +24,8 @@ github.com/LerianStudio/midaz/v3 v3.8.5 h1:hatXA+WufkJa0NFRS429zNfMXT6N0Kno+5U9X
 github.com/LerianStudio/midaz/v3 v3.8.5/go.mod h1:+EgLQUIymB7uZEXsG5597xO+s/gXIpJ9Jr/Pfxuj81s=
 github.com/LerianStudio/midaz/v4 v4.8.0-beta.62 h1:JNFDGdRaQHNSoeTxDlLbB/yq+pbv3wI6Y5KHTlp58F4=
 github.com/LerianStudio/midaz/v4 v4.8.0-beta.62/go.mod h1:AGzfCn+Nu5u0rilgMixoszVohAQHDWR4VEIKe14IiPI=
+github.com/LerianStudio/midaz/v4 v4.8.0-beta.63 h1:TVsPsECsEsdS53z+nFq+plg292eIWTLcVdxfu7CvNBA=
+github.com/LerianStudio/midaz/v4 v4.8.0-beta.63/go.mod h1:AGzfCn+Nu5u0rilgMixoszVohAQHDWR4VEIKe14IiPI=
 github.com/Masterminds/squirrel v1.5.4 h1:uUcX/aBc8O7Fg9kaISIUsHXdKuqehiXAMQTYX8afzqM=
 github.com/Masterminds/squirrel v1.5.4/go.mod h1:NNaOrjSoIDfDA40n7sr2tPNZRfjzjA400rg+riTZj10=
 github.com/MicahParks/jwkset v0.11.3 h1:Phli4RdTDdIdLXZpuO7abkwZyzIk0RDTUPVVBHPRdkQ=

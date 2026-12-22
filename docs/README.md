@@ -146,6 +146,7 @@ balance key and asset; Midaz 4.4.0+).
   (`models.RevertTransactionV2Input`: the description of the reverse and an
   account-block exception) and its shortcut `V2.Transactions.RevertWithDescription`
   (the SDK follows the Midaz 4.7.0 contract)
+- `V2.Transactions.GetIdempotencyOutcome` (a snapshot) and `V2.Transactions.FenceIdempotencyKey` (only its `fenced` answer proves that no single-transaction create under the key moved money; batch and cross-ledger keys are not covered; the SDK follows the Midaz 4.8.0 contract)
 - `Accounts.Close` and `Accounts.CreateBlockExceptions`, methods of the
   dual-served `Accounts` that exist on `c.V2` only (closing an account and
   creating single-use block exceptions; the SDK follows the Midaz 4.6.0
