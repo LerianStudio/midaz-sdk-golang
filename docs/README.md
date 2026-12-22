@@ -195,7 +195,8 @@ surface and versions itself in its base URL — so they stay flat on the client:
 `c.TracerDashboards`, `c.Policies`.
 Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
 `Publish` and `ListVersions` on `c.Rules` and `c.Limits`; see the [mapping](./mapping/external_apis.md).
-Limits of type `RECEIVED_FUNDS` (Midaz 4.8.0 and later) and their per-account lines are in the same [mapping](./mapping/external_apis.md), as are count limits (`WithCountPer`, `INTERVAL`).
+Limits of type `RECEIVED_FUNDS` (Midaz 4.8.0 and later) and their per-account lines are in the same [mapping](./mapping/external_apis.md).
+Count limits (`WithCountPer`, `INTERVAL`; from Midaz v4.8.0-beta.74, not in v4.8.0-rc.1) are in the same mapping.
 
 `c.Reservations` is deprecated (the Tracer stopped serving its routes in
 4.2.0; removal planned for the 7.0 major); read the holds of a validation with

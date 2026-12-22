@@ -69,11 +69,11 @@ type Limit struct {
 
 	// CountPer, when set, makes the limit count operations: MaxAmount is then the
 	// maximum number of operations (a whole number) and the value is SCOPE,
-	// ACCOUNT or COUNTERPARTY. Immutable after create (Midaz 4.8.0 and later).
+	// ACCOUNT or COUNTERPARTY. Immutable after create (from Midaz v4.8.0-beta.74, not in v4.8.0-rc.1).
 	CountPer *string `json:"countPer,omitempty"`
 
 	// IntervalMinutes is the bucket length of an INTERVAL limit, 1 to 10080
-	// minutes. Immutable after create (Midaz 4.8.0 and later).
+	// minutes. Immutable after create (from Midaz v4.8.0-beta.74, not in v4.8.0-rc.1).
 	IntervalMinutes *int `json:"intervalMinutes,omitempty"`
 
 	// Asset is the ISO-4217 asset code. Immutable after create.
@@ -186,11 +186,11 @@ type CreateLimitInput struct {
 
 	// CountPer, when set, makes the limit count operations: MaxAmount is then the
 	// maximum number of operations (a whole number) and the value is SCOPE,
-	// ACCOUNT or COUNTERPARTY. Immutable after create (Midaz 4.8.0 and later).
+	// ACCOUNT or COUNTERPARTY. Immutable after create (from Midaz v4.8.0-beta.74, not in v4.8.0-rc.1).
 	CountPer *string `json:"countPer,omitempty"`
 
 	// IntervalMinutes is the bucket length of an INTERVAL limit, 1 to 10080
-	// minutes. Immutable after create (Midaz 4.8.0 and later).
+	// minutes. Immutable after create (from Midaz v4.8.0-beta.74, not in v4.8.0-rc.1).
 	IntervalMinutes *int `json:"intervalMinutes,omitempty"`
 
 	// ReceivedFunds is the RECEIVED_FUNDS block, required for that type only.
