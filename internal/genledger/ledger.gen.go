@@ -556,6 +556,30 @@ func (e StatusRequestCode) Valid() bool {
 	}
 }
 
+// Defines values for TransactionIdempotencyV2Outcome.
+const (
+	Absent       TransactionIdempotencyV2Outcome = "absent"
+	Fenced       TransactionIdempotencyV2Outcome = "fenced"
+	Recorded     TransactionIdempotencyV2Outcome = "recorded"
+	Undetermined TransactionIdempotencyV2Outcome = "undetermined"
+)
+
+// Valid indicates whether the value is a known member of the TransactionIdempotencyV2Outcome enum.
+func (e TransactionIdempotencyV2Outcome) Valid() bool {
+	switch e {
+	case Absent:
+		return true
+	case Fenced:
+		return true
+	case Recorded:
+		return true
+	case Undetermined:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account defines model for Account.
 type Account struct {
 	Alias     *string `json:"alias"`
@@ -3042,6 +3066,18 @@ type TransactionFeesV2 struct {
 	TransactionId openapi_types.UUID `json:"transactionId"`
 }
 
+// TransactionIdempotencyV2 defines model for TransactionIdempotencyV2.
+type TransactionIdempotencyV2 struct {
+	// Outcome recorded: a create under the key is approved, held or noted. undetermined: one may still apply, or its outcome is not settled. absent: no key is held at the read. This is a snapshot, not proof of non-application: failover or restoration can lose an acknowledged key, and an earlier request may not yet have claimed it. A request timeout or an unexpired X-TTL does not establish otherwise. After X-TTL, absent proves nothing about history. Batch and cross-ledger keys read absent. fenced: a fence row is held at the read; a snapshot of the primary like absent, so only the fence operation's own answer proves.
+	Outcome TransactionIdempotencyV2Outcome `json:"outcome"`
+
+	// TransactionId The transaction held under the key. Present exactly when outcome is recorded.
+	TransactionId *openapi_types.UUID `json:"transactionId,omitempty"`
+}
+
+// TransactionIdempotencyV2Outcome recorded: a create under the key is approved, held or noted. undetermined: one may still apply, or its outcome is not settled. absent: no key is held at the read. This is a snapshot, not proof of non-application: failover or restoration can lose an acknowledged key, and an earlier request may not yet have claimed it. A request timeout or an unexpired X-TTL does not establish otherwise. After X-TTL, absent proves nothing about history. Batch and cross-ledger keys read absent. fenced: a fence row is held at the read; a snapshot of the primary like absent, so only the fence operation's own answer proves.
+type TransactionIdempotencyV2Outcome string
+
 // TransactionInput defines model for TransactionInput.
 type TransactionInput struct {
 	ChartOfAccountsGroupName *string                 `json:"chartOfAccountsGroupName,omitempty"`
@@ -4654,6 +4690,18 @@ type CreateSegmentV2Params struct {
 
 // UpdateLedgerSettingsV2JSONBody defines parameters for UpdateLedgerSettingsV2.
 type UpdateLedgerSettingsV2JSONBody map[string]interface{}
+
+// GetTransactionIdempotencyV2Params defines parameters for GetTransactionIdempotencyV2.
+type GetTransactionIdempotencyV2Params struct {
+	// Key The X-Idempotency value of the create
+	Key string `form:"key" json:"key"`
+}
+
+// FenceTransactionIdempotencyV2Params defines parameters for FenceTransactionIdempotencyV2.
+type FenceTransactionIdempotencyV2Params struct {
+	// Key The X-Idempotency value of the create
+	Key string `form:"key" json:"key"`
+}
 
 // ListTransactionRoutesV2Params defines parameters for ListTransactionRoutesV2.
 type ListTransactionRoutesV2Params struct {
@@ -6598,6 +6646,12 @@ type ClientInterface interface {
 	UpdateLedgerSettingsV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateLedgerSettingsV2(ctx context.Context, organizationId string, ledgerId string, body UpdateLedgerSettingsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTransactionIdempotencyV2 request
+	GetTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FenceTransactionIdempotencyV2 request
+	FenceTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTransactionRoutesV2 request
 	ListTransactionRoutesV2(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10041,6 +10095,30 @@ func (c *Client) UpdateLedgerSettingsV2WithBody(ctx context.Context, organizatio
 
 func (c *Client) UpdateLedgerSettingsV2(ctx context.Context, organizationId string, ledgerId string, body UpdateLedgerSettingsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateLedgerSettingsV2Request(c.Server, organizationId, ledgerId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTransactionIdempotencyV2Request(c.Server, organizationId, ledgerId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) FenceTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFenceTransactionIdempotencyV2Request(c.Server, organizationId, ledgerId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -25540,6 +25618,134 @@ func NewUpdateLedgerSettingsV2RequestWithBody(server string, organizationId stri
 	return req, nil
 }
 
+// NewGetTransactionIdempotencyV2Request generates requests for GetTransactionIdempotencyV2
+func NewGetTransactionIdempotencyV2Request(server string, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ledger_id", ledgerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/ledgers/%s/transaction-idempotency", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "key", params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFenceTransactionIdempotencyV2Request generates requests for FenceTransactionIdempotencyV2
+func NewFenceTransactionIdempotencyV2Request(server string, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ledger_id", ledgerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/ledgers/%s/transaction-idempotency/fence", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "key", params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListTransactionRoutesV2Request generates requests for ListTransactionRoutesV2
 func NewListTransactionRoutesV2Request(server string, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params) (*http.Request, error) {
 	var err error
@@ -28775,6 +28981,12 @@ type ClientWithResponsesInterface interface {
 	UpdateLedgerSettingsV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLedgerSettingsV2Resp, error)
 
 	UpdateLedgerSettingsV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body UpdateLedgerSettingsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLedgerSettingsV2Resp, error)
+
+	// GetTransactionIdempotencyV2WithResponse request
+	GetTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*GetTransactionIdempotencyV2Resp, error)
+
+	// FenceTransactionIdempotencyV2WithResponse request
+	FenceTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*FenceTransactionIdempotencyV2Resp, error)
 
 	// ListTransactionRoutesV2WithResponse request
 	ListTransactionRoutesV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*ListTransactionRoutesV2Resp, error)
@@ -35703,6 +35915,72 @@ func (r UpdateLedgerSettingsV2Resp) ContentType() string {
 	return ""
 }
 
+type GetTransactionIdempotencyV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *TransactionIdempotencyV2
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTransactionIdempotencyV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTransactionIdempotencyV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTransactionIdempotencyV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FenceTransactionIdempotencyV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *TransactionIdempotencyV2
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r FenceTransactionIdempotencyV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FenceTransactionIdempotencyV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FenceTransactionIdempotencyV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTransactionRoutesV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -39284,6 +39562,24 @@ func (c *ClientWithResponses) UpdateLedgerSettingsV2WithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseUpdateLedgerSettingsV2Resp(rsp)
+}
+
+// GetTransactionIdempotencyV2WithResponse request returning *GetTransactionIdempotencyV2Resp
+func (c *ClientWithResponses) GetTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*GetTransactionIdempotencyV2Resp, error) {
+	rsp, err := c.GetTransactionIdempotencyV2(ctx, organizationId, ledgerId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTransactionIdempotencyV2Resp(rsp)
+}
+
+// FenceTransactionIdempotencyV2WithResponse request returning *FenceTransactionIdempotencyV2Resp
+func (c *ClientWithResponses) FenceTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*FenceTransactionIdempotencyV2Resp, error) {
+	rsp, err := c.FenceTransactionIdempotencyV2(ctx, organizationId, ledgerId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFenceTransactionIdempotencyV2Resp(rsp)
 }
 
 // ListTransactionRoutesV2WithResponse request returning *ListTransactionRoutesV2Resp
@@ -49088,6 +49384,100 @@ func ParseUpdateLedgerSettingsV2Resp(rsp *http.Response) (*UpdateLedgerSettingsV
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LedgerSettings
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTransactionIdempotencyV2Resp parses an HTTP response from a GetTransactionIdempotencyV2WithResponse call
+func ParseGetTransactionIdempotencyV2Resp(rsp *http.Response) (*GetTransactionIdempotencyV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTransactionIdempotencyV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionIdempotencyV2
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFenceTransactionIdempotencyV2Resp parses an HTTP response from a FenceTransactionIdempotencyV2WithResponse call
+func ParseFenceTransactionIdempotencyV2Resp(rsp *http.Response) (*FenceTransactionIdempotencyV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FenceTransactionIdempotencyV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionIdempotencyV2
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

@@ -57,6 +57,7 @@ const CustomFieldValueStateAbsent = "absent" ...
 const CustomFieldValueOperationAssign = "assign" ...
 const HolderTypeNaturalPerson = "NATURAL_PERSON" ...
 const LimitTypeDaily = "DAILY" ...
+const LimitCountPerScope = "SCOPE" ...
 const RuleActionAllow = "ALLOW" ...
 const BindingActionEnforce = "ENFORCE" ...
 const EffectiveActionLedgerFallback = "LEDGER_FALLBACK" ...
@@ -304,6 +305,8 @@ type Holder struct{ ... }
 type HolderAccountResponse struct{ ... }
 type HoldersFilters struct{ ... }
 type HoldersListOpts struct{ ... }
+type IdempotencyOutcome string
+    const IdempotencyOutcomeRecorded IdempotencyOutcome = "recorded" ...
 type IndexStats struct{ ... }
 type Instrument struct{ ... }
 type InstrumentFailure struct{ ... }
@@ -321,6 +324,10 @@ type LedgersFilters struct{ ... }
 type LedgersListOpts struct{ ... }
 type LegalPerson struct{ ... }
 type Limit struct{ ... }
+type LimitSubject struct{ ... }
+type LimitSubjectDestination struct{ ... }
+type LimitSubjectInput struct{ ... }
+type LimitSubjectsListOpts struct{ ... }
 type LimitUsageDetail struct{ ... }
 type LimitVersion struct{ ... }
 type LimitsFilters struct{ ... }
@@ -377,6 +384,11 @@ type PublishVersionOpts struct{ ... }
 type PublishedVersion struct{ ... }
 type QuotaUsagePeriod struct{ ... }
 type Rate struct{ ... }
+type ReceivedFundsAccountUsage struct{ ... }
+type ReceivedFundsCaps struct{ ... }
+type ReceivedFundsConfig struct{ ... }
+type ReceivedFundsUsage struct{ ... }
+type ReceivedFundsUsageDetail struct{ ... }
 type RegulatoryFields struct{ ... }
 type RelatedParty struct{ ... }
 type ReorderBindingsInput struct{ ... }
@@ -428,6 +440,7 @@ type TransactionFeeReason string
 type TransactionFeeSource string
     const TransactionFeeSourcePackage TransactionFeeSource = "package" ...
 type TransactionFees struct{ ... }
+type TransactionIdempotency struct{ ... }
 type TransactionReversal struct{ ... }
 type TransactionRoute struct{ ... }
 type TransactionRouteLink struct{ ... }
