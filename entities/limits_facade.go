@@ -177,7 +177,7 @@ func (f *limitsFacade) GetUsage(ctx context.Context, id string) (*models.UsageSn
 	}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.tracer.GetLimitUsage(ctx, id)
+	resp, err := f.tracer.GetLimitUsage(ctx, id, nil)
 
 	return readOne[models.UsageSnapshot](operation, resp, err)
 }
