@@ -22,8 +22,8 @@ github.com/LerianStudio/lib-observability/v4 v4.13.1 h1:cMrhn0EhiDDGOI+GYOIGZ0NB
 github.com/LerianStudio/lib-observability/v4 v4.13.1/go.mod h1:pdoEpErC+XqBC8LDD8SfgYg7rTVeN9Okv1flNi3fmZY=
 github.com/LerianStudio/midaz/v3 v3.8.5 h1:hatXA+WufkJa0NFRS429zNfMXT6N0Kno+5U9XJarIEY=
 github.com/LerianStudio/midaz/v3 v3.8.5/go.mod h1:+EgLQUIymB7uZEXsG5597xO+s/gXIpJ9Jr/Pfxuj81s=
-github.com/LerianStudio/midaz/v4 v4.8.0-beta.68.0.20261222110149-8f085f97d19d h1:GGd+Vh9AwgHUDDwYmTFiXUSJBQc9eB7rELPqfY9aPYE=
-github.com/LerianStudio/midaz/v4 v4.8.0-beta.68.0.20261222110149-8f085f97d19d/go.mod h1:AGzfCn+Nu5u0rilgMixoszVohAQHDWR4VEIKe14IiPI=
+github.com/LerianStudio/midaz/v4 v4.8.0-beta.71 h1:Qa/tWwqw5PxO7QKBRgkZyAxnltDAQKq0ixbRYJHHUp8=
+github.com/LerianStudio/midaz/v4 v4.8.0-beta.71/go.mod h1:AGzfCn+Nu5u0rilgMixoszVohAQHDWR4VEIKe14IiPI=
 github.com/Masterminds/squirrel v1.5.4 h1:uUcX/aBc8O7Fg9kaISIUsHXdKuqehiXAMQTYX8afzqM=
 github.com/Masterminds/squirrel v1.5.4/go.mod h1:NNaOrjSoIDfDA40n7sr2tPNZRfjzjA400rg+riTZj10=
 github.com/MicahParks/jwkset v0.11.3 h1:Phli4RdTDdIdLXZpuO7abkwZyzIk0RDTUPVVBHPRdkQ=
