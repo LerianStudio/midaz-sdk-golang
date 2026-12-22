@@ -122,12 +122,12 @@ const (
 
 	// APICodeLimitCountPerInvalid (0618, HTTP 400): a countPer outside SCOPE,
 	// ACCOUNT and COUNTERPARTY, on a limit type that cannot count operations, or
-	// with a ceiling that is not a whole number. From Midaz v4.8.0-beta.74, not in v4.8.0-rc.1.
+	// with a ceiling that is not a whole number. Needs a Tracer that supports count limits.
 	APICodeLimitCountPerInvalid = "0618"
 
 	// APICodeLimitIntervalInvalid (0619, HTTP 400): an INTERVAL limit without
 	// countPer or without intervalMinutes from 1 to 10080, or another limit type
-	// that sends intervalMinutes. From Midaz v4.8.0-beta.74, not in v4.8.0-rc.1.
+	// that sends intervalMinutes. Needs a Tracer that supports count limits.
 	APICodeLimitIntervalInvalid = "0619"
 )
 

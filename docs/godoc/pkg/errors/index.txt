@@ -164,6 +164,7 @@ const APICodePartnerOtherTenant = "AUT-1016" ...
 const APICodeAccountStatusTransactionRestriction = "0024" ...
 const APICodeValidationSortArchivedDays = "0588" ...
 var ErrValidation = &Error{ ... } ...
+var ErrCountLimitsUnsupported = errors.New(...)
 var ErrFeatureNotAvailable = errors.New("feature not available")
 func APICodeSuffix(code string) string
 func ActualHTTPStatus(err error) (int, bool)
@@ -203,6 +204,7 @@ func IsCancellationError(err error) bool
 func IsCannotRevertError(err error) bool
 func IsConfigurationError(err error) bool
 func IsConflictError(err error) bool
+func IsCountLimitsUnsupported(err error) bool
 func IsDependencyUnavailable(err error) bool
 func IsDraftVersionMismatch(err error) bool
 func IsDraftVersionPending(err error) bool
