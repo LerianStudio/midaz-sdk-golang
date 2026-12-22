@@ -3,7 +3,8 @@
 
 package models
 
-// IdempotencyOutcome is what the ledger holds under a create's X-Idempotency key.
+// IdempotencyOutcome is what the ledger holds under the X-Idempotency key of a
+// single-transaction create. Batch and cross-ledger keys are not covered.
 type IdempotencyOutcome string
 
 // The four outcomes of a read or fence of an idempotency key.
@@ -14,10 +15,10 @@ const (
 	// its outcome is not settled.
 	IdempotencyOutcomeUndetermined IdempotencyOutcome = "undetermined"
 	// IdempotencyOutcomeAbsent means no key is held at the read. A snapshot, not proof
-	// that nothing applied.
+	// that nothing applied; batch and cross-ledger keys always read absent.
 	IdempotencyOutcomeAbsent IdempotencyOutcome = "absent"
 	// IdempotencyOutcomeFenced means a fence is held under the key. Only the answer of
-	// FenceIdempotencyKey itself proves that no create under the key moved money.
+	// FenceIdempotencyKey itself proves no single-transaction create moved money.
 	IdempotencyOutcomeFenced IdempotencyOutcome = "fenced"
 )
 
