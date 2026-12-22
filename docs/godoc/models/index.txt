@@ -302,6 +302,10 @@ type LedgersFilters struct{ ... }
 type LedgersListOpts struct{ ... }
 type LegalPerson struct{ ... }
 type Limit struct{ ... }
+type LimitSubject struct{ ... }
+type LimitSubjectDestination struct{ ... }
+type LimitSubjectInput struct{ ... }
+type LimitSubjectsListOpts struct{ ... }
 type LimitUsageDetail struct{ ... }
 type LimitVersion struct{ ... }
 type LimitsFilters struct{ ... }

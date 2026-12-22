@@ -177,7 +177,23 @@ func (f *limitsFacade) GetUsage(ctx context.Context, id string) (*models.UsageSn
 	}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
-	resp, err := f.tracer.GetLimitUsage(ctx, id)
+	resp, err := f.tracer.GetLimitUsage(ctx, id, nil)
+
+	return readOne[models.UsageSnapshot](operation, resp, err)
+}
+
+// GetAccountUsage reads the usage snapshot of one account (200), sent as
+// ?accountId=. A RECEIVED_FUNDS limit needs it and answers receivedFunds; the
+// server ignores it on every other type. The UUID format is the server's (0082).
+func (f *limitsFacade) GetAccountUsage(ctx context.Context, id, accountID string) (*models.UsageSnapshot, error) {
+	const operation = "Limits.GetAccountUsage"
+
+	if err := requirePathIDs(operation, "id", id, "accountID", accountID); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.GetLimitUsage(ctx, id, &gentracer.GetLimitUsageParams{AccountId: &accountID})
 
 	return readOne[models.UsageSnapshot](operation, resp, err)
 }
@@ -341,4 +357,125 @@ func listLimitsParams(opts models.LimitsListOpts) *gentracer.ListLimitsParams {
 	}
 
 	return params
+}
+
+// ListSubjects retrieves one cursor page of the ACTIVE per-account lines of a
+// RECEIVED_FUNDS limit. Any other limit type answers 400 (0615).
+func (f *limitsFacade) ListSubjects(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) (*models.ListResponse[models.LimitSubject], error) {
+	const operation = "Limits.ListSubjects"
+
+	if err := requirePathIDs(operation, "limitID", limitID); err != nil {
+		return nil, err
+	}
+
+	if err := models.ValidateCursorListOptsNoDates(operation, models.CursorListOpts{Limit: opts.Limit}); err != nil {
+		return nil, err
+	}
+
+	params := &gentracer.ListLimitSubjectsParams{}
+	if opts.AccountID != "" {
+		params.AccountId = strPtr(opts.AccountID)
+	}
+
+	if opts.ReviewDue {
+		params.ReviewDue = strPtr("true")
+	}
+
+	if opts.Limit > 0 {
+		params.Limit = strPtr(strconv.Itoa(opts.Limit))
+	}
+
+	if opts.Cursor != "" {
+		params.Cursor = strPtr(opts.Cursor)
+	}
+
+	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
+	httpResp, body, err := readRawResponse(f.tracer.ListLimitSubjects(ctx, limitID, params))
+	if err != nil {
+		return nil, transportErr(operation, err)
+	}
+
+	if err := guardListBody(operation, httpResp.StatusCode, body, httpResp); err != nil {
+		return nil, err
+	}
+
+	var env struct {
+		Subjects   []models.LimitSubject `json:"subjects"`
+		NextCursor string                `json:"nextCursor"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return nil, errors.NewResponseDecodeError(operation, httpResp.StatusCode, err)
+	}
+
+	return &models.ListResponse[models.LimitSubject]{
+		Items:      env.Subjects,
+		Pagination: models.Pagination{NextCursor: env.NextCursor},
+	}, nil
+}
+
+// ListSubjectsPages yields one cursor page per iteration until the cursor is empty.
+func (f *limitsFacade) ListSubjectsPages(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) iter.Seq2[*models.ListResponse[models.LimitSubject], error] {
+	return func(yield func(*models.ListResponse[models.LimitSubject], error) bool) {
+		current := opts
+
+		for {
+			if ctx.Err() != nil {
+				yield(nil, ctx.Err())
+				return
+			}
+
+			page, err := f.ListSubjects(ctx, limitID, current)
+			if err != nil {
+				yield(nil, err)
+				return
+			}
+
+			if !yield(page, nil) || page.Pagination.NextCursor == "" {
+				return
+			}
+
+			current.Cursor = page.Pagination.NextCursor
+		}
+	}
+}
+
+// ListSubjectsAll yields every line across cursor pages.
+func (f *limitsFacade) ListSubjectsAll(ctx context.Context, limitID string, opts models.LimitSubjectsListOpts) iter.Seq2[models.LimitSubject, error] {
+	return flattenPages(f.ListSubjectsPages(ctx, limitID, opts))
+}
+
+// PutSubject writes one account line and ends the line it replaces. No key is
+// sent, once only (unstampedWrites): after a timeout read the account's lines
+// (ListSubjects by account) before writing again. 0615-0617 are the server's.
+func (f *limitsFacade) PutSubject(ctx context.Context, limitID, accountID string, input models.LimitSubjectInput) (*models.LimitSubject, error) {
+	const operation = "Limits.PutSubject"
+
+	if err := requirePathIDs(operation, "limitID", limitID, "accountID", accountID); err != nil {
+		return nil, err
+	}
+
+	return writeJSON[models.LimitSubject](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.tracer.PutLimitSubjectWithBody(ctx, limitID, accountID, jsonContentType, body))
+	})
+}
+
+// DeleteSubject ends the account's line without a destination, or with a
+// non-empty destinationKey only the line of that destination. It answers 204
+// also when there was no line.
+func (f *limitsFacade) DeleteSubject(ctx context.Context, limitID, accountID, destinationKey string) error {
+	const operation = "Limits.DeleteSubject"
+
+	if err := requirePathIDs(operation, "limitID", limitID, "accountID", accountID); err != nil {
+		return err
+	}
+
+	params := &gentracer.DeleteLimitSubjectParams{}
+	if destinationKey != "" {
+		params.DestinationKey = strPtr(destinationKey)
+	}
+
+	//nolint:bodyclose // deleteResource drains and closes the body via readRawResponse.
+	resp, err := f.tracer.DeleteLimitSubject(ctx, limitID, accountID, params)
+
+	return deleteResource(operation, resp, err)
 }

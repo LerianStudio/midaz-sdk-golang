@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	v4model "github.com/LerianStudio/midaz/v4/components/tracer/pkg/model"
 	v4mmodel "github.com/LerianStudio/midaz/v4/pkg/mmodel"
 	v4mtransaction "github.com/LerianStudio/midaz/v4/pkg/mtransaction"
 )
@@ -44,12 +45,38 @@ const readFieldsLegJSON = `{"accountAlias":"@ana","balanceKey":"asset-freeze",` 
 	`"description":"leg","chartOfAccounts":"1000","metadata":{"k":"v"},"isFrom":true,"route":"route-1",` +
 	`"routeId":"0190a5f5-a3b4-75c6-8b78-89abcdef0123"}`
 
+// readFieldsReceivedFundsConfigJSON and the fixtures after it set every json-visible field of the pinned Tracer
+// RECEIVED_FUNDS types, with non-zero values. The guard does not walk arrays, so
+// the account line of the usage detail has its own fixture.
+const readFieldsReceivedFundsConfigJSON = `{"offHoursStart":"20:00","offHoursEnd":"06:00","includeCarnival":true,` +
+	`"includeCorpusChristi":true,"extraHolidays":["2027-12-24"],` +
+	`"caps":{"naturalPerson":"1000","soleProprietor":"2000","legalPerson":"3000","noHolder":"500"},` +
+	`"mandatoryFrom":"2027-01-01T00:00:00Z"}`
+
+const readFieldsReceivedFundsUsageJSON = `{"blockKey":"2027-03-05T20:00","openingBalance":"3000.00","credited":"10000.00",` +
+	`"paid":"9000.00","paidToRegistered":"1.00","used":"6000.00"}`
+
+const readFieldsReceivedFundsDetailJSON = `{"blockKey":"2027-01-12T20:00","accounts":[` +
+	`{"accountId":"0190a5f5-6f70-7182-8d34-456789abcdef","used":"3500.00","cap":"7000.00"}]}`
+
+const readFieldsReceivedFundsAccountJSON = `{"accountId":"0190a5f5-6f70-7182-8d34-456789abcdef","used":"3500.00","cap":"7000.00"}`
+
+const readFieldsLimitSubjectJSON = `{"id":"0190a5f5-1111-7182-8d34-456789abcdef","limitId":"0190a5f5-2222-7182-8d34-456789abcdef",` +
+	`"subjectKind":"ACCOUNT","subjectId":"0190a5f5-3333-7182-8d34-456789abcdef","state":"ACTIVE","origin":"BANK","createdBy":"user:x",` +
+	`"maxAmount":"100.25","uncapped":true,"justification":"j","reviewDueAt":"2027-02-01T00:00:00Z","effectiveFrom":"2027-01-01T00:00:00Z",` +
+	`"destinationKey":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","supersededAt":"2027-01-05T00:00:00Z","createdAt":"2026-12-30T00:00:00Z"}`
+
 // readFieldsOffModel lists, per SDK model, the served keys the model leaves out
 // on purpose, with the reason. Each entry MUST still be served: an entry the
 // server stops sending is reported as stale.
 var readFieldsOffModel = map[string]map[string]string{
-	"models.Balance":        {},
-	"models.BalanceHistory": {},
+	"models.Balance":                   {},
+	"models.BalanceHistory":            {},
+	"models.ReceivedFundsConfig":       {},
+	"models.ReceivedFundsUsage":        {},
+	"models.ReceivedFundsUsageDetail":  {},
+	"models.ReceivedFundsAccountUsage": {},
+	"models.LimitSubject":              {},
 	"models.FeeAdjustedFromTo": {
 		"balanceKey": "not asked for, and no estimate response captured from the ledger carries it",
 		"isFrom":     "not asked for, and no estimate response captured from the ledger carries it",
@@ -101,6 +128,38 @@ func TestReadFieldsGuard(t *testing.T) {
 	t.Run("guarda-perna-estimativa-sem-deriva", func(t *testing.T) {
 		served := serveAllKeys(t, leg, nil)
 		require.NoError(t, checkServedKeys(models.FeeAdjustedFromTo{}, served))
+	})
+
+	t.Run("guarda-received-funds-sem-deriva", func(t *testing.T) {
+		var cfg v4model.ReceivedFundsConfig
+		require.NoError(t, json.Unmarshal([]byte(readFieldsReceivedFundsConfigJSON), &cfg))
+
+		var usage v4model.ReceivedFundsUsage
+		require.NoError(t, json.Unmarshal([]byte(readFieldsReceivedFundsUsageJSON), &usage))
+
+		var detail v4model.ReceivedFundsUsageDetail
+		require.NoError(t, json.Unmarshal([]byte(readFieldsReceivedFundsDetailJSON), &detail))
+
+		var account v4model.ReceivedFundsAccountUsage
+		require.NoError(t, json.Unmarshal([]byte(readFieldsReceivedFundsAccountJSON), &account))
+
+		var line v4model.LimitSubject
+		require.NoError(t, json.Unmarshal([]byte(readFieldsLimitSubjectJSON), &line))
+
+		for _, tt := range []struct {
+			server any
+			sdk    any
+		}{
+			{line, models.LimitSubject{}},
+			{cfg, models.ReceivedFundsConfig{}},
+			{usage, models.ReceivedFundsUsage{}},
+			{detail, models.ReceivedFundsUsageDetail{}},
+			// Direct pair: the guard does not walk arrays, so accounts[] is checked on its own.
+			{account, models.ReceivedFundsAccountUsage{}},
+		} {
+			served := serveAllKeys(t, tt.server, nil)
+			require.NoError(t, checkServedKeys(tt.sdk, served))
+		}
 	})
 
 	t.Run("guarda-acusa-chave-nova", func(t *testing.T) {
