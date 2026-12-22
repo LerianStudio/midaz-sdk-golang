@@ -784,7 +784,8 @@ func TestEmptySuccessBodyIsRefusedOnCustomFieldDefinitions(t *testing.T) {
 
 // customFieldValueReads are the two per-key custom field value reads, one per
 // record. A 2xx with no resource is refused through readOne and the result is
-// nil, never a zero model. {"state":"absent"} is a valid body, tested apart.
+// nil, never a zero model. {"state":"absent"} is a valid body, covered by the
+// facade tests.
 var customFieldValueReads = []struct {
 	name   string
 	status int
@@ -815,8 +816,7 @@ var customFieldValueReads = []struct {
 }
 
 // TestEmptySuccessBodyIsRefusedOnCustomFieldValueReads runs every no-resource
-// shape against the two per-key value reads, and pins that the absent state is
-// not one of them.
+// shape against the two per-key value reads.
 func TestEmptySuccessBodyIsRefusedOnCustomFieldValueReads(t *testing.T) {
 	for _, op := range customFieldValueReads {
 		t.Run(op.name, func(t *testing.T) {
@@ -825,17 +825,6 @@ func TestEmptySuccessBodyIsRefusedOnCustomFieldValueReads(t *testing.T) {
 					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
 				})
 			}
-
-			t.Run("absent is an answer", func(t *testing.T) {
-				isNil, err := op.call(t, emptyBodyServer(t, op.status, `{"state":"absent"}`))
-				if err != nil {
-					t.Fatalf("a 200 with state absent is a successful read, got %v", err)
-				}
-
-				if isNil {
-					t.Fatalf("%s must return the absent value, not nil", op.name)
-				}
-			})
 		})
 	}
 }
@@ -1010,7 +999,7 @@ func TestEmptySuccessBodyIsRefusedOnBillingCharges(t *testing.T) {
 // revisions of a definition and the value changes of a holder and of an
 // instrument. All go through guardListBody, so a 2xx with no body, null or {} is
 // refused and the result is nil, never an empty page. A body with an empty or
-// null items member is a valid empty page, tested apart.
+// null items member is a valid empty page, covered by the facade tests.
 var customFieldListReads = []struct {
 	name string
 	call func(t *testing.T, srv *httptest.Server) (bool, error)
@@ -1070,27 +1059,6 @@ func TestEmptySuccessBodyIsRefusedOnCustomFieldLists(t *testing.T) {
 				t.Run(shape.name, func(t *testing.T) {
 					assertAccountPlanEmptyBodyRefused(t, op.name, http.StatusOK, shape.body, op.call)
 				})
-			}
-		})
-	}
-}
-
-// TestCustomFieldListsAcceptAnEmptyPage pins that a page whose items member is
-// null, empty or missing is an empty page, not an error.
-func TestCustomFieldListsAcceptAnEmptyPage(t *testing.T) {
-	bodies := []string{`{"items":null,"limit":10}`, `{"items":[],"limit":10}`}
-
-	for _, op := range customFieldListReads {
-		t.Run(op.name, func(t *testing.T) {
-			for _, body := range bodies {
-				isNil, err := op.call(t, emptyBodyServer(t, http.StatusOK, body))
-				if err != nil {
-					t.Fatalf("%s must read as an empty page, got %v", body, err)
-				}
-
-				if isNil {
-					t.Fatalf("%s must return an empty page, not nil", body)
-				}
 			}
 		})
 	}
