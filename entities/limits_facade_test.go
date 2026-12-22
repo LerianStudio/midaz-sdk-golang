@@ -798,3 +798,35 @@ func ptrTime(s string) *time.Time {
 	}
 	return &v
 }
+
+// A Tracer without count limits ignores countPer and stores a value limit: Create
+// hands back the stored DRAFT with the typed error; one that echoes it does not.
+func TestLimitsFacade_CreateCountPerIgnored(t *testing.T) {
+	for _, tc := range []struct {
+		name, echo string
+		wantErr    bool
+	}{
+		{"ignored", "", true},
+		{"echoed", `,"countPer":"ACCOUNT"`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(strings.TrimSuffix(limitJSON(limitID, "DRAFT", "5"), "}") + tc.echo + "}"))
+			}))
+			defer srv.Close()
+
+			lim, err := newTestLimitsFacade(t, srv).Create(context.Background(), newCreateLimit().WithCountPer(models.LimitCountPerAccount))
+			if lim == nil || lim.Status != "DRAFT" {
+				t.Fatalf("limit = %+v, want the stored DRAFT", lim)
+			}
+			if got := sdkerrors.IsCountLimitsUnsupported(err); got != tc.wantErr {
+				t.Fatalf("IsCountLimitsUnsupported(%v) = %v, want %v", err, got, tc.wantErr)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}

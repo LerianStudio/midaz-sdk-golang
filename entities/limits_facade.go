@@ -6,6 +6,7 @@ package entities
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"iter"
 	"net/http"
@@ -46,9 +47,16 @@ func (f *limitsFacade) Create(ctx context.Context, input *models.CreateLimitInpu
 		return nil, err
 	}
 
-	return writeJSON[models.Limit](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+	lim, err := writeJSON[models.Limit](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
 		return readRawResponse(f.tracer.CreateLimitWithBody(ctx, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
+	// A Tracer without count limits drops countPer and stores a value limit; it
+	// is returned with the error so the caller can find and delete the DRAFT.
+	if err == nil && input.CountPer != nil && (lim.CountPer == nil || *lim.CountPer != *input.CountPer) {
+		return lim, fmt.Errorf("%s: %w", operation, errors.ErrCountLimitsUnsupported)
+	}
+
+	return lim, err
 }
 
 // Get retrieves one limit by ID.

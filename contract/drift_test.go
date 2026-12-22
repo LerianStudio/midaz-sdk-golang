@@ -93,6 +93,8 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"limit-subject-not-allowed", sdkerrors.APICodeLimitSubjectNotAllowed, srvconst.ErrLimitSubjectNotAllowed},
 		{"limit-subject-invalid", sdkerrors.APICodeLimitSubjectInvalid, srvconst.ErrLimitSubjectInvalid},
 		{"limit-subject-effective-too-soon", sdkerrors.APICodeLimitSubjectEffectiveTooSoon, srvconst.ErrLimitSubjectEffectiveTooSoon},
+		{"limit-count-per-invalid", sdkerrors.APICodeLimitCountPerInvalid, srvconst.ErrLimitCountPerInvalid},
+		{"limit-interval-invalid", sdkerrors.APICodeLimitIntervalInvalid, srvconst.ErrLimitIntervalInvalid},
 		{"reservation-denied", sdkerrors.APICodeTransactionReservationDenied, srvconst.ErrTransactionReservationDenied},
 		{"reservation-review", sdkerrors.APICodeTransactionReservationReview, srvconst.ErrTransactionReservationReview},
 		{"reservation-rejected", sdkerrors.APICodeTransactionReservationRejected, srvconst.ErrTransactionReservationRejected},
