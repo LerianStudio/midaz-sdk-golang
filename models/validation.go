@@ -510,6 +510,9 @@ type LimitUsageDetail struct {
 
 	// Skipped reports whether the limit was skipped during evaluation.
 	Skipped *bool `json:"skipped,omitempty"`
+
+	// ReceivedFunds is the RECEIVED_FUNDS detail a reserve stored; nil otherwise.
+	ReceivedFunds *ReceivedFundsUsageDetail `json:"receivedFunds,omitempty"`
 }
 
 // PolicyEvaluation is the evaluation of one policy in a stored validation, with

@@ -267,12 +267,12 @@ func (input CreateCustomFieldDefinitionInput) String() string {
 // The entity, the key, the type, the owner and the ids are immutable: the input
 // has no member for them, because the server refuses a body that carries any.
 //
-// Removing the pattern is Pattern pointing at "" and removing the options is
-// Options pointing at an empty list; the RemovePattern and RemoveOptions
-// builders say so. Both are distinct from leaving the member nil.
+// Removing the pattern is Pattern pointing at "", which the RemovePattern
+// builder says; it is distinct from leaving the member nil. The options can be
+// replaced but not removed.
 type UpdateCustomFieldDefinitionInput struct {
 	// ExpectedVersion is the Version of the definition the change was prepared
-	// against; a stale one is refused with 409 0620. Required and at least 1.
+	// against; a stale one is refused with 409 0625. Required and at least 1.
 	ExpectedVersion uint64 `json:"expectedVersion"`
 
 	// Label is the new display name.
@@ -282,7 +282,7 @@ type UpdateCustomFieldDefinitionInput struct {
 	Required *bool `json:"required,omitempty"`
 
 	// Sensitive is the new classification; false is a value. The server refuses
-	// it with 409 0622 once a value was stored.
+	// it with 409 0627 once a value was stored.
 	Sensitive *bool `json:"sensitive,omitempty"`
 
 	// State is the new write state: CustomFieldStateWritable or
@@ -292,8 +292,8 @@ type UpdateCustomFieldDefinitionInput struct {
 	// Pattern is the new regular expression; pointing at "" removes it.
 	Pattern *string `json:"pattern,omitempty"`
 
-	// Options is the new complete list of enum options; pointing at an empty
-	// list removes them.
+	// Options is the new complete list of enum options, for an enum definition
+	// only. An empty list is refused by Validate, as the server refuses it.
 	Options *[]string `json:"options,omitempty"`
 }
 
@@ -377,8 +377,8 @@ func (input *UpdateCustomFieldDefinitionInput) RemovePattern() *UpdateCustomFiel
 	return input.WithPattern("")
 }
 
-// WithOptions replaces the complete list of enum options. No option removes
-// them, like RemoveOptions.
+// WithOptions replaces the complete list of enum options. At least one option
+// is needed: Validate refuses an empty list.
 func (input *UpdateCustomFieldDefinitionInput) WithOptions(options ...string) *UpdateCustomFieldDefinitionInput {
 	if input == nil {
 		return nil
@@ -391,11 +391,6 @@ func (input *UpdateCustomFieldDefinitionInput) WithOptions(options ...string) *U
 	return input
 }
 
-// RemoveOptions removes the enum options (sent as "options":[]).
-func (input *UpdateCustomFieldDefinitionInput) RemoveOptions() *UpdateCustomFieldDefinitionInput {
-	return input.WithOptions()
-}
-
 // hasChanges reports whether any member besides ExpectedVersion is set.
 // ExpectedVersion is a precondition, not a change.
 func (input *UpdateCustomFieldDefinitionInput) hasChanges() bool {
@@ -405,7 +400,8 @@ func (input *UpdateCustomFieldDefinitionInput) hasChanges() bool {
 
 // Validate enforces the precondition and the closed state values: an update
 // that changes nothing is refused, as on the neighboring update inputs, and so
-// is an ExpectedVersion below 1. Messages never echo the pattern.
+// are an ExpectedVersion below 1 and an empty Options list. Messages never echo
+// the pattern.
 func (input *UpdateCustomFieldDefinitionInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -425,23 +421,11 @@ func (input *UpdateCustomFieldDefinitionInput) Validate() error {
 		errs.Append("state", "must be writable or read_only")
 	}
 
-	return errs.OrNil()
-}
-
-// MarshalJSON writes ExpectedVersion and only the members that are set. A
-// non-nil Options that points at a nil list is written as [], never null: the
-// server refuses a null member.
-func (input UpdateCustomFieldDefinitionInput) MarshalJSON() ([]byte, error) {
-	type plain UpdateCustomFieldDefinitionInput
-
-	out := plain(input)
-
-	if out.Options != nil && *out.Options == nil {
-		empty := []string{}
-		out.Options = &empty
+	if input.Options != nil && len(*input.Options) == 0 {
+		errs.Append("options", "must have at least one option")
 	}
 
-	return json.Marshal(out)
+	return errs.OrNil()
 }
 
 // String describes the input without its label, pattern or options.

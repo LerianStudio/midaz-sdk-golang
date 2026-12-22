@@ -91,6 +91,44 @@ const (
 	// active window crosses midnight UTC was written without a reset time. Midaz
 	// 4.8.0 and later.
 	APICodeLimitResetTimeRequired = "0611"
+
+	// APICodeLimitTimeZoneInvalid (0612, HTTP 400): a RECEIVED_FUNDS limit without
+	// a valid IANA time zone ("Local" is refused), or another type that sends one.
+	// Midaz 4.8.0 and later.
+	APICodeLimitTimeZoneInvalid = "0612"
+
+	// APICodeReceivedFundsConfigInvalid (0613, HTTP 400): a RECEIVED_FUNDS limit
+	// whose receivedFunds block breaks its contract, or another type that sends
+	// one. Midaz 4.8.0 and later.
+	APICodeReceivedFundsConfigInvalid = "0613"
+
+	// APICodeReceivedFundsLimitAlreadyActive (0614, HTTP 409): activating a
+	// RECEIVED_FUNDS limit while the tenant holds another ACTIVE one. Midaz 4.8.0
+	// and later.
+	APICodeReceivedFundsLimitAlreadyActive = "0614"
+
+	// APICodeLimitSubjectNotAllowed (0615, HTTP 400): account lines sent to a limit
+	// that is not RECEIVED_FUNDS. Midaz 4.8.0 and later.
+	APICodeLimitSubjectNotAllowed = "0615"
+
+	// APICodeLimitSubjectInvalid (0616, HTTP 400): an account line body that breaks
+	// the documented contract. Midaz 4.8.0 and later.
+	APICodeLimitSubjectInvalid = "0616"
+
+	// APICodeLimitSubjectEffectiveTooSoon (0617, HTTP 400): a registered
+	// destination whose effectiveFrom is less than 24 hours after the write.
+	// Midaz 4.8.0 and later.
+	APICodeLimitSubjectEffectiveTooSoon = "0617"
+
+	// APICodeLimitCountPerInvalid (0618, HTTP 400): a countPer outside SCOPE,
+	// ACCOUNT and COUNTERPARTY, on a limit type that cannot count operations, or
+	// with a ceiling that is not a whole number. Needs a Tracer that supports count limits.
+	APICodeLimitCountPerInvalid = "0618"
+
+	// APICodeLimitIntervalInvalid (0619, HTTP 400): an INTERVAL limit without
+	// countPer or without intervalMinutes from 1 to 10080, or another limit type
+	// that sends intervalMinutes. Needs a Tracer that supports count limits.
+	APICodeLimitIntervalInvalid = "0619"
 )
 
 // IsValidationSortArchivedDays reports whether err carries the server's 0588
@@ -199,6 +237,54 @@ func IsExpressionLiteral(err error) bool {
 // (HTTP 400).
 func IsLimitResetTimeRequired(err error) bool {
 	return apiCodeOf(err) == APICodeLimitResetTimeRequired
+}
+
+// IsLimitTimeZoneInvalid reports whether err carries the server's 0612 code
+// (HTTP 400).
+func IsLimitTimeZoneInvalid(err error) bool {
+	return apiCodeOf(err) == APICodeLimitTimeZoneInvalid
+}
+
+// IsReceivedFundsConfigInvalid reports whether err carries the server's 0613
+// code (HTTP 400).
+func IsReceivedFundsConfigInvalid(err error) bool {
+	return apiCodeOf(err) == APICodeReceivedFundsConfigInvalid
+}
+
+// IsReceivedFundsLimitAlreadyActive reports whether err carries the server's
+// 0614 code (HTTP 409).
+func IsReceivedFundsLimitAlreadyActive(err error) bool {
+	return apiCodeOf(err) == APICodeReceivedFundsLimitAlreadyActive
+}
+
+// IsLimitSubjectNotAllowed reports whether err carries the server's 0615 code
+// (HTTP 400).
+func IsLimitSubjectNotAllowed(err error) bool {
+	return apiCodeOf(err) == APICodeLimitSubjectNotAllowed
+}
+
+// IsLimitSubjectInvalid reports whether err carries the server's 0616 code
+// (HTTP 400).
+func IsLimitSubjectInvalid(err error) bool {
+	return apiCodeOf(err) == APICodeLimitSubjectInvalid
+}
+
+// IsLimitSubjectEffectiveTooSoon reports whether err carries the server's 0617
+// code (HTTP 400).
+func IsLimitSubjectEffectiveTooSoon(err error) bool {
+	return apiCodeOf(err) == APICodeLimitSubjectEffectiveTooSoon
+}
+
+// IsLimitCountPerInvalid reports whether err carries the server's 0618 code
+// (HTTP 400).
+func IsLimitCountPerInvalid(err error) bool {
+	return apiCodeOf(err) == APICodeLimitCountPerInvalid
+}
+
+// IsLimitIntervalInvalid reports whether err carries the server's 0619 code
+// (HTTP 400).
+func IsLimitIntervalInvalid(err error) bool {
+	return apiCodeOf(err) == APICodeLimitIntervalInvalid
 }
 
 // IsPolicyNotFound reports whether err carries the server's 0604 code (HTTP

@@ -132,12 +132,6 @@ func TestUpdateCustomFieldDefinitionInput_Wire(t *testing.T) {
 			`{"expectedVersion":2,"pattern":""}`},
 		{"options", NewUpdateCustomFieldDefinitionInput(2).WithOptions("A"),
 			`{"expectedVersion":2,"options":["A"]}`},
-		{"remove options", NewUpdateCustomFieldDefinitionInput(2).RemoveOptions(),
-			`{"expectedVersion":2,"options":[]}`},
-		{"with options none", NewUpdateCustomFieldDefinitionInput(2).WithOptions(),
-			`{"expectedVersion":2,"options":[]}`},
-		{"nil pointee options", &UpdateCustomFieldDefinitionInput{ExpectedVersion: 2, Options: new([]string)},
-			`{"expectedVersion":2,"options":[]}`},
 		{"everything", NewUpdateCustomFieldDefinitionInput(9).WithLabel("L").WithRequired(true).
 			WithSensitive(false).WithState(CustomFieldStateWritable).WithPattern("p").WithOptions("A", "B"),
 			`{"expectedVersion":9,"label":"L","required":true,"sensitive":false,"state":"writable","pattern":"p","options":["A","B"]}`},
@@ -170,6 +164,8 @@ func TestUpdateCustomFieldDefinitionInput_Validate(t *testing.T) {
 		{"no change", NewUpdateCustomFieldDefinitionInput(1), "empty update payload"},
 		{"zero version and no change", NewUpdateCustomFieldDefinitionInput(0), "empty update payload"},
 		{"bad state", &UpdateCustomFieldDefinitionInput{ExpectedVersion: 1, State: &bad}, "state"},
+		{"no options", NewUpdateCustomFieldDefinitionInput(1).WithOptions(), "options"},
+		{"nil options list", &UpdateCustomFieldDefinitionInput{ExpectedVersion: 1, Options: new([]string)}, "options"},
 	}
 
 	for _, tt := range tests {
@@ -188,7 +184,7 @@ func TestUpdateCustomFieldDefinitionInput_Validate(t *testing.T) {
 	var nilInput *UpdateCustomFieldDefinitionInput
 	require.Error(t, nilInput.Validate())
 	assert.Nil(t, nilInput.WithLabel("x"))
-	assert.Nil(t, nilInput.RemoveOptions())
+	assert.Nil(t, nilInput.WithOptions("x"))
 }
 
 func TestUpdateCustomFieldDefinitionInput_NoEcho(t *testing.T) {

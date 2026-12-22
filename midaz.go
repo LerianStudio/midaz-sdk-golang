@@ -97,8 +97,8 @@
 // context key, and are never retried by the retry layer. Tracer policy create,
 // publish and revert, binding create and rule and limit publish follow the
 // option and are retried when they carry a key; Tracer policy and binding
-// deletes, SetRules and SetLimits, and edits that name a version never send one
-// and go out once. Override per-call via
+// deletes, SetRules and SetLimits, the Tracer account line PutSubject and
+// DeleteSubject, and edits that name a version never send one and go out once. Override per-call via
 // [github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx.WithIdempotencyKey]
 // (caller-supplied key) or
 // [github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx.WithoutAutoIdempotency]

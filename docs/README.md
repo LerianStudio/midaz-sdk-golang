@@ -154,6 +154,7 @@ balance key and asset; Midaz 4.4.0+).
   (`models.RevertTransactionV2Input`: the description of the reverse and an
   account-block exception) and its shortcut `V2.Transactions.RevertWithDescription`
   (the SDK follows the Midaz 4.7.0 contract)
+- `V2.Transactions.GetIdempotencyOutcome` (a snapshot) and `V2.Transactions.FenceIdempotencyKey` (only its `fenced` answer proves that no single-transaction create under the key moved money; batch and cross-ledger keys are not covered; the SDK follows the Midaz 4.8.0 contract)
 - `Accounts.Close` and `Accounts.CreateBlockExceptions`, methods of the
   dual-served `Accounts` that exist on `c.V2` only (closing an account and
   creating single-use block exceptions; the SDK follows the Midaz 4.6.0
@@ -202,6 +203,8 @@ surface and versions itself in its base URL — so they stay flat on the client:
 `c.TracerDashboards`, `c.Policies`.
 Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
 `Publish` and `ListVersions` on `c.Rules` and `c.Limits`; see the [mapping](./mapping/external_apis.md).
+Limits of type `RECEIVED_FUNDS` (Midaz 4.8.0 and later) and their per-account lines are in the same [mapping](./mapping/external_apis.md).
+Count limits (`WithCountPer`, `INTERVAL`; they need a Tracer that supports them, otherwise `Create` returns `ErrCountLimitsUnsupported` and the limit stays a DRAFT) are in the same mapping.
 
 `c.Reservations` is deprecated (the Tracer stopped serving its routes in
 4.2.0; removal planned for the 7.0 major); read the holds of a validation with

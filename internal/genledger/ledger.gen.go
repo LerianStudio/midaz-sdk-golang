@@ -270,16 +270,16 @@ func (e CustomFieldDefinitionRevisionState) Valid() bool {
 
 // Defines values for CustomFieldValueState.
 const (
-	Absent  CustomFieldValueState = "absent"
-	Present CustomFieldValueState = "present"
+	CustomFieldValueStateAbsent  CustomFieldValueState = "absent"
+	CustomFieldValueStatePresent CustomFieldValueState = "present"
 )
 
 // Valid indicates whether the value is a known member of the CustomFieldValueState enum.
 func (e CustomFieldValueState) Valid() bool {
 	switch e {
-	case Absent:
+	case CustomFieldValueStateAbsent:
 		return true
-	case Present:
+	case CustomFieldValueStatePresent:
 		return true
 	default:
 		return false
@@ -760,6 +760,30 @@ func (e StatusRequestCode) Valid() bool {
 	}
 }
 
+// Defines values for TransactionIdempotencyV2Outcome.
+const (
+	TransactionIdempotencyV2OutcomeAbsent       TransactionIdempotencyV2Outcome = "absent"
+	TransactionIdempotencyV2OutcomeFenced       TransactionIdempotencyV2Outcome = "fenced"
+	TransactionIdempotencyV2OutcomeRecorded     TransactionIdempotencyV2Outcome = "recorded"
+	TransactionIdempotencyV2OutcomeUndetermined TransactionIdempotencyV2Outcome = "undetermined"
+)
+
+// Valid indicates whether the value is a known member of the TransactionIdempotencyV2Outcome enum.
+func (e TransactionIdempotencyV2Outcome) Valid() bool {
+	switch e {
+	case TransactionIdempotencyV2OutcomeAbsent:
+		return true
+	case TransactionIdempotencyV2OutcomeFenced:
+		return true
+	case TransactionIdempotencyV2OutcomeRecorded:
+		return true
+	case TransactionIdempotencyV2OutcomeUndetermined:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateCustomFieldDefinitionInputState.
 const (
 	ReadOnly UpdateCustomFieldDefinitionInputState = "read_only"
@@ -817,6 +841,24 @@ func (e ValidateCustomFieldRuleInputType) Valid() bool {
 	case Number:
 		return true
 	case String:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListCustomFieldDefinitionsV2ParamsEntity.
+const (
+	ListCustomFieldDefinitionsV2ParamsEntityHolder     ListCustomFieldDefinitionsV2ParamsEntity = "holder"
+	ListCustomFieldDefinitionsV2ParamsEntityInstrument ListCustomFieldDefinitionsV2ParamsEntity = "instrument"
+)
+
+// Valid indicates whether the value is a known member of the ListCustomFieldDefinitionsV2ParamsEntity enum.
+func (e ListCustomFieldDefinitionsV2ParamsEntity) Valid() bool {
+	switch e {
+	case ListCustomFieldDefinitionsV2ParamsEntityHolder:
+		return true
+	case ListCustomFieldDefinitionsV2ParamsEntityInstrument:
 		return true
 	default:
 		return false
@@ -1451,6 +1493,7 @@ type CreateHolderAccountInput struct {
 	AssetCode        string                  `json:"assetCode"`
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
 	Blocked          *bool                   `json:"blocked,omitempty"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	EntityId         *string                 `json:"entityId,omitempty"`
 	Metadata         *map[string]interface{} `json:"metadata,omitempty"`
 	Name             *string                 `json:"name,omitempty"`
@@ -1468,6 +1511,7 @@ type CreateHolderAccountInput struct {
 type CreateHolderInput struct {
 	Addresses     *AddressesRequest       `json:"addresses,omitempty"`
 	Contact       *Contact                `json:"contact,omitempty"`
+	CustomFields  *map[string]interface{} `json:"customFields,omitempty"`
 	Document      string                  `json:"document"`
 	ExternalId    *string                 `json:"externalId,omitempty"`
 	LegalPerson   *LegalPerson            `json:"legalPerson,omitempty"`
@@ -1481,6 +1525,7 @@ type CreateHolderInput struct {
 type CreateInstrumentInput struct {
 	AccountId        openapi_types.UUID      `json:"accountId"`
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	LedgerId         openapi_types.UUID      `json:"ledgerId"`
 	Metadata         *map[string]interface{} `json:"metadata,omitempty"`
 	RegulatoryFields *RegulatoryFields       `json:"regulatoryFields,omitempty"`
@@ -2936,6 +2981,7 @@ type Holder struct {
 	Addresses     *Addresses              `json:"addresses,omitempty"`
 	Contact       *Contact                `json:"contact,omitempty"`
 	CreatedAt     time.Time               `json:"createdAt"`
+	CustomFields  *map[string]interface{} `json:"customFields,omitempty"`
 	DeletedAt     *time.Time              `json:"deletedAt"`
 	Document      *string                 `json:"document,omitempty"`
 	ExternalId    *string                 `json:"externalId,omitempty"`
@@ -2966,6 +3012,7 @@ type Instrument struct {
 	AccountId        *openapi_types.UUID     `json:"accountId"`
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
 	CreatedAt        time.Time               `json:"createdAt"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	DeletedAt        *time.Time              `json:"deletedAt"`
 	Document         *string                 `json:"document,omitempty"`
 	HolderId         openapi_types.UUID      `json:"holderId"`
@@ -3537,6 +3584,18 @@ type TransactionFeesV2 struct {
 	TransactionId openapi_types.UUID `json:"transactionId"`
 }
 
+// TransactionIdempotencyV2 defines model for TransactionIdempotencyV2.
+type TransactionIdempotencyV2 struct {
+	// Outcome recorded: a create under the key is approved, held or noted. undetermined: one may still apply, or its outcome is not settled. absent: no key is held at the read. This is a snapshot, not proof of non-application: failover or restoration can lose an acknowledged key, and an earlier request may not yet have claimed it. A request timeout or an unexpired X-TTL does not establish otherwise. After X-TTL, absent proves nothing about history. Batch and cross-ledger keys read absent. fenced: a fence row is held at the read; a snapshot of the primary like absent, so only the fence operation's own answer proves.
+	Outcome TransactionIdempotencyV2Outcome `json:"outcome"`
+
+	// TransactionId The transaction held under the key. Present exactly when outcome is recorded.
+	TransactionId *openapi_types.UUID `json:"transactionId,omitempty"`
+}
+
+// TransactionIdempotencyV2Outcome recorded: a create under the key is approved, held or noted. undetermined: one may still apply, or its outcome is not settled. absent: no key is held at the read. This is a snapshot, not proof of non-application: failover or restoration can lose an acknowledged key, and an earlier request may not yet have claimed it. A request timeout or an unexpired X-TTL does not establish otherwise. After X-TTL, absent proves nothing about history. Batch and cross-ledger keys read absent. fenced: a fence row is held at the read; a snapshot of the primary like absent, so only the fence operation's own answer proves.
+type TransactionIdempotencyV2Outcome string
+
 // TransactionInput defines model for TransactionInput.
 type TransactionInput struct {
 	ChartOfAccountsGroupName *string                 `json:"chartOfAccountsGroupName,omitempty"`
@@ -3730,7 +3789,7 @@ type UpdateCustomFieldDefinitionInput struct {
 	Entity *string `json:"entity,omitempty"`
 
 	// ExpectedVersion Version of the definition the change was prepared against. Required: a request without it is refused. A stale version is refused with 409 and the change must be prepared again on the current one.
-	ExpectedVersion *int64 `json:"expectedVersion,omitempty"`
+	ExpectedVersion int64 `json:"expectedVersion"`
 
 	// Id Immutable. A request that carries it is refused with 422.
 	Id *string `json:"id,omitempty"`
@@ -3741,7 +3800,7 @@ type UpdateCustomFieldDefinitionInput struct {
 	// Label New display name.
 	Label *string `json:"label,omitempty"`
 
-	// Options New complete list of enum options; an empty list removes them.
+	// Options New complete list of enum options: 1 to 100 distinct, non-empty texts, accepted only by an enum definition. An empty list is refused with 422. Removing an option that stored values use is refused with 409.
 	Options *[]string `json:"options,omitempty"`
 
 	// OrganizationId Immutable. A request that carries it is refused with 422.
@@ -3774,6 +3833,7 @@ type UpdateCustomFieldDefinitionInputState string
 type UpdateHolderInput struct {
 	Addresses     *AddressesRequest       `json:"addresses,omitempty"`
 	Contact       *Contact                `json:"contact,omitempty"`
+	CustomFields  *map[string]interface{} `json:"customFields,omitempty"`
 	ExternalId    *string                 `json:"externalId,omitempty"`
 	LegalPerson   *LegalPerson            `json:"legalPerson,omitempty"`
 	Metadata      *map[string]interface{} `json:"metadata,omitempty"`
@@ -3784,6 +3844,7 @@ type UpdateHolderInput struct {
 // UpdateInstrumentInput defines model for UpdateInstrumentInput.
 type UpdateInstrumentInput struct {
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	Metadata         *map[string]interface{} `json:"metadata,omitempty"`
 	RegulatoryFields *RegulatoryFields       `json:"regulatoryFields,omitempty"`
 	RelatedParties   *[]RelatedParty         `json:"relatedParties,omitempty"`
@@ -4533,7 +4594,7 @@ type CreateOrganizationV2Params struct {
 // ListCustomFieldDefinitionsV2Params defines parameters for ListCustomFieldDefinitionsV2.
 type ListCustomFieldDefinitionsV2Params struct {
 	// Entity CRM entity of the catalog (holder, instrument)
-	Entity *string `form:"entity,omitempty" json:"entity,omitempty"`
+	Entity ListCustomFieldDefinitionsV2ParamsEntity `form:"entity" json:"entity"`
 
 	// Limit Max items per page (1-100, default 10)
 	Limit *string `form:"limit,omitempty" json:"limit,omitempty"`
@@ -4541,6 +4602,9 @@ type ListCustomFieldDefinitionsV2Params struct {
 	// Cursor Cursor of the next page, from the previous response's next_cursor
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ListCustomFieldDefinitionsV2ParamsEntity defines parameters for ListCustomFieldDefinitionsV2.
+type ListCustomFieldDefinitionsV2ParamsEntity string
 
 // ListCustomFieldDefinitionHistoryV2Params defines parameters for ListCustomFieldDefinitionHistoryV2.
 type ListCustomFieldDefinitionHistoryV2Params struct {
@@ -5261,6 +5325,18 @@ type CreateSegmentV2Params struct {
 
 // UpdateLedgerSettingsV2JSONBody defines parameters for UpdateLedgerSettingsV2.
 type UpdateLedgerSettingsV2JSONBody map[string]interface{}
+
+// GetTransactionIdempotencyV2Params defines parameters for GetTransactionIdempotencyV2.
+type GetTransactionIdempotencyV2Params struct {
+	// Key The X-Idempotency value of the create
+	Key string `form:"key" json:"key"`
+}
+
+// FenceTransactionIdempotencyV2Params defines parameters for FenceTransactionIdempotencyV2.
+type FenceTransactionIdempotencyV2Params struct {
+	// Key The X-Idempotency value of the create
+	Key string `form:"key" json:"key"`
+}
 
 // ListTransactionRoutesV2Params defines parameters for ListTransactionRoutesV2.
 type ListTransactionRoutesV2Params struct {
@@ -7250,6 +7326,12 @@ type ClientInterface interface {
 	UpdateLedgerSettingsV2WithBody(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateLedgerSettingsV2(ctx context.Context, organizationId string, ledgerId string, body UpdateLedgerSettingsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTransactionIdempotencyV2 request
+	GetTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FenceTransactionIdempotencyV2 request
+	FenceTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTransactionRoutesV2 request
 	ListTransactionRoutesV2(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10849,6 +10931,30 @@ func (c *Client) UpdateLedgerSettingsV2WithBody(ctx context.Context, organizatio
 
 func (c *Client) UpdateLedgerSettingsV2(ctx context.Context, organizationId string, ledgerId string, body UpdateLedgerSettingsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateLedgerSettingsV2Request(c.Server, organizationId, ledgerId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTransactionIdempotencyV2Request(c.Server, organizationId, ledgerId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) FenceTransactionIdempotencyV2(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFenceTransactionIdempotencyV2Request(c.Server, organizationId, ledgerId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -18363,16 +18469,12 @@ func NewListCustomFieldDefinitionsV2Request(server string, organizationId string
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if params.Entity != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "entity", *params.Entity, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "entity", params.Entity, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
 			}
-
 		}
 
 		if params.Limit != nil {
@@ -26986,6 +27088,134 @@ func NewUpdateLedgerSettingsV2RequestWithBody(server string, organizationId stri
 	return req, nil
 }
 
+// NewGetTransactionIdempotencyV2Request generates requests for GetTransactionIdempotencyV2
+func NewGetTransactionIdempotencyV2Request(server string, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ledger_id", ledgerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/ledgers/%s/transaction-idempotency", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "key", params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFenceTransactionIdempotencyV2Request generates requests for FenceTransactionIdempotencyV2
+func NewFenceTransactionIdempotencyV2Request(server string, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "ledger_id", ledgerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/ledgers/%s/transaction-idempotency/fence", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "key", params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListTransactionRoutesV2Request generates requests for ListTransactionRoutesV2
 func NewListTransactionRoutesV2Request(server string, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params) (*http.Request, error) {
 	var err error
@@ -30257,6 +30487,12 @@ type ClientWithResponsesInterface interface {
 	UpdateLedgerSettingsV2WithBodyWithResponse(ctx context.Context, organizationId string, ledgerId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLedgerSettingsV2Resp, error)
 
 	UpdateLedgerSettingsV2WithResponse(ctx context.Context, organizationId string, ledgerId string, body UpdateLedgerSettingsV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLedgerSettingsV2Resp, error)
+
+	// GetTransactionIdempotencyV2WithResponse request
+	GetTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*GetTransactionIdempotencyV2Resp, error)
+
+	// FenceTransactionIdempotencyV2WithResponse request
+	FenceTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*FenceTransactionIdempotencyV2Resp, error)
 
 	// ListTransactionRoutesV2WithResponse request
 	ListTransactionRoutesV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *ListTransactionRoutesV2Params, reqEditors ...RequestEditorFn) (*ListTransactionRoutesV2Resp, error)
@@ -37515,6 +37751,72 @@ func (r UpdateLedgerSettingsV2Resp) ContentType() string {
 	return ""
 }
 
+type GetTransactionIdempotencyV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *TransactionIdempotencyV2
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTransactionIdempotencyV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTransactionIdempotencyV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTransactionIdempotencyV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FenceTransactionIdempotencyV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *TransactionIdempotencyV2
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r FenceTransactionIdempotencyV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FenceTransactionIdempotencyV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FenceTransactionIdempotencyV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTransactionRoutesV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -41210,6 +41512,24 @@ func (c *ClientWithResponses) UpdateLedgerSettingsV2WithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseUpdateLedgerSettingsV2Resp(rsp)
+}
+
+// GetTransactionIdempotencyV2WithResponse request returning *GetTransactionIdempotencyV2Resp
+func (c *ClientWithResponses) GetTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *GetTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*GetTransactionIdempotencyV2Resp, error) {
+	rsp, err := c.GetTransactionIdempotencyV2(ctx, organizationId, ledgerId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTransactionIdempotencyV2Resp(rsp)
+}
+
+// FenceTransactionIdempotencyV2WithResponse request returning *FenceTransactionIdempotencyV2Resp
+func (c *ClientWithResponses) FenceTransactionIdempotencyV2WithResponse(ctx context.Context, organizationId string, ledgerId string, params *FenceTransactionIdempotencyV2Params, reqEditors ...RequestEditorFn) (*FenceTransactionIdempotencyV2Resp, error) {
+	rsp, err := c.FenceTransactionIdempotencyV2(ctx, organizationId, ledgerId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFenceTransactionIdempotencyV2Resp(rsp)
 }
 
 // ListTransactionRoutesV2WithResponse request returning *ListTransactionRoutesV2Resp
@@ -51484,6 +51804,100 @@ func ParseUpdateLedgerSettingsV2Resp(rsp *http.Response) (*UpdateLedgerSettingsV
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest LedgerSettings
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTransactionIdempotencyV2Resp parses an HTTP response from a GetTransactionIdempotencyV2WithResponse call
+func ParseGetTransactionIdempotencyV2Resp(rsp *http.Response) (*GetTransactionIdempotencyV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTransactionIdempotencyV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionIdempotencyV2
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFenceTransactionIdempotencyV2Resp parses an HTTP response from a FenceTransactionIdempotencyV2WithResponse call
+func ParseFenceTransactionIdempotencyV2Resp(rsp *http.Response) (*FenceTransactionIdempotencyV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FenceTransactionIdempotencyV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionIdempotencyV2
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

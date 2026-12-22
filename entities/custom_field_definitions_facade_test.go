@@ -47,7 +47,7 @@ const (
 	// PATCH: required false is a value, expectedVersion leads.
 	cfdUpdateRequest = `{"expectedVersion":3,"label":"RG do titular","required":false,"sensitive":false,"state":"read_only"}`
 	// PATCH removing the regex and the options.
-	cfdUpdateRemoveRequest = `{"expectedVersion":3,"pattern":"","options":[]}`
+	cfdUpdateRemoveRequest = `{"expectedVersion":3,"pattern":""}`
 	// POST custom-field-definitions/validate.
 	cfdValidateRequest      = `{"entity":"holder","type":"string","required":true,"pattern":"^[0-9]{4,5}$","sample":"01234"}`
 	cfdValidateZeroRequest  = `{"entity":"instrument","type":"number","required":false,"sample":0}`
@@ -147,12 +147,12 @@ func TestCustomFieldDefinitionsFacade_Wire(t *testing.T) {
 			},
 		},
 		{
-			name: "Update/remove pattern and options", status: http.StatusOK, response: cfdDefinition,
+			name: "Update/remove pattern", status: http.StatusOK, response: cfdDefinition,
 			wantMethod: http.MethodPatch, wantPath: cfdDefURL, wantBody: cfdUpdateRemoveRequest,
 			call: func(t *testing.T, f *customFieldDefinitionsFacade) {
 				t.Helper()
 
-				_, err := f.Update(ctx, cfdOrgID, cfdDefID, models.NewUpdateCustomFieldDefinitionInput(3).RemovePattern().RemoveOptions())
+				_, err := f.Update(ctx, cfdOrgID, cfdDefID, models.NewUpdateCustomFieldDefinitionInput(3).RemovePattern())
 				require.NoError(t, err)
 			},
 		},

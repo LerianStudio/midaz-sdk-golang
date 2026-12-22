@@ -1,5 +1,26 @@
 # Midaz-sdk-golang Changelog
 
+## [6.8.0](https://github.com/LerianStudio/midaz-sdk-golang/releases/tag/v6.8.0)
+
+⚠️ Breaking changes / action required:
+- Midaz now refuses a DAILY, WEEKLY or MONTHLY Tracer limit with 400 `0611` when its active window contains midnight UTC and it has no `resetTime`. Set `ResetTime` on `CreateLimitInput`, or use the new `WithResetTime`, when you create such limits. (#416, @fredcamaral)
+
+✨ Features:
+- Adds the Tracer `RECEIVED_FUNDS` limit type to the models. You can read, create and PATCH the `receivedFunds` block and the limit `timeZone`, and read the per-account block on usage snapshots and recorded validations. A PATCH replaces the whole block, so read the limit, change the block and send it back whole. (#418, @fredcamaral)
+- Adds management of the account lines of a `RECEIVED_FUNDS` limit. `Limits.GetAccountUsage` reads one account's usage. `ListSubjects`, `ListSubjectsPages` and `ListSubjectsAll` list the lines. `PutSubject` and `DeleteSubject` write and end them. The error predicates now cover `0612`, `0613`, `0615`, `0616` and `0617` (400) and `0614` (409). The two writes are sent once and never retried. (#422, @fredcamaral)
+- Adds `ExcludedScopes` to `models.ReceivedFundsConfig`, a list of `scheme` or `subType` entries for debits that are not payments. Matching debits are neither checked nor counted against the block. The server accepts at most 100 entries and answers `400` `0613` otherwise. A PATCH that sends the block without the list clears it. (#424, @fredcamaral)
+- Adds `V2.Transactions.GetIdempotencyOutcome` and `V2.Transactions.FenceIdempotencyKey`. They read and fence a transaction idempotency key and return a `*models.TransactionIdempotency` whose `Outcome` is `recorded`, `undetermined`, `absent` or `fenced`. The fence is sent once and is not retried. A ledger that is not on the PostgreSQL engine or is switching answers 503 with code `0570`, and a key containing the ledger's internal separator answers 400 `0185`. (#423, @fredcamaral)
+- Adds an optional `Counterparty` on the `/v2` transaction creates and `SoleProprietor` on `LegalPerson` for holder create and update. On update, `WithNullField("legalPerson.soleProprietor")` removes the stored value. The server validates the shape of `Counterparty`. (#416, @fredcamaral)
+- Adds a `Restricted` filter to the `/v2` transaction list (List, Pages and All). The `/v1` list and both counts refuse a non-nil `Restricted` with a validation error instead of returning an unnarrowed result. (#415, @fredcamaral)
+- Exposes the generic transaction controls of `/v2` creates: `Skip.DebtSettlement`, `ReleaseSettlesDebt` on a hold, the `Restricted` label and `CapToBatchCredit` on a batch hold item. Reads now return `Restricted` and `DebtSettlementSkipped`, and the error catalog knows `0610`. `Skip.DebtSettlement` is honored only when the ledger settings opt in with the new `WithAllowDebtSettlementSkip`; otherwise Midaz answers `0490`. (#413, @fredcamaral)
+
+🧰 Maintenance:
+- Re-vendored the Midaz specs and contract pins up to `v4.8.0-beta.71`, corrected the API maps to say account close and block exceptions have been served on `/v2` since Midaz `v4.1.0`, moved the signing job to the release runner pool with the `tier-1` runner-labels lint enabled, and promoted develop to main for Midaz `4.8.0`. (#414, #412, #411, @fredcamaral)
+
+[Compare changes](https://github.com/LerianStudio/midaz-sdk-golang/compare/v6.7.0...v6.8.0)
+
+---
+
 ## [6.7.0](https://github.com/LerianStudio/midaz-sdk-golang/releases/tag/v6.7.0)
 
 ⚠️ Breaking changes / action required:

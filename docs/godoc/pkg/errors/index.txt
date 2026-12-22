@@ -164,6 +164,7 @@ const APICodePartnerOtherTenant = "AUT-1016" ...
 const APICodeAccountStatusTransactionRestriction = "0024" ...
 const APICodeValidationSortArchivedDays = "0588" ...
 var ErrValidation = &Error{ ... } ...
+var ErrCountLimitsUnsupported = errors.New(...)
 var ErrFeatureNotAvailable = errors.New("feature not available")
 func APICodeSuffix(code string) string
 func ActualHTTPStatus(err error) (int, bool)
@@ -203,6 +204,7 @@ func IsCancellationError(err error) bool
 func IsCannotRevertError(err error) bool
 func IsConfigurationError(err error) bool
 func IsConflictError(err error) bool
+func IsCountLimitsUnsupported(err error) bool
 func IsDependencyUnavailable(err error) bool
 func IsDraftVersionMismatch(err error) bool
 func IsDraftVersionPending(err error) bool
@@ -217,8 +219,14 @@ func IsInsufficientBalanceError(err error) bool
 func IsInternalError(err error) bool
 func IsInvalidPolicy(err error) bool
 func IsInvalidPolicyOrder(err error) bool
+func IsLimitCountPerInvalid(err error) bool
+func IsLimitIntervalInvalid(err error) bool
 func IsLimitReferencedByPolicy(err error) bool
 func IsLimitResetTimeRequired(err error) bool
+func IsLimitSubjectEffectiveTooSoon(err error) bool
+func IsLimitSubjectInvalid(err error) bool
+func IsLimitSubjectNotAllowed(err error) bool
+func IsLimitTimeZoneInvalid(err error) bool
 func IsNetworkError(err error) bool
 func IsNilInterfaceValue(value any) bool
 func IsNotFoundError(err error) bool
@@ -232,6 +240,8 @@ func IsPolicyNotFound(err error) bool
 func IsPolicyRevisionNotFound(err error) bool
 func IsPolicyWriteConflict(err error) bool
 func IsRateLimitError(err error) bool
+func IsReceivedFundsConfigInvalid(err error) bool
+func IsReceivedFundsLimitAlreadyActive(err error) bool
 func IsResponseDecodeError(err error) bool
 func IsRevertAlreadyExistsError(err error) bool
 func IsRuleReferencedByPolicy(err error) bool

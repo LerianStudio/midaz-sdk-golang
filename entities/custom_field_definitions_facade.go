@@ -200,12 +200,10 @@ func (f *customFieldDefinitionsFacade) AllRevisions(ctx context.Context, orgID, 
 }
 
 // customFieldDefinitionsListParams renders the definition listing options into
-// the generated params; a field is set only when the option is.
+// the generated params: entity is always sent, limit and cursor only when set.
 func customFieldDefinitionsListParams(opts models.CustomFieldDefinitionsListOpts) *genledger.ListCustomFieldDefinitionsV2Params {
-	params := &genledger.ListCustomFieldDefinitionsV2Params{}
-
-	if opts.Entity != "" {
-		params.Entity = strPtr(opts.Entity)
+	params := &genledger.ListCustomFieldDefinitionsV2Params{
+		Entity: genledger.ListCustomFieldDefinitionsV2ParamsEntity(opts.Entity),
 	}
 
 	if opts.Limit > 0 {

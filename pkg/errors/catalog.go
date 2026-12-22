@@ -63,6 +63,14 @@ const (
 // generic not-found does NOT satisfy it.
 var ErrFeatureNotAvailable = errors.New("feature not available")
 
+// ErrCountLimitsUnsupported marks a Limits.Create whose countPer the Tracer
+// ignored: it does not support count limits and stored a value limit instead.
+// The limit that came back stays a DRAFT and must not be activated.
+var ErrCountLimitsUnsupported = errors.New("tracer ignored countPer: it does not support count limits; the limit is a DRAFT value limit and must not be activated")
+
+// IsCountLimitsUnsupported reports whether err carries ErrCountLimitsUnsupported.
+func IsCountLimitsUnsupported(err error) bool { return errors.Is(err, ErrCountLimitsUnsupported) }
+
 // IsSkipNotPermitted reports whether err carries the server's 0490 code (a
 // per-call skip requested without the enabling ledger override).
 func IsSkipNotPermitted(err error) bool { return apiCodeOf(err) == APICodeSkipNotPermitted }
