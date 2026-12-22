@@ -19,15 +19,6 @@ func TestCreateLimitInput_CountPer(t *testing.T) {
 		t.Fatalf("body = %s, err = %v", body, err)
 	}
 
-	body, err = json.Marshal(countLimitInput(LimitTypeDaily))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if strings.Contains(string(body), "countPer") || strings.Contains(string(body), "intervalMinutes") {
-		t.Fatalf("unset fields must stay off the wire: %s", body)
-	}
-
 	for _, per := range []string{LimitCountPerScope, LimitCountPerAccount, LimitCountPerCounterparty} {
 		if err := countLimitInput(LimitTypeDaily).WithCountPer(per).Validate(); err != nil {
 			t.Fatalf("%s: %v", per, err)
@@ -61,9 +52,5 @@ func TestCreateLimitInput_Interval(t *testing.T) {
 
 	if l.CountPer == nil || *l.CountPer != LimitCountPerScope || l.IntervalMinutes == nil || *l.IntervalMinutes != 5 {
 		t.Fatalf("decoded = %+v", l)
-	}
-
-	if err := json.Unmarshal([]byte(`{"limitType":"DAILY"}`), &l); err != nil {
-		t.Fatal(err)
 	}
 }

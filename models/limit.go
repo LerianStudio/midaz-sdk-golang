@@ -27,7 +27,9 @@ const (
 	LimitTypeInterval       = "INTERVAL"
 )
 
-// CountPer values: what a count limit keeps one counter for.
+// CountPer values: what a count limit keeps one counter for. COUNTERPARTY counts
+// only reservations that carry the counterparty account key the rail guard sends;
+// a counterparty the ledger path declares does not count.
 const (
 	LimitCountPerScope        = "SCOPE"
 	LimitCountPerAccount      = "ACCOUNT"
@@ -69,11 +71,14 @@ type Limit struct {
 
 	// CountPer, when set, makes the limit count operations: MaxAmount is then the
 	// maximum number of operations (a whole number) and the value is SCOPE,
-	// ACCOUNT or COUNTERPARTY. Immutable after create (from Midaz v4.8.0-beta.74, not in v4.8.0-rc.1).
+	// ACCOUNT or COUNTERPARTY. COUNTERPARTY counts only reservations that carry the
+	// counterparty account key the rail guard sends; a counterparty the ledger path
+	// declares does not count.
+	// Immutable after create (needs a Tracer that supports count limits).
 	CountPer *string `json:"countPer,omitempty"`
 
 	// IntervalMinutes is the bucket length of an INTERVAL limit, 1 to 10080
-	// minutes. Immutable after create (from Midaz v4.8.0-beta.74, not in v4.8.0-rc.1).
+	// minutes. Immutable after create (needs a Tracer that supports count limits).
 	IntervalMinutes *int `json:"intervalMinutes,omitempty"`
 
 	// Asset is the ISO-4217 asset code. Immutable after create.
@@ -186,11 +191,14 @@ type CreateLimitInput struct {
 
 	// CountPer, when set, makes the limit count operations: MaxAmount is then the
 	// maximum number of operations (a whole number) and the value is SCOPE,
-	// ACCOUNT or COUNTERPARTY. Immutable after create (from Midaz v4.8.0-beta.74, not in v4.8.0-rc.1).
+	// ACCOUNT or COUNTERPARTY. COUNTERPARTY counts only reservations that carry the
+	// counterparty account key the rail guard sends; a counterparty the ledger path
+	// declares does not count.
+	// Immutable after create (needs a Tracer that supports count limits).
 	CountPer *string `json:"countPer,omitempty"`
 
 	// IntervalMinutes is the bucket length of an INTERVAL limit, 1 to 10080
-	// minutes. Immutable after create (from Midaz v4.8.0-beta.74, not in v4.8.0-rc.1).
+	// minutes. Immutable after create (needs a Tracer that supports count limits).
 	IntervalMinutes *int `json:"intervalMinutes,omitempty"`
 
 	// ReceivedFunds is the RECEIVED_FUNDS block, required for that type only.
@@ -264,7 +272,9 @@ func (input *CreateLimitInput) WithResetTime(resetTime string) *CreateLimitInput
 }
 
 // WithCountPer makes the limit count operations per SCOPE, ACCOUNT or
-// COUNTERPARTY; MaxAmount is then the maximum number of operations.
+// COUNTERPARTY; MaxAmount is then the maximum number of operations. COUNTERPARTY
+// counts only reservations that carry the counterparty account key the rail
+// guard sends; a counterparty the ledger path declares does not count.
 func (input *CreateLimitInput) WithCountPer(per string) *CreateLimitInput {
 	if input == nil {
 		return nil
