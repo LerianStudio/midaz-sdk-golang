@@ -28,7 +28,6 @@ PLANES=(ledger tracer)
 # nothing when the plane is generated from its server spec alone.
 fragment_for() {
   case "$1" in
-    ledger) echo "api/ledger.crm-custom-fields.openapi.yaml" ;;
     tracer) echo "api/tracer.legacy-reservations.openapi.yaml" ;;
   esac
 }

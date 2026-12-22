@@ -847,6 +847,24 @@ func (e ValidateCustomFieldRuleInputType) Valid() bool {
 	}
 }
 
+// Defines values for ListCustomFieldDefinitionsV2ParamsEntity.
+const (
+	ListCustomFieldDefinitionsV2ParamsEntityHolder     ListCustomFieldDefinitionsV2ParamsEntity = "holder"
+	ListCustomFieldDefinitionsV2ParamsEntityInstrument ListCustomFieldDefinitionsV2ParamsEntity = "instrument"
+)
+
+// Valid indicates whether the value is a known member of the ListCustomFieldDefinitionsV2ParamsEntity enum.
+func (e ListCustomFieldDefinitionsV2ParamsEntity) Valid() bool {
+	switch e {
+	case ListCustomFieldDefinitionsV2ParamsEntityHolder:
+		return true
+	case ListCustomFieldDefinitionsV2ParamsEntityInstrument:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account defines model for Account.
 type Account struct {
 	Alias     *string `json:"alias"`
@@ -1475,6 +1493,7 @@ type CreateHolderAccountInput struct {
 	AssetCode        string                  `json:"assetCode"`
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
 	Blocked          *bool                   `json:"blocked,omitempty"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	EntityId         *string                 `json:"entityId,omitempty"`
 	Metadata         *map[string]interface{} `json:"metadata,omitempty"`
 	Name             *string                 `json:"name,omitempty"`
@@ -1492,6 +1511,7 @@ type CreateHolderAccountInput struct {
 type CreateHolderInput struct {
 	Addresses     *AddressesRequest       `json:"addresses,omitempty"`
 	Contact       *Contact                `json:"contact,omitempty"`
+	CustomFields  *map[string]interface{} `json:"customFields,omitempty"`
 	Document      string                  `json:"document"`
 	ExternalId    *string                 `json:"externalId,omitempty"`
 	LegalPerson   *LegalPerson            `json:"legalPerson,omitempty"`
@@ -1505,6 +1525,7 @@ type CreateHolderInput struct {
 type CreateInstrumentInput struct {
 	AccountId        openapi_types.UUID      `json:"accountId"`
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	LedgerId         openapi_types.UUID      `json:"ledgerId"`
 	Metadata         *map[string]interface{} `json:"metadata,omitempty"`
 	RegulatoryFields *RegulatoryFields       `json:"regulatoryFields,omitempty"`
@@ -2960,6 +2981,7 @@ type Holder struct {
 	Addresses     *Addresses              `json:"addresses,omitempty"`
 	Contact       *Contact                `json:"contact,omitempty"`
 	CreatedAt     time.Time               `json:"createdAt"`
+	CustomFields  *map[string]interface{} `json:"customFields,omitempty"`
 	DeletedAt     *time.Time              `json:"deletedAt"`
 	Document      *string                 `json:"document,omitempty"`
 	ExternalId    *string                 `json:"externalId,omitempty"`
@@ -2990,6 +3012,7 @@ type Instrument struct {
 	AccountId        *openapi_types.UUID     `json:"accountId"`
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
 	CreatedAt        time.Time               `json:"createdAt"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	DeletedAt        *time.Time              `json:"deletedAt"`
 	Document         *string                 `json:"document,omitempty"`
 	HolderId         openapi_types.UUID      `json:"holderId"`
@@ -3766,7 +3789,7 @@ type UpdateCustomFieldDefinitionInput struct {
 	Entity *string `json:"entity,omitempty"`
 
 	// ExpectedVersion Version of the definition the change was prepared against. Required: a request without it is refused. A stale version is refused with 409 and the change must be prepared again on the current one.
-	ExpectedVersion *int64 `json:"expectedVersion,omitempty"`
+	ExpectedVersion int64 `json:"expectedVersion"`
 
 	// Id Immutable. A request that carries it is refused with 422.
 	Id *string `json:"id,omitempty"`
@@ -3777,7 +3800,7 @@ type UpdateCustomFieldDefinitionInput struct {
 	// Label New display name.
 	Label *string `json:"label,omitempty"`
 
-	// Options New complete list of enum options; an empty list removes them.
+	// Options New complete list of enum options: 1 to 100 distinct, non-empty texts, accepted only by an enum definition. An empty list is refused with 422. Removing an option that stored values use is refused with 409.
 	Options *[]string `json:"options,omitempty"`
 
 	// OrganizationId Immutable. A request that carries it is refused with 422.
@@ -3810,6 +3833,7 @@ type UpdateCustomFieldDefinitionInputState string
 type UpdateHolderInput struct {
 	Addresses     *AddressesRequest       `json:"addresses,omitempty"`
 	Contact       *Contact                `json:"contact,omitempty"`
+	CustomFields  *map[string]interface{} `json:"customFields,omitempty"`
 	ExternalId    *string                 `json:"externalId,omitempty"`
 	LegalPerson   *LegalPerson            `json:"legalPerson,omitempty"`
 	Metadata      *map[string]interface{} `json:"metadata,omitempty"`
@@ -3820,6 +3844,7 @@ type UpdateHolderInput struct {
 // UpdateInstrumentInput defines model for UpdateInstrumentInput.
 type UpdateInstrumentInput struct {
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	Metadata         *map[string]interface{} `json:"metadata,omitempty"`
 	RegulatoryFields *RegulatoryFields       `json:"regulatoryFields,omitempty"`
 	RelatedParties   *[]RelatedParty         `json:"relatedParties,omitempty"`
@@ -4569,7 +4594,7 @@ type CreateOrganizationV2Params struct {
 // ListCustomFieldDefinitionsV2Params defines parameters for ListCustomFieldDefinitionsV2.
 type ListCustomFieldDefinitionsV2Params struct {
 	// Entity CRM entity of the catalog (holder, instrument)
-	Entity *string `form:"entity,omitempty" json:"entity,omitempty"`
+	Entity ListCustomFieldDefinitionsV2ParamsEntity `form:"entity" json:"entity"`
 
 	// Limit Max items per page (1-100, default 10)
 	Limit *string `form:"limit,omitempty" json:"limit,omitempty"`
@@ -4577,6 +4602,9 @@ type ListCustomFieldDefinitionsV2Params struct {
 	// Cursor Cursor of the next page, from the previous response's next_cursor
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ListCustomFieldDefinitionsV2ParamsEntity defines parameters for ListCustomFieldDefinitionsV2.
+type ListCustomFieldDefinitionsV2ParamsEntity string
 
 // ListCustomFieldDefinitionHistoryV2Params defines parameters for ListCustomFieldDefinitionHistoryV2.
 type ListCustomFieldDefinitionHistoryV2Params struct {
@@ -18441,16 +18469,12 @@ func NewListCustomFieldDefinitionsV2Request(server string, organizationId string
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if params.Entity != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "entity", *params.Entity, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "entity", params.Entity, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
 			}
-
 		}
 
 		if params.Limit != nil {
