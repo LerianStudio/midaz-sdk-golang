@@ -1126,13 +1126,16 @@ type ReceivedFundsCaps struct {
 
 // ReceivedFundsConfig defines model for ReceivedFundsConfig.
 type ReceivedFundsConfig struct {
-	Caps                 ReceivedFundsCaps `json:"caps"`
-	ExtraHolidays        *[]string         `json:"extraHolidays,omitempty"`
-	IncludeCarnival      bool              `json:"includeCarnival"`
-	IncludeCorpusChristi bool              `json:"includeCorpusChristi"`
-	MandatoryFrom        *time.Time        `json:"mandatoryFrom,omitempty"`
-	OffHoursEnd          string            `json:"offHoursEnd"`
-	OffHoursStart        string            `json:"offHoursStart"`
+	Caps ReceivedFundsCaps `json:"caps"`
+
+	// ExcludedScopes Debits that are not payments, for example the MED cautionary hold (scheme PIX-CAUTELAR): a debit of a transaction whose scheme and subType match an entry is neither checked nor counted as a payment, whatever the scopes; credits always count. Each entry sets scheme (or its alias transactionType), subType or both, under the rules of scopes; at most 100. A PATCH replaces the whole receivedFunds block, so a block without this list clears it.
+	ExcludedScopes       *[]Scope   `json:"excludedScopes,omitempty"`
+	ExtraHolidays        *[]string  `json:"extraHolidays,omitempty"`
+	IncludeCarnival      bool       `json:"includeCarnival"`
+	IncludeCorpusChristi bool       `json:"includeCorpusChristi"`
+	MandatoryFrom        *time.Time `json:"mandatoryFrom,omitempty"`
+	OffHoursEnd          string     `json:"offHoursEnd"`
+	OffHoursStart        string     `json:"offHoursStart"`
 }
 
 // ReceivedFundsUsage defines model for ReceivedFundsUsage.
