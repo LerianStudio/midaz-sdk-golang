@@ -44,7 +44,7 @@ func (c *CustomFields) UnmarshalJSON(data []byte) error {
 }
 
 // maxCustomFieldWriteKeys is the number of keys the server accepts in one
-// customFields write; a larger map is refused there with 422 0631.
+// customFields write; a larger map is refused there with 422 0636.
 const maxCustomFieldWriteKeys = 100
 
 // customFieldsField is the JSON member name shared by every DTO that carries
