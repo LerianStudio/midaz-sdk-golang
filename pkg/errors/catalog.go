@@ -20,6 +20,14 @@ const (
 	// enabling ledger override.
 	APICodeSkipNotPermitted = "0490"
 
+	// APICodeRouteAliasMoveSourceMismatch (0607, 422): a route alias move whose source route does not hold the alias
+	// while the receiving route does not either.
+	APICodeRouteAliasMoveSourceMismatch = "0607"
+
+	// APICodeRouteAliasMoveRolesMismatch (0608, 422): a route alias move between two routes that would not post
+	// identically.
+	APICodeRouteAliasMoveRolesMismatch = "0608"
+
 	// APICodeTransactionControlNotSupported (0610, 422): a transaction control
 	// (skip.debtSettlement, releaseSettlesDebt, capToBatchCredit) was sent on an
 	// action or shape that does not accept it, or capToBatchCredit found no net.
@@ -74,6 +82,18 @@ func IsCountLimitsUnsupported(err error) bool { return errors.Is(err, ErrCountLi
 // IsSkipNotPermitted reports whether err carries the server's 0490 code (a
 // per-call skip requested without the enabling ledger override).
 func IsSkipNotPermitted(err error) bool { return apiCodeOf(err) == APICodeSkipNotPermitted }
+
+// IsRouteAliasMoveSourceMismatch reports whether err carries the server's 0607
+// code (HTTP 422).
+func IsRouteAliasMoveSourceMismatch(err error) bool {
+	return apiCodeOf(err) == APICodeRouteAliasMoveSourceMismatch
+}
+
+// IsRouteAliasMoveRolesMismatch reports whether err carries the server's 0608
+// code (HTTP 422).
+func IsRouteAliasMoveRolesMismatch(err error) bool {
+	return apiCodeOf(err) == APICodeRouteAliasMoveRolesMismatch
+}
 
 // IsTransactionControlNotSupported reports whether err carries the server's
 // 0610 code (a transaction control sent where it is not accepted).

@@ -144,6 +144,8 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"policy-not-found", sdkerrors.APICodePolicyNotFound, srvconst.ErrPolicyNotFound},
 		{"write-outcome-unknown", sdkerrors.APICodeWriteOutcomeUnknown, srvconst.ErrWriteOutcomeUnknown},
 		{"expression-literal", sdkerrors.APICodeExpressionLiteral, srvconst.ErrExpressionLiteral},
+		{"route-alias-move-source-mismatch", sdkerrors.APICodeRouteAliasMoveSourceMismatch, srvconst.ErrRouteAliasMoveSourceMismatch},
+		{"route-alias-move-roles-mismatch", sdkerrors.APICodeRouteAliasMoveRolesMismatch, srvconst.ErrRouteAliasMoveRolesMismatch},
 	}
 
 	for _, c := range cases {

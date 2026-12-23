@@ -319,6 +319,8 @@ type Metadata map[string]any
 type MetadataIndex struct{ ... }
 type MetricsCount struct{ ... }
 type MonetaryAmount struct{ ... }
+type MoveTransactionRouteAliasInput struct{ ... }
+type MoveTransactionRouteAliasResult struct{ ... }
 type NaturalPerson struct{ ... }
 type ObjectWithMetadata struct{ ... }
 type Operation struct{ ... }
