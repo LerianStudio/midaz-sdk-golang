@@ -82,11 +82,11 @@ type CreateInstrumentInput struct {
 // UpdateInstrumentInput is the PATCH payload for updating an instrument.
 //
 // It mirrors the server contract, which declares additionalProperties: false
-// over exactly {bankingDetails, metadata, regulatoryFields, relatedParties} and
-// marks metadata and bankingDetails REQUIRED. Required-on-PATCH is the server's
-// choice, not this SDK's reading of it: the endpoint refuses a partial update
-// that omits either, so Validate refuses one too rather than letting the caller
-// discover it as a 422.
+// over exactly {bankingDetails, customFields, metadata, regulatoryFields,
+// relatedParties} and requires none of them: a body with one property changes
+// that property and leaves the others as they are. An earlier contract listed
+// metadata and bankingDetails as required, and Validate refused a body without
+// them; the server stopped publishing that, so Validate no longer does.
 //
 // It also used to carry a `document` field the endpoint has no slot for. No
 // request setting it could succeed anywhere, which is why removing it breaks no
@@ -94,7 +94,10 @@ type CreateInstrumentInput struct {
 //
 // MarshalJSON emits only set fields plus fields explicitly marked for null
 // removal (UpdateHolderInput/UpdateAliasInput pattern). Empty-payload
-// rejection lives in Validate(), not MarshalJSON.
+// rejection lives in Validate(), not MarshalJSON. Every tag carries omitempty
+// so a value marshal, which does not reach the pointer-receiver MarshalJSON,
+// leaves an unset property out as well: the server clears bankingDetails on a
+// null.
 //
 // CustomFields follows JSON Merge Patch per key: a key that is omitted is
 // preserved, a key with a value is replaced and a key with a nil value is
@@ -103,8 +106,8 @@ type CreateInstrumentInput struct {
 // and "customFields" is not accepted in NullFields. Values are string, bool or
 // json.Number, as in CreateInstrumentInput.
 type UpdateInstrumentInput struct {
-	BankingDetails   *BankingDetails   `json:"bankingDetails"`
-	Metadata         map[string]any    `json:"metadata"`
+	BankingDetails   *BankingDetails   `json:"bankingDetails,omitempty"`
+	Metadata         map[string]any    `json:"metadata,omitempty"`
 	CustomFields     CustomFields      `json:"customFields,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
 	RelatedParties   []*RelatedParty   `json:"relatedParties,omitempty"`
@@ -305,19 +308,16 @@ func (input *UpdateInstrumentInput) WithNullFields(fields ...string) *UpdateInst
 }
 
 // validInstrumentNullFields are the update properties that can be cleared with
-// an explicit JSON null. It is the contract's property set MINUS the ones it
-// marks required: nulling a required property produces a body the endpoint
-// refuses, so it is not a supported clear at all rather than a clear that
-// happens to fail.
+// an explicit JSON null through NullFields.
 var validInstrumentNullFields = map[string]bool{
 	"regulatoryFields": true,
 	"relatedParties":   true,
 }
 
-// requiredInstrumentUpdateFields are the properties the update contract marks
-// required. They exist as their own set so a caller who tries to clear one gets
-// told WHY rather than the generic "unsupported null field".
-var requiredInstrumentUpdateFields = map[string]bool{
+// unclearableInstrumentUpdateFields are the update properties NullFields does
+// not clear. They exist as their own set so a caller who tries to clear one
+// gets told so rather than the generic "unsupported null field".
+var unclearableInstrumentUpdateFields = map[string]bool{
 	"bankingDetails": true,
 	"metadata":       true,
 }
@@ -403,9 +403,8 @@ func (input *UpdateInstrumentInput) validateNullFieldConflicts() error {
 }
 
 // Validate validates the UpdateInstrumentInput fields against the server
-// contract: bankingDetails and metadata are required on the PATCH body, the two
-// remaining properties are optional, and only those two can be cleared with an
-// explicit null.
+// contract: every property is optional, an empty body is refused, and only
+// regulatoryFields and relatedParties can be cleared with an explicit null.
 func (input *UpdateInstrumentInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -417,13 +416,7 @@ func (input *UpdateInstrumentInput) Validate() error {
 
 	var errs validation.FieldErrors
 
-	if input.BankingDetails == nil {
-		errs.Append("bankingDetails", "is required")
-	}
-
-	if input.Metadata == nil {
-		errs.Append("metadata", "is required")
-	} else if err := core.ValidateMetadata(input.Metadata); err != nil {
+	if err := core.ValidateMetadata(input.Metadata); err != nil {
 		errs.Append("metadata", "invalid: "+err.Error())
 	}
 
@@ -442,14 +435,14 @@ func (input *UpdateInstrumentInput) Validate() error {
 	return errs.OrNil()
 }
 
-// validateNullFields refuses a clear the contract cannot express, and says which
-// of the two reasons applies: the property is REQUIRED (so nulling it makes the
-// whole body invalid) or the endpoint has no such property at all.
+// validateNullFields refuses a clear NullFields does not support, and says which
+// of the two reasons applies: the property is one NullFields does not clear
+// (bankingDetails, metadata) or the endpoint has no such property at all.
 //
 // This is the one CRM update surface that does not route through
 // validateCRMNullFields: that helper answers "is this field clearable" with one
-// message, and here the answer has two distinct causes a caller acts on
-// differently — send a value instead, versus stop sending the field.
+// message, and here the answer has two distinct causes: the property exists
+// and NullFields does not clear it, versus the endpoint has no such property.
 func (input *UpdateInstrumentInput) validateNullFields(errs *validation.FieldErrors) {
 	for _, field := range input.NullFields {
 		field = strings.TrimSpace(field)
@@ -457,8 +450,8 @@ func (input *UpdateInstrumentInput) validateNullFields(errs *validation.FieldErr
 		switch {
 		case field == "":
 			errs.Append("nullFields", "null field cannot be empty")
-		case requiredInstrumentUpdateFields[field]:
-			errs.Append("nullFields", fmt.Sprintf("%q is required by the update contract and cannot be cleared", field))
+		case unclearableInstrumentUpdateFields[field]:
+			errs.Append("nullFields", fmt.Sprintf("%q cannot be cleared through NullFields", field))
 		case !validInstrumentNullFields[field]:
 			errs.Append("nullFields", fmt.Sprintf("unsupported null field %q", field))
 		}
