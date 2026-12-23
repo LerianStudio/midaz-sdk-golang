@@ -231,13 +231,15 @@ func TestCustomFieldsRefusedInNullFields(t *testing.T) {
 	require.Error(t, NewUpdateHolderInput().WithNullField("customFields.rg").Validate())
 }
 
-// TestUpdateInstrumentStillRequiresBankingDetailsAndMetadata documents the
-// pre-existing rule that customFields does not relax.
-func TestUpdateInstrumentStillRequiresBankingDetailsAndMetadata(t *testing.T) {
-	err := NewUpdateInstrumentInput().WithCustomFields(map[string]any{"rg": "1"}).Validate()
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "bankingDetails is required")
-	assert.Contains(t, err.Error(), "metadata is required")
+// TestUpdateInstrumentAcceptsCustomFieldsAlone pins that one custom field can
+// change without resending bankingDetails or metadata, and that neither is sent.
+func TestUpdateInstrumentAcceptsCustomFieldsAlone(t *testing.T) {
+	input := NewUpdateInstrumentInput().WithCustomFields(map[string]any{"rg": "1", "old": nil})
+	require.NoError(t, input.Validate())
+
+	data, err := json.Marshal(input)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"customFields":{"rg":"1","old":null}}`, string(data))
 }
 
 // TestCustomFieldsEmptyIsOmittedFromTheWire pins that a nil or empty map never
