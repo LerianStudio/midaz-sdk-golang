@@ -221,6 +221,10 @@ are `c.V2` only: the route CRUD scoped to an organization, with no ledger in the
 path. A route created there comes back with a zero `LedgerID`, and both also
 reach the routes of every ledger under the organization — see
 [docs/mapping/external_apis.md](docs/mapping/external_apis.md#organizationoperationroutes).
+[`c.V2.OrganizationTransactionRoutes.MoveAlias`](docs/mapping/external_apis.md#organizationtransactionroutes)
+(Midaz v4.8.0+) moves a flow name to another route without deleting the
+source. A retry of the same request with the same key replays a recorded
+success. After a timeout, `5xx` or `0605`, check both routes before any resend.
 On `c.V2.TransactionRoutes` and `c.V2.OrganizationTransactionRoutes` (Midaz
 4.5.0+), a transaction route can link its operation routes as objects, each
 with an alias and an optional flag, through `OperationRouteLinks`; the

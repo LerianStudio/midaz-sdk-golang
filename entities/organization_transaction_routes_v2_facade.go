@@ -151,3 +151,23 @@ func (f *organizationTransactionRoutesV2Facade) Delete(ctx context.Context, orgI
 
 	return deleteResource(operation, resp, err)
 }
+
+// MoveAlias transfers a name from input.FromTransactionRouteID to id without
+// deleting the source (Midaz v4.8.0+). The same key and body replay a recorded
+// success. After a timeout, a 5xx or 0605, read both routes before any resend.
+func (f *organizationTransactionRoutesV2Facade) MoveAlias(ctx context.Context, orgID, id string, input *models.MoveTransactionRouteAliasInput) (*models.MoveTransactionRouteAliasResult, error) {
+	const operation = "V2.OrganizationTransactionRoutes.MoveAlias"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "id", id); err != nil {
+		return nil, err
+	}
+
+	if err := validationErr(operation, input.Validate()); err != nil {
+		return nil, err
+	}
+
+	return writeJSON[models.MoveTransactionRouteAliasResult](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.ledger.MoveOrganizationTransactionRouteAliasV2WithBody(ctx, orgID, id, nil, jsonContentType, body,
+			idempotencyEditors(ctx, f.enableIdempotency)...))
+	})
+}
