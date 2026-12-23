@@ -227,6 +227,8 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | Predicate | Server code | HTTP status | Condition |
 | --- | --- | --- | --- |
 | `IsSkipNotPermitted(err)` | `0490` | 422 | A per-call skip was requested without the enabling ledger override. |
+| `IsRouteAliasMoveSourceMismatch(err)` | `0607` | 422 | `OrganizationTransactionRoutes.MoveAlias`: the source route does not hold the alias and the receiving route does not either. Midaz 4.8.0+. |
+| `IsRouteAliasMoveRolesMismatch(err)` | `0608` | 422 | `OrganizationTransactionRoutes.MoveAlias`: the two routes would not post identically. Midaz 4.8.0+. |
 | `IsTransactionControlNotSupported(err)` | `0610` | 422 | A transaction control (`skip.debtSettlement`, `releaseSettlesDebt`, `capToBatchCredit`) was sent on an action or shape that does not accept it, or `capToBatchCredit` found no net left to hold. Midaz 4.8.0 and later. |
 | `IsTransactionReservationDenied(err)` | `0177`, `0531`, `0532`, `0535` | 422 | The Tracer refused the transaction's reservation: a usage limit (`0177`), a rule asking for review or failing to evaluate (`0531`), a rejected reservation request (`0532`) or a rule denial (`0535`). The 503 codes `0178` and `0536` (Tracer unavailable or credential rejected) do not match. |
 | `IsHolderRequired(err)` | `0491` | 422 | Account creation requires a holder (KYC). |

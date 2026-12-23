@@ -161,6 +161,8 @@ type InstrumentQuery struct{ ... }
 type Ledger = models.Ledger
 type ListResponse[T any] = models.ListResponse[T]
 type MetadataIndex = models.MetadataIndex
+type MoveTransactionRouteAliasInput = models.MoveTransactionRouteAliasInput
+type MoveTransactionRouteAliasResult = models.MoveTransactionRouteAliasResult
 type Operation = models.Operation
 type OperationRoute = models.OperationRoute
 type Option func(*Client) error

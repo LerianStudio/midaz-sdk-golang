@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -389,6 +390,12 @@ func TestV2SurfaceWirePaths(t *testing.T) {
 		}},
 		{"organization transaction routes update", http.MethodPatch, orgScope + "/transaction-routes/tr-1", func(ctx context.Context, c *Client) error {
 			_, err := c.V2.OrganizationTransactionRoutes.Update(ctx, "org-1", "tr-1", &models.UpdateTransactionRouteInput{Title: "Cash in 2"})
+			return err
+		}},
+		{"organization transaction routes move alias", http.MethodPatch, orgScope + "/transaction-routes/tr-1/alias", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.OrganizationTransactionRoutes.MoveAlias(ctx, "org-1", "tr-1", &MoveTransactionRouteAliasInput{
+				Alias: "cash_in", FromTransactionRouteID: uuid.MustParse("11111111-1111-1111-1111-111111111111"),
+			})
 			return err
 		}},
 		{"organization transaction routes delete", http.MethodDelete, orgScope + "/transaction-routes/tr-1", func(ctx context.Context, c *Client) error {

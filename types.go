@@ -108,6 +108,12 @@ type (
 	TransactionRouteLink = models.TransactionRouteLink
 )
 
+// Transaction route alias move (request and result).
+type (
+	MoveTransactionRouteAliasInput  = models.MoveTransactionRouteAliasInput
+	MoveTransactionRouteAliasResult = models.MoveTransactionRouteAliasResult
+)
+
 // -----------------------------------------------------------------------------
 // Transaction sub-DTOs (compose CreateTransactionInput and UpdateTransactionInput).
 // -----------------------------------------------------------------------------
