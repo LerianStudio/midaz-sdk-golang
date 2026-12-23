@@ -444,8 +444,9 @@ It takes the inputs, opts and model of `V2.OperationRoutes`: the same create inp
 - `Create(ctx, organizationID, input)`
 - `Update(ctx, organizationID, transactionRouteID, input)`
 - `Delete(ctx, organizationID, transactionRouteID)`
+- `MoveAlias(ctx, organizationID, transactionRouteID, input)`, Midaz v4.8.0+: `PATCH .../transaction-routes/{id}/alias`
 
-It takes the inputs, opts and model of `V2.TransactionRoutes`, including `Alias`, `OptionalOperationRoutes`, `OperationRouteLinks` and the `Alias` list filter (see "Alias and optional operation routes" and "Operation route links" above): the same create input sends the same body, and the same opts send the same query, on both.
+The CRUD methods share the inputs, options and model of `V2.TransactionRoutes`, including `Alias`, `OptionalOperationRoutes`, `OperationRouteLinks` and the `Alias` list filter. `MoveAlias` takes `MoveTransactionRouteAliasInput` and returns `MoveTransactionRouteAliasResult`.
 
 - Validated locally, with no request sent: an empty or path-unsafe `organizationID` or `transactionRouteID`, the list opts (`Validate`), a nil input, an update with no field set, an `Alias` on the create or update input outside the route-alias rule, `OperationRoutes` and `OperationRouteLinks` filled together, and a link alias outside the rules of "Operation route links" above. The list filter `Filters.Alias` is not checked locally; the server decides (an alias that names no route answers an empty page).
 - `Filters.Alias` is sent as `alias`, once, on every page, and only when filled; an alias that names no route answers an empty page.
@@ -453,6 +454,12 @@ It takes the inputs, opts and model of `V2.TransactionRoutes`, including `Alias`
 - The organization scope reaches the routes of every ledger under it: `List` returns them beside the organization's own, each with its `ledgerId`, and `Get`, `Update` and `Delete` act on a ledger route by ID.
 - `Get` of a missing route answers `404`, code `0105`. Changing or removing an alias already set answers `422`, code `0584`, for the route alias and for a link alias.
 - Writes follow the `X-Idempotency` rule of `V2.TransactionRoutes`, the same as `V2.OrganizationOperationRoutes` above.
+- `MoveAlias` transfers `Alias` from `FromTransactionRouteID` to the route in the path. Both routes stay active. The SDK rejects an empty or unsafe path ID, nil input, an invalid or missing alias, or a zero source UUID before sending the request.
+- After a move, a posting that names legs by `operationRouteId` keeps naming the source route's operation routes, and a validating ledger refuses it (`0116`, `0117`) unless the receiving route links the same operation route; name legs by `operationRouteAlias` instead.
+- On a fresh request, if `To` already holds the name, `Moved` is `false` and `From` may hold another alias. While Midaz retains a recorded success, repeating the same request with the same organization, receiving route, body and `X-Idempotency` key returns the original `Moved`, `From` and `To`.
+- The SDK reuses the key and body for eligible retries within a call. For retries across calls, supply the original key with `sdkctx.WithIdempotencyKey`. `409` (`0084`) means a request is still running or the key was used with different input.
+- A timeout, a `5xx` or `409` (`0605`) can follow a committed move. Read both routes before any resend. Do not switch keys to get past `0605`. The SDK does not expose the replay or fencing headers. If Midaz could not keep the outcome, even the original key can run the move again once the claim expires.
+- Missing route: `404` (`0105`). A different alias on the receiver: `422` (`0584`). Wrong source: `422` (`0607`, `IsRouteAliasMoveSourceMismatch`). Incompatible posting rules: `422` (`0608`, `IsRouteAliasMoveRolesMismatch`). The default retry policy does not retry these refusals.
 - A server older than v4.1.0 is expected to answer the path with `404`, as the `/v1` surface does for it (code `0484`); one older than v4.3.0 or v4.5.0 is expected to refuse `optionalOperationRoutes`, or `alias` and the link objects. Neither was observed against an old server. The SDK passes the refusal through unchanged.
 
 ### Transactions

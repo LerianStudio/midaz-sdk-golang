@@ -134,7 +134,9 @@ balance key and asset; Midaz 4.4.0+).
 - `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
 - `OrganizationOperationRoutes`, `OrganizationTransactionRoutes` (route CRUD
-  scoped to an organization, with no ledger in the path; Midaz 4.1.0+)
+  scoped to an organization, with no ledger in the path; Midaz 4.1.0+);
+  `OrganizationTransactionRoutes.MoveAlias` moves a route alias from a source
+  route to the route in the path (Midaz v4.8.0+)
 - `OperationRouteLinks` on the transaction-route inputs, sent by
   `TransactionRoutes` and `OrganizationTransactionRoutes` (the links of a
   transaction route as objects with an alias and an optional flag, read back in

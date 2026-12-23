@@ -167,7 +167,8 @@ type V2Services struct {
 	// returned with a zero LedgerID, and also lists, reads, updates and deletes
 	// the routes of every ledger under it, by ID. Carries the route alias and
 	// optional operation routes, and the Alias list filter. V2 ONLY, Midaz
-	// v4.1.0+ (alias and its filter v4.5.0+, optional routes v4.3.0+).
+	// v4.1.0+ (alias and its filter v4.5.0+, optional routes v4.3.0+;
+	// MoveAlias needs v4.8.0+).
 	OrganizationTransactionRoutes *organizationTransactionRoutesV2Facade
 
 	// Transactions is the transaction surface: the four top-level creates

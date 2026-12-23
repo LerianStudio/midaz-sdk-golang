@@ -74,6 +74,8 @@ func TestTypeAliasesAreIdentical(t *testing.T) {
 
 		// Transaction route sub-DTOs.
 		{"TransactionRouteLink", midaz.TransactionRouteLink{}, models.TransactionRouteLink{}},
+		{"MoveTransactionRouteAliasInput", midaz.MoveTransactionRouteAliasInput{}, models.MoveTransactionRouteAliasInput{}},
+		{"MoveTransactionRouteAliasResult", midaz.MoveTransactionRouteAliasResult{}, models.MoveTransactionRouteAliasResult{}},
 
 		// Transaction sub-DTOs.
 		{"AmountInput", midaz.AmountInput{}, models.AmountInput{}},

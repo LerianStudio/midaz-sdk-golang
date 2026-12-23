@@ -244,6 +244,8 @@ func IsReceivedFundsConfigInvalid(err error) bool
 func IsReceivedFundsLimitAlreadyActive(err error) bool
 func IsResponseDecodeError(err error) bool
 func IsRevertAlreadyExistsError(err error) bool
+func IsRouteAliasMoveRolesMismatch(err error) bool
+func IsRouteAliasMoveSourceMismatch(err error) bool
 func IsRuleReferencedByPolicy(err error) bool
 func IsSensitiveFieldName(name string) bool
 func IsSkipNotPermitted(err error) bool

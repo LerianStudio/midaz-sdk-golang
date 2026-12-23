@@ -312,6 +312,8 @@ func TestLifecycleCodesPreserveClassification(t *testing.T) {
 		{"IsAccountTransactionRestricted", sdkerrors.IsAccountTransactionRestricted},
 		{"IsAccountClosed", sdkerrors.IsAccountClosed},
 		{"IsAccountingRouteRefusal", sdkerrors.IsAccountingRouteRefusal},
+		{"IsRouteAliasMoveSourceMismatch", sdkerrors.IsRouteAliasMoveSourceMismatch},
+		{"IsRouteAliasMoveRolesMismatch", sdkerrors.IsRouteAliasMoveRolesMismatch},
 	}
 
 	for _, c := range lifecycleTransitionCodeCases() {
