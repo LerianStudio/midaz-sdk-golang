@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
@@ -19,7 +20,7 @@ const (
 	evaluateBodyChecksLedger = `{"requestId":"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee","amount":"79228162514264337593543950335.75",` +
 		`"asset":"USD","transactionTimestamp":"2026-01-01T00:00:00Z",` +
 		`"account":{"accountId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","status":"ACTIVE","type":"deposit"},` +
-		`"checks":["rules","limits"],"ledgerId":"1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b1b"}`
+		`"checks":["rules","limits"],"ledgerId":"1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b1b","organizationId":"0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a"}`
 	evaluateBodyProjection = `{"requestId":"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",` +
 		`"transaction":{"amount":"100.5","asset":"BRL","scheme":"PIX","timestamp":"2026-01-01T00:00:00Z","subType":"p2p"},` +
 		`"operations":[{"direction":"source","account":{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","type":"deposit",` +
@@ -32,7 +33,7 @@ const (
 func v47InconclusiveJSON() string {
 	return `"conclusive":false,"inconclusiveRuleIds":["` + valMatchedID + `"],` +
 		`"missingFields":["operations[0].account.segment"],"unavailableFields":["transaction.description"],` +
-		`"instructionSource":"FALLBACK","ledgerId":"` + v46LedgerID + `",` +
+		`"instructionSource":"FALLBACK","organizationId":"` + v46OrgID + `","ledgerId":"` + v46LedgerID + `",` +
 		`"policies":[{"policyId":"` + v46PolicyID + `","revision":4,"controls":[` +
 		`{"control":"RULES","verdict":"NOT_EVALUATED","instruction":"ENFORCE","effect":"PROCEED","decidedBy":[]}]}]`
 }
@@ -66,7 +67,8 @@ func TestValidationsFacade_EvaluateWireBodies(t *testing.T) {
 		want string
 	}{
 		{"draft checks and ledgerId", func(f *validationsFacade) (*models.ValidationResponse, error) {
-			in := validInput().WithChecks(models.ValidationCheckRules, models.ValidationCheckLimits).WithLedgerID(v46LedgerID)
+			in := validInput().WithChecks(models.ValidationCheckRules, models.ValidationCheckLimits).WithLedgerID(v46LedgerID).
+				WithOrganizationID(v46OrgID)
 			return f.Evaluate(context.Background(), in)
 		}, evaluateBodyChecksLedger},
 		{"projection", func(f *validationsFacade) (*models.ValidationResponse, error) {
@@ -75,6 +77,12 @@ func TestValidationsFacade_EvaluateWireBodies(t *testing.T) {
 
 			return f.EvaluateProjection(context.Background(), in)
 		}, evaluateBodyProjection},
+		{"projection for one organization", func(f *validationsFacade) (*models.ValidationResponse, error) {
+			in := projectionInput().WithOrganizationID(v46OrgID)
+			in.UnavailableFields = []string{"transaction.description"}
+
+			return f.EvaluateProjection(context.Background(), in)
+		}, strings.TrimSuffix(evaluateBodyProjection, "}") + `,"organizationId":"` + v46OrgID + `"}`},
 	}
 
 	for _, tt := range cases {
@@ -127,6 +135,9 @@ func assertV47Response(t *testing.T, r *models.ValidationResponse) {
 	if r.InstructionSource == nil || *r.InstructionSource != "FALLBACK" {
 		t.Fatalf("InstructionSource = %v", r.InstructionSource)
 	}
+	if r.OrganizationID == nil || *r.OrganizationID != v46OrgID {
+		t.Fatalf("OrganizationID = %v", r.OrganizationID)
+	}
 	if r.LedgerID == nil || *r.LedgerID != v46LedgerID {
 		t.Fatalf("LedgerID = %v", r.LedgerID)
 	}
@@ -170,12 +181,13 @@ func TestValidationsFacade_EvaluateProjectionValidateBeforeWire(t *testing.T) {
 	defer srv.Close()
 
 	mutations := map[string]func(*models.ValidateProjectionInput){
-		"empty requestId": func(in *models.ValidateProjectionInput) { in.RequestID = " " },
-		"zero amount":     func(in *models.ValidateProjectionInput) { in.Transaction.Amount = decimal.Zero },
-		"missing asset":   func(in *models.ValidateProjectionInput) { in.Transaction.Asset = "" },
-		"missing scheme":  func(in *models.ValidateProjectionInput) { in.Transaction.Scheme = "" },
-		"missing time":    func(in *models.ValidateProjectionInput) { in.Transaction.Timestamp = "" },
-		"no operations":   func(in *models.ValidateProjectionInput) { in.Operations = nil },
+		"empty requestId":    func(in *models.ValidateProjectionInput) { in.RequestID = " " },
+		"blank organization": func(in *models.ValidateProjectionInput) { in.WithOrganizationID(" ") },
+		"zero amount":        func(in *models.ValidateProjectionInput) { in.Transaction.Amount = decimal.Zero },
+		"missing asset":      func(in *models.ValidateProjectionInput) { in.Transaction.Asset = "" },
+		"missing scheme":     func(in *models.ValidateProjectionInput) { in.Transaction.Scheme = "" },
+		"missing time":       func(in *models.ValidateProjectionInput) { in.Transaction.Timestamp = "" },
+		"no operations":      func(in *models.ValidateProjectionInput) { in.Operations = nil },
 	}
 
 	for name, mutate := range mutations {

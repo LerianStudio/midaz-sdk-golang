@@ -15,7 +15,7 @@ import (
 // The input carries names the error redactor masks, to pin that the typed
 // accessor hands back what the server sent.
 const openedChangeRequest = `{"id":"0199a000-0000-7000-8000-000000000001","resource":"limits","operation":"putLimitSubject",` +
-	`"targetId":"l1/a1","targetVersion":3,"input":{"path":{"account_id":"a1","limit_id":"l1"},"query":{},"body":{"accountId":"a1","ceiling":"10.00"}},` +
+	`"targetId":"l1/a1","targetVersion":3,"input":{"path":{"account_id":"a1","limit_id":"l1"},"query":{},"body":{"accountId":"a1","ceiling":"10.00"},"organizationId":"o1"},` +
 	`"h":"ab12","state":"PENDING","requester":{"subject":"ana@example.com","kind":"person","origin":"client","signed":true},` +
 	`"createdAt":"2026-12-24T10:00:00Z"}`
 

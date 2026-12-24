@@ -206,7 +206,8 @@ Count limits (`WithCountPer`, `INTERVAL`; they need a Tracer that supports them,
 (`TransactionValidation` and `ValidationSummary` decision fields,
 `Scope.Scheme`, `Limit.ResetTime`) and the `scheme` and `transaction_id` list
 filters are listed in the [mapping](./mapping/external_apis.md). With Midaz
-4.7.0 and later, `c.Validations.Evaluate` takes `Checks` and `LedgerID`,
+4.7.0 and later, `c.Validations.Evaluate` takes `Checks` and `LedgerID`
+(and `OrganizationID` on a Tracer that supports policies of one organization),
 `c.Validations.EvaluateProjection` sends the full projection body, and
 `Validations.EvaluateRulesOnly` is deprecated in favor of `Checks` `[rules]`.
 

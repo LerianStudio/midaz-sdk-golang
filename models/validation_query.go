@@ -41,6 +41,9 @@ type ValidateProjectionInput struct {
 
 	// LedgerID is the ledger the transaction belongs to (UUID).
 	LedgerID *string `json:"ledgerId,omitempty"`
+
+	// OrganizationID is as in ValidateTransactionInput.OrganizationID.
+	OrganizationID *string `json:"organizationId,omitempty"`
 }
 
 // ValidationQueryTransaction is the transaction of a projection body.
@@ -138,9 +141,20 @@ func (input *ValidateProjectionInput) WithLedgerID(ledgerID string) *ValidatePro
 	return input
 }
 
+// WithOrganizationID sets the organization of the transaction.
+func (input *ValidateProjectionInput) WithOrganizationID(organizationID string) *ValidateProjectionInput {
+	if input == nil {
+		return nil
+	}
+
+	input.OrganizationID = &organizationID
+
+	return input
+}
+
 // Validate enforces the required fields before the round trip: RequestID, a
-// positive transaction Amount, an Asset, Scheme, Timestamp, and at
-// least one operation.
+// positive transaction Amount, an Asset, Scheme, Timestamp, at least
+// one operation and no blank OrganizationID.
 func (input *ValidateProjectionInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -170,6 +184,10 @@ func (input *ValidateProjectionInput) Validate() error {
 
 	if len(input.Operations) == 0 {
 		errs.Append("operations", "at least one is required")
+	}
+
+	if input.OrganizationID != nil && strings.TrimSpace(*input.OrganizationID) == "" {
+		errs.Append("organizationId", "must not be blank")
 	}
 
 	return errs.OrNil()

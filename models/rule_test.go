@@ -16,7 +16,7 @@ import (
 // camelCase fields) maps into the SDK struct — ID reads from "ruleId", not "id".
 func TestRule_UnmarshalWireShape(t *testing.T) {
 	const wire = `{
-		"ruleId":"rule-123","name":"block-high-value","expression":"transaction.amount > 1000",
+		"ruleId":"rule-123","organizationId":"org-1","name":"block-high-value","expression":"transaction.amount > 1000",
 		"action":"DENY","status":"ACTIVE","scopes":[{"transactionType":"PIX"}],
 		"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z",
 		"activatedAt":"2026-01-02T00:00:00Z"
@@ -35,6 +35,9 @@ func TestRule_UnmarshalWireShape(t *testing.T) {
 	}
 	if len(r.Scopes) != 1 || r.Scopes[0].TransactionType == nil || *r.Scopes[0].TransactionType != "PIX" {
 		t.Fatalf("scopes = %+v", r.Scopes)
+	}
+	if r.OrganizationID == nil || *r.OrganizationID != "org-1" {
+		t.Fatalf("OrganizationID = %v", r.OrganizationID)
 	}
 	if r.ActivatedAt == nil {
 		t.Fatalf("ActivatedAt should be set")

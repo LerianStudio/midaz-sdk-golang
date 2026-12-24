@@ -71,6 +71,10 @@ type CreateBindingInput struct {
 	Selector     *BindingSelector `json:"selector"`
 	RulesAction  string           `json:"rulesAction"`
 	LimitsAction string           `json:"limitsAction"`
+	// OrganizationID is the Midaz organization (UUID) that owns LedgerID, taken as sent, not checked against
+	// the ledger; empty is not sent. A policy of one organization needs its own (422, 0646), any other ignores
+	// it. A Tracer without policies of one organization refuses it, whatever the policy (400, 0094).
+	OrganizationID string `json:"organizationId,omitempty"`
 }
 
 // NewCreateBindingInput builds a binding with the required fields.
@@ -85,6 +89,17 @@ func (input *CreateBindingInput) WithPosition(position int64) *CreateBindingInpu
 	}
 
 	input.Position = position
+
+	return input
+}
+
+// WithOrganizationID sets the organization that owns the ledger.
+func (input *CreateBindingInput) WithOrganizationID(organizationID string) *CreateBindingInput {
+	if input == nil {
+		return nil
+	}
+
+	input.OrganizationID = organizationID
 
 	return input
 }
@@ -265,6 +280,10 @@ type EffectiveBindingsQuery struct {
 	// Scheme is the transaction scheme, compared without case. Without it, only
 	// bindings with an empty selector match.
 	Scheme string
+	// OrganizationID is the Midaz organization (UUID) that owns the ledger: it leaves
+	// out the policies of other organizations. Without it every published policy is
+	// returned, those that never apply to this ledger included.
+	OrganizationID string
 }
 
 // EffectiveControl is the instruction one control, the rules or the limits of a
@@ -282,14 +301,16 @@ type EffectiveControl struct {
 
 // EffectivePolicy is the effective instruction of one published policy.
 type EffectivePolicy struct {
-	PolicyID          string           `json:"policyId"`
-	PolicyName        string           `json:"policyName"`
+	PolicyID   string `json:"policyId"`
+	PolicyName string `json:"policyName"`
+	// OrganizationID is the organization of the policy; nil is the whole client.
+	OrganizationID    *string          `json:"organizationId,omitempty"`
 	PublishedRevision int64            `json:"publishedRevision"`
 	Rules             EffectiveControl `json:"rules"`
 	Limits            EffectiveControl `json:"limits"`
 }
 
-// EffectiveBindings is the instruction each control of every published policy
+// EffectiveBindings is the instruction each control of every published policy the query selects
 // gets in a ledger scenario. A read: nothing is evaluated and no limit moves.
 type EffectiveBindings struct {
 	LedgerID string `json:"ledgerId"`

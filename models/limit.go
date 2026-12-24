@@ -122,6 +122,10 @@ type Limit struct {
 	// ReceivedFunds is the RECEIVED_FUNDS block; nil on other types.
 	ReceivedFunds *ReceivedFundsConfig `json:"receivedFunds,omitempty"`
 
+	// OrganizationID is as in Rule.OrganizationID, set through Policies.SetLimits; always
+	// nil on a RECEIVED_FUNDS limit, which belongs to the whole client.
+	OrganizationID *string `json:"organizationId,omitempty"`
+
 	// CurrentVersion is the version evaluation reads (Midaz 4.7.0 and later).
 	CurrentVersion *int64 `json:"currentVersion,omitempty"`
 

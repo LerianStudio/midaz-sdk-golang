@@ -31,7 +31,7 @@ const bindingBody = `{"bindingId":"` + bindingID + `","ledgerId":"` + bindingLed
 	`"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-01T11:00:00Z"}`
 
 const effectiveBody = `{"ledgerId":"` + bindingLedgerID + `","fallbackMode":"ENFORCE","policies":[` +
-	`{"policyId":"` + bindingPolicyID + `","policyName":"cards","publishedRevision":3,` +
+	`{"policyId":"` + bindingPolicyID + `","organizationId":"` + v46OrgID + `","policyName":"cards","publishedRevision":3,` +
 	`"rules":{"action":"ENFORCE","source":"BINDING","bindingId":"` + bindingID + `","bindingPosition":2},` +
 	`"limits":{"action":"ENFORCE","source":"FALLBACK"}}]}`
 
@@ -53,11 +53,11 @@ func TestBindingsFacade_Wire(t *testing.T) {
 			name: "create", status: http.StatusCreated, response: bindingBody,
 			call: func(f *bindingsFacade) (any, error) {
 				return f.Create(context.Background(), models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID,
-					models.BindingActionEnforce, models.BindingActionInherit).WithScheme("PIX").WithPosition(2))
+					models.BindingActionEnforce, models.BindingActionInherit).WithScheme("PIX").WithPosition(2).WithOrganizationID(v46OrgID))
 			},
 			wantMethod: http.MethodPost, wantPath: "/v1/bindings",
 			wantBody: `{"ledgerId":"` + bindingLedgerID + `","policyId":"` + bindingPolicyID + `","position":2,` +
-				`"selector":{"scheme":"PIX"},"rulesAction":"ENFORCE","limitsAction":"INHERIT"}`,
+				`"selector":{"scheme":"PIX"},"rulesAction":"ENFORCE","limitsAction":"INHERIT","organizationId":"` + v46OrgID + `"}`,
 			want: "binding",
 		},
 		{
@@ -144,6 +144,15 @@ func TestBindingsFacade_Wire(t *testing.T) {
 			wantQuery: "fallback_mode=ENFORCE&ledger_id=" + bindingLedgerID + "&scheme=pix", want: "effective",
 		},
 		{
+			name: "effective for one organization", status: http.StatusOK, response: effectiveBody,
+			call: func(f *bindingsFacade) (any, error) {
+				return f.GetEffective(context.Background(), models.EffectiveBindingsQuery{
+					LedgerID: bindingLedgerID, OrganizationID: v46OrgID})
+			},
+			wantMethod: http.MethodGet, wantPath: "/v1/bindings/effective",
+			wantQuery: "ledger_id=" + bindingLedgerID + "&organization_id=" + v46OrgID, want: "effective",
+		},
+		{
 			name: "delete", status: http.StatusNoContent,
 			call:       func(f *bindingsFacade) (any, error) { return nil, f.Delete(context.Background(), bindingID) },
 			wantMethod: http.MethodDelete, wantPath: "/v1/bindings/" + bindingID,
@@ -204,6 +213,8 @@ func assertBindingDecoded(t *testing.T, want string, got any) {
 		require.Len(t, e.Policies, 1)
 		p := e.Policies[0]
 		assert.Equal(t, int64(3), p.PublishedRevision)
+		require.NotNil(t, p.OrganizationID)
+		assert.Equal(t, v46OrgID, *p.OrganizationID)
 		assert.Equal(t, models.EffectiveSourceBinding, p.Rules.Source)
 		assert.Equal(t, bindingID, p.Rules.BindingID)
 		require.NotNil(t, p.Rules.BindingPosition)
