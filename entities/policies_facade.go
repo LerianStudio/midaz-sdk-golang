@@ -108,7 +108,7 @@ func (f *policiesFacade) Delete(ctx context.Context, id string) error {
 	}
 
 	//nolint:bodyclose // deleteResource drains and closes the body via readRawResponse.
-	resp, err := f.tracer.DeletePolicy(ctx, id)
+	resp, err := f.tracer.DeletePolicy(ctx, id, nil)
 
 	return deleteResource(operation, resp, err)
 }

@@ -79,7 +79,7 @@ func (f *bindingsFacade) Update(ctx context.Context, id string, input *models.Up
 	}
 
 	return writeJSON[models.Binding](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.UpdateBindingWithBody(ctx, id, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.tracer.UpdateBindingWithBody(ctx, id, nil, jsonContentType, body, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	})
 }
 
@@ -92,7 +92,7 @@ func (f *bindingsFacade) Delete(ctx context.Context, id string) error {
 	}
 
 	//nolint:bodyclose // deleteResource drains and closes the body via readRawResponse.
-	resp, err := f.tracer.DeleteBinding(ctx, id)
+	resp, err := f.tracer.DeleteBinding(ctx, id, nil)
 
 	return deleteResource(operation, resp, err)
 }
@@ -138,7 +138,7 @@ func (f *bindingsFacade) Reorder(ctx context.Context, input *models.ReorderBindi
 	}
 
 	//nolint:bodyclose // readList drains and closes the body via readRawResponse.
-	resp, err := f.tracer.ReorderBindingsWithBody(ctx, jsonContentType, bytes.NewReader(payload), idempotencyEditorsTracer(ctx, f.enableIdempotency)...)
+	resp, err := f.tracer.ReorderBindingsWithBody(ctx, nil, jsonContentType, bytes.NewReader(payload), idempotencyEditorsTracer(ctx, f.enableIdempotency)...)
 
 	page, err := readList[models.Binding](operation, resp, err)
 	if err != nil {

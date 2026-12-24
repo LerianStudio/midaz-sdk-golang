@@ -148,7 +148,7 @@ func (f *limitsFacade) Delete(ctx context.Context, id string) error {
 	}
 
 	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
-	resp, body, err := readRawResponse(f.tracer.DeleteLimit(ctx, id, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
+	resp, body, err := readRawResponse(f.tracer.DeleteLimit(ctx, id, nil, idempotencyEditorsTracer(ctx, f.enableIdempotency)...))
 	if err != nil {
 		return transportErr(operation, err)
 	}
@@ -162,12 +162,32 @@ func (f *limitsFacade) Delete(ctx context.Context, id string) error {
 
 // Activate transitions a limit to ACTIVE (body-less POST, 200 + limit).
 func (f *limitsFacade) Activate(ctx context.Context, id string) (*models.Limit, error) {
-	return limitTransition(ctx, "Limits.Activate", f.tracer.ActivateLimit, id)
+	const operation = "Limits.Activate"
+
+	if err := requirePathIDs(operation, "id", id); err != nil {
+		return nil, err
+	}
+
+	// nil params: the key touch is a person's and is never sent here.
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.ActivateLimit(ctx, id, nil, idempotencyEditorsTracer(ctx, false)...)
+
+	return readOne[models.Limit](operation, resp, err)
 }
 
 // Deactivate transitions a limit to INACTIVE (body-less POST, 200 + limit).
 func (f *limitsFacade) Deactivate(ctx context.Context, id string) (*models.Limit, error) {
-	return limitTransition(ctx, "Limits.Deactivate", f.tracer.DeactivateLimit, id)
+	const operation = "Limits.Deactivate"
+
+	if err := requirePathIDs(operation, "id", id); err != nil {
+		return nil, err
+	}
+
+	// nil params: the key touch is a person's and is never sent here.
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.DeactivateLimit(ctx, id, nil, idempotencyEditorsTracer(ctx, false)...)
+
+	return readOne[models.Limit](operation, resp, err)
 }
 
 // Draft transitions a limit back to DRAFT (body-less POST, 200 + limit).
@@ -463,7 +483,7 @@ func (f *limitsFacade) PutSubject(ctx context.Context, limitID, accountID string
 	}
 
 	return writeJSON[models.LimitSubject](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.tracer.PutLimitSubjectWithBody(ctx, limitID, accountID, jsonContentType, body))
+		return readRawResponse(f.tracer.PutLimitSubjectWithBody(ctx, limitID, accountID, nil, jsonContentType, body))
 	})
 }
 

@@ -25,6 +25,14 @@ func TestDowngrade(t *testing.T) {
 			mustNotHave: []string{`"null"`},
 		},
 		{
+			name: "inline union on a response body becomes free-form",
+			in: "openapi: 3.1.0\nresponses:\n  \"409\":\n    content:\n      application/problem+json:\n" +
+				"        schema:\n          oneOf:\n            - type: object\n            - type: string\n" +
+				"x:\n  schema:\n    anyOf:\n      - type: integer\n",
+			mustContain: []string{"schema: {}", "anyOf:", "type: integer"},
+			mustNotHave: []string{"oneOf", "type: object"},
+		},
+		{
 			name:        "format boolean on boolean is stripped",
 			in:          "openapi: 3.1.0\nx:\n  format: boolean\n  type: boolean\n",
 			mustContain: []string{"type: boolean"},

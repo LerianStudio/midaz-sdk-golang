@@ -7,7 +7,7 @@ go 1.27.0
 require (
 	github.com/LerianStudio/midaz-sdk-golang/v6 v6.0.0
 	github.com/LerianStudio/midaz/v3 v3.8.5
-	github.com/LerianStudio/midaz/v4 v4.8.0-beta.74
+	github.com/LerianStudio/midaz/v4 v4.9.0-beta.17.0.20261224005814-eea8caa9e375
 	github.com/google/uuid v1.6.0
 	github.com/stretchr/testify v1.12.1
 )
@@ -15,7 +15,7 @@ require (
 require (
 	github.com/LerianStudio/lib-br-validators v1.8.0 // indirect
 	github.com/LerianStudio/lib-commons/v5 v5.10.0 // indirect
-	github.com/LerianStudio/lib-commons/v7 v7.54.0 // indirect
+	github.com/LerianStudio/lib-commons/v7 v7.55.1 // indirect
 	github.com/LerianStudio/lib-observability v1.1.0 // indirect
 	github.com/LerianStudio/lib-observability/v3 v3.2.0 // indirect
 	github.com/LerianStudio/lib-observability/v4 v4.13.1 // indirect

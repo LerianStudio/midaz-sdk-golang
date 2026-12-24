@@ -10,6 +10,9 @@
 //	(c) base64 bodies: `contentEncoding: base64` on a string -> `format: byte`,
 //	    the 3.0.3 idiom, so oapi-codegen emits `[]byte` (which encoding/json
 //	    base64-decodes) rather than a raw, undecoded base64 string.
+//	(d) inline `oneOf` as a problem+json response body -> a free-form schema: oapi-codegen
+//	    names such a union differently where it declares and where it uses it,
+//	    so the client does not compile. No facade reads a generated parser.
 //
 // It also sets `openapi: 3.0.3`. Other 3.1-only annotation keys that oapi-codegen
 // (via kin-openapi) tolerates and that do not affect the generated Go —
@@ -75,6 +78,7 @@ func walk(n *yaml.Node) {
 			walk(c)
 		}
 	case yaml.MappingNode:
+		freeResponseUnions(mapGet(n, "responses"))
 		resolvedType := collapseNullableType(n)
 		stripMeaninglessFormat(n, resolvedType)
 		bridgeBase64Encoding(n, resolvedType)
@@ -83,6 +87,30 @@ func walk(n *yaml.Node) {
 			walk(n.Content[i])
 		}
 	}
+}
+
+// freeResponseUnions empties every problem+json response schema that is an inline oneOf.
+func freeResponseUnions(responses *yaml.Node) {
+	for _, response := range mapValues(responses) {
+		media := mapGet(mapGet(response, "content"), "application/problem+json")
+		if schema := mapGet(media, "schema"); schema != nil && mapGet(schema, "oneOf") != nil {
+			schema.Content = nil
+		}
+	}
+}
+
+// mapValues returns the value nodes of a mapping node, or nil for any other node.
+func mapValues(m *yaml.Node) []*yaml.Node {
+	if m == nil || m.Kind != yaml.MappingNode {
+		return nil
+	}
+
+	values := make([]*yaml.Node, 0, len(m.Content)/2)
+	for i := 1; i < len(m.Content); i += 2 {
+		values = append(values, m.Content[i])
+	}
+
+	return values
 }
 
 // collapseNullableType rewrites `type: [X, "null"]` into `type: X` plus
@@ -168,6 +196,10 @@ func bridgeBase64Encoding(m *yaml.Node, resolvedType string) {
 
 // mapGet returns the value node for key in a mapping node, or nil.
 func mapGet(m *yaml.Node, key string) *yaml.Node {
+	if m == nil {
+		return nil
+	}
+
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key {
 			return m.Content[i+1]
