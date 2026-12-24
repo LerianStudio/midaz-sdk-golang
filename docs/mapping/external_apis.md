@@ -187,6 +187,7 @@ Tracer-plane accessors are **not** version-grouped: the Tracer serves one surfac
 - `Client.Policies` (`Client.Entity.Policies` compatibility path)
 - `Client.ApprovalSettings` (`Client.Entity.ApprovalSettings` compatibility path)
 - `Client.ChangeRequests` (`Client.Entity.ChangeRequests` compatibility path)
+- `Client.ReviewHolds` (`Client.Entity.ReviewHolds` compatibility path)
 
 `Client.Entity.Planes()` returns the raw generated Ledger and Tracer clients as an escape hatch; their methods and types follow the vendored Midaz spec and may change whenever it is re-vendored, so they are outside the SDK's compatibility promise.
 
@@ -829,13 +830,18 @@ Tracer plane. Midaz 4.7.0+. A binding attaches a policy to a ledger with one ins
 
 #### ApprovalSettings and ChangeRequests
 
-Tracer plane, four eyes on configuration. Needs a Tracer that serves approval settings; an older one answers `404`. Both accessors only read: turning a switch off, approving, rejecting and the emergency deactivation are acts of a person and have no facade.
+Tracer plane, four eyes on configuration. Needs a Tracer that serves approval settings; an older one answers `404`. These two accessors only read: turning a switch off, approving, rejecting and the emergency deactivation are acts of a person and have no facade.
 
 - `ApprovalSettings.Get(ctx)` - `GET /v1/approval-settings`. Returns `*models.ApprovalSettings`: `Rules`, `Limits`, `Policies`, `Bindings` and `ReviewHold`, all off by default.
 - `ChangeRequests.List(ctx, opts)` - `GET /v1/change-requests`, newest first, by cursor. `models.ChangeRequestsListOpts` takes `Limit`, `Cursor`, `State` and `Resource`; a date or a sort direction is refused locally.
 - `ChangeRequests.Get(ctx, id)` - `GET /v1/change-requests/{change_request_id}`.
 
-**A write that opens a request.** With a switch on, a `Rules`, `Limits`, `Policies` or `Bindings` write that changes a decision (an account line that sets a cap or an exemption included; one that registers or removes a destination applies at once) does not apply: it returns an error for which `errors.IsTracerChangeRequestOpened` is true (`409`/`0642`), and `models.ChangeRequestFrom(err)` returns the request. Sending the same write again returns the same pending request. The request is as the server sent it, unredacted; `errors.GetErrorDetails(err).Details` stays redacted. With `key_only` on in the organization policy, a write that needs the key touch (destination lines included) is answered `401`, not `0642`, because the SDK sends no assertion: the credential is not at fault, and a person has to make the write.
+`ReviewHolds` says on which rails (PIX, STR) the Tracer holds an order in `REVIEW` for a person instead of refusing it. Needs a Tracer that serves review holds; an older one answers `404`.
+
+- `ReviewHolds.Get(ctx)` - `GET /v1/review-holds`. Returns `*models.ReviewHoldRails`: `Pix` and `Str`, both off by default.
+- `ReviewHolds.Update(ctx, input)` - `PATCH /v1/review-holds`: only the rails set on `models.UpdateReviewHoldsInput` are sent, and an empty change is refused locally. Sent once, without `X-Idempotency`; after a timeout read the setting (`Get`) before repeating. With `key_only` on it is answered `401`, as any write that needs the key touch.
+
+**A write that opens a request.** With a switch on, a `ReviewHolds.Update` under the `ReviewHold` switch, or a `Rules`, `Limits`, `Policies` or `Bindings` write that changes a decision (an account line that sets a cap or an exemption included; one that registers or removes a destination applies at once) does not apply: it returns an error for which `errors.IsTracerChangeRequestOpened` is true (`409`/`0642`), and `models.ChangeRequestFrom(err)` returns the request. Sending the same write again returns the same pending request. The request is as the server sent it, unredacted; `errors.GetErrorDetails(err).Details` stays redacted. With `key_only` on in the organization policy, a write that needs the key touch (destination lines included) is answered `401`, not `0642`, because the SDK sends no assertion: the credential is not at fault, and a person has to make the write.
 
 #### TracerDashboards
 
