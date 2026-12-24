@@ -8,7 +8,8 @@ import (
 
 // Tracer API error codes of Midaz 4.7.0 and later (the *Error.APICode field),
 // mirroring github.com/LerianStudio/midaz/v4/pkg/constant. The SDK classifies
-// them by HTTP status alone: only 0640 (503) is retryable, 0601 is not.
+// them by HTTP status (only 0640, a 503, is retryable; 0601 is not), except 0642,
+// whose Code is CodeChangeRequestOpened.
 const (
 	// APICodeValidationSortArchivedDays (0588, HTTP 422): a validation list sorted
 	// by processing_time_ms reaches a day the history archive holds. Sort by
@@ -165,7 +166,8 @@ const (
 )
 
 // IsTracerChangeRequestOpened reports whether err carries the server's 0642 code
-// (HTTP 409): the configuration write did not apply and waits for approval.
+// (HTTP 409): the configuration write did not apply and waits for approval. Its
+// Code is CodeChangeRequestOpened, so errors.Is(err, ErrAlreadyExists) is false.
 // models.ChangeRequestFrom reads the request.
 func IsTracerChangeRequestOpened(err error) bool {
 	return apiCodeOf(err) == APICodeChangeRequestOpened

@@ -30,6 +30,10 @@ const (
 	// CodeAlreadyExists indicates a resource already exists
 	CodeAlreadyExists ErrorCode = "already_exists"
 
+	// CodeChangeRequestOpened indicates the write did not apply and is now a
+	// change request. It is a conflict, not an existing resource.
+	CodeChangeRequestOpened ErrorCode = "change_request_opened"
+
 	// CodeAuthentication indicates an authentication error
 	CodeAuthentication ErrorCode = "authentication_error"
 
@@ -2139,6 +2143,7 @@ var apiErrorCodeMappings = map[string]httpErrorMapping{
 	"0018":                          {CategoryUnprocessable, CodeInsufficientBalance, true}, // Midaz ErrInsufficientFunds
 	"0019":                          {CategoryValidation, CodeAccountEligibility, true},     // Midaz ErrAccountIneligibility
 	"0167":                          {CategoryUnprocessable, CodeInsufficientBalance, true}, // Midaz ErrOverdraftLimitExceeded: no spendable funds
+	APICodeChangeRequestOpened:      {CategoryConflict, CodeChangeRequestOpened, false},
 	string(CodeIdempotency):         {CategoryConflict, CodeIdempotency, false},
 	string(CodeInsufficientBalance): {CategoryUnprocessable, CodeInsufficientBalance, true},
 	string(CodeAccountEligibility):  {CategoryValidation, CodeAccountEligibility, true},
