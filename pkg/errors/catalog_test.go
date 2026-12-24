@@ -53,6 +53,25 @@ func TestCatalogPredicatesNilSafe(t *testing.T) {
 	for _, pred := range []func(error) bool{
 		IsSkipNotPermitted, IsRouteAliasMoveSourceMismatch, IsRouteAliasMoveRolesMismatch, IsTransactionControlNotSupported, IsTransactionReservationDenied, IsHolderRequired, IsHolderNotFound, IsFeeError,
 		IsFeatureNotAvailable,
+		IsCustomFieldKeyInvalid,
+		IsCustomFieldKeyReserved,
+		IsCustomFieldKeyAlreadyRegistered,
+		IsCustomFieldIdentityImmutable,
+		IsCustomFieldOwnerNotAssignable,
+		IsCustomFieldDefinitionVersionObsolete,
+		IsCustomFieldCatalogRevisionObsolete,
+		IsCustomFieldSensitivityLocked,
+		IsCustomFieldRuleIncompatible,
+		IsCustomFieldRuleVerificationFailed,
+		IsCustomFieldTypeInvalid,
+		IsCustomFieldPatternInvalid,
+		IsCustomFieldOptionsInvalid,
+		IsCustomFieldWriteStateInvalid,
+		IsCustomFieldRequiredLimitExceeded,
+		IsCustomFieldValueRejected,
+		IsCustomFieldMapInvalid,
+		IsCustomFieldWriteConflict,
+		IsCustomFieldsUnavailable,
 	} {
 		assert.False(t, pred(nil))
 	}

@@ -396,29 +396,31 @@ Envelope encryption in legacy mode (no KMS vendor configured) surfaces as a 404 
 
 ## Custom field routes
 
-The CRM custom field operations (`V2.CustomFieldDefinitions`, and the value reads and histories of `V2.Holders` and `V2.Instruments`) keep the status and code of a server refusal on `(*errors.Error).APICode`; read the four-digit part with `errors.APICodeSuffix`. The codes `0620` to `0638` have no constant and no predicate in `pkg/errors` yet: they get a name when the SDK pins the Midaz tag that serves them (today the pin is an unmerged branch commit), so until then compare the literal code. The table is provisional until that pin; a code can be renumbered in the Midaz review.
+The CRM custom field operations (`V2.CustomFieldDefinitions`, the value reads and histories of `V2.Holders` and `V2.Instruments`, and the holder and instrument create and update writes that carry `customFields`, which also answer `0635` to `0638`) keep the status and code of a server refusal on `(*errors.Error).APICode`. Each of the codes `0620` to `0638` has a constant (`APICodeCustomField...`) and a predicate (`IsCustomField...`) in `pkg/errors`; Midaz v4.9.0-beta.17 and later serve them. Each predicate reads only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and does not check the HTTP status.
 
-| Code | HTTP | Meaning |
-|------|------|---------|
-| `0620` | 422 | The key is outside the key syntax. |
-| `0621` | 422 | The key is reserved. |
-| `0622` | 409 | The key already exists in the organization and entity. |
-| `0623` | 422 | An update touched the key, the type or another immutable member. |
-| `0624` | 422 | The body names the owner, which the server sets. |
-| `0625` | 409 | `expectedVersion` is stale. |
-| `0626` | 409 | The catalog revision is stale. |
-| `0627` | 409 | The sensitivity cannot change after the first value. |
-| `0628` | 409 | The rule would break the current value of an active record; the error names the key. |
-| `0629` | 500 | The server could not read or decrypt the values to check the rule; nothing was published. |
-| `0630` | 422 | The type is not one of the five. |
-| `0631` | 422 | The regular expression is invalid (the reason, not the pattern). |
-| `0632` | 422 | The options are invalid. |
-| `0633` | 422 | The write state is not `writable` or `read_only`. |
-| `0634` | 422 | More than 100 required writable fields. |
-| `0635` | 422 | A write is refused whole because of one key; the error names the key and a reason. |
-| `0636` | 422 | The `customFields` map is `null`, malformed or too large. |
-| `0637` | 409 | The write lost a race; nothing was written, repeat it. |
-| `0638` | 500 | Custom fields are not available in this installation (for example, a MongoDB without transactions). Repeating the request does not help. |
+Retryability note: the codes do not change the classification or the retry rule; the SDK classifies them by HTTP status alone. The `409` and `422` codes are not retryable. `0629` and `0638` are `500`, so the SDK classifies them as `internal` and `Retryable()` is `true`. The retry layer resends a read that answers them, and a write only when it carries `X-Idempotency` or is a holder or instrument create that the ledger dedupes by body; `V2.CustomFieldDefinitions.Create`, `Update` and `Validate` are sent once. The server keeps answering `0638` until the installation changes, so check `IsCustomFieldsUnavailable` before retrying in application code.
+
+| Code | Predicate | HTTP status | Meaning |
+| --- | --- | --- | --- |
+| `0620` | `IsCustomFieldKeyInvalid` | 422 | The key is outside the key syntax. |
+| `0621` | `IsCustomFieldKeyReserved` | 422 | The key is reserved. |
+| `0622` | `IsCustomFieldKeyAlreadyRegistered` | 409 | The key already exists in the organization and entity. |
+| `0623` | `IsCustomFieldIdentityImmutable` | 422 | An update touched the key, the type or another immutable member. |
+| `0624` | `IsCustomFieldOwnerNotAssignable` | 422 | The body names the owner, which the server sets. |
+| `0625` | `IsCustomFieldDefinitionVersionObsolete` | 409 | `expectedVersion` is stale. |
+| `0626` | `IsCustomFieldCatalogRevisionObsolete` | 409 | The catalog revision is stale. |
+| `0627` | `IsCustomFieldSensitivityLocked` | 409 | The sensitivity cannot change after the first value. |
+| `0628` | `IsCustomFieldRuleIncompatible` | 409 | The rule would break the current value of an active record; the error names the key. |
+| `0629` | `IsCustomFieldRuleVerificationFailed` | 500 | The server could not read or decrypt the values to check the rule; nothing was published. |
+| `0630` | `IsCustomFieldTypeInvalid` | 422 | The type is not one of the five. |
+| `0631` | `IsCustomFieldPatternInvalid` | 422 | The regular expression is invalid (the reason, not the pattern). |
+| `0632` | `IsCustomFieldOptionsInvalid` | 422 | The options are invalid. |
+| `0633` | `IsCustomFieldWriteStateInvalid` | 422 | The write state is not `writable` or `read_only`. |
+| `0634` | `IsCustomFieldRequiredLimitExceeded` | 422 | More than 100 required writable fields. |
+| `0635` | `IsCustomFieldValueRejected` | 422 | A write is refused whole because of one key; the error names the key and a reason. |
+| `0636` | `IsCustomFieldMapInvalid` | 422 | The `customFields` map is `null`, malformed or too large. |
+| `0637` | `IsCustomFieldWriteConflict` | 409 | The write lost a race; nothing was written, repeat it. |
+| `0638` | `IsCustomFieldsUnavailable` | 500 | Custom fields are not available in this installation (for example, a MongoDB without transactions). The server keeps answering it until the installation changes. |
 
 The routes also reuse general codes: `0007` (404) for a definition or a key that is not declared, `0043` (403) for a field the caller cannot read, the same with and without a value, `0082`, `0080`, `0009`, `0053` and `0094` (400) for a malformed request, `0042` (401) for an invalid token, `0046` (500) for an internal failure and `0567` (503) for a dependency that is unavailable.
 
