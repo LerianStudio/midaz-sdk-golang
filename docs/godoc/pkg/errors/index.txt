@@ -251,6 +251,7 @@ func IsSensitiveFieldName(name string) bool
 func IsSkipNotPermitted(err error) bool
 func IsStatusPreconditionError(err error) bool
 func IsTimeoutError(err error) bool
+func IsTracerChangeRequestOpened(err error) bool
 func IsTransactionAlreadyTransitioned(err error) bool
 func IsTransactionBatchInputLegsLimitExceeded(err error) bool
 func IsTransactionControlNotSupported(err error) bool
@@ -266,6 +267,7 @@ func RedactSensitiveString(message string) string
 func RedactSensitiveStringSlice(values []string) []string
 func SuggestedHTTPStatus(err error) int
 func TokenRefreshCause(err error) (error, bool)
+func TracerChangeRequestJSON(err error) (json.RawMessage, bool)
 type Error struct{ ... }
     func NewAccountEligibilityError(operation, accountID string, err error) *Error
     func NewAssetMismatchError(operation, expected, actual string, err error) *Error

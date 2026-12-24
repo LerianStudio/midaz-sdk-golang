@@ -381,6 +381,12 @@ Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and
 | `0617` | `IsLimitSubjectEffectiveTooSoon` | 400 | `validation` | A registered destination takes effect less than 24 hours after the write. Midaz 4.8.0 and later. Send `effectiveFrom` at that instant or later, or omit it. |
 | `0618` | `IsLimitCountPerInvalid` | 400 | `validation` | A limit's `countPer` is not `SCOPE`, `ACCOUNT` or `COUNTERPARTY`, sits on a type that cannot count operations, or the ceiling is not a whole number. Needs a Tracer that supports count limits. |
 | `0619` | `IsLimitIntervalInvalid` | 400 | `validation` | An `INTERVAL` limit has no `countPer` or no `intervalMinutes` from 1 to 10080, or another type sends `intervalMinutes`. Needs a Tracer that supports count limits. |
+| `0640` | none (`APICodeApprovalCheckUnavailable`) | 503 | `network` | A configuration write could not be checked against the organization policy. Nothing changed. |
+| `0641` | none (`APICodeActionNumberPrecision`) | 422 | `unprocessable` | A number in a configuration write cannot be hashed for the key touch. Send it with fewer digits. |
+| `0642` | `IsTracerChangeRequestOpened` | 409 | `conflict` | The write is under four eyes and did not apply: it is now a change request, read with `models.ChangeRequestFrom(err)`. |
+| `0643` | none (`APICodeChangeDecisionRefused`) | 403 | `authorization` | The caller may not make the change or decide the request. |
+| `0644` | none (`APICodeChangeRequestTargetChanged`) | 409 | `conflict` | The target moved to another version; nothing was applied. |
+| `0645` | none (`APICodeChangeRequestNotPending`) | 409 | `conflict` | The change request was already decided. |
 
 `0422` (504) is answered by `POST /v1/validations` and `POST /v1/validations/rules-only` (`Validations.Evaluate`, `Validations.EvaluateRulesOnly`) since Midaz 4.7.0 when the rule and limit work outlasts 2 seconds: no verdict was given, nothing was recorded, and a resend with the same `requestId` is evaluated again. `0564` (504) is unchanged: it is the request budget on both planes, a write cut by it may or may not have been applied, and a resend may replay a recorded verdict.
 

@@ -41,10 +41,12 @@ and dedicated Create*Input / Update*Input shapes for the request side of each
 resource.
 
 const OperationsSortByID = "id" ...
+const ApprovalResourceRules = "rules" ...
 const AuditOutcomeSuccess = "success" ...
 const AuditResultSuccess = "SUCCESS" ...
 const BalanceScopeTransactional = "transactional" ...
 const BillingPackageTypeVolume = "volume" ...
+const ChangeRequestPending = "PENDING" ...
 const StatusActive = "ACTIVE" ...
 const DefaultLimit = 10 ...
 const QueryParamLimit = "limit" ...
@@ -119,6 +121,7 @@ type Address struct{ ... }
 type Addresses struct{ ... }
 type Amount struct{ ... }
 type AmountInput struct{ ... }
+type ApprovalSettings struct{ ... }
 type Asset struct{ ... }
 type AssetRate struct{ ... }
 type AssetRatesFilters struct{ ... }
@@ -166,6 +169,11 @@ type Binding struct{ ... }
 type BindingSelector struct{ ... }
 type BindingsListOpts struct{ ... }
 type Calculation struct{ ... }
+type ChangeRequest struct{ ... }
+    func ChangeRequestFrom(err error) (*ChangeRequest, bool)
+type ChangeRequestInput struct{ ... }
+type ChangeRequester struct{ ... }
+type ChangeRequestsListOpts struct{ ... }
 type ChargeBillingInput struct{ ... }
     func NewChargeBillingInput(period string) *ChargeBillingInput
 type ChargeServiceFeesInput struct{ ... }
@@ -351,6 +359,7 @@ type PinnedRule struct{ ... }
 type Policy struct{ ... }
 type PolicyDetail struct{ ... }
 type PolicyEvaluation struct{ ... }
+type PolicyPins struct{ ... }
 type PolicyRevision struct{ ... }
 type PolicyRevisionRef struct{ ... }
 type PolicyRevisionSummary struct{ ... }
