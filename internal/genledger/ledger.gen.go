@@ -79,6 +79,51 @@ func (e CreateAtomicTransactionBatchV2ItemRequestAction) Valid() bool {
 	}
 }
 
+// Defines values for CreateCustomFieldDefinitionInputEntity.
+const (
+	CreateCustomFieldDefinitionInputEntityHolder     CreateCustomFieldDefinitionInputEntity = "holder"
+	CreateCustomFieldDefinitionInputEntityInstrument CreateCustomFieldDefinitionInputEntity = "instrument"
+)
+
+// Valid indicates whether the value is a known member of the CreateCustomFieldDefinitionInputEntity enum.
+func (e CreateCustomFieldDefinitionInputEntity) Valid() bool {
+	switch e {
+	case CreateCustomFieldDefinitionInputEntityHolder:
+		return true
+	case CreateCustomFieldDefinitionInputEntityInstrument:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateCustomFieldDefinitionInputType.
+const (
+	CreateCustomFieldDefinitionInputTypeBoolean CreateCustomFieldDefinitionInputType = "boolean"
+	CreateCustomFieldDefinitionInputTypeDate    CreateCustomFieldDefinitionInputType = "date"
+	CreateCustomFieldDefinitionInputTypeEnum    CreateCustomFieldDefinitionInputType = "enum"
+	CreateCustomFieldDefinitionInputTypeNumber  CreateCustomFieldDefinitionInputType = "number"
+	CreateCustomFieldDefinitionInputTypeString  CreateCustomFieldDefinitionInputType = "string"
+)
+
+// Valid indicates whether the value is a known member of the CreateCustomFieldDefinitionInputType enum.
+func (e CreateCustomFieldDefinitionInputType) Valid() bool {
+	switch e {
+	case CreateCustomFieldDefinitionInputTypeBoolean:
+		return true
+	case CreateCustomFieldDefinitionInputTypeDate:
+		return true
+	case CreateCustomFieldDefinitionInputTypeEnum:
+		return true
+	case CreateCustomFieldDefinitionInputTypeNumber:
+		return true
+	case CreateCustomFieldDefinitionInputTypeString:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateOperationRouteInputOperationType.
 const (
 	CreateOperationRouteInputOperationTypeBidirectional CreateOperationRouteInputOperationType = "bidirectional"
@@ -94,6 +139,165 @@ func (e CreateOperationRouteInputOperationType) Valid() bool {
 	case CreateOperationRouteInputOperationTypeDestination:
 		return true
 	case CreateOperationRouteInputOperationTypeSource:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomFieldDefinitionEntity.
+const (
+	CustomFieldDefinitionEntityHolder     CustomFieldDefinitionEntity = "holder"
+	CustomFieldDefinitionEntityInstrument CustomFieldDefinitionEntity = "instrument"
+)
+
+// Valid indicates whether the value is a known member of the CustomFieldDefinitionEntity enum.
+func (e CustomFieldDefinitionEntity) Valid() bool {
+	switch e {
+	case CustomFieldDefinitionEntityHolder:
+		return true
+	case CustomFieldDefinitionEntityInstrument:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomFieldDefinitionState.
+const (
+	CustomFieldDefinitionStateReadOnly CustomFieldDefinitionState = "read_only"
+	CustomFieldDefinitionStateWritable CustomFieldDefinitionState = "writable"
+)
+
+// Valid indicates whether the value is a known member of the CustomFieldDefinitionState enum.
+func (e CustomFieldDefinitionState) Valid() bool {
+	switch e {
+	case CustomFieldDefinitionStateReadOnly:
+		return true
+	case CustomFieldDefinitionStateWritable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomFieldDefinitionType.
+const (
+	CustomFieldDefinitionTypeBoolean CustomFieldDefinitionType = "boolean"
+	CustomFieldDefinitionTypeDate    CustomFieldDefinitionType = "date"
+	CustomFieldDefinitionTypeEnum    CustomFieldDefinitionType = "enum"
+	CustomFieldDefinitionTypeNumber  CustomFieldDefinitionType = "number"
+	CustomFieldDefinitionTypeString  CustomFieldDefinitionType = "string"
+)
+
+// Valid indicates whether the value is a known member of the CustomFieldDefinitionType enum.
+func (e CustomFieldDefinitionType) Valid() bool {
+	switch e {
+	case CustomFieldDefinitionTypeBoolean:
+		return true
+	case CustomFieldDefinitionTypeDate:
+		return true
+	case CustomFieldDefinitionTypeEnum:
+		return true
+	case CustomFieldDefinitionTypeNumber:
+		return true
+	case CustomFieldDefinitionTypeString:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomFieldDefinitionPartyKind.
+const (
+	CustomFieldDefinitionPartyKindApplication  CustomFieldDefinitionPartyKind = "application"
+	CustomFieldDefinitionPartyKindOrganization CustomFieldDefinitionPartyKind = "organization"
+	CustomFieldDefinitionPartyKindPerson       CustomFieldDefinitionPartyKind = "person"
+)
+
+// Valid indicates whether the value is a known member of the CustomFieldDefinitionPartyKind enum.
+func (e CustomFieldDefinitionPartyKind) Valid() bool {
+	switch e {
+	case CustomFieldDefinitionPartyKindApplication:
+		return true
+	case CustomFieldDefinitionPartyKindOrganization:
+		return true
+	case CustomFieldDefinitionPartyKindPerson:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomFieldDefinitionPartyRequestKind.
+const (
+	CustomFieldDefinitionPartyRequestKindApplication  CustomFieldDefinitionPartyRequestKind = "application"
+	CustomFieldDefinitionPartyRequestKindOrganization CustomFieldDefinitionPartyRequestKind = "organization"
+	CustomFieldDefinitionPartyRequestKindPerson       CustomFieldDefinitionPartyRequestKind = "person"
+)
+
+// Valid indicates whether the value is a known member of the CustomFieldDefinitionPartyRequestKind enum.
+func (e CustomFieldDefinitionPartyRequestKind) Valid() bool {
+	switch e {
+	case CustomFieldDefinitionPartyRequestKindApplication:
+		return true
+	case CustomFieldDefinitionPartyRequestKindOrganization:
+		return true
+	case CustomFieldDefinitionPartyRequestKindPerson:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomFieldDefinitionRevisionState.
+const (
+	CustomFieldDefinitionRevisionStateReadOnly CustomFieldDefinitionRevisionState = "read_only"
+	CustomFieldDefinitionRevisionStateWritable CustomFieldDefinitionRevisionState = "writable"
+)
+
+// Valid indicates whether the value is a known member of the CustomFieldDefinitionRevisionState enum.
+func (e CustomFieldDefinitionRevisionState) Valid() bool {
+	switch e {
+	case CustomFieldDefinitionRevisionStateReadOnly:
+		return true
+	case CustomFieldDefinitionRevisionStateWritable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomFieldValueState.
+const (
+	CustomFieldValueStateAbsent  CustomFieldValueState = "absent"
+	CustomFieldValueStatePresent CustomFieldValueState = "present"
+)
+
+// Valid indicates whether the value is a known member of the CustomFieldValueState enum.
+func (e CustomFieldValueState) Valid() bool {
+	switch e {
+	case CustomFieldValueStateAbsent:
+		return true
+	case CustomFieldValueStatePresent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomFieldValueChangeOperation.
+const (
+	Assign CustomFieldValueChangeOperation = "assign"
+	Remove CustomFieldValueChangeOperation = "remove"
+)
+
+// Valid indicates whether the value is a known member of the CustomFieldValueChangeOperation enum.
+func (e CustomFieldValueChangeOperation) Valid() bool {
+	switch e {
+	case Assign:
+		return true
+	case Remove:
 		return true
 	default:
 		return false
@@ -558,22 +762,103 @@ func (e StatusRequestCode) Valid() bool {
 
 // Defines values for TransactionIdempotencyV2Outcome.
 const (
-	Absent       TransactionIdempotencyV2Outcome = "absent"
-	Fenced       TransactionIdempotencyV2Outcome = "fenced"
-	Recorded     TransactionIdempotencyV2Outcome = "recorded"
-	Undetermined TransactionIdempotencyV2Outcome = "undetermined"
+	TransactionIdempotencyV2OutcomeAbsent       TransactionIdempotencyV2Outcome = "absent"
+	TransactionIdempotencyV2OutcomeFenced       TransactionIdempotencyV2Outcome = "fenced"
+	TransactionIdempotencyV2OutcomeRecorded     TransactionIdempotencyV2Outcome = "recorded"
+	TransactionIdempotencyV2OutcomeUndetermined TransactionIdempotencyV2Outcome = "undetermined"
 )
 
 // Valid indicates whether the value is a known member of the TransactionIdempotencyV2Outcome enum.
 func (e TransactionIdempotencyV2Outcome) Valid() bool {
 	switch e {
-	case Absent:
+	case TransactionIdempotencyV2OutcomeAbsent:
 		return true
-	case Fenced:
+	case TransactionIdempotencyV2OutcomeFenced:
 		return true
-	case Recorded:
+	case TransactionIdempotencyV2OutcomeRecorded:
 		return true
-	case Undetermined:
+	case TransactionIdempotencyV2OutcomeUndetermined:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateCustomFieldDefinitionInputState.
+const (
+	ReadOnly UpdateCustomFieldDefinitionInputState = "read_only"
+	Writable UpdateCustomFieldDefinitionInputState = "writable"
+)
+
+// Valid indicates whether the value is a known member of the UpdateCustomFieldDefinitionInputState enum.
+func (e UpdateCustomFieldDefinitionInputState) Valid() bool {
+	switch e {
+	case ReadOnly:
+		return true
+	case Writable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ValidateCustomFieldRuleInputEntity.
+const (
+	ValidateCustomFieldRuleInputEntityHolder     ValidateCustomFieldRuleInputEntity = "holder"
+	ValidateCustomFieldRuleInputEntityInstrument ValidateCustomFieldRuleInputEntity = "instrument"
+)
+
+// Valid indicates whether the value is a known member of the ValidateCustomFieldRuleInputEntity enum.
+func (e ValidateCustomFieldRuleInputEntity) Valid() bool {
+	switch e {
+	case ValidateCustomFieldRuleInputEntityHolder:
+		return true
+	case ValidateCustomFieldRuleInputEntityInstrument:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ValidateCustomFieldRuleInputType.
+const (
+	Boolean ValidateCustomFieldRuleInputType = "boolean"
+	Date    ValidateCustomFieldRuleInputType = "date"
+	Enum    ValidateCustomFieldRuleInputType = "enum"
+	Number  ValidateCustomFieldRuleInputType = "number"
+	String  ValidateCustomFieldRuleInputType = "string"
+)
+
+// Valid indicates whether the value is a known member of the ValidateCustomFieldRuleInputType enum.
+func (e ValidateCustomFieldRuleInputType) Valid() bool {
+	switch e {
+	case Boolean:
+		return true
+	case Date:
+		return true
+	case Enum:
+		return true
+	case Number:
+		return true
+	case String:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListCustomFieldDefinitionsV2ParamsEntity.
+const (
+	ListCustomFieldDefinitionsV2ParamsEntityHolder     ListCustomFieldDefinitionsV2ParamsEntity = "holder"
+	ListCustomFieldDefinitionsV2ParamsEntityInstrument ListCustomFieldDefinitionsV2ParamsEntity = "instrument"
+)
+
+// Valid indicates whether the value is a known member of the ListCustomFieldDefinitionsV2ParamsEntity enum.
+func (e ListCustomFieldDefinitionsV2ParamsEntity) Valid() bool {
+	switch e {
+	case ListCustomFieldDefinitionsV2ParamsEntityHolder:
+		return true
+	case ListCustomFieldDefinitionsV2ParamsEntityInstrument:
 		return true
 	default:
 		return false
@@ -1167,6 +1452,40 @@ type CreateAtomicTransactionBatchV2Response struct {
 	Transactions []AtomicTransactionBatchV2Transaction `json:"transactions"`
 }
 
+// CreateCustomFieldDefinitionInput defines model for CreateCustomFieldDefinitionInput.
+type CreateCustomFieldDefinitionInput struct {
+	// Entity CRM entity the field belongs to.
+	Entity CreateCustomFieldDefinitionInputEntity `json:"entity"`
+
+	// Key Key of the field in the customFields map. ASCII, starts with a letter, up to 100 characters of letters, digits and underscore, and not a reserved name. Unique in the organization and entity, whoever owns the definition and whatever its write state.
+	Key string `json:"key"`
+
+	// Label Display name of the field.
+	Label string `json:"label"`
+
+	// Options Allowed values of an enum field: 1 to 100 distinct, nonempty texts.
+	Options *[]string                          `json:"options,omitempty"`
+	Owner   *CustomFieldDefinitionPartyRequest `json:"owner,omitempty"`
+
+	// Pattern Regular expression, up to 1024 bytes, that the whole text of a string value must match.
+	Pattern *string `json:"pattern,omitempty"`
+
+	// Required Whether a new record of the entity must carry a value for the field.
+	Required *bool `json:"required,omitempty"`
+
+	// Sensitive Whether the values of the field are sensitive: they are returned only to callers with the sensitive read permission. The classification is locked by the first value stored under the definition.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// Type Value type of the field.
+	Type CreateCustomFieldDefinitionInputType `json:"type"`
+}
+
+// CreateCustomFieldDefinitionInputEntity CRM entity the field belongs to.
+type CreateCustomFieldDefinitionInputEntity string
+
+// CreateCustomFieldDefinitionInputType Value type of the field.
+type CreateCustomFieldDefinitionInputType string
+
 // CreateHolderAccountInput defines model for CreateHolderAccountInput.
 type CreateHolderAccountInput struct {
 	// Alias Unique, client-chosen identifier of the account. It is not personal data: the ledger logs and traces it in clear and it travels in URL paths, so never put personal data in it (CPF, CNPJ of a person, e-mail, phone)
@@ -1174,6 +1493,7 @@ type CreateHolderAccountInput struct {
 	AssetCode        string                  `json:"assetCode"`
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
 	Blocked          *bool                   `json:"blocked,omitempty"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	EntityId         *string                 `json:"entityId,omitempty"`
 	Metadata         *map[string]interface{} `json:"metadata,omitempty"`
 	Name             *string                 `json:"name,omitempty"`
@@ -1191,6 +1511,7 @@ type CreateHolderAccountInput struct {
 type CreateHolderInput struct {
 	Addresses     *AddressesRequest       `json:"addresses,omitempty"`
 	Contact       *Contact                `json:"contact,omitempty"`
+	CustomFields  *map[string]interface{} `json:"customFields,omitempty"`
 	Document      string                  `json:"document"`
 	ExternalId    *string                 `json:"externalId,omitempty"`
 	LegalPerson   *LegalPerson            `json:"legalPerson,omitempty"`
@@ -1204,6 +1525,7 @@ type CreateHolderInput struct {
 type CreateInstrumentInput struct {
 	AccountId        openapi_types.UUID      `json:"accountId"`
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	LedgerId         openapi_types.UUID      `json:"ledgerId"`
 	Metadata         *map[string]interface{} `json:"metadata,omitempty"`
 	RegulatoryFields *RegulatoryFields       `json:"regulatoryFields,omitempty"`
@@ -1222,7 +1544,9 @@ type CreateLedgerInput struct {
 type CreateMetadataIndexInput struct {
 	MetadataKey string `json:"metadataKey"`
 	Sparse      *bool  `json:"sparse,omitempty"`
-	Unique      *bool  `json:"unique,omitempty"`
+
+	// Unique Whether the index refuses a repeated value. Refused with 422 (0639) for the transaction and operation entities, whose metadata is saved after they are recorded
+	Unique *bool `json:"unique,omitempty"`
 }
 
 // CreateOperationRouteInput defines model for CreateOperationRouteInput.
@@ -1430,6 +1754,200 @@ type CrossLedgerTransactionGroupV2 struct {
 
 	// Transactions Created per-ledger transactions in deterministic decomposition order.
 	Transactions []AtomicTransactionBatchV2Transaction `json:"transactions"`
+}
+
+// CustomFieldDefinition defines model for CustomFieldDefinition.
+type CustomFieldDefinition struct {
+	// Entity CRM entity the field belongs to.
+	Entity CustomFieldDefinitionEntity `json:"entity"`
+
+	// Id Stable identifier of the definition.
+	Id openapi_types.UUID `json:"id"`
+
+	// Key Key of the field in the customFields map.
+	Key string `json:"key"`
+
+	// Label Display name of the field.
+	Label string `json:"label"`
+
+	// Options Allowed values of an enum field.
+	Options *[]string `json:"options,omitempty"`
+
+	// OrganizationId Organization the definition belongs to.
+	OrganizationId openapi_types.UUID         `json:"organizationId"`
+	Owner          CustomFieldDefinitionParty `json:"owner"`
+
+	// Pattern Regular expression of a string field, when the definition has one.
+	Pattern *string `json:"pattern,omitempty"`
+
+	// Required Whether a new record must carry a value.
+	Required bool `json:"required"`
+
+	// Sensitive Whether the values are sensitive.
+	Sensitive bool `json:"sensitive"`
+
+	// SensitivityLocked Whether the sensitivity classification is locked by a stored value. Present only for a caller allowed to manage this definition.
+	SensitivityLocked *bool `json:"sensitivityLocked,omitempty"`
+
+	// State Write state: a read-only definition keeps its values and rejects writes.
+	State CustomFieldDefinitionState `json:"state"`
+
+	// Type Value type of the field.
+	Type CustomFieldDefinitionType `json:"type"`
+
+	// Version Revision of the definition; send it back as expectedVersion to change it.
+	Version int64 `json:"version"`
+}
+
+// CustomFieldDefinitionEntity CRM entity the field belongs to.
+type CustomFieldDefinitionEntity string
+
+// CustomFieldDefinitionState Write state: a read-only definition keeps its values and rejects writes.
+type CustomFieldDefinitionState string
+
+// CustomFieldDefinitionType Value type of the field.
+type CustomFieldDefinitionType string
+
+// CustomFieldDefinitionParty defines model for CustomFieldDefinitionParty.
+type CustomFieldDefinitionParty struct {
+	// Id Identifier of the party: the client ID of an application, the subject of a person, or the organization ID for an organization-owned definition.
+	Id string `json:"id"`
+
+	// Kind Kind of the party: 'application' for a plugin or integration identified by its client ID, 'person' for an authenticated user, 'organization' for a definition created by an administrator, which the whole organization owns.
+	Kind CustomFieldDefinitionPartyKind `json:"kind"`
+}
+
+// CustomFieldDefinitionPartyKind Kind of the party: 'application' for a plugin or integration identified by its client ID, 'person' for an authenticated user, 'organization' for a definition created by an administrator, which the whole organization owns.
+type CustomFieldDefinitionPartyKind string
+
+// CustomFieldDefinitionPartyRequest defines model for CustomFieldDefinitionPartyRequest.
+type CustomFieldDefinitionPartyRequest struct {
+	// Id Identifier of the party: the client ID of an application, the subject of a person, or the organization ID for an organization-owned definition.
+	Id *string `json:"id,omitempty"`
+
+	// Kind Kind of the party: 'application' for a plugin or integration identified by its client ID, 'person' for an authenticated user, 'organization' for a definition created by an administrator, which the whole organization owns.
+	Kind *CustomFieldDefinitionPartyRequestKind `json:"kind,omitempty"`
+}
+
+// CustomFieldDefinitionPartyRequestKind Kind of the party: 'application' for a plugin or integration identified by its client ID, 'person' for an authenticated user, 'organization' for a definition created by an administrator, which the whole organization owns.
+type CustomFieldDefinitionPartyRequestKind string
+
+// CustomFieldDefinitionRevision defines model for CustomFieldDefinitionRevision.
+type CustomFieldDefinitionRevision struct {
+	Author CustomFieldDefinitionParty `json:"author"`
+
+	// DefinitionId Identifier of the definition.
+	DefinitionId openapi_types.UUID `json:"definitionId"`
+
+	// Label Display name in this revision.
+	Label string `json:"label"`
+
+	// Operation What the revision did: created, updated, disabled or reactivated.
+	Operation string `json:"operation"`
+
+	// Options Enum options in this revision.
+	Options *[]string `json:"options,omitempty"`
+
+	// Pattern Pattern in this revision, when it had one.
+	Pattern *string `json:"pattern,omitempty"`
+
+	// Required Whether the field was required in this revision.
+	Required bool `json:"required"`
+
+	// RevisedAt When the revision was published.
+	RevisedAt time.Time `json:"revisedAt"`
+
+	// Sensitive Whether the field was sensitive in this revision.
+	Sensitive bool `json:"sensitive"`
+
+	// State Write state in this revision.
+	State CustomFieldDefinitionRevisionState `json:"state"`
+
+	// Version Revision number.
+	Version int64 `json:"version"`
+}
+
+// CustomFieldDefinitionRevisionState Write state in this revision.
+type CustomFieldDefinitionRevisionState string
+
+// CustomFieldDefinitionRevisions defines model for CustomFieldDefinitionRevisions.
+type CustomFieldDefinitionRevisions struct {
+	// Items Revisions of this page.
+	Items *[]CustomFieldDefinitionRevision `json:"items"`
+
+	// Limit Maximum number of items per page.
+	Limit int64 `json:"limit"`
+
+	// NextCursor Cursor of the next page. Absent on the last page.
+	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
+// CustomFieldDefinitions defines model for CustomFieldDefinitions.
+type CustomFieldDefinitions struct {
+	// Items Definitions of this page.
+	Items *[]CustomFieldDefinition `json:"items"`
+
+	// Limit Maximum number of items per page.
+	Limit int64 `json:"limit"`
+
+	// NextCursor Cursor of the next page. Absent on the last page.
+	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
+// CustomFieldRuleValidation defines model for CustomFieldRuleValidation.
+type CustomFieldRuleValidation struct {
+	// Matches Whether the sample satisfies the proposed rule.
+	Matches bool `json:"matches"`
+}
+
+// CustomFieldValue defines model for CustomFieldValue.
+type CustomFieldValue struct {
+	// State Whether the record has a value for the key.
+	State CustomFieldValueState `json:"state"`
+
+	// Value The stored value, in the type of the field (a number keeps its exact text; 0 and false are values). Present only when state is present.
+	Value interface{} `json:"value,omitempty"`
+}
+
+// CustomFieldValueState Whether the record has a value for the key.
+type CustomFieldValueState string
+
+// CustomFieldValueChange defines model for CustomFieldValueChange.
+type CustomFieldValueChange struct {
+	Actor CustomFieldDefinitionParty `json:"actor"`
+
+	// After The value after the change. Absent on a removal.
+	After interface{} `json:"after,omitempty"`
+
+	// At When the change was confirmed.
+	At time.Time `json:"at"`
+
+	// Before The value before the change. Absent on the first assignment.
+	Before interface{} `json:"before,omitempty"`
+
+	// DefinitionVersion Revision of the definition rule in effect when the value changed.
+	DefinitionVersion int64 `json:"definitionVersion"`
+
+	// Id Identifier of the change.
+	Id openapi_types.UUID `json:"id"`
+
+	// Operation What the change did: assign a value or remove it.
+	Operation CustomFieldValueChangeOperation `json:"operation"`
+}
+
+// CustomFieldValueChangeOperation What the change did: assign a value or remove it.
+type CustomFieldValueChangeOperation string
+
+// CustomFieldValueChanges defines model for CustomFieldValueChanges.
+type CustomFieldValueChanges struct {
+	// Items Changes of this page.
+	Items *[]CustomFieldValueChange `json:"items"`
+
+	// Limit Maximum number of items per page.
+	Limit int64 `json:"limit"`
+
+	// NextCursor Cursor of the next page. Absent on the last page.
+	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
 // Distribute defines model for Distribute.
@@ -2102,7 +2620,7 @@ type FeeCreateBillingPackageInput struct {
 	PricingModel             *string                   `json:"pricingModel,omitempty"`
 	Tiers                    *[]FeePricingTierRequest  `json:"tiers,omitempty"`
 
-	// Timezone IANA timezone the billing period is cut in: each day, ISO week and month starts at midnight there. Volume packages only: a maintenance package stores it but no amount or period depends on it. Fixed at creation. Every volume package of a transaction route shares one zone, set by the route's first volume package and kept after it is deleted: absent or empty takes the route's zone, or UTC on its first package; a different zone is refused.
+	// Timezone IANA timezone the billing period is cut in: each day, ISO week and month starts at midnight there. Volume packages only: a maintenance package stores it but no amount or period depends on it. Fixed at creation. Every volume package of a transaction route shares one zone, set by the route's first volume package and kept after it is deleted: absent or empty takes the route's zone; a different zone is refused. The route's first package takes the zone the route is already cut in through the aliases it held; a different zone is refused, naming that zone. When there is none, it takes the zone it names, or UTC when absent.
 	Timezone  *string `json:"timezone,omitempty"`
 	Type      string  `json:"type"`
 	UpdatedAt *string `json:"updatedAt,omitempty"`
@@ -2241,7 +2759,9 @@ type FeeEstimate struct {
 
 // FeeEventFilter defines model for FeeEventFilter.
 type FeeEventFilter struct {
-	Status           string `json:"status"`
+	Status string `json:"status"`
+
+	// TransactionRoute A transaction route ID, or the route label of /v1 postings. With an ID the package counts the route's flow: when the route's alias passes to another route, the postings of both routes are one count until the receiving route's own enabled package takes over at the next period.
 	TransactionRoute string `json:"transactionRoute"`
 }
 
@@ -2465,6 +2985,7 @@ type Holder struct {
 	Addresses     *Addresses              `json:"addresses,omitempty"`
 	Contact       *Contact                `json:"contact,omitempty"`
 	CreatedAt     time.Time               `json:"createdAt"`
+	CustomFields  *map[string]interface{} `json:"customFields,omitempty"`
 	DeletedAt     *time.Time              `json:"deletedAt"`
 	Document      *string                 `json:"document,omitempty"`
 	ExternalId    *string                 `json:"externalId,omitempty"`
@@ -2495,6 +3016,7 @@ type Instrument struct {
 	AccountId        *openapi_types.UUID     `json:"accountId"`
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
 	CreatedAt        time.Time               `json:"createdAt"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	DeletedAt        *time.Time              `json:"deletedAt"`
 	Document         *string                 `json:"document,omitempty"`
 	HolderId         openapi_types.UUID      `json:"holderId"`
@@ -3265,10 +3787,57 @@ type UpdateBalance struct {
 	Settings       *BalanceSettingsRequest `json:"settings,omitempty"`
 }
 
+// UpdateCustomFieldDefinitionInput defines model for UpdateCustomFieldDefinitionInput.
+type UpdateCustomFieldDefinitionInput struct {
+	// Entity Immutable. A request that carries it is refused with 422.
+	Entity *string `json:"entity,omitempty"`
+
+	// ExpectedVersion Version of the definition the change was prepared against. Required: a request without it is refused. A stale version is refused with 409 and the change must be prepared again on the current one.
+	ExpectedVersion int64 `json:"expectedVersion"`
+
+	// Id Immutable. A request that carries it is refused with 422.
+	Id *string `json:"id,omitempty"`
+
+	// Key Immutable. A request that carries it is refused with 422.
+	Key *string `json:"key,omitempty"`
+
+	// Label New display name.
+	Label *string `json:"label,omitempty"`
+
+	// Options New complete list of enum options: 1 to 100 distinct, non-empty texts, accepted only by an enum definition. An empty list is refused with 422. Removing an option that stored values use is refused with 409.
+	Options *[]string `json:"options,omitempty"`
+
+	// OrganizationId Immutable. A request that carries it is refused with 422.
+	OrganizationId *string                            `json:"organizationId,omitempty"`
+	Owner          *CustomFieldDefinitionPartyRequest `json:"owner,omitempty"`
+
+	// Pattern New pattern; an empty text removes it.
+	Pattern *string `json:"pattern,omitempty"`
+
+	// Required New requiredness for new records.
+	Required *bool `json:"required,omitempty"`
+
+	// Sensitive New sensitivity classification. Refused with 409 once a value was stored.
+	Sensitive *bool `json:"sensitive,omitempty"`
+
+	// State New write state. A read-only definition keeps its values and rejects every write.
+	State *UpdateCustomFieldDefinitionInputState `json:"state,omitempty"`
+
+	// TenantId Immutable. A request that carries it is refused with 422.
+	TenantId *string `json:"tenantId,omitempty"`
+
+	// Type Immutable. A request that carries it is refused with 422.
+	Type *string `json:"type,omitempty"`
+}
+
+// UpdateCustomFieldDefinitionInputState New write state. A read-only definition keeps its values and rejects every write.
+type UpdateCustomFieldDefinitionInputState string
+
 // UpdateHolderInput defines model for UpdateHolderInput.
 type UpdateHolderInput struct {
 	Addresses     *AddressesRequest       `json:"addresses,omitempty"`
 	Contact       *Contact                `json:"contact,omitempty"`
+	CustomFields  *map[string]interface{} `json:"customFields,omitempty"`
 	ExternalId    *string                 `json:"externalId,omitempty"`
 	LegalPerson   *LegalPerson            `json:"legalPerson,omitempty"`
 	Metadata      *map[string]interface{} `json:"metadata,omitempty"`
@@ -3279,6 +3848,7 @@ type UpdateHolderInput struct {
 // UpdateInstrumentInput defines model for UpdateInstrumentInput.
 type UpdateInstrumentInput struct {
 	BankingDetails   *BankingDetails         `json:"bankingDetails,omitempty"`
+	CustomFields     *map[string]interface{} `json:"customFields,omitempty"`
 	Metadata         *map[string]interface{} `json:"metadata,omitempty"`
 	RegulatoryFields *RegulatoryFields       `json:"regulatoryFields,omitempty"`
 	RelatedParties   *[]RelatedParty         `json:"relatedParties,omitempty"`
@@ -3388,6 +3958,33 @@ type V2ShareInput struct {
 	Percentage             int64  `json:"percentage"`
 	PercentageOfPercentage *int64 `json:"percentageOfPercentage,omitempty"`
 }
+
+// ValidateCustomFieldRuleInput defines model for ValidateCustomFieldRuleInput.
+type ValidateCustomFieldRuleInput struct {
+	// Entity CRM entity the rule is meant for.
+	Entity ValidateCustomFieldRuleInputEntity `json:"entity"`
+
+	// Options Proposed enum options.
+	Options *[]string `json:"options,omitempty"`
+
+	// Pattern Proposed regular expression.
+	Pattern *string `json:"pattern,omitempty"`
+
+	// Required Whether the proposed field is required.
+	Required *bool `json:"required,omitempty"`
+
+	// Sample Sample value to test. It is never stored, logged or returned.
+	Sample interface{} `json:"sample"`
+
+	// Type Value type of the proposed field.
+	Type ValidateCustomFieldRuleInputType `json:"type"`
+}
+
+// ValidateCustomFieldRuleInputEntity CRM entity the rule is meant for.
+type ValidateCustomFieldRuleInputEntity string
+
+// ValidateCustomFieldRuleInputType Value type of the proposed field.
+type ValidateCustomFieldRuleInputType string
 
 // bearerAuthContextKey is the context key for BearerAuth security scheme
 type bearerAuthContextKey string
@@ -3998,6 +4595,30 @@ type CreateOrganizationV2Params struct {
 	XIdempotency *string `json:"X-Idempotency,omitempty"`
 }
 
+// ListCustomFieldDefinitionsV2Params defines parameters for ListCustomFieldDefinitionsV2.
+type ListCustomFieldDefinitionsV2Params struct {
+	// Entity CRM entity of the catalog (holder, instrument)
+	Entity ListCustomFieldDefinitionsV2ParamsEntity `form:"entity" json:"entity"`
+
+	// Limit Max items per page (1-100, default 10)
+	Limit *string `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Cursor of the next page, from the previous response's next_cursor
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListCustomFieldDefinitionsV2ParamsEntity defines parameters for ListCustomFieldDefinitionsV2.
+type ListCustomFieldDefinitionsV2ParamsEntity string
+
+// ListCustomFieldDefinitionHistoryV2Params defines parameters for ListCustomFieldDefinitionHistoryV2.
+type ListCustomFieldDefinitionHistoryV2Params struct {
+	// Limit Max items per page (1-100, default 10)
+	Limit *string `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Cursor of the next page, from the previous response's next_cursor
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ProvisionEncryptionV2Params defines parameters for ProvisionEncryptionV2.
 type ProvisionEncryptionV2Params struct {
 	// Authorization Bearer token; only required when the auth plugin is enabled
@@ -4073,6 +4694,15 @@ type ListAccountsByHolderV2Params struct {
 	LedgerId *string `form:"ledger_id,omitempty" json:"ledger_id,omitempty"`
 }
 
+// ListHolderCustomFieldValueHistoryV2Params defines parameters for ListHolderCustomFieldValueHistoryV2.
+type ListHolderCustomFieldValueHistoryV2Params struct {
+	// Limit Max items per page (1-100, default 10)
+	Limit *string `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Cursor of the next page, from the previous response's next_cursor
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // CreateInstrumentV2Params defines parameters for CreateInstrumentV2.
 type CreateInstrumentV2Params struct {
 	// XIdempotency Idempotency key to safely retry the create; an identical retry returns the original instrument
@@ -4092,6 +4722,15 @@ type DeleteInstrumentV2Params struct {
 type GetInstrumentByIDV2Params struct {
 	// IncludeDeleted Returns the instrument even if it was logically deleted (true,false)
 	IncludeDeleted *string `form:"include_deleted,omitempty" json:"include_deleted,omitempty"`
+}
+
+// ListInstrumentCustomFieldValueHistoryV2Params defines parameters for ListInstrumentCustomFieldValueHistoryV2.
+type ListInstrumentCustomFieldValueHistoryV2Params struct {
+	// Limit Max items per page (1-100, default 10)
+	Limit *string `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Cursor of the next page, from the previous response's next_cursor
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // ListInstrumentsV2Params defines parameters for ListInstrumentsV2.
@@ -5048,6 +5687,15 @@ type CreateOrganizationV2JSONRequestBody = CreateOrganizationInput
 
 // UpdateOrganizationV2JSONRequestBody defines body for UpdateOrganizationV2 for application/json ContentType.
 type UpdateOrganizationV2JSONRequestBody = UpdateOrganizationInput
+
+// CreateCustomFieldDefinitionV2JSONRequestBody defines body for CreateCustomFieldDefinitionV2 for application/json ContentType.
+type CreateCustomFieldDefinitionV2JSONRequestBody = CreateCustomFieldDefinitionInput
+
+// ValidateCustomFieldRuleV2JSONRequestBody defines body for ValidateCustomFieldRuleV2 for application/json ContentType.
+type ValidateCustomFieldRuleV2JSONRequestBody = ValidateCustomFieldRuleInput
+
+// UpdateCustomFieldDefinitionV2JSONRequestBody defines body for UpdateCustomFieldDefinitionV2 for application/json ContentType.
+type UpdateCustomFieldDefinitionV2JSONRequestBody = UpdateCustomFieldDefinitionInput
 
 // ProvisionEncryptionV2JSONRequestBody defines body for ProvisionEncryptionV2 for application/json ContentType.
 type ProvisionEncryptionV2JSONRequestBody = ProvisionEncryptionInput
@@ -6245,6 +6893,30 @@ type ClientInterface interface {
 
 	UpdateOrganizationV2(ctx context.Context, organizationId string, body UpdateOrganizationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListCustomFieldDefinitionsV2 request
+	ListCustomFieldDefinitionsV2(ctx context.Context, organizationId string, params *ListCustomFieldDefinitionsV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCustomFieldDefinitionV2WithBody request with any body
+	CreateCustomFieldDefinitionV2WithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateCustomFieldDefinitionV2(ctx context.Context, organizationId string, body CreateCustomFieldDefinitionV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ValidateCustomFieldRuleV2WithBody request with any body
+	ValidateCustomFieldRuleV2WithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	ValidateCustomFieldRuleV2(ctx context.Context, organizationId string, body ValidateCustomFieldRuleV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCustomFieldDefinitionV2 request
+	GetCustomFieldDefinitionV2(ctx context.Context, organizationId string, definitionId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateCustomFieldDefinitionV2WithBody request with any body
+	UpdateCustomFieldDefinitionV2WithBody(ctx context.Context, organizationId string, definitionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateCustomFieldDefinitionV2(ctx context.Context, organizationId string, definitionId string, body UpdateCustomFieldDefinitionV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListCustomFieldDefinitionHistoryV2 request
+	ListCustomFieldDefinitionHistoryV2(ctx context.Context, organizationId string, definitionId string, params *ListCustomFieldDefinitionHistoryV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ProvisionEncryptionV2WithBody request with any body
 	ProvisionEncryptionV2WithBody(ctx context.Context, organizationId string, params *ProvisionEncryptionV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -6275,6 +6947,12 @@ type ClientInterface interface {
 	// ListAccountsByHolderV2 request
 	ListAccountsByHolderV2(ctx context.Context, organizationId string, holderId string, params *ListAccountsByHolderV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetHolderCustomFieldValueV2 request
+	GetHolderCustomFieldValueV2(ctx context.Context, organizationId string, holderId string, key string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListHolderCustomFieldValueHistoryV2 request
+	ListHolderCustomFieldValueHistoryV2(ctx context.Context, organizationId string, holderId string, key string, params *ListHolderCustomFieldValueHistoryV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateInstrumentV2WithBody request with any body
 	CreateInstrumentV2WithBody(ctx context.Context, organizationId string, holderId string, params *CreateInstrumentV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -6290,6 +6968,12 @@ type ClientInterface interface {
 	UpdateInstrumentV2WithBody(ctx context.Context, organizationId string, holderId string, instrumentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateInstrumentV2(ctx context.Context, organizationId string, holderId string, instrumentId string, body UpdateInstrumentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetInstrumentCustomFieldValueV2 request
+	GetInstrumentCustomFieldValueV2(ctx context.Context, organizationId string, holderId string, instrumentId string, key string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListInstrumentCustomFieldValueHistoryV2 request
+	ListInstrumentCustomFieldValueHistoryV2(ctx context.Context, organizationId string, holderId string, instrumentId string, key string, params *ListInstrumentCustomFieldValueHistoryV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteRelatedPartyV2 request
 	DeleteRelatedPartyV2(ctx context.Context, organizationId string, holderId string, instrumentId string, relatedPartyId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8353,6 +9037,114 @@ func (c *Client) UpdateOrganizationV2(ctx context.Context, organizationId string
 	return c.Client.Do(req)
 }
 
+func (c *Client) ListCustomFieldDefinitionsV2(ctx context.Context, organizationId string, params *ListCustomFieldDefinitionsV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCustomFieldDefinitionsV2Request(c.Server, organizationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateCustomFieldDefinitionV2WithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCustomFieldDefinitionV2RequestWithBody(c.Server, organizationId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CreateCustomFieldDefinitionV2(ctx context.Context, organizationId string, body CreateCustomFieldDefinitionV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCustomFieldDefinitionV2Request(c.Server, organizationId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ValidateCustomFieldRuleV2WithBody(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewValidateCustomFieldRuleV2RequestWithBody(c.Server, organizationId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ValidateCustomFieldRuleV2(ctx context.Context, organizationId string, body ValidateCustomFieldRuleV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewValidateCustomFieldRuleV2Request(c.Server, organizationId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetCustomFieldDefinitionV2(ctx context.Context, organizationId string, definitionId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCustomFieldDefinitionV2Request(c.Server, organizationId, definitionId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateCustomFieldDefinitionV2WithBody(ctx context.Context, organizationId string, definitionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateCustomFieldDefinitionV2RequestWithBody(c.Server, organizationId, definitionId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateCustomFieldDefinitionV2(ctx context.Context, organizationId string, definitionId string, body UpdateCustomFieldDefinitionV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateCustomFieldDefinitionV2Request(c.Server, organizationId, definitionId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListCustomFieldDefinitionHistoryV2(ctx context.Context, organizationId string, definitionId string, params *ListCustomFieldDefinitionHistoryV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCustomFieldDefinitionHistoryV2Request(c.Server, organizationId, definitionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ProvisionEncryptionV2WithBody(ctx context.Context, organizationId string, params *ProvisionEncryptionV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewProvisionEncryptionV2RequestWithBody(c.Server, organizationId, params, contentType, body)
 	if err != nil {
@@ -8485,6 +9277,30 @@ func (c *Client) ListAccountsByHolderV2(ctx context.Context, organizationId stri
 	return c.Client.Do(req)
 }
 
+func (c *Client) GetHolderCustomFieldValueV2(ctx context.Context, organizationId string, holderId string, key string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetHolderCustomFieldValueV2Request(c.Server, organizationId, holderId, key)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListHolderCustomFieldValueHistoryV2(ctx context.Context, organizationId string, holderId string, key string, params *ListHolderCustomFieldValueHistoryV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHolderCustomFieldValueHistoryV2Request(c.Server, organizationId, holderId, key, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) CreateInstrumentV2WithBody(ctx context.Context, organizationId string, holderId string, params *CreateInstrumentV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateInstrumentV2RequestWithBody(c.Server, organizationId, holderId, params, contentType, body)
 	if err != nil {
@@ -8547,6 +9363,30 @@ func (c *Client) UpdateInstrumentV2WithBody(ctx context.Context, organizationId 
 
 func (c *Client) UpdateInstrumentV2(ctx context.Context, organizationId string, holderId string, instrumentId string, body UpdateInstrumentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateInstrumentV2Request(c.Server, organizationId, holderId, instrumentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetInstrumentCustomFieldValueV2(ctx context.Context, organizationId string, holderId string, instrumentId string, key string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetInstrumentCustomFieldValueV2Request(c.Server, organizationId, holderId, instrumentId, key)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListInstrumentCustomFieldValueHistoryV2(ctx context.Context, organizationId string, holderId string, instrumentId string, key string, params *ListInstrumentCustomFieldValueHistoryV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListInstrumentCustomFieldValueHistoryV2Request(c.Server, organizationId, holderId, instrumentId, key, params)
 	if err != nil {
 		return nil, err
 	}
@@ -17598,6 +18438,356 @@ func NewUpdateOrganizationV2RequestWithBody(server string, organizationId string
 	return req, nil
 }
 
+// NewListCustomFieldDefinitionsV2Request generates requests for ListCustomFieldDefinitionsV2
+func NewListCustomFieldDefinitionsV2Request(server string, organizationId string, params *ListCustomFieldDefinitionsV2Params) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/custom-field-definitions", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "entity", params.Entity, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateCustomFieldDefinitionV2Request calls the generic CreateCustomFieldDefinitionV2 builder with application/json body
+func NewCreateCustomFieldDefinitionV2Request(server string, organizationId string, body CreateCustomFieldDefinitionV2JSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateCustomFieldDefinitionV2RequestWithBody(server, organizationId, "application/json", bodyReader)
+}
+
+// NewCreateCustomFieldDefinitionV2RequestWithBody generates requests for CreateCustomFieldDefinitionV2 with any type of body
+func NewCreateCustomFieldDefinitionV2RequestWithBody(server string, organizationId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/custom-field-definitions", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewValidateCustomFieldRuleV2Request calls the generic ValidateCustomFieldRuleV2 builder with application/json body
+func NewValidateCustomFieldRuleV2Request(server string, organizationId string, body ValidateCustomFieldRuleV2JSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewValidateCustomFieldRuleV2RequestWithBody(server, organizationId, "application/json", bodyReader)
+}
+
+// NewValidateCustomFieldRuleV2RequestWithBody generates requests for ValidateCustomFieldRuleV2 with any type of body
+func NewValidateCustomFieldRuleV2RequestWithBody(server string, organizationId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/custom-field-definitions/validate", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetCustomFieldDefinitionV2Request generates requests for GetCustomFieldDefinitionV2
+func NewGetCustomFieldDefinitionV2Request(server string, organizationId string, definitionId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "definition_id", definitionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/custom-field-definitions/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateCustomFieldDefinitionV2Request calls the generic UpdateCustomFieldDefinitionV2 builder with application/json body
+func NewUpdateCustomFieldDefinitionV2Request(server string, organizationId string, definitionId string, body UpdateCustomFieldDefinitionV2JSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateCustomFieldDefinitionV2RequestWithBody(server, organizationId, definitionId, "application/json", bodyReader)
+}
+
+// NewUpdateCustomFieldDefinitionV2RequestWithBody generates requests for UpdateCustomFieldDefinitionV2 with any type of body
+func NewUpdateCustomFieldDefinitionV2RequestWithBody(server string, organizationId string, definitionId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "definition_id", definitionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/custom-field-definitions/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListCustomFieldDefinitionHistoryV2Request generates requests for ListCustomFieldDefinitionHistoryV2
+func NewListCustomFieldDefinitionHistoryV2Request(server string, organizationId string, definitionId string, params *ListCustomFieldDefinitionHistoryV2Params) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "definition_id", definitionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/custom-field-definitions/%s/history", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewProvisionEncryptionV2Request calls the generic ProvisionEncryptionV2 builder with application/json body
 func NewProvisionEncryptionV2Request(server string, organizationId string, params *ProvisionEncryptionV2Params, body ProvisionEncryptionV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -18221,6 +19411,141 @@ func NewListAccountsByHolderV2Request(server string, organizationId string, hold
 	return req, nil
 }
 
+// NewGetHolderCustomFieldValueV2Request generates requests for GetHolderCustomFieldValueV2
+func NewGetHolderCustomFieldValueV2Request(server string, organizationId string, holderId string, key string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "holder_id", holderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/holders/%s/custom-fields/%s", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListHolderCustomFieldValueHistoryV2Request generates requests for ListHolderCustomFieldValueHistoryV2
+func NewListHolderCustomFieldValueHistoryV2Request(server string, organizationId string, holderId string, key string, params *ListHolderCustomFieldValueHistoryV2Params) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "holder_id", holderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/holders/%s/custom-fields/%s/history", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateInstrumentV2Request calls the generic CreateInstrumentV2 builder with application/json body
 func NewCreateInstrumentV2Request(server string, organizationId string, holderId string, params *CreateInstrumentV2Params, body CreateInstrumentV2JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -18508,6 +19833,155 @@ func NewUpdateInstrumentV2RequestWithBody(server string, organizationId string, 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetInstrumentCustomFieldValueV2Request generates requests for GetInstrumentCustomFieldValueV2
+func NewGetInstrumentCustomFieldValueV2Request(server string, organizationId string, holderId string, instrumentId string, key string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "holder_id", holderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "instrument_id", instrumentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/holders/%s/instruments/%s/custom-fields/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListInstrumentCustomFieldValueHistoryV2Request generates requests for ListInstrumentCustomFieldValueHistoryV2
+func NewListInstrumentCustomFieldValueHistoryV2Request(server string, organizationId string, holderId string, instrumentId string, key string, params *ListInstrumentCustomFieldValueHistoryV2Params) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization_id", organizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "holder_id", holderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "instrument_id", instrumentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/organizations/%s/holders/%s/instruments/%s/custom-fields/%s/history", pathParam0, pathParam1, pathParam2, pathParam3)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -28580,6 +30054,30 @@ type ClientWithResponsesInterface interface {
 
 	UpdateOrganizationV2WithResponse(ctx context.Context, organizationId string, body UpdateOrganizationV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationV2Resp, error)
 
+	// ListCustomFieldDefinitionsV2WithResponse request
+	ListCustomFieldDefinitionsV2WithResponse(ctx context.Context, organizationId string, params *ListCustomFieldDefinitionsV2Params, reqEditors ...RequestEditorFn) (*ListCustomFieldDefinitionsV2Resp, error)
+
+	// CreateCustomFieldDefinitionV2WithBodyWithResponse request with any body
+	CreateCustomFieldDefinitionV2WithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCustomFieldDefinitionV2Resp, error)
+
+	CreateCustomFieldDefinitionV2WithResponse(ctx context.Context, organizationId string, body CreateCustomFieldDefinitionV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCustomFieldDefinitionV2Resp, error)
+
+	// ValidateCustomFieldRuleV2WithBodyWithResponse request with any body
+	ValidateCustomFieldRuleV2WithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ValidateCustomFieldRuleV2Resp, error)
+
+	ValidateCustomFieldRuleV2WithResponse(ctx context.Context, organizationId string, body ValidateCustomFieldRuleV2JSONRequestBody, reqEditors ...RequestEditorFn) (*ValidateCustomFieldRuleV2Resp, error)
+
+	// GetCustomFieldDefinitionV2WithResponse request
+	GetCustomFieldDefinitionV2WithResponse(ctx context.Context, organizationId string, definitionId string, reqEditors ...RequestEditorFn) (*GetCustomFieldDefinitionV2Resp, error)
+
+	// UpdateCustomFieldDefinitionV2WithBodyWithResponse request with any body
+	UpdateCustomFieldDefinitionV2WithBodyWithResponse(ctx context.Context, organizationId string, definitionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCustomFieldDefinitionV2Resp, error)
+
+	UpdateCustomFieldDefinitionV2WithResponse(ctx context.Context, organizationId string, definitionId string, body UpdateCustomFieldDefinitionV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCustomFieldDefinitionV2Resp, error)
+
+	// ListCustomFieldDefinitionHistoryV2WithResponse request
+	ListCustomFieldDefinitionHistoryV2WithResponse(ctx context.Context, organizationId string, definitionId string, params *ListCustomFieldDefinitionHistoryV2Params, reqEditors ...RequestEditorFn) (*ListCustomFieldDefinitionHistoryV2Resp, error)
+
 	// ProvisionEncryptionV2WithBodyWithResponse request with any body
 	ProvisionEncryptionV2WithBodyWithResponse(ctx context.Context, organizationId string, params *ProvisionEncryptionV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProvisionEncryptionV2Resp, error)
 
@@ -28610,6 +30108,12 @@ type ClientWithResponsesInterface interface {
 	// ListAccountsByHolderV2WithResponse request
 	ListAccountsByHolderV2WithResponse(ctx context.Context, organizationId string, holderId string, params *ListAccountsByHolderV2Params, reqEditors ...RequestEditorFn) (*ListAccountsByHolderV2Resp, error)
 
+	// GetHolderCustomFieldValueV2WithResponse request
+	GetHolderCustomFieldValueV2WithResponse(ctx context.Context, organizationId string, holderId string, key string, reqEditors ...RequestEditorFn) (*GetHolderCustomFieldValueV2Resp, error)
+
+	// ListHolderCustomFieldValueHistoryV2WithResponse request
+	ListHolderCustomFieldValueHistoryV2WithResponse(ctx context.Context, organizationId string, holderId string, key string, params *ListHolderCustomFieldValueHistoryV2Params, reqEditors ...RequestEditorFn) (*ListHolderCustomFieldValueHistoryV2Resp, error)
+
 	// CreateInstrumentV2WithBodyWithResponse request with any body
 	CreateInstrumentV2WithBodyWithResponse(ctx context.Context, organizationId string, holderId string, params *CreateInstrumentV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateInstrumentV2Resp, error)
 
@@ -28625,6 +30129,12 @@ type ClientWithResponsesInterface interface {
 	UpdateInstrumentV2WithBodyWithResponse(ctx context.Context, organizationId string, holderId string, instrumentId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateInstrumentV2Resp, error)
 
 	UpdateInstrumentV2WithResponse(ctx context.Context, organizationId string, holderId string, instrumentId string, body UpdateInstrumentV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateInstrumentV2Resp, error)
+
+	// GetInstrumentCustomFieldValueV2WithResponse request
+	GetInstrumentCustomFieldValueV2WithResponse(ctx context.Context, organizationId string, holderId string, instrumentId string, key string, reqEditors ...RequestEditorFn) (*GetInstrumentCustomFieldValueV2Resp, error)
+
+	// ListInstrumentCustomFieldValueHistoryV2WithResponse request
+	ListInstrumentCustomFieldValueHistoryV2WithResponse(ctx context.Context, organizationId string, holderId string, instrumentId string, key string, params *ListInstrumentCustomFieldValueHistoryV2Params, reqEditors ...RequestEditorFn) (*ListInstrumentCustomFieldValueHistoryV2Resp, error)
 
 	// DeleteRelatedPartyV2WithResponse request
 	DeleteRelatedPartyV2WithResponse(ctx context.Context, organizationId string, holderId string, instrumentId string, relatedPartyId string, reqEditors ...RequestEditorFn) (*DeleteRelatedPartyV2Resp, error)
@@ -32303,6 +33813,204 @@ func (r UpdateOrganizationV2Resp) ContentType() string {
 	return ""
 }
 
+type ListCustomFieldDefinitionsV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *CustomFieldDefinitions
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCustomFieldDefinitionsV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCustomFieldDefinitionsV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCustomFieldDefinitionsV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateCustomFieldDefinitionV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON201                       *CustomFieldDefinition
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateCustomFieldDefinitionV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateCustomFieldDefinitionV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateCustomFieldDefinitionV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ValidateCustomFieldRuleV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *CustomFieldRuleValidation
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ValidateCustomFieldRuleV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ValidateCustomFieldRuleV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ValidateCustomFieldRuleV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetCustomFieldDefinitionV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *CustomFieldDefinition
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCustomFieldDefinitionV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCustomFieldDefinitionV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCustomFieldDefinitionV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateCustomFieldDefinitionV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *CustomFieldDefinition
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateCustomFieldDefinitionV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateCustomFieldDefinitionV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateCustomFieldDefinitionV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListCustomFieldDefinitionHistoryV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *CustomFieldDefinitionRevisions
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCustomFieldDefinitionHistoryV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCustomFieldDefinitionHistoryV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCustomFieldDefinitionHistoryV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ProvisionEncryptionV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -32567,6 +34275,72 @@ func (r ListAccountsByHolderV2Resp) ContentType() string {
 	return ""
 }
 
+type GetHolderCustomFieldValueV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *CustomFieldValue
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHolderCustomFieldValueV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHolderCustomFieldValueV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetHolderCustomFieldValueV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListHolderCustomFieldValueHistoryV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *CustomFieldValueChanges
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListHolderCustomFieldValueHistoryV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListHolderCustomFieldValueHistoryV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListHolderCustomFieldValueHistoryV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateInstrumentV2Resp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -32693,6 +34467,72 @@ func (r UpdateInstrumentV2Resp) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateInstrumentV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetInstrumentCustomFieldValueV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *CustomFieldValue
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetInstrumentCustomFieldValueV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetInstrumentCustomFieldValueV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetInstrumentCustomFieldValueV2Resp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListInstrumentCustomFieldValueHistoryV2Resp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *CustomFieldValueChanges
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListInstrumentCustomFieldValueHistoryV2Resp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListInstrumentCustomFieldValueHistoryV2Resp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListInstrumentCustomFieldValueHistoryV2Resp) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -38286,6 +40126,84 @@ func (c *ClientWithResponses) UpdateOrganizationV2WithResponse(ctx context.Conte
 	return ParseUpdateOrganizationV2Resp(rsp)
 }
 
+// ListCustomFieldDefinitionsV2WithResponse request returning *ListCustomFieldDefinitionsV2Resp
+func (c *ClientWithResponses) ListCustomFieldDefinitionsV2WithResponse(ctx context.Context, organizationId string, params *ListCustomFieldDefinitionsV2Params, reqEditors ...RequestEditorFn) (*ListCustomFieldDefinitionsV2Resp, error) {
+	rsp, err := c.ListCustomFieldDefinitionsV2(ctx, organizationId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCustomFieldDefinitionsV2Resp(rsp)
+}
+
+// CreateCustomFieldDefinitionV2WithBodyWithResponse request with arbitrary body returning *CreateCustomFieldDefinitionV2Resp
+func (c *ClientWithResponses) CreateCustomFieldDefinitionV2WithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCustomFieldDefinitionV2Resp, error) {
+	rsp, err := c.CreateCustomFieldDefinitionV2WithBody(ctx, organizationId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCustomFieldDefinitionV2Resp(rsp)
+}
+
+func (c *ClientWithResponses) CreateCustomFieldDefinitionV2WithResponse(ctx context.Context, organizationId string, body CreateCustomFieldDefinitionV2JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCustomFieldDefinitionV2Resp, error) {
+	rsp, err := c.CreateCustomFieldDefinitionV2(ctx, organizationId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCustomFieldDefinitionV2Resp(rsp)
+}
+
+// ValidateCustomFieldRuleV2WithBodyWithResponse request with arbitrary body returning *ValidateCustomFieldRuleV2Resp
+func (c *ClientWithResponses) ValidateCustomFieldRuleV2WithBodyWithResponse(ctx context.Context, organizationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ValidateCustomFieldRuleV2Resp, error) {
+	rsp, err := c.ValidateCustomFieldRuleV2WithBody(ctx, organizationId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseValidateCustomFieldRuleV2Resp(rsp)
+}
+
+func (c *ClientWithResponses) ValidateCustomFieldRuleV2WithResponse(ctx context.Context, organizationId string, body ValidateCustomFieldRuleV2JSONRequestBody, reqEditors ...RequestEditorFn) (*ValidateCustomFieldRuleV2Resp, error) {
+	rsp, err := c.ValidateCustomFieldRuleV2(ctx, organizationId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseValidateCustomFieldRuleV2Resp(rsp)
+}
+
+// GetCustomFieldDefinitionV2WithResponse request returning *GetCustomFieldDefinitionV2Resp
+func (c *ClientWithResponses) GetCustomFieldDefinitionV2WithResponse(ctx context.Context, organizationId string, definitionId string, reqEditors ...RequestEditorFn) (*GetCustomFieldDefinitionV2Resp, error) {
+	rsp, err := c.GetCustomFieldDefinitionV2(ctx, organizationId, definitionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCustomFieldDefinitionV2Resp(rsp)
+}
+
+// UpdateCustomFieldDefinitionV2WithBodyWithResponse request with arbitrary body returning *UpdateCustomFieldDefinitionV2Resp
+func (c *ClientWithResponses) UpdateCustomFieldDefinitionV2WithBodyWithResponse(ctx context.Context, organizationId string, definitionId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCustomFieldDefinitionV2Resp, error) {
+	rsp, err := c.UpdateCustomFieldDefinitionV2WithBody(ctx, organizationId, definitionId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateCustomFieldDefinitionV2Resp(rsp)
+}
+
+func (c *ClientWithResponses) UpdateCustomFieldDefinitionV2WithResponse(ctx context.Context, organizationId string, definitionId string, body UpdateCustomFieldDefinitionV2JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCustomFieldDefinitionV2Resp, error) {
+	rsp, err := c.UpdateCustomFieldDefinitionV2(ctx, organizationId, definitionId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateCustomFieldDefinitionV2Resp(rsp)
+}
+
+// ListCustomFieldDefinitionHistoryV2WithResponse request returning *ListCustomFieldDefinitionHistoryV2Resp
+func (c *ClientWithResponses) ListCustomFieldDefinitionHistoryV2WithResponse(ctx context.Context, organizationId string, definitionId string, params *ListCustomFieldDefinitionHistoryV2Params, reqEditors ...RequestEditorFn) (*ListCustomFieldDefinitionHistoryV2Resp, error) {
+	rsp, err := c.ListCustomFieldDefinitionHistoryV2(ctx, organizationId, definitionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCustomFieldDefinitionHistoryV2Resp(rsp)
+}
+
 // ProvisionEncryptionV2WithBodyWithResponse request with arbitrary body returning *ProvisionEncryptionV2Resp
 func (c *ClientWithResponses) ProvisionEncryptionV2WithBodyWithResponse(ctx context.Context, organizationId string, params *ProvisionEncryptionV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProvisionEncryptionV2Resp, error) {
 	rsp, err := c.ProvisionEncryptionV2WithBody(ctx, organizationId, params, contentType, body, reqEditors...)
@@ -38382,6 +40300,24 @@ func (c *ClientWithResponses) ListAccountsByHolderV2WithResponse(ctx context.Con
 	return ParseListAccountsByHolderV2Resp(rsp)
 }
 
+// GetHolderCustomFieldValueV2WithResponse request returning *GetHolderCustomFieldValueV2Resp
+func (c *ClientWithResponses) GetHolderCustomFieldValueV2WithResponse(ctx context.Context, organizationId string, holderId string, key string, reqEditors ...RequestEditorFn) (*GetHolderCustomFieldValueV2Resp, error) {
+	rsp, err := c.GetHolderCustomFieldValueV2(ctx, organizationId, holderId, key, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHolderCustomFieldValueV2Resp(rsp)
+}
+
+// ListHolderCustomFieldValueHistoryV2WithResponse request returning *ListHolderCustomFieldValueHistoryV2Resp
+func (c *ClientWithResponses) ListHolderCustomFieldValueHistoryV2WithResponse(ctx context.Context, organizationId string, holderId string, key string, params *ListHolderCustomFieldValueHistoryV2Params, reqEditors ...RequestEditorFn) (*ListHolderCustomFieldValueHistoryV2Resp, error) {
+	rsp, err := c.ListHolderCustomFieldValueHistoryV2(ctx, organizationId, holderId, key, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListHolderCustomFieldValueHistoryV2Resp(rsp)
+}
+
 // CreateInstrumentV2WithBodyWithResponse request with arbitrary body returning *CreateInstrumentV2Resp
 func (c *ClientWithResponses) CreateInstrumentV2WithBodyWithResponse(ctx context.Context, organizationId string, holderId string, params *CreateInstrumentV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateInstrumentV2Resp, error) {
 	rsp, err := c.CreateInstrumentV2WithBody(ctx, organizationId, holderId, params, contentType, body, reqEditors...)
@@ -38432,6 +40368,24 @@ func (c *ClientWithResponses) UpdateInstrumentV2WithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseUpdateInstrumentV2Resp(rsp)
+}
+
+// GetInstrumentCustomFieldValueV2WithResponse request returning *GetInstrumentCustomFieldValueV2Resp
+func (c *ClientWithResponses) GetInstrumentCustomFieldValueV2WithResponse(ctx context.Context, organizationId string, holderId string, instrumentId string, key string, reqEditors ...RequestEditorFn) (*GetInstrumentCustomFieldValueV2Resp, error) {
+	rsp, err := c.GetInstrumentCustomFieldValueV2(ctx, organizationId, holderId, instrumentId, key, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetInstrumentCustomFieldValueV2Resp(rsp)
+}
+
+// ListInstrumentCustomFieldValueHistoryV2WithResponse request returning *ListInstrumentCustomFieldValueHistoryV2Resp
+func (c *ClientWithResponses) ListInstrumentCustomFieldValueHistoryV2WithResponse(ctx context.Context, organizationId string, holderId string, instrumentId string, key string, params *ListInstrumentCustomFieldValueHistoryV2Params, reqEditors ...RequestEditorFn) (*ListInstrumentCustomFieldValueHistoryV2Resp, error) {
+	rsp, err := c.ListInstrumentCustomFieldValueHistoryV2(ctx, organizationId, holderId, instrumentId, key, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListInstrumentCustomFieldValueHistoryV2Resp(rsp)
 }
 
 // DeleteRelatedPartyV2WithResponse request returning *DeleteRelatedPartyV2Resp
@@ -44386,6 +46340,288 @@ func ParseUpdateOrganizationV2Resp(rsp *http.Response) (*UpdateOrganizationV2Res
 	return response, nil
 }
 
+// ParseListCustomFieldDefinitionsV2Resp parses an HTTP response from a ListCustomFieldDefinitionsV2WithResponse call
+func ParseListCustomFieldDefinitionsV2Resp(rsp *http.Response) (*ListCustomFieldDefinitionsV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCustomFieldDefinitionsV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CustomFieldDefinitions
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateCustomFieldDefinitionV2Resp parses an HTTP response from a CreateCustomFieldDefinitionV2WithResponse call
+func ParseCreateCustomFieldDefinitionV2Resp(rsp *http.Response) (*CreateCustomFieldDefinitionV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateCustomFieldDefinitionV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CustomFieldDefinition
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseValidateCustomFieldRuleV2Resp parses an HTTP response from a ValidateCustomFieldRuleV2WithResponse call
+func ParseValidateCustomFieldRuleV2Resp(rsp *http.Response) (*ValidateCustomFieldRuleV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ValidateCustomFieldRuleV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CustomFieldRuleValidation
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetCustomFieldDefinitionV2Resp parses an HTTP response from a GetCustomFieldDefinitionV2WithResponse call
+func ParseGetCustomFieldDefinitionV2Resp(rsp *http.Response) (*GetCustomFieldDefinitionV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCustomFieldDefinitionV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CustomFieldDefinition
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateCustomFieldDefinitionV2Resp parses an HTTP response from a UpdateCustomFieldDefinitionV2WithResponse call
+func ParseUpdateCustomFieldDefinitionV2Resp(rsp *http.Response) (*UpdateCustomFieldDefinitionV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateCustomFieldDefinitionV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CustomFieldDefinition
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListCustomFieldDefinitionHistoryV2Resp parses an HTTP response from a ListCustomFieldDefinitionHistoryV2WithResponse call
+func ParseListCustomFieldDefinitionHistoryV2Resp(rsp *http.Response) (*ListCustomFieldDefinitionHistoryV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCustomFieldDefinitionHistoryV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CustomFieldDefinitionRevisions
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseProvisionEncryptionV2Resp parses an HTTP response from a ProvisionEncryptionV2WithResponse call
 func ParseProvisionEncryptionV2Resp(rsp *http.Response) (*ProvisionEncryptionV2Resp, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -44762,6 +46998,100 @@ func ParseListAccountsByHolderV2Resp(rsp *http.Response) (*ListAccountsByHolderV
 	return response, nil
 }
 
+// ParseGetHolderCustomFieldValueV2Resp parses an HTTP response from a GetHolderCustomFieldValueV2WithResponse call
+func ParseGetHolderCustomFieldValueV2Resp(rsp *http.Response) (*GetHolderCustomFieldValueV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHolderCustomFieldValueV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CustomFieldValue
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListHolderCustomFieldValueHistoryV2Resp parses an HTTP response from a ListHolderCustomFieldValueHistoryV2WithResponse call
+func ParseListHolderCustomFieldValueHistoryV2Resp(rsp *http.Response) (*ListHolderCustomFieldValueHistoryV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListHolderCustomFieldValueHistoryV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CustomFieldValueChanges
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateInstrumentV2Resp parses an HTTP response from a CreateInstrumentV2WithResponse call
 func ParseCreateInstrumentV2Resp(rsp *http.Response) (*CreateInstrumentV2Resp, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -44919,6 +47249,100 @@ func ParseUpdateInstrumentV2Resp(rsp *http.Response) (*UpdateInstrumentV2Resp, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Instrument
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetInstrumentCustomFieldValueV2Resp parses an HTTP response from a GetInstrumentCustomFieldValueV2WithResponse call
+func ParseGetInstrumentCustomFieldValueV2Resp(rsp *http.Response) (*GetInstrumentCustomFieldValueV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetInstrumentCustomFieldValueV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CustomFieldValue
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListInstrumentCustomFieldValueHistoryV2Resp parses an HTTP response from a ListInstrumentCustomFieldValueHistoryV2WithResponse call
+func ParseListInstrumentCustomFieldValueHistoryV2Resp(rsp *http.Response) (*ListInstrumentCustomFieldValueHistoryV2Resp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListInstrumentCustomFieldValueHistoryV2Resp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CustomFieldValueChanges
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

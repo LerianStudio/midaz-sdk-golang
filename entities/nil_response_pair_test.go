@@ -196,14 +196,6 @@ func responseHelperProbes(spanCtx context.Context) []nilPairProbe {
 			require.False(t, sdkerrors.IsResponseDecodeError(err), "a nil response is not a response the SDK received: %v", err)
 			requireCategory(t, err, sdkerrors.CategoryInternal)
 		}},
-		{"ruleTransition", func(t require.TestingT) {
-			_, err := ruleTransition(ctx, "op", nilTracerCall, "id")
-			require.ErrorIs(t, err, errNoResponse)
-		}},
-		{"limitTransition", func(t require.TestingT) {
-			_, err := limitTransition(ctx, "op", nilTracerCall, "id")
-			require.ErrorIs(t, err, errNoResponse)
-		}},
 		{"reservationTransition", func(t require.TestingT) {
 			_, err := reservationTransition[models.ReservationActionResponse](ctx, "op", "id", nilTracerCall, "id")
 			require.ErrorIs(t, err, errNoResponse)

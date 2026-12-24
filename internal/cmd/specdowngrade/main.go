@@ -2,7 +2,7 @@
 // equivalent 3.0.3 spec that oapi-codegen v2 can consume.
 //
 // oapi-codegen v2 does not support OAS 3.1 (it chokes on 3.1 nullable
-// type-arrays). Three transforms bridge the gap for the Midaz specs:
+// type-arrays). Four transforms bridge the gap for the Midaz specs:
 //
 //	(a) nullable type-arrays: `type: [X, "null"]` -> `type: X` + `nullable: true`.
 //	(b) meaningless format: strip `format` where the resolved type is a scalar
@@ -10,6 +10,9 @@
 //	(c) base64 bodies: `contentEncoding: base64` on a string -> `format: byte`,
 //	    the 3.0.3 idiom, so oapi-codegen emits `[]byte` (which encoding/json
 //	    base64-decodes) rather than a raw, undecoded base64 string.
+//	(d) inline `oneOf` as a problem+json response body -> a free-form schema: oapi-codegen
+//	    names such a union differently where it declares and where it uses it,
+//	    so the client does not compile. No facade reads a generated parser.
 //
 // It also sets `openapi: 3.0.3`. Other 3.1-only annotation keys that oapi-codegen
 // (via kin-openapi) tolerates and that do not affect the generated Go —
@@ -67,7 +70,7 @@ func setOpenAPIVersion(doc *yaml.Node) {
 	}
 }
 
-// walk applies the three schema transforms to every mapping node in the tree.
+// walk applies the four schema transforms to every mapping node in the tree.
 func walk(n *yaml.Node) {
 	switch n.Kind {
 	case yaml.DocumentNode, yaml.SequenceNode:
@@ -75,12 +78,27 @@ func walk(n *yaml.Node) {
 			walk(c)
 		}
 	case yaml.MappingNode:
+		freeResponseUnions(mapGet(n, "responses"))
 		resolvedType := collapseNullableType(n)
 		stripMeaninglessFormat(n, resolvedType)
 		bridgeBase64Encoding(n, resolvedType)
 		// Recurse into values (Content is [key, value, key, value, ...]).
 		for i := 1; i < len(n.Content); i += 2 {
 			walk(n.Content[i])
+		}
+	}
+}
+
+// freeResponseUnions empties every problem+json response schema that is an inline oneOf.
+func freeResponseUnions(responses *yaml.Node) {
+	if responses == nil {
+		return
+	}
+
+	for i := 1; i < len(responses.Content); i += 2 {
+		media := mapGet(mapGet(responses.Content[i], "content"), "application/problem+json")
+		if schema := mapGet(media, "schema"); schema != nil && mapGet(schema, "oneOf") != nil {
+			schema.Content = nil
 		}
 	}
 }
@@ -168,6 +186,10 @@ func bridgeBase64Encoding(m *yaml.Node, resolvedType string) {
 
 // mapGet returns the value node for key in a mapping node, or nil.
 func mapGet(m *yaml.Node, key string) *yaml.Node {
+	if m == nil {
+		return nil
+	}
+
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key {
 			return m.Content[i+1]

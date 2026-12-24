@@ -67,6 +67,11 @@ type Rule struct {
 	// DeletedAt is set when the rule was soft-deleted.
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 
+	// Stop reports that the rule stops a payment scheme, whatever its status: a
+	// DENY rule that only the scheme and the subType decide. Set by the server on
+	// reads; false on a Tracer that does not report it.
+	Stop bool `json:"stop,omitempty"`
+
 	// CurrentVersion is the version evaluation reads (Midaz 4.7.0 and later).
 	CurrentVersion *int64 `json:"currentVersion,omitempty"`
 

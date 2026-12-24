@@ -194,7 +194,7 @@ request; see [the public API map](./mapping/external_apis.md#holders).
 Tracer-plane accessors are **not** version-grouped — the Tracer serves one
 surface and versions itself in its base URL — so they stay flat on the client:
 `c.Rules`, `c.Limits`, `c.Bindings`, `c.Validations`, `c.Reservations`, `c.AuditEvents`,
-`c.TracerDashboards`, `c.Policies`.
+`c.TracerDashboards`, `c.Policies`, `c.ApprovalSettings`, `c.ChangeRequests`, `c.ReviewHolds`.
 Rule and limit versions (Midaz 4.7.0 and later): `Update` with `AsDraft()`,
 `Publish` and `ListVersions` on `c.Rules` and `c.Limits`; see the [mapping](./mapping/external_apis.md).
 Limits of type `RECEIVED_FUNDS` (Midaz 4.8.0 and later) and their per-account lines are in the same [mapping](./mapping/external_apis.md).

@@ -1848,6 +1848,74 @@ components:
       required:
         - transactions
       type: object
+    CreateCustomFieldDefinitionInput:
+      additionalProperties: false
+      properties:
+        entity:
+          description: CRM entity the field belongs to.
+          enum:
+            - holder
+            - instrument
+          examples:
+            - holder
+          type: string
+        key:
+          description: Key of the field in the customFields map. ASCII, starts with a letter, up to 100 characters of letters, digits and underscore, and not a reserved name. Unique in the organization and entity, whoever owns the definition and whatever its write state.
+          examples:
+            - rg
+          maxLength: 100
+          type: string
+        label:
+          description: Display name of the field.
+          examples:
+            - RG
+          maxLength: 256
+          type: string
+        options:
+          description: "Allowed values of an enum field: 1 to 100 distinct, nonempty texts."
+          examples:
+            - - A
+              - B
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        owner:
+          $ref: "#/components/schemas/CustomFieldDefinitionPartyRequest"
+          description: Not assignable. The owner of a definition is the authenticated caller; a request that names one is refused with 422.
+        pattern:
+          description: Regular expression, up to 1024 bytes, that the whole text of a string value must match.
+          examples:
+            - ^[0-9]{5}$
+          type: string
+        required:
+          description: Whether a new record of the entity must carry a value for the field.
+          examples:
+            - false
+          type: boolean
+        sensitive:
+          description: "Whether the values of the field are sensitive: they are returned only to callers with the sensitive read permission. The classification is locked by the first value stored under the definition."
+          examples:
+            - true
+          type: boolean
+        type:
+          description: Value type of the field.
+          enum:
+            - string
+            - number
+            - date
+            - boolean
+            - enum
+          examples:
+            - string
+          type: string
+      required:
+        - entity
+        - key
+        - label
+        - type
+      type: object
     CreateHolderAccountInput:
       additionalProperties: false
       properties:
@@ -1870,6 +1938,9 @@ components:
           type:
             - boolean
             - "null"
+        customFields:
+          additionalProperties: {}
+          type: object
         entityId:
           examples:
             - EXT-ACC-12345
@@ -1927,6 +1998,9 @@ components:
           $ref: "#/components/schemas/AddressesRequest"
         contact:
           $ref: "#/components/schemas/Contact"
+        customFields:
+          additionalProperties: {}
+          type: object
         document:
           examples:
             - "12345678900"
@@ -1973,6 +2047,9 @@ components:
           type: string
         bankingDetails:
           $ref: "#/components/schemas/BankingDetails"
+        customFields:
+          additionalProperties: {}
+          type: object
         ledgerId:
           examples:
             - 00000000-0000-0000-0000-000000000000
@@ -2023,6 +2100,7 @@ components:
             - boolean
             - "null"
         unique:
+          description: Whether the index refuses a repeated value. Refused with 422 (0639) for the transaction and operation entities, whose metadata is saved after they are recorded
           examples:
             - false
           type: boolean
@@ -2621,6 +2699,375 @@ components:
       required:
         - groupId
         - transactions
+      type: object
+    CustomFieldDefinition:
+      additionalProperties: false
+      properties:
+        entity:
+          description: CRM entity the field belongs to.
+          enum:
+            - holder
+            - instrument
+          examples:
+            - holder
+          type: string
+        id:
+          description: Stable identifier of the definition.
+          examples:
+            - 0194a9c0-5e2f-7b1c-9d3a-1f2e3d4c5b6a
+          format: uuid
+          type: string
+        key:
+          description: Key of the field in the customFields map.
+          examples:
+            - rg
+          type: string
+        label:
+          description: Display name of the field.
+          examples:
+            - RG
+          type: string
+        options:
+          description: Allowed values of an enum field.
+          examples:
+            - - A
+              - B
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        organizationId:
+          description: Organization the definition belongs to.
+          examples:
+            - 0194a9c0-0000-7000-8000-000000000001
+          format: uuid
+          type: string
+        owner:
+          $ref: "#/components/schemas/CustomFieldDefinitionParty"
+          description: Owner of the definition.
+        pattern:
+          description: Regular expression of a string field, when the definition has one.
+          examples:
+            - ^[0-9]{5}$
+          type: string
+        required:
+          description: Whether a new record must carry a value.
+          examples:
+            - false
+          type: boolean
+        sensitive:
+          description: Whether the values are sensitive.
+          examples:
+            - true
+          type: boolean
+        sensitivityLocked:
+          description: Whether the sensitivity classification is locked by a stored value. Present only for a caller allowed to manage this definition.
+          examples:
+            - false
+          type: boolean
+        state:
+          description: "Write state: a read-only definition keeps its values and rejects writes."
+          enum:
+            - writable
+            - read_only
+          examples:
+            - writable
+          type: string
+        type:
+          description: Value type of the field.
+          enum:
+            - string
+            - number
+            - date
+            - boolean
+            - enum
+          examples:
+            - string
+          type: string
+        version:
+          description: Revision of the definition; send it back as expectedVersion to change it.
+          examples:
+            - 1
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - id
+        - organizationId
+        - entity
+        - key
+        - label
+        - type
+        - required
+        - sensitive
+        - state
+        - version
+        - owner
+      type: object
+    CustomFieldDefinitionParty:
+      additionalProperties: false
+      properties:
+        id:
+          description: "Identifier of the party: the client ID of an application, the subject of a person, or the organization ID for an organization-owned definition."
+          examples:
+            - plugin-onboarding
+          type: string
+        kind:
+          description: "Kind of the party: 'application' for a plugin or integration identified by its client ID, 'person' for an authenticated user, 'organization' for a definition created by an administrator, which the whole organization owns."
+          enum:
+            - application
+            - person
+            - organization
+          examples:
+            - application
+          type: string
+      required:
+        - kind
+        - id
+      type: object
+    CustomFieldDefinitionPartyRequest:
+      additionalProperties: false
+      properties:
+        id:
+          description: "Identifier of the party: the client ID of an application, the subject of a person, or the organization ID for an organization-owned definition."
+          examples:
+            - plugin-onboarding
+          type: string
+        kind:
+          description: "Kind of the party: 'application' for a plugin or integration identified by its client ID, 'person' for an authenticated user, 'organization' for a definition created by an administrator, which the whole organization owns."
+          enum:
+            - application
+            - person
+            - organization
+          examples:
+            - application
+          type: string
+      type: object
+    CustomFieldDefinitionRevision:
+      additionalProperties: false
+      properties:
+        author:
+          $ref: "#/components/schemas/CustomFieldDefinitionParty"
+          description: Who published the revision.
+        definitionId:
+          description: Identifier of the definition.
+          examples:
+            - 0194a9c0-5e2f-7b1c-9d3a-1f2e3d4c5b6a
+          format: uuid
+          type: string
+        label:
+          description: Display name in this revision.
+          examples:
+            - RG
+          type: string
+        operation:
+          description: "What the revision did: created, updated, disabled or reactivated."
+          examples:
+            - updated
+          type: string
+        options:
+          description: Enum options in this revision.
+          examples:
+            - - A
+              - B
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        pattern:
+          description: Pattern in this revision, when it had one.
+          examples:
+            - ^[0-9]{5}$
+          type: string
+        required:
+          description: Whether the field was required in this revision.
+          examples:
+            - false
+          type: boolean
+        revisedAt:
+          description: When the revision was published.
+          examples:
+            - "2024-02-29T12:00:00Z"
+          format: date-time
+          type: string
+        sensitive:
+          description: Whether the field was sensitive in this revision.
+          examples:
+            - true
+          type: boolean
+        state:
+          description: Write state in this revision.
+          enum:
+            - writable
+            - read_only
+          examples:
+            - writable
+          type: string
+        version:
+          description: Revision number.
+          examples:
+            - 2
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - definitionId
+        - version
+        - operation
+        - label
+        - required
+        - sensitive
+        - state
+        - author
+        - revisedAt
+      type: object
+    CustomFieldDefinitionRevisions:
+      additionalProperties: false
+      properties:
+        items:
+          description: Revisions of this page.
+          items:
+            $ref: "#/components/schemas/CustomFieldDefinitionRevision"
+          type:
+            - array
+            - "null"
+        limit:
+          description: Maximum number of items per page.
+          examples:
+            - 10
+          format: int64
+          type: integer
+        next_cursor:
+          description: Cursor of the next page. Absent on the last page.
+          examples:
+            - eyJpZCI6IjIiLCJkaXJlY3Rpb24iOiJuZXh0In0=
+          type: string
+      required:
+        - items
+        - limit
+      type: object
+    CustomFieldDefinitions:
+      additionalProperties: false
+      properties:
+        items:
+          description: Definitions of this page.
+          items:
+            $ref: "#/components/schemas/CustomFieldDefinition"
+          type:
+            - array
+            - "null"
+        limit:
+          description: Maximum number of items per page.
+          examples:
+            - 10
+          format: int64
+          type: integer
+        next_cursor:
+          description: Cursor of the next page. Absent on the last page.
+          examples:
+            - MDE5NGE5YzAtNWUyZi03YjFjLTlkM2EtMWYyZTNkNGM1YjZh
+          type: string
+      required:
+        - items
+        - limit
+      type: object
+    CustomFieldRuleValidation:
+      additionalProperties: false
+      properties:
+        matches:
+          description: Whether the sample satisfies the proposed rule.
+          examples:
+            - true
+          type: boolean
+      required:
+        - matches
+      type: object
+    CustomFieldValue:
+      additionalProperties: false
+      properties:
+        state:
+          description: Whether the record has a value for the key.
+          enum:
+            - absent
+            - present
+          examples:
+            - present
+          type: string
+        value:
+          description: The stored value, in the type of the field (a number keeps its exact text; 0 and false are values). Present only when state is present.
+      required:
+        - state
+      type: object
+    CustomFieldValueChange:
+      additionalProperties: false
+      properties:
+        actor:
+          $ref: "#/components/schemas/CustomFieldDefinitionParty"
+          description: Who made the change.
+        after:
+          description: The value after the change. Absent on a removal.
+        at:
+          description: When the change was confirmed.
+          examples:
+            - "2024-02-29T12:00:00Z"
+          format: date-time
+          type: string
+        before:
+          description: The value before the change. Absent on the first assignment.
+        definitionVersion:
+          description: Revision of the definition rule in effect when the value changed.
+          examples:
+            - 2
+          format: int64
+          minimum: 0
+          type: integer
+        id:
+          description: Identifier of the change.
+          examples:
+            - 0194a9c0-5e2f-7b1c-9d3a-1f2e3d4c5b6a
+          format: uuid
+          type: string
+        operation:
+          description: "What the change did: assign a value or remove it."
+          enum:
+            - assign
+            - remove
+          examples:
+            - assign
+          type: string
+      required:
+        - id
+        - operation
+        - definitionVersion
+        - actor
+        - at
+      type: object
+    CustomFieldValueChanges:
+      additionalProperties: false
+      properties:
+        items:
+          description: Changes of this page.
+          items:
+            $ref: "#/components/schemas/CustomFieldValueChange"
+          type:
+            - array
+            - "null"
+        limit:
+          description: Maximum number of items per page.
+          examples:
+            - 10
+          format: int64
+          type: integer
+        next_cursor:
+          description: Cursor of the next page. Absent on the last page.
+          examples:
+            - eyJ0IjoiMjAyNC0wMi0yOVQxMjowMDowMFoiLCJpIjoiMDE5NGE5YzAtNWUyZi03YjFjLTlkM2EtMWYyZTNkNGM1YjZhIn0=
+          type: string
+      required:
+        - items
+        - limit
       type: object
     Distribute:
       additionalProperties: false
@@ -4292,7 +4739,7 @@ components:
             - array
             - "null"
         timezone:
-          description: "IANA timezone the billing period is cut in: each day, ISO week and month starts at midnight there. Volume packages only: a maintenance package stores it but no amount or period depends on it. Fixed at creation. Every volume package of a transaction route shares one zone, set by the route's first volume package and kept after it is deleted: absent or empty takes the route's zone, or UTC on its first package; a different zone is refused."
+          description: "IANA timezone the billing period is cut in: each day, ISO week and month starts at midnight there. Volume packages only: a maintenance package stores it but no amount or period depends on it. Fixed at creation. Every volume package of a transaction route shares one zone, set by the route's first volume package and kept after it is deleted: absent or empty takes the route's zone; a different zone is refused. The route's first package takes the zone the route is already cut in through the aliases it held; a different zone is refused, naming that zone. When there is none, it takes the zone it names, or UTC when absent."
           examples:
             - America/Sao_Paulo
           type: string
@@ -4639,6 +5086,7 @@ components:
             - APPROVED
           type: string
         transactionRoute:
+          description: "A transaction route ID, or the route label of /v1 postings. With an ID the package counts the route's flow: when the route's alias passes to another route, the postings of both routes are one count until the receiving route's own enabled package takes over at the next period."
           examples:
             - payment_route
           type: string
@@ -5232,6 +5680,9 @@ components:
             - "2025-01-01T00:00:00Z"
           format: date-time
           type: string
+        customFields:
+          additionalProperties: {}
+          type: object
         deletedAt:
           examples:
             - "2025-01-01T00:00:00Z"
@@ -5327,6 +5778,9 @@ components:
             - "2025-01-01T00:00:00Z"
           format: date-time
           type: string
+        customFields:
+          additionalProperties: {}
+          type: object
         deletedAt:
           examples:
             - "2025-01-01T00:00:00Z"
@@ -7816,6 +8270,78 @@ components:
         settings:
           $ref: "#/components/schemas/BalanceSettingsRequest"
       type: object
+    UpdateCustomFieldDefinitionInput:
+      additionalProperties: false
+      properties:
+        entity:
+          description: Immutable. A request that carries it is refused with 422.
+          type: string
+        expectedVersion:
+          description: "Version of the definition the change was prepared against. Required: a request without it is refused. A stale version is refused with 409 and the change must be prepared again on the current one."
+          examples:
+            - 1
+          format: int64
+          minimum: 1
+          type: integer
+        id:
+          description: Immutable. A request that carries it is refused with 422.
+          type: string
+        key:
+          description: Immutable. A request that carries it is refused with 422.
+          type: string
+        label:
+          description: New display name.
+          examples:
+            - Registro Geral
+          maxLength: 256
+          type: string
+        options:
+          description: "New complete list of enum options: 1 to 100 distinct, non-empty texts, accepted only by an enum definition. An empty list is refused with 422. Removing an option that stored values use is refused with 409."
+          examples:
+            - - A
+              - B
+              - C
+          items:
+            type: string
+          type: array
+        organizationId:
+          description: Immutable. A request that carries it is refused with 422.
+          type: string
+        owner:
+          $ref: "#/components/schemas/CustomFieldDefinitionPartyRequest"
+          description: Immutable. A request that carries it is refused with 422.
+        pattern:
+          description: New pattern; an empty text removes it.
+          examples:
+            - ^[0-9]{5}$
+          type: string
+        required:
+          description: New requiredness for new records.
+          examples:
+            - true
+          type: boolean
+        sensitive:
+          description: New sensitivity classification. Refused with 409 once a value was stored.
+          examples:
+            - false
+          type: boolean
+        state:
+          description: New write state. A read-only definition keeps its values and rejects every write.
+          enum:
+            - writable
+            - read_only
+          examples:
+            - read_only
+          type: string
+        tenantId:
+          description: Immutable. A request that carries it is refused with 422.
+          type: string
+        type:
+          description: Immutable. A request that carries it is refused with 422.
+          type: string
+      required:
+        - expectedVersion
+      type: object
     UpdateHolderInput:
       additionalProperties: false
       properties:
@@ -7823,6 +8349,9 @@ components:
           $ref: "#/components/schemas/AddressesRequest"
         contact:
           $ref: "#/components/schemas/Contact"
+        customFields:
+          additionalProperties: {}
+          type: object
         externalId:
           examples:
             - G4K7N8M
@@ -7850,6 +8379,9 @@ components:
       properties:
         bankingDetails:
           $ref: "#/components/schemas/BankingDetails"
+        customFields:
+          additionalProperties: {}
+          type: object
         metadata:
           additionalProperties: {}
           type: object
@@ -8106,6 +8638,55 @@ components:
           type: integer
       required:
         - percentage
+      type: object
+    ValidateCustomFieldRuleInput:
+      additionalProperties: false
+      properties:
+        entity:
+          description: CRM entity the rule is meant for.
+          enum:
+            - holder
+            - instrument
+          examples:
+            - holder
+          type: string
+        options:
+          description: Proposed enum options.
+          examples:
+            - - A
+              - B
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        pattern:
+          description: Proposed regular expression.
+          examples:
+            - ^[0-9]{5}$
+          type: string
+        required:
+          description: Whether the proposed field is required.
+          examples:
+            - false
+          type: boolean
+        sample:
+          description: Sample value to test. It is never stored, logged or returned.
+        type:
+          description: Value type of the proposed field.
+          enum:
+            - string
+            - number
+            - date
+            - boolean
+            - enum
+          examples:
+            - string
+          type: string
+      required:
+        - entity
+        - type
+        - sample
       type: object
   securitySchemes:
     BearerAuth:
@@ -14450,6 +15031,333 @@ paths:
       summary: Update an existing organization
       tags:
         - Organizations (v2)
+  /v2/organizations/{organization_id}/custom-field-definitions:
+    get:
+      description: Returns a page of the catalog of an entity, read-only definitions included, in ID order.
+      operationId: listCustomFieldDefinitionsV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: CRM entity of the catalog (holder, instrument)
+          explode: false
+          in: query
+          name: entity
+          required: true
+          schema:
+            description: CRM entity of the catalog (holder, instrument)
+            enum:
+              - holder
+              - instrument
+            type: string
+        - description: Max items per page (1-100, default 10)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Max items per page (1-100, default 10)
+            type: string
+        - description: Cursor of the next page, from the previous response's next_cursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Cursor of the next page, from the previous response's next_cursor
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFieldDefinitions"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: List custom field definitions
+      tags:
+        - Custom Field Definitions (v2)
+    post:
+      description: Declares a custom field of Holders or Instruments. The owner is the authenticated caller; a body that names an owner is refused.
+      operationId: createCustomFieldDefinitionV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCustomFieldDefinitionInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFieldDefinition"
+          description: Created
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Create a custom field definition
+      tags:
+        - Custom Field Definitions (v2)
+  /v2/organizations/{organization_id}/custom-field-definitions/validate:
+    post:
+      description: Tests a sample against a proposed rule with the validator the writes use. Nothing is stored and the sample is not returned. An invalid rule is refused with 422.
+      operationId: validateCustomFieldRuleV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ValidateCustomFieldRuleInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFieldRuleValidation"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Preview a custom field rule
+      tags:
+        - Custom Field Definitions (v2)
+  /v2/organizations/{organization_id}/custom-field-definitions/{definition_id}:
+    get:
+      operationId: getCustomFieldDefinitionV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Custom field definition ID (UUID)
+          in: path
+          name: definition_id
+          required: true
+          schema:
+            description: Custom field definition ID (UUID)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFieldDefinition"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Retrieve a custom field definition
+      tags:
+        - Custom Field Definitions (v2)
+    patch:
+      description: Changes the members present in the body against the expected version. The ID, entity, owner, key and type are immutable and a request that carries them is refused with 422.
+      operationId: updateCustomFieldDefinitionV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Custom field definition ID (UUID)
+          in: path
+          name: definition_id
+          required: true
+          schema:
+            description: Custom field definition ID (UUID)
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCustomFieldDefinitionInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFieldDefinition"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Update a custom field definition
+      tags:
+        - Custom Field Definitions (v2)
+  /v2/organizations/{organization_id}/custom-field-definitions/{definition_id}/history:
+    get:
+      description: Returns the published revisions and their authors, oldest first.
+      operationId: listCustomFieldDefinitionHistoryV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Custom field definition ID (UUID)
+          in: path
+          name: definition_id
+          required: true
+          schema:
+            description: Custom field definition ID (UUID)
+            type: string
+        - description: Max items per page (1-100, default 10)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Max items per page (1-100, default 10)
+            type: string
+        - description: Cursor of the next page, from the previous response's next_cursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Cursor of the next page, from the previous response's next_cursor
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFieldDefinitionRevisions"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: List the revisions of a custom field definition
+      tags:
+        - Custom Field Definitions (v2)
   /v2/organizations/{organization_id}/encryption/provision:
     post:
       operationId: provisionEncryptionV2
@@ -14957,6 +15865,132 @@ paths:
       summary: List Accounts by Holder
       tags:
         - Holders (v2)
+  /v2/organizations/{organization_id}/holders/{holder_id}/custom-fields/{key}:
+    get:
+      description: Returns {"state":"absent"} when the Holder has no value for the key, or {"state":"present","value":...} with the value in the type of the field. A key the organization did not declare is 404 for a reader of the catalog; a field the caller may not read is 403 whether or not it is filled.
+      operationId: getHolderCustomFieldValueV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Holder ID (UUID)
+          in: path
+          name: holder_id
+          required: true
+          schema:
+            description: Holder ID (UUID)
+            type: string
+        - description: Key of the custom field
+          in: path
+          name: key
+          required: true
+          schema:
+            description: Key of the custom field
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFieldValue"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Retrieve a custom field value of a Holder
+      tags:
+        - Holders (v2)
+  /v2/organizations/{organization_id}/holders/{holder_id}/custom-fields/{key}/history:
+    get:
+      description: Returns the assignments and removals of the value the caller may read, oldest first.
+      operationId: listHolderCustomFieldValueHistoryV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Holder ID (UUID)
+          in: path
+          name: holder_id
+          required: true
+          schema:
+            description: Holder ID (UUID)
+            type: string
+        - description: Key of the custom field
+          in: path
+          name: key
+          required: true
+          schema:
+            description: Key of the custom field
+            type: string
+        - description: Max items per page (1-100, default 10)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Max items per page (1-100, default 10)
+            type: string
+        - description: Cursor of the next page, from the previous response's next_cursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Cursor of the next page, from the previous response's next_cursor
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFieldValueChanges"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: List the changes of a custom field value of a Holder
+      tags:
+        - Holders (v2)
   /v2/organizations/{organization_id}/holders/{holder_id}/instruments:
     post:
       description: "Creates an instrument linking a ledger account to its holder and banking details. A ledger account already linked to another instrument (CRM-0013) is refused with 409, and so is a bank account already registered to another live instrument of the organization (CRM-0043): the same bankId and account, on the same branch (leading zeros ignored when both branches are numeric) or where one of them has no branch, whatever the type."
@@ -15219,6 +16253,146 @@ paths:
       security:
         - BearerAuth: []
       summary: Update an Instrument
+      tags:
+        - Instruments (v2)
+  /v2/organizations/{organization_id}/holders/{holder_id}/instruments/{instrument_id}/custom-fields/{key}:
+    get:
+      description: Returns {"state":"absent"} when the Instrument has no value for the key, or {"state":"present","value":...} with the value in the type of the field. A key the organization did not declare is 404 for a reader of the catalog; a field the caller may not read is 403 whether or not it is filled.
+      operationId: getInstrumentCustomFieldValueV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Holder ID (UUID)
+          in: path
+          name: holder_id
+          required: true
+          schema:
+            description: Holder ID (UUID)
+            type: string
+        - description: Instrument ID (UUID)
+          in: path
+          name: instrument_id
+          required: true
+          schema:
+            description: Instrument ID (UUID)
+            type: string
+        - description: Key of the custom field
+          in: path
+          name: key
+          required: true
+          schema:
+            description: Key of the custom field
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFieldValue"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: Retrieve a custom field value of an Instrument
+      tags:
+        - Instruments (v2)
+  /v2/organizations/{organization_id}/holders/{holder_id}/instruments/{instrument_id}/custom-fields/{key}/history:
+    get:
+      description: Returns the assignments and removals of the value the caller may read, oldest first.
+      operationId: listInstrumentCustomFieldValueHistoryV2
+      parameters:
+        - description: Organization ID (UUID)
+          in: path
+          name: organization_id
+          required: true
+          schema:
+            description: Organization ID (UUID)
+            type: string
+        - description: Holder ID (UUID)
+          in: path
+          name: holder_id
+          required: true
+          schema:
+            description: Holder ID (UUID)
+            type: string
+        - description: Instrument ID (UUID)
+          in: path
+          name: instrument_id
+          required: true
+          schema:
+            description: Instrument ID (UUID)
+            type: string
+        - description: Key of the custom field
+          in: path
+          name: key
+          required: true
+          schema:
+            description: Key of the custom field
+            type: string
+        - description: Max items per page (1-100, default 10)
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: Max items per page (1-100, default 10)
+            type: string
+        - description: Cursor of the next page, from the previous response's next_cursor
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Cursor of the next page, from the previous response's next_cursor
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFieldValueChanges"
+          description: OK
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+      summary: List the changes of a custom field value of an Instrument
       tags:
         - Instruments (v2)
   /v2/organizations/{organization_id}/holders/{holder_id}/instruments/{instrument_id}/related-parties/{related_party_id}:
@@ -23509,7 +24683,7 @@ paths:
         - Transaction Routes (v2)
   /v2/organizations/{organization_id}/transaction-routes/{transaction_route_id}/alias:
     patch:
-      description: "Gives a flow name to another active transaction route of the organization and leaves the old route alive, to commit, cancel and revert what was posted on it. The path route receives the name; fromTransactionRouteId is the route that holds it now, and alias must be the name that route holds. Both routes must post identically (the same roles, optionality, account rules and overdraft entries for every action the source has). The name changes in one transaction, and a posting by name that starts after the answer uses the receiving route. moved is false when the receiving route already held the name, and then from is the source as it is now: it may hold another alias. A retry of a move whose answer was lost is safe only with the same X-Idempotency key and body, which replays the first answer; an unkeyed retry after another operator moved the name back moves it again. A posting that names legs by operationRouteId keeps naming the source route's operation routes after a move: on a validating ledger it is refused (0116, 0117) unless the receiving route links the operation route the leg names (routes may share operation routes); use operationRouteAlias. PATCH on a route still refuses to change an alias."
+      description: "Gives a flow name to another active transaction route of the organization and leaves the old route alive, to commit, cancel and revert what was posted on it. The path route receives the name; fromTransactionRouteId is the route that holds it now, and alias must be the name that route holds. Both routes must post identically (the same roles, optionality, account rules and overdraft entries for every action the source has). The name changes in one transaction, and a posting by name that starts after the answer uses the receiving route. moved is false when the receiving route already held the name, and then from is the source as it is now: it may hold another alias. A retry of a move whose answer was lost is safe only with the same X-Idempotency key and body, which replays the first answer; an unkeyed retry after another operator moved the name back moves it again. A posting that names legs by operationRouteId keeps naming the source route's operation routes after a move: on a validating ledger it is refused (0116, 0117) unless the receiving route links the operation route the leg names (routes may share operation routes); use operationRouteAlias. Volume billing follows the name: both routes count as one flow, with one free quota and one walk through the price tiers. The volume package that billed the name when the billing period opened closes that period; the receiving route's own package, when enabled, bills from the next period on. When no enabled package billed the name at the opening, the first route with an enabled package to take it bills the whole period, the earlier routes' postings included. PATCH on a route still refuses to change an alias."
       operationId: moveOrganizationTransactionRouteAliasV2
       parameters:
         - description: Organization ID (UUID)
@@ -24166,6 +25340,7 @@ tags:
   - name: Billing Charge (v2)
   - name: Billing Packages (v2)
   - name: Composition (v2)
+  - name: Custom Field Definitions (v2)
   - name: Dashboard (v1)
   - name: Dashboard (v2)
   - name: Encryption (v2)
@@ -24225,6 +25400,7 @@ x-tagGroups:
       - Billing Charge (v2)
       - Billing Packages (v2)
       - Composition (v2)
+      - Custom Field Definitions (v2)
       - Dashboard (v2)
       - Encryption (v2)
       - Fee Charges (v2)

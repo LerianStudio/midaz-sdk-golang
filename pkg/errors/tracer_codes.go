@@ -1,8 +1,14 @@
 package errors
 
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+)
+
 // Tracer API error codes of Midaz 4.7.0 and later (the *Error.APICode field),
 // mirroring github.com/LerianStudio/midaz/v4/pkg/constant. The SDK classifies
-// them by HTTP status alone: none is retryable, 0601 included.
+// them by HTTP status alone: only 0640 (503) is retryable, 0601 is not.
 const (
 	// APICodeValidationSortArchivedDays (0588, HTTP 422): a validation list sorted
 	// by processing_time_ms reaches a day the history archive holds. Sort by
@@ -129,7 +135,53 @@ const (
 	// countPer or without intervalMinutes from 1 to 10080, or another limit type
 	// that sends intervalMinutes. Needs a Tracer that supports count limits.
 	APICodeLimitIntervalInvalid = "0619"
+
+	// APICodeApprovalCheckUnavailable (0640, HTTP 503): a configuration write
+	// could not be checked against the organization policy and nothing changed.
+	APICodeApprovalCheckUnavailable = "0640"
+
+	// APICodeActionNumberPrecision (0641, HTTP 422): a number in a configuration
+	// write cannot be hashed for the key touch. Send it with fewer digits.
+	APICodeActionNumberPrecision = "0641"
+
+	// APICodeChangeRequestOpened (0642, HTTP 409): the write is under four eyes
+	// and did not apply; it is now a change request another person decides. See
+	// IsTracerChangeRequestOpened.
+	APICodeChangeRequestOpened = "0642"
+
+	// APICodeChangeDecisionRefused (0643, HTTP 403): the caller may not make the
+	// change or decide the request.
+	APICodeChangeDecisionRefused = "0643"
+
+	// APICodeChangeRequestTargetChanged (0644, HTTP 409): nothing was applied
+	// because the target moved: the version, working set or pins of a change
+	// request, a rule or limit that left DRAFT during a direct edit, or a rule
+	// that stopped being ACTIVE during a direct activation.
+	APICodeChangeRequestTargetChanged = "0644"
+
+	// APICodeChangeRequestNotPending (0645, HTTP 409): the change request was
+	// already decided.
+	APICodeChangeRequestNotPending = "0645"
 )
+
+// IsTracerChangeRequestOpened reports whether err carries the server's 0642 code
+// (HTTP 409): the configuration write did not apply and waits for approval.
+// models.ChangeRequestFrom reads the request.
+func IsTracerChangeRequestOpened(err error) bool {
+	return apiCodeOf(err) == APICodeChangeRequestOpened
+}
+
+// TracerChangeRequestJSON returns the change request a 0642 refusal carried, as
+// the server sent it. It is NOT redacted and names people, so treat it as the
+// response of a read; Details never carries it. models.ChangeRequestFrom decodes it.
+func TracerChangeRequestJSON(err error) (json.RawMessage, bool) {
+	var sdkErr *Error
+	if !IsTracerChangeRequestOpened(err) || !errors.As(err, &sdkErr) || len(sdkErr.changeRequest) == 0 {
+		return nil, false
+	}
+
+	return slices.Clone(sdkErr.changeRequest), true
+}
 
 // IsValidationSortArchivedDays reports whether err carries the server's 0588
 // code (HTTP 422).

@@ -22,6 +22,22 @@ components:
       required:
         - accountId
       type: object
+    ActionHashResponse:
+      additionalProperties: false
+      properties:
+        envelope:
+          $ref: "#/components/schemas/RailActionEnvelope"
+        h:
+          description: Lowercase hex SHA-256 of the canonical envelope.
+          type: string
+        key_required:
+          description: True when the org policy asks for the key touch on this write.
+          type: boolean
+      required:
+        - envelope
+        - h
+        - key_required
+      type: object
     Actor:
       additionalProperties: false
       properties:
@@ -50,6 +66,40 @@ components:
         - id
         - name
         - ipAddress
+      type: object
+    ApprovalSettings:
+      additionalProperties: false
+      properties:
+        bindings:
+          type: boolean
+        limits:
+          type: boolean
+        policies:
+          type: boolean
+        reviewHold:
+          type: boolean
+        rules:
+          type: boolean
+      required:
+        - rules
+        - limits
+        - policies
+        - bindings
+        - reviewHold
+      type: object
+    ApprovalSettingsPatch:
+      additionalProperties: false
+      properties:
+        bindings:
+          type: boolean
+        limits:
+          type: boolean
+        policies:
+          type: boolean
+        reviewHold:
+          type: boolean
+        rules:
+          type: boolean
       type: object
     AssetAmount:
       additionalProperties: false
@@ -191,6 +241,197 @@ components:
       properties:
         scheme:
           type: string
+      type: object
+    ChangeRequest:
+      additionalProperties: false
+      properties:
+        appliedAt:
+          format: date-time
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        decidedAt:
+          format: date-time
+          type: string
+        decidedBy:
+          type: string
+        decidedByName:
+          description: The display name of the person who decided, else the user name or e-mail on the token; absent when it carries none, or when the service cancelled the request.
+          type: string
+        h:
+          description: Lowercase hex SHA-256 of the write's envelope.
+          type: string
+        id:
+          type: string
+        input:
+          $ref: "#/components/schemas/ChangeRequestInput"
+        operation:
+          description: The operationId of the write.
+          type: string
+        pins:
+          $ref: "#/components/schemas/PolicyPins"
+          description: "publishPolicy only: what the publication would pin when the request was opened. Approval publishes these or answers 0644."
+        requester:
+          $ref: "#/components/schemas/ChangeRequester"
+        resource:
+          enum:
+            - rules
+            - limits
+            - policies
+            - bindings
+            - reviewHold
+            - approval-settings
+          type: string
+        state:
+          enum:
+            - PENDING
+            - APPLIED
+            - REJECTED
+            - CANCELLED
+          type: string
+        targetId:
+          description: The rule, limit, policy or binding the write changes; empty when it has no target.
+          type: string
+        targetVersion:
+          description: The version of the target when the request was opened; 0 when it has none.
+          format: int64
+          type: integer
+      required:
+        - id
+        - resource
+        - operation
+        - targetId
+        - targetVersion
+        - input
+        - h
+        - state
+        - requester
+        - createdAt
+      type: object
+    ChangeRequestInput:
+      additionalProperties: false
+      properties:
+        body:
+          description: The JSON body of the write, or null.
+        path:
+          additionalProperties:
+            type: string
+          type: object
+        query:
+          additionalProperties:
+            type: string
+          type: object
+      required:
+        - path
+        - query
+        - body
+      type: object
+    ChangeRequestOpenedDetails:
+      additionalProperties: false
+      properties:
+        changeRequest:
+          $ref: "#/components/schemas/ChangeRequest"
+      required:
+        - changeRequest
+      type: object
+    ChangeRequestOpenedProblem:
+      additionalProperties: false
+      properties:
+        code:
+          enum:
+            - "0642"
+          examples:
+            - "0642"
+          type: string
+        detail:
+          type: string
+        details:
+          $ref: "#/components/schemas/ChangeRequestOpenedDetails"
+        entityType:
+          type: string
+        instance:
+          type: string
+        status:
+          examples:
+            - 409
+          format: int64
+          type: integer
+        title:
+          type: string
+        type:
+          type: string
+      required:
+        - code
+        - title
+        - status
+        - detail
+        - details
+      type: object
+    ChangeRequestPage:
+      additionalProperties: false
+      properties:
+        changeRequests:
+          items:
+            $ref: "#/components/schemas/ChangeRequest"
+          type: array
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+      required:
+        - changeRequests
+        - hasMore
+      type: object
+    ChangeRequester:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - person
+            - machine
+          type: string
+        name:
+          description: The requester's display name when the request was opened, else the user name or e-mail on the token; absent when it carries none.
+          type: string
+        origin:
+          type: string
+        signed:
+          description: True when the requester signed the write with a key.
+          type: boolean
+        subject:
+          type: string
+      required:
+        - subject
+        - kind
+        - origin
+        - signed
+      type: object
+    ComputeActionHashInput:
+      additionalProperties: false
+      properties:
+        act:
+          description: The operationId of the write.
+          type: string
+        body:
+          description: The JSON body of the write, or null.
+        headers:
+          additionalProperties:
+            type: string
+          description: Ignored.
+          type: object
+        path:
+          additionalProperties:
+            type: string
+          description: Path parameters of the write, by name.
+          type: object
+        query:
+          additionalProperties:
+            type: string
+          description: Query parameters of the write, by name.
+          type: object
+      required:
+        - act
       type: object
     ControlEvaluation:
       additionalProperties: false
@@ -1253,6 +1494,18 @@ components:
       required:
         - merchantId
       type: object
+    PinnedLimit:
+      additionalProperties: false
+      properties:
+        limitId:
+          type: string
+        version:
+          format: int64
+          type: integer
+      required:
+        - limitId
+        - version
+      type: object
     PinnedLimitResponse:
       additionalProperties: false
       properties:
@@ -1264,6 +1517,22 @@ components:
       required:
         - limitId
         - version
+      type: object
+    PinnedRule:
+      additionalProperties: false
+      properties:
+        position:
+          format: int64
+          type: integer
+        ruleId:
+          type: string
+        version:
+          format: int64
+          type: integer
+      required:
+        - ruleId
+        - version
+        - position
       type: object
     PinnedRuleResponse:
       additionalProperties: false
@@ -1343,6 +1612,21 @@ components:
             - "null"
       required:
         - items
+      type: object
+    PolicyPins:
+      additionalProperties: false
+      properties:
+        limits:
+          items:
+            $ref: "#/components/schemas/PinnedLimit"
+          type: array
+        rules:
+          items:
+            $ref: "#/components/schemas/PinnedRule"
+          type: array
+      required:
+        - rules
+        - limits
       type: object
     PolicyResponse:
       additionalProperties: false
@@ -1494,6 +1778,30 @@ components:
         - id
         - version
         - policyRevisions
+      type: object
+    RailActionEnvelope:
+      additionalProperties: false
+      properties:
+        act:
+          type: string
+        aud:
+          type: string
+        body: {}
+        cls:
+          type: string
+        q:
+          format: int64
+          type: integer
+        v:
+          format: int64
+          type: integer
+      required:
+        - v
+        - aud
+        - act
+        - cls
+        - q
+        - body
       type: object
     ReceivedFundsAccountUsage:
       additionalProperties: false
@@ -1709,6 +2017,25 @@ components:
       required:
         - revision
       type: object
+    ReviewHoldRails:
+      additionalProperties: false
+      properties:
+        pix:
+          type: boolean
+        str:
+          type: boolean
+      required:
+        - pix
+        - str
+      type: object
+    ReviewHoldRailsPatch:
+      additionalProperties: false
+      properties:
+        pix:
+          type: boolean
+        str:
+          type: boolean
+      type: object
     Rule:
       additionalProperties: false
       properties:
@@ -1774,6 +2101,10 @@ components:
           examples:
             - ACTIVE
           type: string
+        stop:
+          description: "True when the rule stops a payment scheme, whatever its status: a DENY rule that only the scheme and the subType decide, in its scopes and in its expression. Read-only; always present in a rule answer."
+          readOnly: true
+          type: boolean
         updatedAt:
           examples:
             - "2021-01-01T00:00:00Z"
@@ -1785,6 +2116,7 @@ components:
         - expression
         - action
         - scopes
+        - stop
         - status
         - createdAt
         - updatedAt
@@ -2828,6 +3160,168 @@ info:
   version: 4.0.0
 openapi: 3.1.0
 paths:
+  /actions/hash:
+    post:
+      description: Use this endpoint to get the envelope and the hash h that the key touch signs for a configuration write, before sending the write with the assertion in X-Action-Assertion. Send the act (the operationId of the write), its path parameters, the query parameters it reads and its body, exactly as the write will carry them. key_required says whether the org policy asks for the touch on that write. It needs the permission of the write it prepares and changes nothing.
+      operationId: computeActionHash
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ComputeActionHashInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionHashResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Prepare the key touch of a configuration write
+      tags:
+        - Actions
+  /approval-settings:
+    get:
+      description: Use this endpoint to read which configuration resources (rules, limits, policies, bindings, and the retention of REVIEW decisions) the organization put under four eyes. A resource never set is off.
+      operationId: getApprovalSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalSettings"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Read the four-eyes settings
+      tags:
+        - Approvals
+    patch:
+      description: "Use this endpoint to turn the four-eyes switches on or off. Turning switches on applies at once and needs a person whose origin counts; a machine credential cannot. Turning one switch off never applies at once: it answers 409 (0642) with the change request in details.changeRequest, and another person with the permission to approve the setting decides it. Turning more than one off, or off and on in the same body, answers 400. With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash)."
+      operationId: updateApprovalSettings
+      parameters:
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalSettingsPatch"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalSettings"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Change the four-eyes settings
+      tags:
+        - Approvals
   /audit-events:
     get:
       description: Use this endpoint to list audit events with filters and cursor-based pagination. A request a partner made never lists reservation events, which sum to a limit's shared counter, and an event_type or resource_type filter asking for them answers 400 (code 0082).
@@ -2847,12 +3341,12 @@ paths:
           schema:
             description: End date (RFC3339, or yyyy-mm-dd / yyyy-mm-dd hh:mm:ss in UTC; a date-only end covers the whole day)
             type: string
-        - description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED)
+        - description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED, APPROVAL_SETTINGS_UPDATED, APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED, APPROVAL_CANCELLED, RULE_BREAK_GLASS_DEACTIVATED, REVIEW_APPROVED, REVIEW_HOLD_UPDATED)
           explode: false
           in: query
           name: event_type
           schema:
-            description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED)
+            description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED, APPROVAL_SETTINGS_UPDATED, APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED, APPROVAL_CANCELLED, RULE_BREAK_GLASS_DEACTIVATED, REVIEW_APPROVED, REVIEW_HOLD_UPDATED)
             type: string
         - description: Filter by action (VALIDATE, CREATE, UPDATE, DELETE, ACTIVATE, DEACTIVATE, DRAFT, RESERVE, CONFIRM, RELEASE, EXPIRE, SKIP)
           explode: false
@@ -2868,19 +3362,19 @@ paths:
           schema:
             description: Filter by result (SUCCESS, FAILED, ALLOW, DENY, REVIEW)
             type: string
-        - description: Filter by resource type (transaction, rule, limit, reservation, binding, policy)
+        - description: Filter by resource type (transaction, rule, limit, reservation, binding, policy, approval_settings)
           explode: false
           in: query
           name: resource_type
           schema:
-            description: Filter by resource type (transaction, rule, limit, reservation, binding, policy)
+            description: Filter by resource type (transaction, rule, limit, reservation, binding, policy, approval_settings)
             type: string
-        - description: Filter by resource ID (UUID)
+        - description: Filter by resource ID (UUID; with resource_type=approval_settings, also a switch name such as limits)
           explode: false
           in: query
           name: resource_id
           schema:
-            description: Filter by resource ID (UUID)
+            description: Filter by resource ID (UUID; with resource_type=approval_settings, also a switch name such as limits)
             type: string
         - description: Filter by actor type (user, api_key, system)
           explode: false
@@ -3179,6 +3673,11 @@ paths:
           name: X-Idempotency
           schema:
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -3201,6 +3700,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -3296,6 +3814,12 @@ paths:
     put:
       description: "Use this endpoint to set the order of a policy's bindings in a ledger: list each of them once, and they take positions 1..n in that order, atomically."
       operationId: reorderBindings
+      parameters:
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -3318,6 +3842,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -3354,6 +3897,11 @@ paths:
           schema:
             description: Binding ID (UUID)
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "204":
           description: No Content
@@ -3366,6 +3914,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -3452,6 +4019,11 @@ paths:
           schema:
             description: Binding ID (UUID)
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -3464,6 +4036,98 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BindingResponse"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Change a binding
+      tags:
+        - Bindings
+  /change-requests:
+    get:
+      description: Use this endpoint to list the writes that became approval requests, newest first, with cursor pagination. Filter by state or resource.
+      operationId: listChangeRequests
+      parameters:
+        - description: Filter by state (PENDING, APPLIED, REJECTED, CANCELLED).
+          explode: false
+          in: query
+          name: state
+          schema:
+            description: Filter by state (PENDING, APPLIED, REJECTED, CANCELLED).
+            type: string
+        - description: Filter by resource (rules, limits, policies, bindings, reviewHold, approval-settings).
+          explode: false
+          in: query
+          name: resource
+          schema:
+            description: Filter by resource (rules, limits, policies, bindings, reviewHold, approval-settings).
+            type: string
+        - description: "Max items per page (1-100, default: 10)"
+          explode: false
+          in: query
+          name: limit
+          schema:
+            description: "Max items per page (1-100, default: 10)"
+            type: string
+        - description: Pagination cursor (empty for first page)
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Pagination cursor (empty for first page)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequestPage"
           description: OK
         "401":
           content:
@@ -3495,9 +4159,175 @@ paths:
       security:
         - BearerAuth: []
         - ApiKeyAuth: []
-      summary: Change a binding
+      summary: List the change requests
       tags:
-        - Bindings
+        - Approvals
+  /change-requests/{change_request_id}:
+    get:
+      description: "Use this endpoint to read one change request: the write it holds, who asked, and how it was decided."
+      operationId: getChangeRequest
+      parameters:
+        - description: Change request ID (UUID)
+          in: path
+          name: change_request_id
+          required: true
+          schema:
+            description: Change request ID (UUID)
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Get a change request
+      tags:
+        - Approvals
+  /change-requests/{change_request_id}/approve:
+    post:
+      description: "Use this endpoint to approve a change request: the write it holds is applied, as the person who approves, and the request becomes APPLIED. Approving the turn-off of a four-eyes switch turns it off and cancels the requests still pending on that resource. Only a person who holds the permission to approve the request's resource can decide it, and never the person who asked. A caller without change-requests:post answers 403 (AUT-1020). A machine credential that holds it answers 403 (0043), or 401 (0042) where the token names no principal, and a person without the approve permission of the request's resource answers 403 (AUT-1020); a refusal or an outage of the Access Manager on that check answers with its own status and code. A person who holds both but may not decide (the person who asked included) answers 403 (0643), as does the API key where plugin auth is off. A request already decided answers 409 (0645). Approving a request whose target moved to another version since, or a policy publication whose working set changed or that would no longer pin the recorded pins, answers 409 (0644) and the request stays pending, to be rejected. With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash)."
+      operationId: approveChangeRequest
+      parameters:
+        - description: Change request ID (UUID)
+          in: path
+          name: change_request_id
+          required: true
+          schema:
+            description: Change request ID (UUID)
+            type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Approve a change request
+      tags:
+        - Approvals
+  /change-requests/{change_request_id}/reject:
+    post:
+      description: "Use this endpoint to reject a change request: nothing is applied and the request becomes REJECTED. Only a person who holds the permission to approve the request's resource can decide it, and never the person who asked. A caller without change-requests:post answers 403 (AUT-1020). A machine credential that holds it answers 403 (0043), or 401 (0042) where the token names no principal, and a person without the approve permission of the request's resource answers 403 (AUT-1020); a refusal or an outage of the Access Manager on that check answers with its own status and code. A person who holds both but may not decide (the person who asked included) answers 403 (0643), as does the API key where plugin auth is off. A request already decided answers 409 (0645). Approving a request whose target moved to another version since, or a policy publication whose working set changed or that would no longer pin the recorded pins, answers 409 (0644) and the request stays pending, to be rejected. With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash)."
+      operationId: rejectChangeRequest
+      parameters:
+        - description: Change request ID (UUID)
+          in: path
+          name: change_request_id
+          required: true
+          schema:
+            description: Change request ID (UUID)
+            type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Reject a change request
+      tags:
+        - Approvals
   /dashboard/fraud-types:
     get:
       description: "Returns DENY + REVIEW decisions broken down by payment scheme, with each scheme's share of the flagged traffic: the ten schemes that flag most, plus one OTHER slice summing the rest."
@@ -3989,6 +4819,11 @@ paths:
           schema:
             description: Limit ID (UUID)
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "204":
           description: No Content
@@ -4001,6 +4836,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -4077,7 +4931,7 @@ paths:
       tags:
         - Limits
     patch:
-      description: "Use this endpoint to edit a spending limit. Only provided fields change, in one transaction. What the limit enforces (maxAmount, scopes, time window, custom period) is versioned. By default a change of any of them applies at once: it becomes the limit's new current version and every published policy that pins the limit gets a new revision pinning it, as a publish does; while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, built on the pending draft if there is one, else on the current version; pass draftVersion (the pending draft you read, else currentVersion) to build only on what you read: a versioned change built on another one answers 409 (0603) and nothing is written; evaluation and reservations keep reading the current version until POST /limits/{limit_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. limitType, asset and resetTime are immutable. Send activeTimeStart and activeTimeEnd both as null to remove the time window. An edit never empties a CUSTOM limit's usage except a new customStartDate, which starts a new campaign from zero; moving only customEndDate keeps it. Changing a scope's scheme or subType keeps the usage, because the counter is keyed by the account, portfolio, segment and merchant ids of the first covering scope. Changing those ids, or which scope covers a source first, counts the source in that scope's counter. The response is the current limit with its currentVersion and draftVersion."
+      description: "Use this endpoint to edit a spending limit. Only provided fields change, in one transaction. An edit applied directly because the limit was DRAFT answers 409 (0644) if it left DRAFT before the write. What the limit enforces (maxAmount, scopes, time window, custom period) is versioned. By default a change of any of them applies at once: it becomes the limit's new current version and every published policy that pins the limit gets a new revision pinning it, as a publish does; while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, built on the pending draft if there is one, else on the current version; pass draftVersion (the pending draft you read, else currentVersion) to build only on what you read: a versioned change built on another one answers 409 (0603) and nothing is written; evaluation and reservations keep reading the current version until POST /limits/{limit_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. limitType, asset and resetTime are immutable. Send activeTimeStart and activeTimeEnd both as null to remove the time window. An edit never empties a CUSTOM limit's usage except a new customStartDate, which starts a new campaign from zero; moving only customEndDate keeps it. Changing a scope's scheme or subType keeps the usage, because the counter is keyed by the account, portfolio, segment and merchant ids of the first covering scope. Changing those ids, or which scope covers a source first, counts the source in that scope's counter. The response is the current limit with its currentVersion and draftVersion."
       operationId: updateLimit
       parameters:
         - description: Limit ID (UUID)
@@ -4101,6 +4955,11 @@ paths:
           schema:
             description: "The version the caller built the edit on: the pending draft, else the current version. When a versioned change (expression, action, scopes, limit fields) would build on another one, nothing is written (409, 0603). Omit it to build on whatever is pending."
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -4123,6 +4982,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -4159,6 +5037,11 @@ paths:
           schema:
             description: Limit ID (UUID)
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -4175,6 +5058,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -4211,6 +5113,11 @@ paths:
           schema:
             description: Limit ID (UUID)
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -4227,6 +5134,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -4328,6 +5254,11 @@ paths:
           name: X-Idempotency
           schema:
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -4344,6 +5275,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -4474,6 +5424,11 @@ paths:
           schema:
             description: "Ends only the registered-destination line with this key: 64 lowercase hexadecimal characters. Without it, only the line without a destination ends; each registered destination needs its own key."
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "204":
           description: No Content
@@ -4486,6 +5441,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -4528,6 +5502,11 @@ paths:
           schema:
             description: Account ID (UUID)
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -4550,6 +5529,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -4790,6 +5788,11 @@ paths:
           schema:
             description: Policy ID (UUID)
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "204":
           description: No Content
@@ -4802,6 +5805,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -5025,6 +6047,11 @@ paths:
           name: X-Idempotency
           schema:
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "201":
           content:
@@ -5041,6 +6068,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -5082,6 +6128,11 @@ paths:
           name: X-Idempotency
           schema:
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -5104,6 +6155,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -5305,6 +6375,118 @@ paths:
       summary: Set the rules of a policy's working set
       tags:
         - Policies
+  /review-holds:
+    get:
+      description: Use this endpoint to read on which rails (PIX, STR) an order in REVIEW is held for a person instead of refused. A rail never set is off.
+      operationId: getReviewHolds
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewHoldRails"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Read the review hold setting
+      tags:
+        - Approvals
+    patch:
+      description: Use this endpoint to turn the review hold of a rail on or off; a rail left out of the body keeps its value. Turning a rail off leaves the orders already held until their decision or deadline. A caller without reviewHold:patch answers 403 (AUT-1020). With the reviewHold switch under four eyes it answers 409 (0642) with the change request in details.changeRequest, and another person with the permission to approve it decides; approving or rejecting it refuses with 403 as the change request routes say (AUT-1020, 0043, 0643). With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash).
+      operationId: updateReviewHolds
+      parameters:
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewHoldRailsPatch"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewHoldRails"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Change the review hold setting
+      tags:
+        - Approvals
   /rules:
     get:
       description: Use this endpoint to list fraud rules with cursor-based pagination and optional filters. DELETED rules are not returned in listings.
@@ -5516,6 +6698,11 @@ paths:
           schema:
             description: Rule ID (UUID)
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "204":
           description: No Content
@@ -5528,6 +6715,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -5604,7 +6810,7 @@ paths:
       tags:
         - Rules
     patch:
-      description: "Use this endpoint to edit a fraud rule. Only provided fields change, in one transaction. What the rule decides (expression, action, scopes) is versioned. By default a change of any of them applies at once: it becomes the rule's new current version and every published policy that pins the rule gets a new revision pinning it, as a publish does; the expression changes this way only while the rule is DRAFT (422, 0351), and while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, in any status, built on the pending draft if there is one, else on the current version; pass draftVersion (the pending draft you read, else currentVersion) to build only on what you read: a versioned change built on another one answers 409 (0603) and nothing is written; evaluation keeps reading the current version until POST /rules/{rule_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. A name already used in the rule's context answers 409 (0441) and nothing is written. The response is the current rule with its currentVersion and draftVersion."
+      description: "Use this endpoint to edit a fraud rule. Only provided fields change, in one transaction. An edit applied directly because the rule was DRAFT answers 409 (0644) if it left DRAFT before the write. What the rule decides (expression, action, scopes) is versioned. By default a change of any of them applies at once: it becomes the rule's new current version and every published policy that pins the rule gets a new revision pinning it, as a publish does; the expression changes this way only while the rule is DRAFT (422, 0351), and while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, in any status, built on the pending draft if there is one, else on the current version; pass draftVersion (the pending draft you read, else currentVersion) to build only on what you read: a versioned change built on another one answers 409 (0603) and nothing is written; evaluation keeps reading the current version until POST /rules/{rule_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. A name already used in the rule's context answers 409 (0441) and nothing is written. The response is the current rule with its currentVersion and draftVersion."
       operationId: updateRule
       parameters:
         - description: Rule ID (UUID)
@@ -5628,6 +6834,11 @@ paths:
           schema:
             description: "The version the caller built the edit on: the pending draft, else the current version. When a versioned change (expression, action, scopes, limit fields) would build on another one, nothing is written (409, 0603). Omit it to build on whatever is pending."
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -5650,6 +6861,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -5686,6 +6916,11 @@ paths:
           schema:
             description: Rule ID (UUID)
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -5702,6 +6937,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -5738,6 +6992,11 @@ paths:
           schema:
             description: Rule ID (UUID)
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -5754,6 +7013,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -5830,6 +7108,63 @@ paths:
       summary: Transition a rule back to draft
       tags:
         - Rules
+  /rules/{rule_id}/emergency-deactivate:
+    post:
+      description: Use this endpoint to turn a rule off at once, even with the rules switch under four eyes. Only a person with the emergency permission can use it. A caller without rules:break-glass answers 403 (AUT-1020). A machine credential that holds it answers 403 (0043), or 401 (0042) where the token names no principal. A person who holds it but may not act (a Lerian support account outside homologation) answers 403 (0643), as does the API key where plugin auth is off. The audit event is RULE_BREAK_GLASS_DEACTIVATED, so the exit can be reviewed apart. A rule already INACTIVE is stamped and recorded too, so an activation asked before no longer applies. With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash).
+      operationId: emergencyDeactivateRule
+      parameters:
+        - description: Rule ID (UUID)
+          in: path
+          name: rule_id
+          required: true
+          schema:
+            description: Rule ID (UUID)
+            type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rule"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Deactivate a rule through the emergency exit
+      tags:
+        - Rules
   /rules/{rule_id}/publish:
     post:
       description: "Use this endpoint to make the rule's draft version (written by PATCH with draft=true) its current version. In the same transaction every published policy that contains the rule gets a new revision pinning the new version; the response lists those revisions, and rule.updated is emitted after commit. Status (ACTIVE, INACTIVE) is not versioned and does not change. draftVersion is required and names the draft you reviewed: another pending draft, or none, answers 409 (0603) and nothing is published; without it the answer is 400."
@@ -5855,6 +7190,11 @@ paths:
           name: X-Idempotency
           schema:
             type: string
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -5871,6 +7211,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
           description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
         "422":
           content:
             application/problem+json:
@@ -6355,5 +7714,7 @@ tags:
     name: Dashboard
   - description: Group rules and limits into policies, edit their working set, and publish or revert immutable revisions.
     name: Policies
+  - description: Prepare the key touch of a configuration write.
+    name: Actions
   - description: Attach published policies to ledger scenarios with an instruction per control, and resolve the effective instruction for a scenario.
     name: Bindings

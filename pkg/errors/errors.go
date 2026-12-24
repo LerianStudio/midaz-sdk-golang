@@ -326,6 +326,10 @@ type Error struct {
 	// StatusCode is the HTTP status code, if applicable
 	StatusCode int `json:"statusCode,omitempty"`
 
+	// changeRequest is the change request a Tracer refusal carried, as sent. See
+	// TracerChangeRequestJSON.
+	changeRequest json.RawMessage
+
 	// Source identifies the layer that produced the error. It is safe diagnostic
 	// metadata and does not contain request data.
 	Source ErrorSource `json:"-"`

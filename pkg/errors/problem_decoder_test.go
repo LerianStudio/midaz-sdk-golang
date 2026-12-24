@@ -4,6 +4,7 @@
 package errors
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -414,4 +415,34 @@ func TestDecodeProblemJSON_Upstream(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The "details" member of an opened change request names people under keys the
+// redactor does not know, so none of it reaches Details.
+func TestDecodeProblemJSON_DetailsMember(t *testing.T) {
+	const sent = `{"id":"c1","requester":{"name":"Ana Souza","subject":"ana@example.com"},"decidedByName":"Bia Lima"}`
+
+	err := DecodeProblemJSON(409, []byte(`{"code":"0642","status":409,"detail":"not applied",`+
+		`"details":{"changeRequest":`+sent+`}}`), "")
+
+	logged := fmt.Sprint(GetErrorDetails(err).Details)
+	for _, personal := range []string{"Ana Souza", "ana@example.com", "Bia Lima"} {
+		assert.NotContains(t, logged, personal)
+	}
+
+	raw, ok := TracerChangeRequestJSON(err)
+	require.True(t, ok)
+	assert.JSONEq(t, sent, string(raw))
+}
+
+func TestDecodeProblemJSON_DetailsMemberThatIsNotAnObject(t *testing.T) {
+	err := DecodeProblemJSON(409, []byte(`{"code":"0642","status":409,"detail":"not applied","details":["x"]}`), "")
+
+	var sdkErr *Error
+	require.ErrorAs(t, err, &sdkErr)
+	assert.Equal(t, "not applied", sdkErr.Message)
+	assert.Nil(t, sdkErr.Details)
+
+	_, ok := TracerChangeRequestJSON(err)
+	assert.False(t, ok)
 }
