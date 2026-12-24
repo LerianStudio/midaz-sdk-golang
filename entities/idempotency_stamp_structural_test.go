@@ -72,6 +72,8 @@ var unstampedWrites = map[string]string{
 
 	"FenceTransactionIdempotencyV2": "a fence is idempotent by key and takes no X-Idempotency header; it is sent once",
 
+	"UpdateReviewHolds": "sets the rails it names to fixed values, and the Tracer puts no idempotency guard on the route",
+
 	"DeletePolicy":  "a resent delete answers 404/0604 after the first one landed, so the SDK sends it once",
 	"DeleteBinding": "a resent delete answers 0591 after the first one landed, so the SDK sends it once",
 

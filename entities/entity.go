@@ -215,6 +215,10 @@ type Entity struct {
 	ApprovalSettings *approvalSettingsFacade
 	ChangeRequests   *changeRequestsFacade
 
+	// ReviewHolds reads and changes on which rails a REVIEW waits for a person
+	// (Tracer plane).
+	ReviewHolds *reviewHoldsFacade
+
 	// Reservations is the two-phase reservation facade (reserve, confirm and
 	// release, by id or by transaction).
 	//
@@ -347,6 +351,7 @@ func (e *Entity) initServices() {
 		e.Bindings = newBindingsFacade(e.planes.Tracer, e.enableIdempotency)
 		e.ApprovalSettings = newApprovalSettingsFacade(e.planes.Tracer)
 		e.ChangeRequests = newChangeRequestsFacade(e.planes.Tracer)
+		e.ReviewHolds = newReviewHoldsFacade(e.planes.Tracer)
 		e.Validations = newValidationsFacade(e.planes.Tracer)
 		e.Reservations = newReservationsFacade(e.planes.Tracer)
 		e.AuditEvents = newAuditEventsFacade(e.planes.Tracer)

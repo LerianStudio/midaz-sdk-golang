@@ -6,6 +6,8 @@ package entities
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
 	"strconv"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
@@ -29,6 +31,38 @@ func (f *approvalSettingsFacade) Get(ctx context.Context) (*models.ApprovalSetti
 	resp, err := f.tracer.GetApprovalSettings(ctx)
 
 	return readOne[models.ApprovalSettings]("ApprovalSettings.Get", resp, err)
+}
+
+// reviewHoldsFacade reads and changes on which rails the Tracer holds a REVIEW.
+type reviewHoldsFacade struct {
+	tracer *gentracer.ClientWithResponses
+}
+
+func newReviewHoldsFacade(tracer *gentracer.ClientWithResponses) *reviewHoldsFacade {
+	return &reviewHoldsFacade{tracer: tracer}
+}
+
+// Get returns the review hold of each rail.
+func (f *reviewHoldsFacade) Get(ctx context.Context) (*models.ReviewHoldRails, error) {
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.GetReviewHolds(ctx)
+
+	return readOne[models.ReviewHoldRails]("ReviewHolds.Get", resp, err)
+}
+
+// Update changes the rails set on input and returns both. Under four eyes it
+// does not apply and returns the 0642 refusal models.ChangeRequestFrom reads.
+// The Tracer puts no idempotency guard on the route, so it is sent once.
+func (f *reviewHoldsFacade) Update(ctx context.Context, input *models.UpdateReviewHoldsInput) (*models.ReviewHoldRails, error) {
+	const operation = "ReviewHolds.Update"
+
+	if err := validationErr(operation, input.Validate()); err != nil {
+		return nil, err
+	}
+
+	return writeJSON[models.ReviewHoldRails](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
+		return readRawResponse(f.tracer.UpdateReviewHoldsWithBody(ctx, nil, jsonContentType, body))
+	})
 }
 
 // changeRequestsFacade reads the Tracer change requests. It only reads:
