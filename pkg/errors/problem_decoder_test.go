@@ -4,6 +4,7 @@
 package errors
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -414,4 +415,32 @@ func TestDecodeProblemJSON_Upstream(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The "details" member of an opened change request reaches Details redacted, as
+// every other server-supplied structure does.
+func TestDecodeProblemJSON_DetailsMember(t *testing.T) {
+	err := DecodeProblemJSON(409, []byte(`{"code":"0642","status":409,"detail":"not applied",`+
+		`"details":{"changeRequest":{"id":"c1","requester":{"password":"hunter2"}}}}`), "")
+
+	require.True(t, IsTracerChangeRequestOpened(err))
+
+	details, ok := GetErrorDetails(err).Details["details"].(map[string]any)
+	require.True(t, ok)
+	request, ok := details["changeRequest"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "c1", request["id"])
+	assert.NotContains(t, fmt.Sprint(request), "hunter2")
+}
+
+func TestDecodeProblemJSON_DetailsMemberThatIsNotAnObject(t *testing.T) {
+	err := DecodeProblemJSON(409, []byte(`{"code":"0642","status":409,"detail":"not applied","details":["x"]}`), "")
+
+	var sdkErr *Error
+	require.ErrorAs(t, err, &sdkErr)
+	assert.Equal(t, "not applied", sdkErr.Message)
+	assert.Nil(t, sdkErr.Details)
+
+	_, ok := TracerChangeRequestJSON(err)
+	assert.False(t, ok)
 }

@@ -5,6 +5,7 @@ package errors
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -47,6 +48,11 @@ type problemEnvelope struct {
 	// server's >= 500 scrub, so on a scrubbed 5xx it is the only actionable
 	// diagnostic the caller gets — see decodeUpstream.
 	Upstream *problemUpstream `json:"upstream"`
+
+	// Details is the RFC 9457 extension member carrying structured data about the
+	// refusal (the Tracer's opened change request). Raw, so that a member of an
+	// unexpected shape never loses the rest of the envelope.
+	Details json.RawMessage `json:"details"`
 }
 
 // problemUpstream mirrors the "upstream" extension member: the provider's own
@@ -78,6 +84,9 @@ type problemErrorDetail struct {
 // Message→Message and Fields→field-errors (keys into Fields, the whole map into
 // Details["fields"]), plus EntityType. Without this the whole /v1 surface reported
 // nothing but "API error with status code N" and dropped every field violation.
+//
+// The "details" extension member, when an object, lands in Details["details"],
+// redacted like the rest; see TracerChangeRequestJSON for the change request.
 //
 // The "upstream" extension member — a proxied provider's own code and message —
 // lands in Details["upstream"] regardless of which shape carried it. The server
@@ -131,7 +140,16 @@ func DecodeProblemJSON(httpStatus int, body []byte, requestID string) error {
 		details["upstream"] = upstream
 	}
 
-	return ErrorFromHTTPResponseWithDetails(
+	member, changeRequest := decodeDetailsMember(env.Details)
+	if member != nil {
+		if details == nil {
+			details = map[string]any{}
+		}
+
+		details["details"] = member
+	}
+
+	err := ErrorFromHTTPResponseWithDetails(
 		statusCode,
 		requestID,
 		message,
@@ -142,6 +160,30 @@ func DecodeProblemJSON(httpStatus int, body []byte, requestID string) error {
 		fields,
 		details,
 	)
+
+	var sdkErr *Error
+	if errors.As(err, &sdkErr) {
+		sdkErr.changeRequest = changeRequest
+	}
+
+	return err
+}
+
+// decodeDetailsMember reads the "details" extension member when it is an object,
+// and the change request it may carry, byte for byte.
+func decodeDetailsMember(raw json.RawMessage) (member map[string]any, changeRequest json.RawMessage) {
+	if json.Unmarshal(raw, &member) != nil || len(member) == 0 {
+		return nil, nil
+	}
+
+	var opened struct {
+		ChangeRequest json.RawMessage `json:"changeRequest"`
+	}
+	if json.Unmarshal(raw, &opened) != nil {
+		return member, nil
+	}
+
+	return member, opened.ChangeRequest
 }
 
 // decodeLegacyFieldErrors flattens the /v1 "fields" object into the SDK's
