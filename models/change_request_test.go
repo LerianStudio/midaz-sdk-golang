@@ -61,3 +61,12 @@ func TestRuleStopMark(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"ruleId":"r2"}`), &unmarked))
 	assert.False(t, unmarked.Stop)
 }
+
+func TestChangeRequest_DecodesDisplayNames(t *testing.T) {
+	var got models.ChangeRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"requester":{"name":"Ana Souza"},"decidedByName":"Bia Lima"}`), &got))
+
+	assert.Equal(t, "Ana Souza", got.Requester.Name)
+	require.NotNil(t, got.DecidedByName)
+	assert.Equal(t, "Bia Lima", *got.DecidedByName)
+}

@@ -40,9 +40,12 @@ type ChangeRequest struct {
 	State     string          `json:"state"`
 	Requester ChangeRequester `json:"requester"`
 	DecidedBy *string         `json:"decidedBy,omitempty"`
-	DecidedAt *time.Time      `json:"decidedAt,omitempty"`
-	CreatedAt time.Time       `json:"createdAt"`
-	AppliedAt *time.Time      `json:"appliedAt,omitempty"`
+	// DecidedByName is the display name of who decided, else the user name or
+	// e-mail on the token; nil when there is none.
+	DecidedByName *string    `json:"decidedByName,omitempty"`
+	DecidedAt     *time.Time `json:"decidedAt,omitempty"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	AppliedAt     *time.Time `json:"appliedAt,omitempty"`
 }
 
 // ChangeRequestInput is the write a request holds, as it was sent.
@@ -56,6 +59,9 @@ type ChangeRequestInput struct {
 // ChangeRequester is who asked for the write.
 type ChangeRequester struct {
 	Subject string `json:"subject"`
+	// Name is the display name when the request was opened, else the user name
+	// or e-mail on the token; empty when there is none.
+	Name string `json:"name,omitempty"`
 	// Kind is "person" or "machine".
 	Kind   string `json:"kind"`
 	Origin string `json:"origin"`
