@@ -7,7 +7,7 @@ go 1.27.0
 require (
 	github.com/LerianStudio/midaz-sdk-golang/v6 v6.0.0
 	github.com/LerianStudio/midaz/v3 v3.8.5
-	github.com/LerianStudio/midaz/v4 v4.9.0-beta.3.0.20261222232154-c745f84331ac
+	github.com/LerianStudio/midaz/v4 v4.9.0-beta.17
 	github.com/google/uuid v1.6.0
 	github.com/stretchr/testify v1.12.1
 )

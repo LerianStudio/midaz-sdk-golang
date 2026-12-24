@@ -2100,6 +2100,7 @@ components:
             - boolean
             - "null"
         unique:
+          description: Whether the index refuses a repeated value. Refused with 422 (0639) for the transaction and operation entities, whose metadata is saved after they are recorded
           examples:
             - false
           type: boolean
@@ -4738,7 +4739,7 @@ components:
             - array
             - "null"
         timezone:
-          description: "IANA timezone the billing period is cut in: each day, ISO week and month starts at midnight there. Volume packages only: a maintenance package stores it but no amount or period depends on it. Fixed at creation. Every volume package of a transaction route shares one zone, set by the route's first volume package and kept after it is deleted: absent or empty takes the route's zone, or UTC on its first package; a different zone is refused."
+          description: "IANA timezone the billing period is cut in: each day, ISO week and month starts at midnight there. Volume packages only: a maintenance package stores it but no amount or period depends on it. Fixed at creation. Every volume package of a transaction route shares one zone, set by the route's first volume package and kept after it is deleted: absent or empty takes the route's zone; a different zone is refused. The route's first package takes the zone the route is already cut in through the aliases it held; a different zone is refused, naming that zone. When there is none, it takes the zone it names, or UTC when absent."
           examples:
             - America/Sao_Paulo
           type: string
@@ -5085,6 +5086,7 @@ components:
             - APPROVED
           type: string
         transactionRoute:
+          description: "A transaction route ID, or the route label of /v1 postings. With an ID the package counts the route's flow: when the route's alias passes to another route, the postings of both routes are one count until the receiving route's own enabled package takes over at the next period."
           examples:
             - payment_route
           type: string
@@ -24681,7 +24683,7 @@ paths:
         - Transaction Routes (v2)
   /v2/organizations/{organization_id}/transaction-routes/{transaction_route_id}/alias:
     patch:
-      description: "Gives a flow name to another active transaction route of the organization and leaves the old route alive, to commit, cancel and revert what was posted on it. The path route receives the name; fromTransactionRouteId is the route that holds it now, and alias must be the name that route holds. Both routes must post identically (the same roles, optionality, account rules and overdraft entries for every action the source has). The name changes in one transaction, and a posting by name that starts after the answer uses the receiving route. moved is false when the receiving route already held the name, and then from is the source as it is now: it may hold another alias. A retry of a move whose answer was lost is safe only with the same X-Idempotency key and body, which replays the first answer; an unkeyed retry after another operator moved the name back moves it again. A posting that names legs by operationRouteId keeps naming the source route's operation routes after a move: on a validating ledger it is refused (0116, 0117) unless the receiving route links the operation route the leg names (routes may share operation routes); use operationRouteAlias. PATCH on a route still refuses to change an alias."
+      description: "Gives a flow name to another active transaction route of the organization and leaves the old route alive, to commit, cancel and revert what was posted on it. The path route receives the name; fromTransactionRouteId is the route that holds it now, and alias must be the name that route holds. Both routes must post identically (the same roles, optionality, account rules and overdraft entries for every action the source has). The name changes in one transaction, and a posting by name that starts after the answer uses the receiving route. moved is false when the receiving route already held the name, and then from is the source as it is now: it may hold another alias. A retry of a move whose answer was lost is safe only with the same X-Idempotency key and body, which replays the first answer; an unkeyed retry after another operator moved the name back moves it again. A posting that names legs by operationRouteId keeps naming the source route's operation routes after a move: on a validating ledger it is refused (0116, 0117) unless the receiving route links the operation route the leg names (routes may share operation routes); use operationRouteAlias. Volume billing follows the name: both routes count as one flow, with one free quota and one walk through the price tiers. The volume package that billed the name when the billing period opened closes that period; the receiving route's own package, when enabled, bills from the next period on. When no enabled package billed the name at the opening, the first route with an enabled package to take it bills the whole period, the earlier routes' postings included. PATCH on a route still refuses to change an alias."
       operationId: moveOrganizationTransactionRouteAliasV2
       parameters:
         - description: Organization ID (UUID)

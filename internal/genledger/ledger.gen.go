@@ -1544,7 +1544,9 @@ type CreateLedgerInput struct {
 type CreateMetadataIndexInput struct {
 	MetadataKey string `json:"metadataKey"`
 	Sparse      *bool  `json:"sparse,omitempty"`
-	Unique      *bool  `json:"unique,omitempty"`
+
+	// Unique Whether the index refuses a repeated value. Refused with 422 (0639) for the transaction and operation entities, whose metadata is saved after they are recorded
+	Unique *bool `json:"unique,omitempty"`
 }
 
 // CreateOperationRouteInput defines model for CreateOperationRouteInput.
@@ -2618,7 +2620,7 @@ type FeeCreateBillingPackageInput struct {
 	PricingModel             *string                   `json:"pricingModel,omitempty"`
 	Tiers                    *[]FeePricingTierRequest  `json:"tiers,omitempty"`
 
-	// Timezone IANA timezone the billing period is cut in: each day, ISO week and month starts at midnight there. Volume packages only: a maintenance package stores it but no amount or period depends on it. Fixed at creation. Every volume package of a transaction route shares one zone, set by the route's first volume package and kept after it is deleted: absent or empty takes the route's zone, or UTC on its first package; a different zone is refused.
+	// Timezone IANA timezone the billing period is cut in: each day, ISO week and month starts at midnight there. Volume packages only: a maintenance package stores it but no amount or period depends on it. Fixed at creation. Every volume package of a transaction route shares one zone, set by the route's first volume package and kept after it is deleted: absent or empty takes the route's zone; a different zone is refused. The route's first package takes the zone the route is already cut in through the aliases it held; a different zone is refused, naming that zone. When there is none, it takes the zone it names, or UTC when absent.
 	Timezone  *string `json:"timezone,omitempty"`
 	Type      string  `json:"type"`
 	UpdatedAt *string `json:"updatedAt,omitempty"`
@@ -2757,7 +2759,9 @@ type FeeEstimate struct {
 
 // FeeEventFilter defines model for FeeEventFilter.
 type FeeEventFilter struct {
-	Status           string `json:"status"`
+	Status string `json:"status"`
+
+	// TransactionRoute A transaction route ID, or the route label of /v1 postings. With an ID the package counts the route's flow: when the route's alias passes to another route, the postings of both routes are one count until the receiving route's own enabled package takes over at the next period.
 	TransactionRoute string `json:"transactionRoute"`
 }
 
