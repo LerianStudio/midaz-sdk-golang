@@ -165,10 +165,10 @@ const (
 	// already decided.
 	APICodeChangeRequestNotPending = "0645"
 
-	// APICodePolicyOrganizationConflict (0646, HTTP 422): the policy cannot take the rule
+	// APICodePolicyOrganizationConflict (0647, HTTP 422): the policy cannot take the rule
 	// or limit because of its organization, or the binding does not name the policy's
 	// organization. Nothing was written.
-	APICodePolicyOrganizationConflict = "0646"
+	APICodePolicyOrganizationConflict = "0647"
 )
 
 // IsTracerChangeRequestOpened reports whether err carries the server's 0642 code
@@ -347,7 +347,7 @@ func IsLimitIntervalInvalid(err error) bool {
 	return apiCodeOf(err) == APICodeLimitIntervalInvalid
 }
 
-// IsPolicyOrganizationConflict reports whether err carries the server's 0646 code
+// IsPolicyOrganizationConflict reports whether err carries the server's 0647 code
 // (HTTP 422).
 func IsPolicyOrganizationConflict(err error) bool {
 	return apiCodeOf(err) == APICodePolicyOrganizationConflict

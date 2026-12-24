@@ -72,7 +72,7 @@ type CreateBindingInput struct {
 	RulesAction  string           `json:"rulesAction"`
 	LimitsAction string           `json:"limitsAction"`
 	// OrganizationID is the Midaz organization (UUID) that owns LedgerID, taken as sent, not checked against
-	// the ledger; empty is not sent. A policy of one organization needs its own (422, 0646), any other ignores
+	// the ledger; empty is not sent. A policy of one organization needs its own (422, 0647), any other ignores
 	// it. A Tracer without policies of one organization refuses it, whatever the policy (400, 0094).
 	OrganizationID string `json:"organizationId,omitempty"`
 }
