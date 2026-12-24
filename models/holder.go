@@ -24,6 +24,12 @@ const (
 // CreateHolderInput is the payload for creating a CRM holder.
 //
 // Optional fields use json:"...,omitempty"; absent ≡ null per RFC 7396 (compatible with Midaz CRM decoder).
+//
+// CustomFields carries the values of the organization's holder custom field
+// definitions, keyed by field key. A value is a string (text, date, enum), a
+// bool or a json.Number (number); a nil or empty map is omitted from the wire.
+// Use WithCustomFields to set it. Validate refuses any other value type
+// (float64 included, which cannot carry an exact number) and a nil value.
 type CreateHolderInput struct {
 	ExternalID    *string        `json:"externalId,omitempty"`
 	Type          *string        `json:"type"`
@@ -34,6 +40,7 @@ type CreateHolderInput struct {
 	NaturalPerson *NaturalPerson `json:"naturalPerson,omitempty"`
 	LegalPerson   *LegalPerson   `json:"legalPerson,omitempty"`
 	Metadata      map[string]any `json:"metadata,omitempty"`
+	CustomFields  CustomFields   `json:"customFields,omitempty"`
 }
 
 // UpdateHolderInput is the payload for updating a CRM holder.
@@ -44,6 +51,13 @@ type CreateHolderInput struct {
 // Validate(). MarshalJSON itself does not enforce the rule — it trusts
 // that the entity layer called Validate() first. To explicitly null out
 // a field, use WithNullFields.
+//
+// CustomFields follows JSON Merge Patch per key: a key that is omitted is
+// preserved, a key with a value is replaced and a key with a nil value is
+// removed (sent as null for that key). A nil or empty map is omitted from the
+// wire and is not a change. The member as a whole can never be sent as null,
+// and "customFields" is not accepted in NullFields. Values are string, bool or
+// json.Number, as in CreateHolderInput.
 type UpdateHolderInput struct {
 	ExternalID    *string        `json:"externalId,omitempty"`
 	Name          *string        `json:"name,omitempty"`
@@ -52,6 +66,7 @@ type UpdateHolderInput struct {
 	NaturalPerson *NaturalPerson `json:"naturalPerson,omitempty"`
 	LegalPerson   *LegalPerson   `json:"legalPerson,omitempty"`
 	Metadata      map[string]any `json:"metadata,omitempty"`
+	CustomFields  CustomFields   `json:"customFields,omitempty"`
 	NullFields    []string       `json:"-"`
 }
 
@@ -126,6 +141,19 @@ func (input *CreateHolderInput) WithMetadata(metadata map[string]any) *CreateHol
 	}
 
 	input.Metadata = cloneAnyMap(metadata)
+
+	return input
+}
+
+// WithCustomFields sets the holder custom field values.
+//
+// Values must be string, bool or json.Number (see CreateHolderInput.Validate).
+func (input *CreateHolderInput) WithCustomFields(customFields map[string]any) *CreateHolderInput {
+	if input == nil {
+		return nil
+	}
+
+	input.CustomFields = cloneAnyMap(customFields)
 
 	return input
 }
@@ -212,6 +240,19 @@ func (input *UpdateHolderInput) WithMetadata(metadata map[string]any) *UpdateHol
 	return input
 }
 
+// WithCustomFields sets the holder custom field values for update. A key whose
+// value is nil is removed (sent as null for that key); keys left out are
+// preserved.
+func (input *UpdateHolderInput) WithCustomFields(customFields map[string]any) *UpdateHolderInput {
+	if input == nil {
+		return nil
+	}
+
+	input.CustomFields = cloneAnyMap(customFields)
+
+	return input
+}
+
 // WithNullField marks one field for explicit null removal.
 func (input *UpdateHolderInput) WithNullField(field string) *UpdateHolderInput {
 	return input.WithNullFields(field)
@@ -251,6 +292,8 @@ func (input *CreateHolderInput) Validate() error {
 			errs.Append("metadata", "invalid: "+err.Error())
 		}
 	}
+
+	validateCustomFieldValues(&errs, input.CustomFields, false)
 
 	return errs.OrNil()
 }
@@ -303,6 +346,10 @@ func (input *UpdateHolderInput) MarshalJSON() ([]byte, error) {
 
 	if input.Metadata != nil {
 		payload["metadata"] = input.Metadata
+	}
+
+	if len(input.CustomFields) > 0 {
+		payload[customFieldsField] = input.CustomFields
 	}
 
 	for _, field := range input.NullFields {
@@ -373,6 +420,7 @@ func (input *UpdateHolderInput) hasChanges() bool {
 		input.NaturalPerson != nil ||
 		input.LegalPerson != nil ||
 		input.Metadata != nil ||
+		len(input.CustomFields) > 0 ||
 		len(input.NullFields) > 0
 }
 
@@ -470,6 +518,8 @@ func (input *UpdateHolderInput) Validate() error {
 		}
 	}
 
+	validateCustomFieldValues(&errs, input.CustomFields, true)
+
 	if err := validateCRMNullFields(input.NullFields, validHolderNullFields); err != nil {
 		errs.Append("nullFields", err.Error())
 	}
@@ -482,6 +532,11 @@ func (input *UpdateHolderInput) Validate() error {
 }
 
 // Holder represents a CRM holder.
+//
+// CustomFields holds the values the caller is authorized to read, keyed by
+// field key; it is nil when the response carries none. Every number is a
+// json.Number, even when the holder is decoded with a plain json.Unmarshal, so
+// no digit is lost to float64. Dates are strings and booleans are bool.
 type Holder struct {
 	ID            *uuid.UUID     `json:"id,omitempty"`
 	ExternalID    *string        `json:"externalId,omitempty"`
@@ -493,6 +548,7 @@ type Holder struct {
 	NaturalPerson *NaturalPerson `json:"naturalPerson,omitempty"`
 	LegalPerson   *LegalPerson   `json:"legalPerson,omitempty"`
 	Metadata      map[string]any `json:"metadata,omitempty"`
+	CustomFields  CustomFields   `json:"customFields,omitempty"`
 	CreatedAt     time.Time      `json:"createdAt"`
 	UpdatedAt     time.Time      `json:"updatedAt"`
 	DeletedAt     *time.Time     `json:"deletedAt"`

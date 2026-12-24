@@ -109,8 +109,8 @@ func TestCreateInstrumentInputBuildersNilSafe(t *testing.T) {
 	require.Nil(t, input.WithRelatedParties(nil))
 }
 
-// newTestUpdateInstrumentInput builds the minimum PATCH body the contract
-// accepts: both required properties, nothing else.
+// newTestUpdateInstrumentInput builds a PATCH body with bankingDetails and
+// metadata, the pair most update tests start from.
 func newTestUpdateInstrumentInput() *UpdateInstrumentInput {
 	return NewUpdateInstrumentInput().
 		WithBankingDetails(&BankingDetails{}).
@@ -119,8 +119,8 @@ func newTestUpdateInstrumentInput() *UpdateInstrumentInput {
 
 // TestUpdateInstrumentInputMarshalsOnlyContractFields is the anti-regression
 // guard on the PATCH body. The endpoint declares additionalProperties: false,
-// so an extra property fails the whole request; the optional two stay out when
-// unset.
+// so an extra property fails the whole request; a property that is not set
+// stays out.
 func TestUpdateInstrumentInputMarshalsOnlyContractFields(t *testing.T) {
 	data, err := json.Marshal(newTestUpdateInstrumentInput())
 	require.NoError(t, err)
@@ -136,49 +136,86 @@ func TestUpdateInstrumentInputMarshalsOnlyContractFields(t *testing.T) {
 	assert.NotContains(t, emitted, "relatedParties")
 }
 
-// TestUpdateInstrumentInputRequiresContractFields pins required-on-PATCH. The
-// server chose it; the SDK refuses locally instead of letting the caller find
-// out as a 422.
-func TestUpdateInstrumentInputRequiresContractFields(t *testing.T) {
+// TestUpdateInstrumentInputAcceptsPartialBodies pins the PATCH contract: no
+// property is required, so a body with one property is valid and reaches the
+// wire with that property alone. An absent property MUST NOT be sent as null:
+// the server clears bankingDetails on a null.
+func TestUpdateInstrumentInputAcceptsPartialBodies(t *testing.T) {
 	tests := []struct {
-		name    string
-		input   *UpdateInstrumentInput
-		wantErr string
+		name     string
+		input    *UpdateInstrumentInput
+		wantWire string
 	}{
 		{
-			name:    "banking details required",
-			input:   NewUpdateInstrumentInput().WithMetadata(map[string]any{"k": "v"}),
-			wantErr: "bankingDetails is required",
+			name:     "metadata alone",
+			input:    NewUpdateInstrumentInput().WithMetadata(map[string]any{"k": "v"}),
+			wantWire: `{"metadata":{"k":"v"}}`,
 		},
 		{
-			name:    "metadata required",
-			input:   NewUpdateInstrumentInput().WithBankingDetails(&BankingDetails{}),
-			wantErr: "metadata is required",
+			name:     "banking details alone",
+			input:    NewUpdateInstrumentInput().WithBankingDetails(&BankingDetails{}),
+			wantWire: `{"bankingDetails":{}}`,
 		},
 		{
-			name:    "optional properties alone are not enough",
-			input:   NewUpdateInstrumentInput().WithRegulatoryFields(&RegulatoryFields{}),
-			wantErr: "is required",
+			name:     "regulatory fields alone",
+			input:    NewUpdateInstrumentInput().WithRegulatoryFields(&RegulatoryFields{}),
+			wantWire: `{"regulatoryFields":{}}`,
 		},
-		{name: "both present", input: newTestUpdateInstrumentInput(), wantErr: ""},
+		{
+			name:     "custom fields alone",
+			input:    NewUpdateInstrumentInput().WithCustomFields(map[string]any{"channel": "app"}),
+			wantWire: `{"customFields":{"channel":"app"}}`,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.input.Validate()
-			if tt.wantErr == "" {
-				require.NoError(t, err)
-				return
-			}
+			require.NoError(t, tt.input.Validate())
 
-			require.ErrorContains(t, err, tt.wantErr)
+			data, err := json.Marshal(tt.input)
+			require.NoError(t, err)
+			assert.JSONEq(t, tt.wantWire, string(data))
 		})
 	}
+
+	t.Run("banking details and metadata together", func(t *testing.T) {
+		require.NoError(t, newTestUpdateInstrumentInput().Validate())
+	})
+
+	t.Run("a null field alone", func(t *testing.T) {
+		input := NewUpdateInstrumentInput().WithNullField("regulatoryFields")
+		require.NoError(t, input.Validate())
+
+		data, err := json.Marshal(input)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"regulatoryFields":null}`, string(data))
+	})
+
+	t.Run("an empty body is still refused", func(t *testing.T) {
+		require.ErrorContains(t, NewUpdateInstrumentInput().Validate(), "empty update payload not allowed")
+	})
+
+	t.Run("metadata is still validated when present", func(t *testing.T) {
+		nested := map[string]any{"k": map[string]any{"nested": "v"}}
+		require.ErrorContains(t, NewUpdateInstrumentInput().WithMetadata(nested).Validate(), "metadata invalid")
+	})
 }
 
-// TestUpdateInstrumentInputNullFields covers the collision between RFC 7396
-// field-clearing and required-on-PATCH: only the two optional properties can be
-// cleared, and a caller clearing a required one is told why rather than being
+// TestUpdateInstrumentInputValueMarshalOmitsUnsetProperties covers the caller
+// who marshals the struct by value: the pointer-receiver MarshalJSON does not
+// run there, so the struct tags alone MUST keep an unset property off the wire.
+// The server clears bankingDetails on a null.
+func TestUpdateInstrumentInputValueMarshalOmitsUnsetProperties(t *testing.T) {
+	input := NewUpdateInstrumentInput().WithCustomFields(map[string]any{"channel": "app"})
+
+	data, err := json.Marshal(*input)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"customFields":{"channel":"app"}}`, string(data))
+}
+
+// TestUpdateInstrumentInputNullFields covers RFC 7396 field-clearing: only
+// regulatoryFields and relatedParties can be cleared through NullFields, and a
+// caller clearing bankingDetails or metadata is told so rather than being
 // handed the generic unsupported-field message.
 func TestUpdateInstrumentInputNullFields(t *testing.T) {
 	clearable := []string{"regulatoryFields", "relatedParties"}
@@ -194,14 +231,14 @@ func TestUpdateInstrumentInputNullFields(t *testing.T) {
 	}
 
 	for _, field := range []string{"metadata", "bankingDetails"} {
-		t.Run("refuses to clear required "+field, func(t *testing.T) {
+		t.Run("refuses to clear "+field, func(t *testing.T) {
 			// Set on a fresh payload so the set-and-cleared conflict is not what
-			// refuses it: this must fail on the required rule alone.
+			// refuses it: this must fail on the clear rule alone.
 			input := NewUpdateInstrumentInput().WithNullField(field)
-			require.ErrorContains(t, input.Validate(), "required by the update contract and cannot be cleared")
+			require.ErrorContains(t, input.Validate(), "cannot be cleared through NullFields")
 
 			// MarshalJSON refuses too, so a caller skipping Validate cannot put
-			// a null on a required property.
+			// a null on either property.
 			_, err := json.Marshal(input)
 			require.ErrorContains(t, err, "unsupported null field")
 		})

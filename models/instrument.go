@@ -25,6 +25,11 @@ import (
 // openapi UUID alias, and the shared BankingDetails / RegulatoryFields /
 // RelatedParty types instead of their generated twins. HolderId is required
 // (non-pointer) because an instrument always belongs to a holder.
+//
+// CustomFields holds the values the caller is authorized to read, keyed by
+// field key; it is nil when the response carries none. Every number is a
+// json.Number, even when the instrument is decoded with a plain json.Unmarshal,
+// so no digit is lost to float64. Dates are strings and booleans are bool.
 type Instrument struct {
 	AccountID        *uuid.UUID        `json:"accountId"`
 	BankingDetails   *BankingDetails   `json:"bankingDetails,omitempty"`
@@ -35,6 +40,7 @@ type Instrument struct {
 	ID               *uuid.UUID        `json:"id,omitempty"`
 	LedgerID         *uuid.UUID        `json:"ledgerId"`
 	Metadata         map[string]any    `json:"metadata,omitempty"`
+	CustomFields     CustomFields      `json:"customFields,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
 	RelatedParties   *[]RelatedParty   `json:"relatedParties"`
 	Type             *string           `json:"type,omitempty"`
@@ -57,11 +63,18 @@ type Instrument struct {
 // which the endpoint accepts — and carried neither identifier, both of which it
 // requires. No body it produced could be created by any server, which is why
 // removing those two fields breaks no working caller.
+//
+// CustomFields carries the values of the organization's instrument custom field
+// definitions, keyed by field key. A value is a string (text, date, enum), a
+// bool or a json.Number (number); a nil or empty map is omitted from the wire.
+// Validate refuses any other value type (float64 included, which cannot carry
+// an exact number) and a nil value.
 type CreateInstrumentInput struct {
 	LedgerID         string            `json:"ledgerId"`
 	AccountID        string            `json:"accountId"`
 	BankingDetails   *BankingDetails   `json:"bankingDetails"`
 	Metadata         map[string]any    `json:"metadata"`
+	CustomFields     CustomFields      `json:"customFields,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
 	RelatedParties   []*RelatedParty   `json:"relatedParties,omitempty"`
 }
@@ -69,11 +82,11 @@ type CreateInstrumentInput struct {
 // UpdateInstrumentInput is the PATCH payload for updating an instrument.
 //
 // It mirrors the server contract, which declares additionalProperties: false
-// over exactly {bankingDetails, metadata, regulatoryFields, relatedParties} and
-// marks metadata and bankingDetails REQUIRED. Required-on-PATCH is the server's
-// choice, not this SDK's reading of it: the endpoint refuses a partial update
-// that omits either, so Validate refuses one too rather than letting the caller
-// discover it as a 422.
+// over exactly {bankingDetails, customFields, metadata, regulatoryFields,
+// relatedParties} and requires none of them: a body with one property changes
+// that property and leaves the others as they are. An earlier contract listed
+// metadata and bankingDetails as required, and Validate refused a body without
+// them; the server stopped publishing that, so Validate no longer does.
 //
 // It also used to carry a `document` field the endpoint has no slot for. No
 // request setting it could succeed anywhere, which is why removing it breaks no
@@ -81,10 +94,21 @@ type CreateInstrumentInput struct {
 //
 // MarshalJSON emits only set fields plus fields explicitly marked for null
 // removal (UpdateHolderInput/UpdateAliasInput pattern). Empty-payload
-// rejection lives in Validate(), not MarshalJSON.
+// rejection lives in Validate(), not MarshalJSON. Every tag carries omitempty
+// so a value marshal, which does not reach the pointer-receiver MarshalJSON,
+// leaves an unset property out as well: the server clears bankingDetails on a
+// null.
+//
+// CustomFields follows JSON Merge Patch per key: a key that is omitted is
+// preserved, a key with a value is replaced and a key with a nil value is
+// removed (sent as null for that key). A nil or empty map is omitted from the
+// wire and is not a change. The member as a whole can never be sent as null,
+// and "customFields" is not accepted in NullFields. Values are string, bool or
+// json.Number, as in CreateInstrumentInput.
 type UpdateInstrumentInput struct {
-	BankingDetails   *BankingDetails   `json:"bankingDetails"`
-	Metadata         map[string]any    `json:"metadata"`
+	BankingDetails   *BankingDetails   `json:"bankingDetails,omitempty"`
+	Metadata         map[string]any    `json:"metadata,omitempty"`
+	CustomFields     CustomFields      `json:"customFields,omitempty"`
 	RegulatoryFields *RegulatoryFields `json:"regulatoryFields,omitempty"`
 	RelatedParties   []*RelatedParty   `json:"relatedParties,omitempty"`
 	NullFields       []string          `json:"-"`
@@ -145,6 +169,19 @@ func (input *CreateInstrumentInput) WithMetadata(metadata map[string]any) *Creat
 	return input
 }
 
+// WithCustomFields sets the instrument custom field values.
+//
+// Values must be string, bool or json.Number (see CreateInstrumentInput.Validate).
+func (input *CreateInstrumentInput) WithCustomFields(customFields map[string]any) *CreateInstrumentInput {
+	if input == nil {
+		return nil
+	}
+
+	input.CustomFields = cloneAnyMap(customFields)
+
+	return input
+}
+
 // Validate validates the CreateInstrumentInput fields against the server
 // contract: ledgerId, accountId, bankingDetails and metadata are all required,
 // and the two identifiers are declared format: uuid.
@@ -171,6 +208,8 @@ func (input *CreateInstrumentInput) Validate() error {
 	if err := validateRelatedParties(input.RelatedParties); err != nil {
 		errs.Append("relatedParties", err.Error())
 	}
+
+	validateCustomFieldValues(&errs, input.CustomFields, false)
 
 	return errs.OrNil()
 }
@@ -239,6 +278,19 @@ func (input *UpdateInstrumentInput) WithMetadata(metadata map[string]any) *Updat
 	return input
 }
 
+// WithCustomFields sets the instrument custom field values for update. A key
+// whose value is nil is removed (sent as null for that key); keys left out are
+// preserved.
+func (input *UpdateInstrumentInput) WithCustomFields(customFields map[string]any) *UpdateInstrumentInput {
+	if input == nil {
+		return nil
+	}
+
+	input.CustomFields = cloneAnyMap(customFields)
+
+	return input
+}
+
 // WithNullField marks one field for explicit null removal.
 func (input *UpdateInstrumentInput) WithNullField(field string) *UpdateInstrumentInput {
 	return input.WithNullFields(field)
@@ -256,19 +308,16 @@ func (input *UpdateInstrumentInput) WithNullFields(fields ...string) *UpdateInst
 }
 
 // validInstrumentNullFields are the update properties that can be cleared with
-// an explicit JSON null. It is the contract's property set MINUS the ones it
-// marks required: nulling a required property produces a body the endpoint
-// refuses, so it is not a supported clear at all rather than a clear that
-// happens to fail.
+// an explicit JSON null through NullFields.
 var validInstrumentNullFields = map[string]bool{
 	"regulatoryFields": true,
 	"relatedParties":   true,
 }
 
-// requiredInstrumentUpdateFields are the properties the update contract marks
-// required. They exist as their own set so a caller who tries to clear one gets
-// told WHY rather than the generic "unsupported null field".
-var requiredInstrumentUpdateFields = map[string]bool{
+// unclearableInstrumentUpdateFields are the update properties NullFields does
+// not clear. They exist as their own set so a caller who tries to clear one
+// gets told so rather than the generic "unsupported null field".
+var unclearableInstrumentUpdateFields = map[string]bool{
 	"bankingDetails": true,
 	"metadata":       true,
 }
@@ -300,6 +349,10 @@ func (input *UpdateInstrumentInput) MarshalJSON() ([]byte, error) {
 		payload["metadata"] = input.Metadata
 	}
 
+	if len(input.CustomFields) > 0 {
+		payload[customFieldsField] = input.CustomFields
+	}
+
 	for _, field := range input.NullFields {
 		field = strings.TrimSpace(field)
 		if !validInstrumentNullFields[field] {
@@ -323,6 +376,7 @@ func (input *UpdateInstrumentInput) hasChanges() bool {
 		input.RegulatoryFields != nil ||
 		input.RelatedParties != nil ||
 		input.Metadata != nil ||
+		len(input.CustomFields) > 0 ||
 		len(input.NullFields) > 0
 }
 
@@ -349,9 +403,8 @@ func (input *UpdateInstrumentInput) validateNullFieldConflicts() error {
 }
 
 // Validate validates the UpdateInstrumentInput fields against the server
-// contract: bankingDetails and metadata are required on the PATCH body, the two
-// remaining properties are optional, and only those two can be cleared with an
-// explicit null.
+// contract: every property is optional, an empty body is refused, and only
+// regulatoryFields and relatedParties can be cleared with an explicit null.
 func (input *UpdateInstrumentInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -363,19 +416,15 @@ func (input *UpdateInstrumentInput) Validate() error {
 
 	var errs validation.FieldErrors
 
-	if input.BankingDetails == nil {
-		errs.Append("bankingDetails", "is required")
-	}
-
-	if input.Metadata == nil {
-		errs.Append("metadata", "is required")
-	} else if err := core.ValidateMetadata(input.Metadata); err != nil {
+	if err := core.ValidateMetadata(input.Metadata); err != nil {
 		errs.Append("metadata", "invalid: "+err.Error())
 	}
 
 	if err := validateRelatedParties(input.RelatedParties); err != nil {
 		errs.Append("relatedParties", err.Error())
 	}
+
+	validateCustomFieldValues(&errs, input.CustomFields, true)
 
 	input.validateNullFields(&errs)
 
@@ -386,14 +435,14 @@ func (input *UpdateInstrumentInput) Validate() error {
 	return errs.OrNil()
 }
 
-// validateNullFields refuses a clear the contract cannot express, and says which
-// of the two reasons applies: the property is REQUIRED (so nulling it makes the
-// whole body invalid) or the endpoint has no such property at all.
+// validateNullFields refuses a clear NullFields does not support, and says which
+// of the two reasons applies: the property is one NullFields does not clear
+// (bankingDetails, metadata) or the endpoint has no such property at all.
 //
 // This is the one CRM update surface that does not route through
 // validateCRMNullFields: that helper answers "is this field clearable" with one
-// message, and here the answer has two distinct causes a caller acts on
-// differently — send a value instead, versus stop sending the field.
+// message, and here the answer has two distinct causes: the property exists
+// and NullFields does not clear it, versus the endpoint has no such property.
 func (input *UpdateInstrumentInput) validateNullFields(errs *validation.FieldErrors) {
 	for _, field := range input.NullFields {
 		field = strings.TrimSpace(field)
@@ -401,8 +450,8 @@ func (input *UpdateInstrumentInput) validateNullFields(errs *validation.FieldErr
 		switch {
 		case field == "":
 			errs.Append("nullFields", "null field cannot be empty")
-		case requiredInstrumentUpdateFields[field]:
-			errs.Append("nullFields", fmt.Sprintf("%q is required by the update contract and cannot be cleared", field))
+		case unclearableInstrumentUpdateFields[field]:
+			errs.Append("nullFields", fmt.Sprintf("%q cannot be cleared through NullFields", field))
 		case !validInstrumentNullFields[field]:
 			errs.Append("nullFields", fmt.Sprintf("unsupported null field %q", field))
 		}
