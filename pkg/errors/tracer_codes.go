@@ -149,13 +149,14 @@ const (
 	// IsTracerChangeRequestOpened.
 	APICodeChangeRequestOpened = "0642"
 
-	// APICodeChangeDecisionRefused (0643, HTTP 403): a person who holds the
-	// permission may not make the change or decide the request.
+	// APICodeChangeDecisionRefused (0643, HTTP 403): the caller may not make the
+	// change or decide the request.
 	APICodeChangeDecisionRefused = "0643"
 
 	// APICodeChangeRequestTargetChanged (0644, HTTP 409): nothing was applied
 	// because the target moved: the version, working set or pins of a change
-	// request, or a rule or limit that left DRAFT during a direct edit.
+	// request, a rule or limit that left DRAFT during a direct edit, or a rule
+	// that stopped being ACTIVE during a direct activation.
 	APICodeChangeRequestTargetChanged = "0644"
 
 	// APICodeChangeRequestNotPending (0645, HTTP 409): the change request was
