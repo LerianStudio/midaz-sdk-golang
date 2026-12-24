@@ -385,8 +385,8 @@ Midaz 4.7.0 adds the Tracer policy, binding and version codes between `0589` and
 | `0641` | none (`APICodeActionNumberPrecision`) | 422 | `unprocessable` | A number in a configuration write cannot be hashed for the key touch. Send it with fewer digits. |
 | `0642` | `IsTracerChangeRequestOpened` | 409 | `conflict` | The write is under four eyes and did not apply: it is now a change request, read with `models.ChangeRequestFrom(err)`. Its `Code` is `change_request_opened`, not `already_exists`, so `errors.Is(err, ErrAlreadyExists)` is false. |
 | `0643` | none (`APICodeChangeDecisionRefused`) | 403 | `authorization` | The caller may not make the change or decide the request. |
-| `0644` | none (`APICodeChangeRequestTargetChanged`) | 409 | `conflict` | The target moved (version, working set, pins, a rule or limit that left `DRAFT` during a direct edit, or a rule that stopped being `ACTIVE` during a direct activation); nothing was applied. |
-| `0645` | none (`APICodeChangeRequestNotPending`) | 409 | `conflict` | The change request was already decided. |
+| `0644` | none (`APICodeChangeRequestTargetChanged`) | 409 | `conflict` | The target moved (version, working set, pins, a rule or limit that left `DRAFT` during a direct edit, or a rule that stopped being `ACTIVE` during a direct activation); nothing was applied. Its `Code` is `stale_change`, not `already_exists`. |
+| `0645` | none (`APICodeChangeRequestNotPending`) | 409 | `conflict` | The change request was already decided; nothing was applied. Its `Code` is `stale_change`, not `already_exists`. |
 
 `0422` (504) is answered by `POST /v1/validations` and `POST /v1/validations/rules-only` (`Validations.Evaluate`, `Validations.EvaluateRulesOnly`) since Midaz 4.7.0 when the rule and limit work outlasts 2 seconds: no verdict was given, nothing was recorded, and a resend with the same `requestId` is evaluated again. `0564` (504) is unchanged: it is the request budget on both planes, a write cut by it may or may not have been applied, and a resend may replay a recorded verdict.
 

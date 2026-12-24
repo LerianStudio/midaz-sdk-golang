@@ -34,6 +34,7 @@
 //	│ conflict           │ already_exists                │ no           │
 //	│                    │ idempotency_error             │              │
 //	│                    │ change_request_opened         │              │
+//	│                    │ stale_change                  │              │
 //	│ auth               │ authentication_error          │ refresh+yes  │
 //	│                    │ permission_error              │ no           │
 //	│ limit_exceeded     │ rate_limit_exceeded           │ yes (backoff)│

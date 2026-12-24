@@ -34,6 +34,10 @@ const (
 	// change request. It is a conflict, not an existing resource.
 	CodeChangeRequestOpened ErrorCode = "change_request_opened"
 
+	// CodeStaleChange indicates nothing was applied because the target of the
+	// change moved or its change request was already decided. Read it again first.
+	CodeStaleChange ErrorCode = "stale_change"
+
 	// CodeAuthentication indicates an authentication error
 	CodeAuthentication ErrorCode = "authentication_error"
 
@@ -2139,15 +2143,17 @@ var httpErrorMappings = map[int]httpErrorMapping{
 }
 
 var apiErrorCodeMappings = map[string]httpErrorMapping{
-	"0084":                          {CategoryConflict, CodeIdempotency, false},
-	"0018":                          {CategoryUnprocessable, CodeInsufficientBalance, true}, // Midaz ErrInsufficientFunds
-	"0019":                          {CategoryValidation, CodeAccountEligibility, true},     // Midaz ErrAccountIneligibility
-	"0167":                          {CategoryUnprocessable, CodeInsufficientBalance, true}, // Midaz ErrOverdraftLimitExceeded: no spendable funds
-	APICodeChangeRequestOpened:      {CategoryConflict, CodeChangeRequestOpened, false},
-	string(CodeIdempotency):         {CategoryConflict, CodeIdempotency, false},
-	string(CodeInsufficientBalance): {CategoryUnprocessable, CodeInsufficientBalance, true},
-	string(CodeAccountEligibility):  {CategoryValidation, CodeAccountEligibility, true},
-	string(CodeAssetMismatch):       {CategoryValidation, CodeAssetMismatch, true},
+	"0084":                            {CategoryConflict, CodeIdempotency, false},
+	"0018":                            {CategoryUnprocessable, CodeInsufficientBalance, true}, // Midaz ErrInsufficientFunds
+	"0019":                            {CategoryValidation, CodeAccountEligibility, true},     // Midaz ErrAccountIneligibility
+	"0167":                            {CategoryUnprocessable, CodeInsufficientBalance, true}, // Midaz ErrOverdraftLimitExceeded: no spendable funds
+	APICodeChangeRequestOpened:        {CategoryConflict, CodeChangeRequestOpened, false},
+	APICodeChangeRequestTargetChanged: {CategoryConflict, CodeStaleChange, false},
+	APICodeChangeRequestNotPending:    {CategoryConflict, CodeStaleChange, false},
+	string(CodeIdempotency):           {CategoryConflict, CodeIdempotency, false},
+	string(CodeInsufficientBalance):   {CategoryUnprocessable, CodeInsufficientBalance, true},
+	string(CodeAccountEligibility):    {CategoryValidation, CodeAccountEligibility, true},
+	string(CodeAssetMismatch):         {CategoryValidation, CodeAssetMismatch, true},
 }
 
 // apiCodeSuffixMappings overrides retryability for domain codes whose

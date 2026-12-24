@@ -177,6 +177,8 @@ func TestMappedLedgerCodesMatchServer(t *testing.T) {
 		{"idempotency-key", srvconst.ErrIdempotencyKey, sdkerrors.CodeIdempotency},
 		{"reservation-unavailable", srvconst.ErrTransactionReservationUnavailable, sdkerrors.CodeServiceUnavailable},
 		{"change-request-opened", srvconst.ErrChangeRequestOpened, sdkerrors.CodeChangeRequestOpened},
+		{"change-request-target-changed", srvconst.ErrChangeRequestTargetChanged, sdkerrors.CodeStaleChange},
+		{"change-request-not-pending", srvconst.ErrChangeRequestNotPending, sdkerrors.CodeStaleChange},
 	}
 
 	for _, c := range cases {
