@@ -41,9 +41,9 @@ func validCreateInstrumentInput() *models.CreateInstrumentInput {
 		WithMetadata(map[string]any{"k": "v"})
 }
 
-// validUpdateInstrumentInput builds the minimum PATCH body the contract
-// accepts. Both properties are required on the update too — that is the
-// server's choice, mirrored rather than editorialised.
+// validUpdateInstrumentInput builds a PATCH body with bankingDetails and
+// metadata, the pair most update tests start from. The contract requires
+// neither.
 func validUpdateInstrumentInput() *models.UpdateInstrumentInput {
 	return models.NewUpdateInstrumentInput().
 		WithBankingDetails(&models.BankingDetails{}).
@@ -62,11 +62,11 @@ func rejectUnknownInstrumentFields(body []byte) (string, bool) {
 
 // rejectUnknownInstrumentUpdateFields is the same mirror for the UPDATE
 // endpoint, whose contract is a different set: no identifiers (they are not
-// writable), and metadata plus bankingDetails required on a PATCH.
+// writable), and no required property on a PATCH.
 func rejectUnknownInstrumentUpdateFields(body []byte) (string, bool) {
 	return checkInstrumentBody(body,
-		[]string{"bankingDetails", "metadata", "regulatoryFields", "relatedParties"},
-		[]string{"bankingDetails", "metadata"})
+		[]string{"bankingDetails", "customFields", "metadata", "regulatoryFields", "relatedParties"},
+		nil)
 }
 
 // checkInstrumentBody answers what the server answers: is every property one the
@@ -126,8 +126,8 @@ func TestRejectUnknownInstrumentFields(t *testing.T) {
 		})
 	}
 
-	// The update contract is a DIFFERENT set: no identifiers, two required
-	// properties, and clearing an optional one is legitimate.
+	// The update contract is a DIFFERENT set: no identifiers, no required
+	// property, and clearing regulatoryFields or relatedParties is legitimate.
 	updateCases := []struct {
 		name string
 		body string
@@ -137,8 +137,9 @@ func TestRejectUnknownInstrumentFields(t *testing.T) {
 		{"clears an optional property", `{"bankingDetails":{},"metadata":{},"regulatoryFields":null}`, true},
 		{"phantom document", `{"bankingDetails":{},"metadata":{},"document":"DOC-9"}`, false},
 		{"identifiers are not writable", `{"bankingDetails":{},"metadata":{},"ledgerId":"l"}`, false},
-		{"missing metadata", `{"bankingDetails":{}}`, false},
-		{"missing bankingDetails", `{"metadata":{}}`, false},
+		{"banking details alone", `{"bankingDetails":{}}`, true},
+		{"metadata alone", `{"metadata":{}}`, true},
+		{"custom fields alone", `{"customFields":{"channel":"app"}}`, true},
 	}
 
 	for _, tc := range updateCases {
@@ -418,8 +419,8 @@ func TestInstrumentsFacade_CRUD(t *testing.T) {
 	})
 
 	// The update stub is strict for the same reason the create stub is: its
-	// contract is additionalProperties: false over four properties, two of them
-	// required even on a PATCH. The old permissive stub is what let the phantom
+	// contract is additionalProperties: false over five properties, none of
+	// them required on a PATCH. The old permissive stub is what let the phantom
 	// `document` property survive on the update surface as well.
 	t.Run("update", func(t *testing.T) {
 		var m, p, body string
@@ -450,7 +451,7 @@ func TestInstrumentsFacade_CRUD(t *testing.T) {
 			t.Fatalf("update req = %s %s", m, p)
 		}
 		if body != `{"bankingDetails":{},"metadata":{"k":"v"}}` {
-			t.Fatalf("body = %q, want exactly the two required properties", body)
+			t.Fatalf("body = %q, want exactly the two properties set", body)
 		}
 		// The response still carries document — the RESPONSE schema declares it.
 		// Only the two write payloads never had a slot for it.
@@ -1090,9 +1091,9 @@ func TestInstrumentsFacade_ListAccountsByHolderPagesConsumerStops(t *testing.T) 
 // caught here.
 //
 // The field under test used to be `document`, which the endpoint has no slot
-// for: the clear could never have worked. Only the two OPTIONAL properties are
-// clearable now — nulling a required one is refused by the model, which the
-// strict stub below would otherwise 422.
+// for: the clear could never have worked. Only regulatoryFields and
+// relatedParties are clearable through NullFields; the model refuses to null
+// bankingDetails or metadata.
 func TestInstrumentsFacade_UpdateNullFieldThroughWire(t *testing.T) {
 	const id = "55555555-5555-5555-5555-555555555555"
 	var body string
@@ -1392,5 +1393,41 @@ func TestInstrumentsFacade_ListRefusesUnknownRelatedPartyRole(t *testing.T) {
 				t.Fatalf("List with role %q = %v, want a validation error", tt.role, err)
 			}
 		})
+	}
+}
+
+// TestInstrumentsFacade_UpdateCustomFieldsAloneThroughWire pins the partial
+// PATCH: one custom field changes with no other property in the body. A null
+// for bankingDetails here would clear it on the server.
+func TestInstrumentsFacade_UpdateCustomFieldsAloneThroughWire(t *testing.T) {
+	const id = "66666666-6666-6666-6666-666666666666"
+
+	var body string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+
+		if reason, ok := rejectUnknownInstrumentUpdateFields(b); !ok {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(`{"code":"LEDGER-0009","title":"` + reason + `","status":422}`))
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"` + id + `","holderId":"` + instrumentsFacadeHolderID + `","type":"CHECKING"}`))
+	}))
+	defer srv.Close()
+
+	_, err := newTestInstrumentsFacade(t, srv).Update(context.Background(), instrumentsFacadeOrgID, instrumentsFacadeHolderID, id,
+		models.NewUpdateInstrumentInput().WithCustomFields(map[string]any{"channel": "app"}))
+	if err != nil {
+		t.Fatalf("Update: %v (body = %q)", err, body)
+	}
+
+	if body != `{"customFields":{"channel":"app"}}` {
+		t.Fatalf("body = %q, want the custom field alone", body)
 	}
 }

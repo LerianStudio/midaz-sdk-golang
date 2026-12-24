@@ -881,7 +881,7 @@ Ledger plane. CRM instruments under a holder, plus the holder's accounts.
 - `ListAll(ctx, organizationID, holderID, opts)`
 - `Create(ctx, organizationID, holderID, input)` - `input` is `models.CreateInstrumentInput`, which requires the ledger, the account the instrument belongs to, banking details and metadata. The endpoint rejects any other property.
 - `Get(ctx, organizationID, holderID, id)` - Use `sdkctx.WithIncludeDeleted(ctx, true)` to include soft-deleted instruments.
-- `Update(ctx, organizationID, holderID, id, input)` - `input` is `models.UpdateInstrumentInput`. The PATCH contract requires `bankingDetails` and `metadata` even on a partial update, and declares only `regulatoryFields` and `relatedParties` besides them; those two are also the only ones `WithNullFields` can clear. Neither write payload has a `document` or `type` slot.
+- `Update(ctx, organizationID, holderID, id, input)` - `input` is `models.UpdateInstrumentInput`. The PATCH contract requires none of its properties (`bankingDetails`, `customFields`, `metadata`, `regulatoryFields`, `relatedParties`): a body with one of them changes that one and leaves the others as they are, and an empty body is refused. `WithNullFields` clears only `regulatoryFields` and `relatedParties`. Neither write payload has a `document` or `type` slot.
 - `Delete(ctx, organizationID, holderID, id)` - Use `sdkctx.WithHardDelete(ctx, true)` for irreversible hard delete.
 - `DeleteRelatedParty(ctx, organizationID, holderID, instrumentID, relatedPartyID)`
 - `ListAccountsByHolder(ctx, organizationID, ledgerID, holderID, opts)`

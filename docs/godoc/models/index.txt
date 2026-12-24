@@ -50,6 +50,13 @@ const ChangeRequestPending = "PENDING" ...
 const StatusActive = "ACTIVE" ...
 const DefaultLimit = 10 ...
 const QueryParamLimit = "limit" ...
+const CustomFieldEntityHolder = "holder" ...
+const CustomFieldTypeString = "string" ...
+const CustomFieldStateWritable = "writable" ...
+const CustomFieldPartyKindApplication = "application" ...
+const CustomFieldRevisionOperationCreated = "created" ...
+const CustomFieldValueStateAbsent = "absent" ...
+const CustomFieldValueOperationAssign = "assign" ...
 const HolderTypeNaturalPerson = "NATURAL_PERSON" ...
 const LimitTypeDaily = "DAILY" ...
 const LimitCountPerScope = "SCOPE" ...
@@ -207,6 +214,8 @@ type CreateBillingPackageInput struct{ ... }
     func NewCreateVolumeBillingPackageInput(label, assetCode, debitAlias, creditAlias string) *CreateBillingPackageInput
 type CreateBindingInput struct{ ... }
     func NewCreateBindingInput(ledgerID, policyID, rulesAction, limitsAction string) *CreateBindingInput
+type CreateCustomFieldDefinitionInput struct{ ... }
+    func NewCreateCustomFieldDefinitionInput(entity, key, label, fieldType string) *CreateCustomFieldDefinitionInput
 type CreateHolderAccountInput struct{ ... }
     func NewCreateHolderAccountInput(assetCode, accountType string) *CreateHolderAccountInput
 type CreateHolderInput struct{ ... }
@@ -244,6 +253,16 @@ type CreateTransactionV2Input struct{ ... }
 type CrossLedgerSettings struct{ ... }
 type CrossLedgerTransactionGroupV2 struct{ ... }
 type CursorListOpts struct{ ... }
+type CustomFieldDefinition struct{ ... }
+type CustomFieldDefinitionParty struct{ ... }
+type CustomFieldDefinitionRevision struct{ ... }
+type CustomFieldDefinitionRevisionsListOpts struct{ ... }
+type CustomFieldDefinitionsListOpts struct{ ... }
+type CustomFieldRuleValidation struct{ ... }
+type CustomFieldValue struct{ ... }
+type CustomFieldValueChange struct{ ... }
+type CustomFieldValueChangesListOpts struct{ ... }
+type CustomFields map[string]any
 type DashboardWindow struct{ ... }
 type Destination struct{ ... }
 type DistributeInput struct{ ... }
@@ -461,6 +480,8 @@ type UpdateBillingPackageInput struct{ ... }
     func NewUpdateBillingPackageInput() *UpdateBillingPackageInput
 type UpdateBindingInput struct{ ... }
     func NewUpdateBindingInput() *UpdateBindingInput
+type UpdateCustomFieldDefinitionInput struct{ ... }
+    func NewUpdateCustomFieldDefinitionInput(expectedVersion uint64) *UpdateCustomFieldDefinitionInput
 type UpdateHolderInput struct{ ... }
     func NewUpdateHolderInput() *UpdateHolderInput
 type UpdateInstrumentInput struct{ ... }
@@ -497,6 +518,8 @@ type UpdateTransactionRouteInput struct{ ... }
     func NewUpdateTransactionRouteInput() *UpdateTransactionRouteInput
 type UpdateTransactionV2Input struct{ ... }
 type UsageSnapshot struct{ ... }
+type ValidateCustomFieldRuleInput struct{ ... }
+    func NewValidateCustomFieldRuleInput(entity, fieldType string, sample json.RawMessage) *ValidateCustomFieldRuleInput
 type ValidateProjectionInput struct{ ... }
     func NewValidateProjectionInput(requestID string, transaction ValidationQueryTransaction, ...) *ValidateProjectionInput
 type ValidateTransactionInput struct{ ... }
