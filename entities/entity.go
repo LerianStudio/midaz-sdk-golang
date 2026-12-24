@@ -209,6 +209,12 @@ type Entity struct {
 	// (Midaz 4.7.0 and later).
 	Policies *policiesFacade
 
+	// ApprovalSettings and ChangeRequests read which configuration resources are
+	// under four eyes and the writes waiting for another person. Reads only: the
+	// acts of turning a setting off and deciding a request are a person's.
+	ApprovalSettings *approvalSettingsFacade
+	ChangeRequests   *changeRequestsFacade
+
 	// Reservations is the two-phase reservation facade (reserve, confirm and
 	// release, by id or by transaction).
 	//
@@ -339,6 +345,8 @@ func (e *Entity) initServices() {
 		e.Limits = newLimitsFacade(e.planes.Tracer, e.enableIdempotency)
 		e.Policies = newPoliciesFacade(e.planes.Tracer, e.enableIdempotency)
 		e.Bindings = newBindingsFacade(e.planes.Tracer, e.enableIdempotency)
+		e.ApprovalSettings = newApprovalSettingsFacade(e.planes.Tracer)
+		e.ChangeRequests = newChangeRequestsFacade(e.planes.Tracer)
 		e.Validations = newValidationsFacade(e.planes.Tracer)
 		e.Reservations = newReservationsFacade(e.planes.Tracer)
 		e.AuditEvents = newAuditEventsFacade(e.planes.Tracer)
