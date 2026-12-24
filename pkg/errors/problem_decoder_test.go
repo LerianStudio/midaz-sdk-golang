@@ -424,7 +424,6 @@ func TestDecodeProblemJSON_ChangeRequestOpenedIsNotAlreadyExists(t *testing.T) {
 
 	require.NotErrorIs(t, err, ErrAlreadyExists)
 	assert.True(t, IsTracerChangeRequestOpened(err))
-	assert.True(t, IsConflictError(err))
 
 	var sdkErr *Error
 	require.ErrorAs(t, err, &sdkErr)

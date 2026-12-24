@@ -176,6 +176,7 @@ func TestMappedLedgerCodesMatchServer(t *testing.T) {
 		{"overdraft-limit-exceeded", srvconst.ErrOverdraftLimitExceeded, sdkerrors.CodeInsufficientBalance},
 		{"idempotency-key", srvconst.ErrIdempotencyKey, sdkerrors.CodeIdempotency},
 		{"reservation-unavailable", srvconst.ErrTransactionReservationUnavailable, sdkerrors.CodeServiceUnavailable},
+		{"change-request-opened", srvconst.ErrChangeRequestOpened, sdkerrors.CodeChangeRequestOpened},
 	}
 
 	for _, c := range cases {
