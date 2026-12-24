@@ -417,20 +417,22 @@ func TestDecodeProblemJSON_Upstream(t *testing.T) {
 	}
 }
 
-// The "details" member of an opened change request reaches Details redacted, as
-// every other server-supplied structure does.
+// The "details" member of an opened change request names people under keys the
+// redactor does not know, so none of it reaches Details.
 func TestDecodeProblemJSON_DetailsMember(t *testing.T) {
+	const sent = `{"id":"c1","requester":{"name":"Ana Souza","subject":"ana@example.com"},"decidedByName":"Bia Lima"}`
+
 	err := DecodeProblemJSON(409, []byte(`{"code":"0642","status":409,"detail":"not applied",`+
-		`"details":{"changeRequest":{"id":"c1","requester":{"password":"hunter2"}}}}`), "")
+		`"details":{"changeRequest":`+sent+`}}`), "")
 
-	require.True(t, IsTracerChangeRequestOpened(err))
+	logged := fmt.Sprint(GetErrorDetails(err).Details)
+	for _, personal := range []string{"Ana Souza", "ana@example.com", "Bia Lima"} {
+		assert.NotContains(t, logged, personal)
+	}
 
-	details, ok := GetErrorDetails(err).Details["details"].(map[string]any)
+	raw, ok := TracerChangeRequestJSON(err)
 	require.True(t, ok)
-	request, ok := details["changeRequest"].(map[string]any)
-	require.True(t, ok)
-	assert.Equal(t, "c1", request["id"])
-	assert.NotContains(t, fmt.Sprint(request), "hunter2")
+	assert.JSONEq(t, sent, string(raw))
 }
 
 func TestDecodeProblemJSON_DetailsMemberThatIsNotAnObject(t *testing.T) {

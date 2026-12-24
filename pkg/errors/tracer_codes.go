@@ -172,8 +172,8 @@ func IsTracerChangeRequestOpened(err error) bool {
 }
 
 // TracerChangeRequestJSON returns the change request a 0642 refusal carried, as
-// the server sent it: unlike Details, it is NOT redacted, so treat it as the
-// response of a read. models.ChangeRequestFrom decodes it.
+// the server sent it. It is NOT redacted and names people, so treat it as the
+// response of a read; Details never carries it. models.ChangeRequestFrom decodes it.
 func TracerChangeRequestJSON(err error) (json.RawMessage, bool) {
 	var sdkErr *Error
 	if !IsTracerChangeRequestOpened(err) || !errors.As(err, &sdkErr) || len(sdkErr.changeRequest) == 0 {

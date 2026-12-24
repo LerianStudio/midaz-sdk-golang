@@ -85,8 +85,8 @@ type problemErrorDetail struct {
 // Details["fields"]), plus EntityType. Without this the whole /v1 surface reported
 // nothing but "API error with status code N" and dropped every field violation.
 //
-// The "details" extension member, when an object, lands in Details["details"],
-// redacted like the rest; see TracerChangeRequestJSON for the change request.
+// The "details" extension member never reaches Details: a change request names
+// people under keys redaction does not know. See TracerChangeRequestJSON.
 //
 // The "upstream" extension member — a proxied provider's own code and message —
 // lands in Details["upstream"] regardless of which shape carried it. The server
@@ -140,15 +140,6 @@ func DecodeProblemJSON(httpStatus int, body []byte, requestID string) error {
 		details["upstream"] = upstream
 	}
 
-	member, changeRequest := decodeDetailsMember(env.Details)
-	if member != nil {
-		if details == nil {
-			details = map[string]any{}
-		}
-
-		details["details"] = member
-	}
-
 	err := ErrorFromHTTPResponseWithDetails(
 		statusCode,
 		requestID,
@@ -163,23 +154,23 @@ func DecodeProblemJSON(httpStatus int, body []byte, requestID string) error {
 
 	var sdkErr *Error
 	if errors.As(err, &sdkErr) {
-		sdkErr.changeRequest = changeRequest
+		sdkErr.changeRequest = decodeChangeRequest(env.Details)
 	}
 
 	return err
 }
 
-// decodeDetailsMember reads the "details" extension member when it is an object,
-// and the change request it may carry, byte for byte.
-func decodeDetailsMember(raw json.RawMessage) (member map[string]any, changeRequest json.RawMessage) {
+// decodeChangeRequest returns, byte for byte, the change request the "details"
+// member may carry.
+func decodeChangeRequest(details json.RawMessage) json.RawMessage {
 	var opened struct {
 		ChangeRequest json.RawMessage `json:"changeRequest"`
 	}
-	if json.Unmarshal(raw, &member) != nil || len(member) == 0 || json.Unmarshal(raw, &opened) != nil {
-		return nil, nil
+	if json.Unmarshal(details, &opened) != nil {
+		return nil
 	}
 
-	return member, opened.ChangeRequest
+	return opened.ChangeRequest
 }
 
 // decodeLegacyFieldErrors flattens the /v1 "fields" object into the SDK's

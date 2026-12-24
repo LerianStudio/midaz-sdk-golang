@@ -137,7 +137,7 @@ Paths are **generated**, not hand-built: `scripts/generate-clients.sh` renders `
 
 `specdowngrade` also empties an inline `oneOf` on a `application/problem+json` response schema (the Tracer `409` of a write that can open a change request): oapi-codegen names that union differently where it declares and where it uses it.
 
-The Tracer approval reads (`ApprovalSettings`, `ChangeRequests`) call `getApprovalSettings`, `listChangeRequests` and `getChangeRequest`. The covered writes pass `nil` for the generated `X-Action-Assertion` parameter: the key touch is a person's. A `409`/`0642` carries the request in the problem's `details` member, which `DecodeProblemJSON` keeps both redacted in `Details["details"]` and as sent for `TracerChangeRequestJSON`. `models.Rule.Stop` reads the rule's `stop` member.
+The Tracer approval reads (`ApprovalSettings`, `ChangeRequests`) call `getApprovalSettings`, `listChangeRequests` and `getChangeRequest`. The covered writes pass `nil` for the generated `X-Action-Assertion` parameter: the key touch is a person's. A `409`/`0642` carries the request in the problem's `details` member, which `DecodeProblemJSON` keeps only as sent, for `TracerChangeRequestJSON`; it names people, so none of it reaches `Error.Details`. `models.Rule.Stop` reads the rule's `stop` member.
 
 The Tracer review holds (`ReviewHolds`) call `getReviewHolds` and `updateReviewHolds` at `/review-holds`. The Tracer puts no idempotency guard on the `PATCH`, so it passes no request editor, is listed in `unstampedWrites` and is sent once.
 
