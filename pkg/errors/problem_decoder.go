@@ -172,15 +172,11 @@ func DecodeProblemJSON(httpStatus int, body []byte, requestID string) error {
 // decodeDetailsMember reads the "details" extension member when it is an object,
 // and the change request it may carry, byte for byte.
 func decodeDetailsMember(raw json.RawMessage) (member map[string]any, changeRequest json.RawMessage) {
-	if json.Unmarshal(raw, &member) != nil || len(member) == 0 {
-		return nil, nil
-	}
-
 	var opened struct {
 		ChangeRequest json.RawMessage `json:"changeRequest"`
 	}
-	if json.Unmarshal(raw, &opened) != nil {
-		return member, nil
+	if json.Unmarshal(raw, &member) != nil || len(member) == 0 || json.Unmarshal(raw, &opened) != nil {
+		return nil, nil
 	}
 
 	return member, opened.ChangeRequest

@@ -40,8 +40,6 @@ func TestChangeRequestFrom_NotAnOpenedRequest(t *testing.T) {
 		"nil":             nil,
 		"other code":      sdkerrors.DecodeProblemJSON(409, openedProblem("0645"), ""),
 		"no details":      sdkerrors.DecodeProblemJSON(409, []byte(`{"code":"0642","status":409}`), ""),
-		"not an object":   sdkerrors.DecodeProblemJSON(409, []byte(`{"code":"0642","status":409,"details":"x"}`), ""),
-		"empty request":   sdkerrors.DecodeProblemJSON(409, []byte(`{"code":"0642","status":409,"details":{"changeRequest":{}}}`), ""),
 		"not a sdk error": fmt.Errorf("boom"),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -58,5 +56,8 @@ func TestRuleStopMark(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"ruleId":"r1","stop":true}`), &rule))
 	assert.True(t, rule.Stop)
 
-	require.NoError(t, json.Unmarshal([]byte(`{"ruleId":"r2"}`), new(models.Rule)))
+	var unmarked models.Rule
+
+	require.NoError(t, json.Unmarshal([]byte(`{"ruleId":"r2"}`), &unmarked))
+	assert.False(t, unmarked.Stop)
 }

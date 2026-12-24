@@ -8,7 +8,7 @@ import (
 
 // Tracer API error codes of Midaz 4.7.0 and later (the *Error.APICode field),
 // mirroring github.com/LerianStudio/midaz/v4/pkg/constant. The SDK classifies
-// them by HTTP status alone: none is retryable, 0601 included.
+// them by HTTP status alone: only 0640 (503) is retryable, 0601 is not.
 const (
 	// APICodeValidationSortArchivedDays (0588, HTTP 422): a validation list sorted
 	// by processing_time_ms reaches a day the history archive holds. Sort by

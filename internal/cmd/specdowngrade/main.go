@@ -2,7 +2,7 @@
 // equivalent 3.0.3 spec that oapi-codegen v2 can consume.
 //
 // oapi-codegen v2 does not support OAS 3.1 (it chokes on 3.1 nullable
-// type-arrays). Three transforms bridge the gap for the Midaz specs:
+// type-arrays). Four transforms bridge the gap for the Midaz specs:
 //
 //	(a) nullable type-arrays: `type: [X, "null"]` -> `type: X` + `nullable: true`.
 //	(b) meaningless format: strip `format` where the resolved type is a scalar
@@ -70,7 +70,7 @@ func setOpenAPIVersion(doc *yaml.Node) {
 	}
 }
 
-// walk applies the three schema transforms to every mapping node in the tree.
+// walk applies the four schema transforms to every mapping node in the tree.
 func walk(n *yaml.Node) {
 	switch n.Kind {
 	case yaml.DocumentNode, yaml.SequenceNode:
@@ -91,26 +91,16 @@ func walk(n *yaml.Node) {
 
 // freeResponseUnions empties every problem+json response schema that is an inline oneOf.
 func freeResponseUnions(responses *yaml.Node) {
-	for _, response := range mapValues(responses) {
-		media := mapGet(mapGet(response, "content"), "application/problem+json")
+	if responses == nil {
+		return
+	}
+
+	for i := 1; i < len(responses.Content); i += 2 {
+		media := mapGet(mapGet(responses.Content[i], "content"), "application/problem+json")
 		if schema := mapGet(media, "schema"); schema != nil && mapGet(schema, "oneOf") != nil {
 			schema.Content = nil
 		}
 	}
-}
-
-// mapValues returns the value nodes of a mapping node, or nil for any other node.
-func mapValues(m *yaml.Node) []*yaml.Node {
-	if m == nil || m.Kind != yaml.MappingNode {
-		return nil
-	}
-
-	values := make([]*yaml.Node, 0, len(m.Content)/2)
-	for i := 1; i < len(m.Content); i += 2 {
-		values = append(values, m.Content[i])
-	}
-
-	return values
 }
 
 // collapseNullableType rewrites `type: [X, "null"]` into `type: X` plus

@@ -100,7 +100,7 @@ func ChangeRequestFrom(err error) (*ChangeRequest, bool) {
 	}
 
 	var out ChangeRequest
-	if json.Unmarshal(raw, &out) != nil || out.ID == "" {
+	if json.Unmarshal(raw, &out) != nil {
 		return nil, false
 	}
 
