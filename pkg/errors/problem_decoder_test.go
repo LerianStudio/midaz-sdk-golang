@@ -417,6 +417,21 @@ func TestDecodeProblemJSON_Upstream(t *testing.T) {
 	}
 }
 
+// A write that became a change request did not apply, so it must not read as
+// "already exists".
+func TestDecodeProblemJSON_ChangeRequestOpenedIsNotAlreadyExists(t *testing.T) {
+	err := DecodeProblemJSON(409, []byte(`{"code":"0642","status":409,"detail":"not applied"}`), "")
+
+	require.NotErrorIs(t, err, ErrAlreadyExists)
+	assert.True(t, IsTracerChangeRequestOpened(err))
+
+	var sdkErr *Error
+	require.ErrorAs(t, err, &sdkErr)
+	assert.Equal(t, CodeChangeRequestOpened, sdkErr.Code)
+	assert.Equal(t, CategoryConflict, sdkErr.Category)
+	assert.False(t, sdkErr.Retryable())
+}
+
 // The "details" member of an opened change request names people under keys the
 // redactor does not know, so none of it reaches Details.
 func TestDecodeProblemJSON_DetailsMember(t *testing.T) {

@@ -33,6 +33,7 @@
 //	│ not_found          │ not_found                     │ no           │
 //	│ conflict           │ already_exists                │ no           │
 //	│                    │ idempotency_error             │              │
+//	│                    │ change_request_opened         │              │
 //	│ auth               │ authentication_error          │ refresh+yes  │
 //	│                    │ permission_error              │ no           │
 //	│ limit_exceeded     │ rate_limit_exceeded           │ yes (backoff)│
@@ -109,7 +110,7 @@
 //	errors.IsTimeoutError(err)         // request deadline exceeded
 //	errors.IsCancellationError(err)    // context cancelled by caller
 //	errors.IsNetworkError(err)         // DNS, conn-refused, TLS, broken pipe — pre-response
-//	errors.IsConflictError(err)        // 409 — already exists, or an idempotency key reused with a different payload (never a replay success)
+//	errors.IsConflictError(err)        // 409 — already exists, an idempotency key reused with a different payload (never a replay success), or a write that became a change request
 //	errors.IsUnprocessableError(err)   // 422 — domain rule violation
 //	errors.IsInternalError(err)        // 5xx
 //	errors.IsConfigurationError(err)   // SDK setup mistake (eager, from client.New)
