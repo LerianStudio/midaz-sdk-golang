@@ -5,62 +5,55 @@ package entities
 
 import (
 	"context"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/sdkctx"
 )
 
-// TestTracerTransitionsRideCtxKey proves FW1: lifecycle transitions
-// (Activate/Deactivate/Draft) are actions (autoGen=false) — no auto-gen key,
-// but a caller's sdkctx.WithIdempotencyKey MUST still ride. Activate is the
-// representative; Deactivate/Draft route through the same ruleTransition /
-// limitTransition helper.
+// TestTracerTransitionsRideCtxKey proves FW1: lifecycle transitions are actions
+// (autoGen=false): no auto-gen key, but a caller's key MUST still ride.
 func TestTracerTransitionsRideCtxKey(t *testing.T) {
-	t.Run("rules.Activate rides ctx key", func(t *testing.T) {
-		srv, key := idempotencyCaptureServer()
-		defer srv.Close()
+	calls := map[string]func(*httptest.Server, context.Context){
+		"rules.Activate": func(s *httptest.Server, ctx context.Context) {
+			_, _ = newTestRulesFacade(t, s).Activate(ctx, stampID)
+		},
+		"rules.Deactivate": func(s *httptest.Server, ctx context.Context) {
+			_, _ = newTestRulesFacade(t, s).Deactivate(ctx, stampID)
+		},
+		"rules.Draft": func(s *httptest.Server, ctx context.Context) {
+			_, _ = newTestRulesFacade(t, s).Draft(ctx, stampID)
+		},
+		"limits.Activate": func(s *httptest.Server, ctx context.Context) {
+			_, _ = newTestLimitsFacade(t, s).Activate(ctx, stampID)
+		},
+		"limits.Deactivate": func(s *httptest.Server, ctx context.Context) {
+			_, _ = newTestLimitsFacade(t, s).Deactivate(ctx, stampID)
+		},
+		"limits.Draft": func(s *httptest.Server, ctx context.Context) {
+			_, _ = newTestLimitsFacade(t, s).Draft(ctx, stampID)
+		},
+	}
 
-		ctx := sdkctx.WithIdempotencyKey(context.Background(), "k")
-		_, _ = newTestRulesFacade(t, srv).Activate(ctx, stampID)
+	for name, call := range calls {
+		for _, want := range []string{"k", ""} {
+			t.Run(name+" key="+want, func(t *testing.T) {
+				srv, key := idempotencyCaptureServer()
+				defer srv.Close()
 
-		if got := key(); got != "k" {
-			t.Fatalf("rules.Activate: X-Idempotency=%q, want k (ctx key must ride)", got)
+				ctx := context.Background()
+				if want != "" {
+					ctx = sdkctx.WithIdempotencyKey(ctx, want)
+				}
+
+				call(srv, ctx)
+
+				if got := key(); got != want {
+					t.Fatalf("%s: X-Idempotency=%q, want %q", name, got, want)
+				}
+			})
 		}
-	})
-
-	t.Run("rules.Activate headerless without key", func(t *testing.T) {
-		srv, key := idempotencyCaptureServer()
-		defer srv.Close()
-
-		_, _ = newTestRulesFacade(t, srv).Activate(context.Background(), stampID)
-
-		if got := key(); got != "" {
-			t.Fatalf("rules.Activate: X-Idempotency=%q, want none (autoGen=false, no key)", got)
-		}
-	})
-
-	t.Run("limits.Activate rides ctx key", func(t *testing.T) {
-		srv, key := idempotencyCaptureServer()
-		defer srv.Close()
-
-		ctx := sdkctx.WithIdempotencyKey(context.Background(), "k")
-		_, _ = newTestLimitsFacade(t, srv).Activate(ctx, stampID)
-
-		if got := key(); got != "k" {
-			t.Fatalf("limits.Activate: X-Idempotency=%q, want k (ctx key must ride)", got)
-		}
-	})
-
-	t.Run("limits.Activate headerless without key", func(t *testing.T) {
-		srv, key := idempotencyCaptureServer()
-		defer srv.Close()
-
-		_, _ = newTestLimitsFacade(t, srv).Activate(context.Background(), stampID)
-
-		if got := key(); got != "" {
-			t.Fatalf("limits.Activate: X-Idempotency=%q, want none (autoGen=false, no key)", got)
-		}
-	})
+	}
 }
 
 // TestInstrumentsDeleteRelatedPartyStamps proves FW1: DeleteRelatedParty is an

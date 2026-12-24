@@ -192,7 +192,16 @@ func (f *limitsFacade) Deactivate(ctx context.Context, id string) (*models.Limit
 
 // Draft transitions a limit back to DRAFT (body-less POST, 200 + limit).
 func (f *limitsFacade) Draft(ctx context.Context, id string) (*models.Limit, error) {
-	return limitTransition(ctx, "Limits.Draft", f.tracer.DraftLimit, id)
+	const operation = "Limits.Draft"
+
+	if err := requirePathIDs(operation, "id", id); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.DraftLimit(ctx, id, idempotencyEditorsTracer(ctx, false)...)
+
+	return readOne[models.Limit](operation, resp, err)
 }
 
 // GetUsage retrieves the point-in-time usage snapshot for a limit (200). Money
@@ -224,24 +233,6 @@ func (f *limitsFacade) GetAccountUsage(ctx context.Context, id, accountID string
 	resp, err := f.tracer.GetLimitUsage(ctx, id, &gentracer.GetLimitUsageParams{AccountId: &accountID})
 
 	return readOne[models.UsageSnapshot](operation, resp, err)
-}
-
-// limitTransition runs a body-less lifecycle POST through the raw call so success
-// is decided on 2xx (never the status-exact generated parser) and the 200 body
-// decodes into models.Limit. Lifecycle transitions are actions (autoGen=false):
-// no auto-gen key, but a caller-supplied ctx/explicit key still rides.
-func limitTransition(ctx context.Context, operation string, call func(context.Context, string, ...gentracer.RequestEditorFn) (*http.Response, error), id string) (*models.Limit, error) {
-	if err := requirePathIDs(operation, "id", id); err != nil {
-		return nil, err
-	}
-
-	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
-	resp, body, err := readRawResponse(call(ctx, id, idempotencyEditorsTracer(ctx, false)...))
-	if err != nil {
-		return nil, transportErr(operation, err)
-	}
-
-	return decodeOne[models.Limit](operation, resp.StatusCode, body, resp)
 }
 
 // List retrieves one cursor page of limits.

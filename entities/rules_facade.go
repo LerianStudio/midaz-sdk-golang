@@ -182,25 +182,16 @@ func (f *rulesFacade) Deactivate(ctx context.Context, id string) (*models.Rule, 
 
 // Draft transitions a rule back to DRAFT (body-less POST, 200 + rule).
 func (f *rulesFacade) Draft(ctx context.Context, id string) (*models.Rule, error) {
-	return ruleTransition(ctx, "Rules.Draft", f.tracer.DraftRule, id)
-}
+	const operation = "Rules.Draft"
 
-// ruleTransition runs a body-less lifecycle POST through the raw call so success
-// is decided on 2xx (never the status-exact generated parser) and the 200 body
-// decodes into models.Rule. Lifecycle transitions are actions (autoGen=false):
-// no auto-gen key, but a caller-supplied ctx/explicit key still rides.
-func ruleTransition(ctx context.Context, operation string, call func(context.Context, string, ...gentracer.RequestEditorFn) (*http.Response, error), id string) (*models.Rule, error) {
 	if err := requirePathIDs(operation, "id", id); err != nil {
 		return nil, err
 	}
 
-	//nolint:bodyclose // readRawResponse closes resp.Body via defer before returning.
-	resp, body, err := readRawResponse(call(ctx, id, idempotencyEditorsTracer(ctx, false)...))
-	if err != nil {
-		return nil, transportErr(operation, err)
-	}
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.tracer.DraftRule(ctx, id, idempotencyEditorsTracer(ctx, false)...)
 
-	return decodeOne[models.Rule](operation, resp.StatusCode, body, resp)
+	return readOne[models.Rule](operation, resp, err)
 }
 
 // List retrieves one cursor page of rules.

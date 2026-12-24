@@ -24,11 +24,9 @@ import (
 // The list is deliberately literal rather than derived from a call graph. A
 // call graph would credit any local helper that happens to guard somewhere,
 // which turns "this method is guarded" into "something this method touches
-// guards something". Adding a fourth helper here should be a decision someone
+// guards something". Adding another helper here should be a decision someone
 // makes on purpose.
 var transitionHelpers = map[string]bool{
-	"ruleTransition":        true,
-	"limitTransition":       true,
 	"reservationTransition": true,
 }
 

@@ -6,7 +6,6 @@ package entities
 import (
 	"context"
 	"encoding/json"
-	"iter"
 	"strconv"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/gentracer"
@@ -87,37 +86,6 @@ func (f *changeRequestsFacade) List(ctx context.Context, opts models.ChangeReque
 		Items:      env.ChangeRequests,
 		Pagination: models.Pagination{NextCursor: env.NextCursor},
 	}, nil
-}
-
-// ListPages yields one cursor page per iteration until nextCursor is empty.
-func (f *changeRequestsFacade) ListPages(ctx context.Context, opts models.ChangeRequestsListOpts) iter.Seq2[*models.ListResponse[models.ChangeRequest], error] {
-	return func(yield func(*models.ListResponse[models.ChangeRequest], error) bool) {
-		current := opts
-
-		for {
-			if ctx.Err() != nil {
-				yield(nil, ctx.Err())
-				return
-			}
-
-			page, err := f.List(ctx, current)
-			if err != nil {
-				yield(nil, err)
-				return
-			}
-
-			if !yield(page, nil) || page.Pagination.NextCursor == "" {
-				return
-			}
-
-			current.Cursor = page.Pagination.NextCursor
-		}
-	}
-}
-
-// ListAll yields every change request the filters match.
-func (f *changeRequestsFacade) ListAll(ctx context.Context, opts models.ChangeRequestsListOpts) iter.Seq2[models.ChangeRequest, error] {
-	return flattenPages(f.ListPages(ctx, opts))
 }
 
 func listChangeRequestsParams(opts models.ChangeRequestsListOpts) *gentracer.ListChangeRequestsParams {
