@@ -83,6 +83,7 @@ const (
 	ChangeRequestResourceBindings         ChangeRequestResource = "bindings"
 	ChangeRequestResourceLimits           ChangeRequestResource = "limits"
 	ChangeRequestResourcePolicies         ChangeRequestResource = "policies"
+	ChangeRequestResourceReviewHold       ChangeRequestResource = "reviewHold"
 	ChangeRequestResourceRules            ChangeRequestResource = "rules"
 )
 
@@ -96,6 +97,8 @@ func (e ChangeRequestResource) Valid() bool {
 	case ChangeRequestResourceLimits:
 		return true
 	case ChangeRequestResourcePolicies:
+		return true
+	case ChangeRequestResourceReviewHold:
 		return true
 	case ChangeRequestResourceRules:
 		return true
@@ -689,6 +692,9 @@ type ChangeRequest struct {
 	DecidedAt *time.Time `json:"decidedAt,omitempty"`
 	DecidedBy *string    `json:"decidedBy,omitempty"`
 
+	// DecidedByName The display name of the person who decided, else the user name or e-mail on the token; absent when it carries none, or when the service cancelled the request.
+	DecidedByName *string `json:"decidedByName,omitempty"`
+
 	// H Lowercase hex SHA-256 of the write's envelope.
 	H     string             `json:"h"`
 	Id    string             `json:"id"`
@@ -731,8 +737,11 @@ type ChangeRequestPage struct {
 
 // ChangeRequester defines model for ChangeRequester.
 type ChangeRequester struct {
-	Kind   ChangeRequesterKind `json:"kind"`
-	Origin string              `json:"origin"`
+	Kind ChangeRequesterKind `json:"kind"`
+
+	// Name The requester's display name when the request was opened, else the user name or e-mail on the token; absent when it carries none.
+	Name   *string `json:"name,omitempty"`
+	Origin string  `json:"origin"`
 
 	// Signed True when the requester signed the write with a key.
 	Signed  bool   `json:"signed"`
@@ -1481,6 +1490,18 @@ type RevertPolicyRequest struct {
 	Revision int64 `json:"revision"`
 }
 
+// ReviewHoldRails defines model for ReviewHoldRails.
+type ReviewHoldRails struct {
+	Pix bool `json:"pix"`
+	Str bool `json:"str"`
+}
+
+// ReviewHoldRailsPatch defines model for ReviewHoldRailsPatch.
+type ReviewHoldRailsPatch struct {
+	Pix *bool `json:"pix,omitempty"`
+	Str *bool `json:"str,omitempty"`
+}
+
 // Rule defines model for Rule.
 type Rule struct {
 	Action         string             `json:"action"`
@@ -1496,7 +1517,10 @@ type Rule struct {
 	RuleId         openapi_types.UUID `json:"ruleId"`
 	Scopes         *[]Scope           `json:"scopes"`
 	Status         string             `json:"status"`
-	UpdatedAt      time.Time          `json:"updatedAt"`
+
+	// Stop True when the rule stops a payment scheme, whatever its status: a DENY rule that only the scheme and the subType decide, in its scopes and in its expression. Read-only; always present in a rule answer.
+	Stop      *bool     `json:"stop,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // RuleVersionResponse defines model for RuleVersionResponse.
@@ -1961,7 +1985,7 @@ type ListAuditEventsParams struct {
 	// EndDate End date (RFC3339, or yyyy-mm-dd / yyyy-mm-dd hh:mm:ss in UTC; a date-only end covers the whole day)
 	EndDate *string `form:"end_date,omitempty" json:"end_date,omitempty"`
 
-	// EventType Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED, APPROVAL_SETTINGS_UPDATED, APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED, APPROVAL_CANCELLED, RULE_BREAK_GLASS_DEACTIVATED)
+	// EventType Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED, APPROVAL_SETTINGS_UPDATED, APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED, APPROVAL_CANCELLED, RULE_BREAK_GLASS_DEACTIVATED, REVIEW_APPROVED, REVIEW_HOLD_UPDATED)
 	EventType *string `form:"event_type,omitempty" json:"event_type,omitempty"`
 
 	// Action Filter by action (VALIDATE, CREATE, UPDATE, DELETE, ACTIVATE, DEACTIVATE, DRAFT, RESERVE, CONFIRM, RELEASE, EXPIRE, SKIP)
@@ -1973,7 +1997,7 @@ type ListAuditEventsParams struct {
 	// ResourceType Filter by resource type (transaction, rule, limit, reservation, binding, policy, approval_settings)
 	ResourceType *string `form:"resource_type,omitempty" json:"resource_type,omitempty"`
 
-	// ResourceId Filter by resource ID (UUID)
+	// ResourceId Filter by resource ID (UUID; with resource_type=approval_settings, also a switch name such as limits)
 	ResourceId *string `form:"resource_id,omitempty" json:"resource_id,omitempty"`
 
 	// ActorType Filter by actor type (user, api_key, system)
@@ -2066,7 +2090,7 @@ type ListChangeRequestsParams struct {
 	// State Filter by state (PENDING, APPLIED, REJECTED, CANCELLED).
 	State *string `form:"state,omitempty" json:"state,omitempty"`
 
-	// Resource Filter by resource (rules, limits, policies, bindings, approval-settings).
+	// Resource Filter by resource (rules, limits, policies, bindings, reviewHold, approval-settings).
 	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
 
 	// Limit Max items per page (1-100, default: 10)
@@ -2313,6 +2337,12 @@ type SetPolicyRulesParams struct {
 // CreateReservationJSONBody defines parameters for CreateReservation.
 type CreateReservationJSONBody = openapi_types.File
 
+// UpdateReviewHoldsParams defines parameters for UpdateReviewHolds.
+type UpdateReviewHoldsParams struct {
+	// XActionAssertion The key touch of this write, required when the organization policy has key_only on.
+	XActionAssertion *string `json:"X-Action-Assertion,omitempty"`
+}
+
 // ListRulesParams defines parameters for ListRules.
 type ListRulesParams struct {
 	// Name Filter by name (case-insensitive partial match)
@@ -2501,6 +2531,9 @@ type SetPolicyRulesJSONRequestBody = SetPolicyRulesRequest
 
 // CreateReservationJSONRequestBody defines body for CreateReservation for application/json ContentType.
 type CreateReservationJSONRequestBody = CreateReservationJSONBody
+
+// UpdateReviewHoldsJSONRequestBody defines body for UpdateReviewHolds for application/json ContentType.
+type UpdateReviewHoldsJSONRequestBody = ReviewHoldRailsPatch
 
 // CreateRuleJSONRequestBody defines body for CreateRule for application/json ContentType.
 type CreateRuleJSONRequestBody = CreateRuleInput
@@ -3649,6 +3682,14 @@ type ClientInterface interface {
 	// ReleaseReservation request
 	ReleaseReservation(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetReviewHolds request
+	GetReviewHolds(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateReviewHoldsWithBody request with any body
+	UpdateReviewHoldsWithBody(ctx context.Context, params *UpdateReviewHoldsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateReviewHolds(ctx context.Context, params *UpdateReviewHoldsParams, body UpdateReviewHoldsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListRules request
 	ListRules(ctx context.Context, params *ListRulesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -4476,6 +4517,42 @@ func (c *Client) ConfirmReservation(ctx context.Context, id string, reqEditors .
 
 func (c *Client) ReleaseReservation(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReleaseReservationRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetReviewHolds(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetReviewHoldsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateReviewHoldsWithBody(ctx context.Context, params *UpdateReviewHoldsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateReviewHoldsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UpdateReviewHolds(ctx context.Context, params *UpdateReviewHoldsParams, body UpdateReviewHoldsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateReviewHoldsRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7893,6 +7970,88 @@ func NewReleaseReservationRequest(server string, id string) (*http.Request, erro
 	return req, nil
 }
 
+// NewGetReviewHoldsRequest generates requests for GetReviewHolds
+func NewGetReviewHoldsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/review-holds")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateReviewHoldsRequest calls the generic UpdateReviewHolds builder with application/json body
+func NewUpdateReviewHoldsRequest(server string, params *UpdateReviewHoldsParams, body UpdateReviewHoldsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateReviewHoldsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewUpdateReviewHoldsRequestWithBody generates requests for UpdateReviewHolds with any type of body
+func NewUpdateReviewHoldsRequestWithBody(server string, params *UpdateReviewHoldsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/review-holds")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XActionAssertion != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Action-Assertion", *params.XActionAssertion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Action-Assertion", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListRulesRequest generates requests for ListRules
 func NewListRulesRequest(server string, params *ListRulesParams) (*http.Request, error) {
 	var err error
@@ -9233,6 +9392,14 @@ type ClientWithResponsesInterface interface {
 
 	// ReleaseReservationWithResponse request
 	ReleaseReservationWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*ReleaseReservationResp, error)
+
+	// GetReviewHoldsWithResponse request
+	GetReviewHoldsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReviewHoldsResp, error)
+
+	// UpdateReviewHoldsWithBodyWithResponse request with any body
+	UpdateReviewHoldsWithBodyWithResponse(ctx context.Context, params *UpdateReviewHoldsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateReviewHoldsResp, error)
+
+	UpdateReviewHoldsWithResponse(ctx context.Context, params *UpdateReviewHoldsParams, body UpdateReviewHoldsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateReviewHoldsResp, error)
 
 	// ListRulesWithResponse request
 	ListRulesWithResponse(ctx context.Context, params *ListRulesParams, reqEditors ...RequestEditorFn) (*ListRulesResp, error)
@@ -11075,6 +11242,76 @@ func (r ReleaseReservationResp) ContentType() string {
 	return ""
 }
 
+type GetReviewHoldsResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ReviewHoldRails
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetReviewHoldsResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetReviewHoldsResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetReviewHoldsResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateReviewHoldsResp struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *ReviewHoldRails
+	JSON401                       *UnauthorizedError
+	ApplicationproblemJSON401     *Error
+	ApplicationproblemJSON409     *interface{}
+	ApplicationproblemJSON422     *Error
+	ApplicationproblemJSON500     *Error
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateReviewHoldsResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateReviewHoldsResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateReviewHoldsResp) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRulesResp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
@@ -12212,6 +12449,32 @@ func (c *ClientWithResponses) ReleaseReservationWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseReleaseReservationResp(rsp)
+}
+
+// GetReviewHoldsWithResponse request returning *GetReviewHoldsResp
+func (c *ClientWithResponses) GetReviewHoldsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReviewHoldsResp, error) {
+	rsp, err := c.GetReviewHolds(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetReviewHoldsResp(rsp)
+}
+
+// UpdateReviewHoldsWithBodyWithResponse request with arbitrary body returning *UpdateReviewHoldsResp
+func (c *ClientWithResponses) UpdateReviewHoldsWithBodyWithResponse(ctx context.Context, params *UpdateReviewHoldsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateReviewHoldsResp, error) {
+	rsp, err := c.UpdateReviewHoldsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateReviewHoldsResp(rsp)
+}
+
+func (c *ClientWithResponses) UpdateReviewHoldsWithResponse(ctx context.Context, params *UpdateReviewHoldsParams, body UpdateReviewHoldsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateReviewHoldsResp, error) {
+	rsp, err := c.UpdateReviewHolds(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateReviewHoldsResp(rsp)
 }
 
 // ListRulesWithResponse request returning *ListRulesResp
@@ -15467,6 +15730,128 @@ func ParseReleaseReservationResp(rsp *http.Response) (*ReleaseReservationResp, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetReviewHoldsResp parses an HTTP response from a GetReviewHoldsWithResponse call
+func ParseGetReviewHoldsResp(rsp *http.Response) (*GetReviewHoldsResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetReviewHoldsResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReviewHoldRails
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateReviewHoldsResp parses an HTTP response from a UpdateReviewHoldsWithResponse call
+func ParseUpdateReviewHoldsResp(rsp *http.Response) (*UpdateReviewHoldsResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateReviewHoldsResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 401:
+		var dest UnauthorizedError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReviewHoldRails
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest interface{}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error

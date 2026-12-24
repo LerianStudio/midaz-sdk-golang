@@ -256,6 +256,9 @@ components:
           type: string
         decidedBy:
           type: string
+        decidedByName:
+          description: The display name of the person who decided, else the user name or e-mail on the token; absent when it carries none, or when the service cancelled the request.
+          type: string
         h:
           description: Lowercase hex SHA-256 of the write's envelope.
           type: string
@@ -277,6 +280,7 @@ components:
             - limits
             - policies
             - bindings
+            - reviewHold
             - approval-settings
           type: string
         state:
@@ -386,6 +390,9 @@ components:
           enum:
             - person
             - machine
+          type: string
+        name:
+          description: The requester's display name when the request was opened, else the user name or e-mail on the token; absent when it carries none.
           type: string
         origin:
           type: string
@@ -2010,6 +2017,25 @@ components:
       required:
         - revision
       type: object
+    ReviewHoldRails:
+      additionalProperties: false
+      properties:
+        pix:
+          type: boolean
+        str:
+          type: boolean
+      required:
+        - pix
+        - str
+      type: object
+    ReviewHoldRailsPatch:
+      additionalProperties: false
+      properties:
+        pix:
+          type: boolean
+        str:
+          type: boolean
+      type: object
     Rule:
       additionalProperties: false
       properties:
@@ -2075,6 +2101,10 @@ components:
           examples:
             - ACTIVE
           type: string
+        stop:
+          description: "True when the rule stops a payment scheme, whatever its status: a DENY rule that only the scheme and the subType decide, in its scopes and in its expression. Read-only; always present in a rule answer."
+          readOnly: true
+          type: boolean
         updatedAt:
           examples:
             - "2021-01-01T00:00:00Z"
@@ -2086,6 +2116,7 @@ components:
         - expression
         - action
         - scopes
+        - stop
         - status
         - createdAt
         - updatedAt
@@ -3310,12 +3341,12 @@ paths:
           schema:
             description: End date (RFC3339, or yyyy-mm-dd / yyyy-mm-dd hh:mm:ss in UTC; a date-only end covers the whole day)
             type: string
-        - description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED, APPROVAL_SETTINGS_UPDATED, APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED, APPROVAL_CANCELLED, RULE_BREAK_GLASS_DEACTIVATED)
+        - description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED, APPROVAL_SETTINGS_UPDATED, APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED, APPROVAL_CANCELLED, RULE_BREAK_GLASS_DEACTIVATED, REVIEW_APPROVED, REVIEW_HOLD_UPDATED)
           explode: false
           in: query
           name: event_type
           schema:
-            description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED, APPROVAL_SETTINGS_UPDATED, APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED, APPROVAL_CANCELLED, RULE_BREAK_GLASS_DEACTIVATED)
+            description: Filter by event type (TRANSACTION_VALIDATED, RULE_CREATED, RULE_UPDATED, RULE_ACTIVATED, RULE_DEACTIVATED, RULE_DRAFTED, RULE_DELETED, LIMIT_CREATED, LIMIT_UPDATED, LIMIT_DELETED, LIMIT_ACTIVATED, LIMIT_DEACTIVATED, LIMIT_DRAFTED, RESERVATION_RESERVED, RESERVATION_CONFIRMED, RESERVATION_RELEASED, RESERVATION_EXPIRED, RESERVATION_SKIPPED, BINDING_CREATED, BINDING_UPDATED, BINDING_REORDERED, BINDING_DELETED, POLICY_DELETED, POLICY_CREATED, POLICY_UPDATED, POLICY_PUBLISHED, POLICY_REVERTED, APPROVAL_SETTINGS_UPDATED, APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED, APPROVAL_CANCELLED, RULE_BREAK_GLASS_DEACTIVATED, REVIEW_APPROVED, REVIEW_HOLD_UPDATED)
             type: string
         - description: Filter by action (VALIDATE, CREATE, UPDATE, DELETE, ACTIVATE, DEACTIVATE, DRAFT, RESERVE, CONFIRM, RELEASE, EXPIRE, SKIP)
           explode: false
@@ -3338,12 +3369,12 @@ paths:
           schema:
             description: Filter by resource type (transaction, rule, limit, reservation, binding, policy, approval_settings)
             type: string
-        - description: Filter by resource ID (UUID)
+        - description: Filter by resource ID (UUID; with resource_type=approval_settings, also a switch name such as limits)
           explode: false
           in: query
           name: resource_id
           schema:
-            description: Filter by resource ID (UUID)
+            description: Filter by resource ID (UUID; with resource_type=approval_settings, also a switch name such as limits)
             type: string
         - description: Filter by actor type (user, api_key, system)
           explode: false
@@ -4070,12 +4101,12 @@ paths:
           schema:
             description: Filter by state (PENDING, APPLIED, REJECTED, CANCELLED).
             type: string
-        - description: Filter by resource (rules, limits, policies, bindings, approval-settings).
+        - description: Filter by resource (rules, limits, policies, bindings, reviewHold, approval-settings).
           explode: false
           in: query
           name: resource
           schema:
-            description: Filter by resource (rules, limits, policies, bindings, approval-settings).
+            description: Filter by resource (rules, limits, policies, bindings, reviewHold, approval-settings).
             type: string
         - description: "Max items per page (1-100, default: 10)"
           explode: false
@@ -4185,7 +4216,7 @@ paths:
         - Approvals
   /change-requests/{change_request_id}/approve:
     post:
-      description: "Use this endpoint to approve a change request: the write it holds is applied, as the person who approves, and the request becomes APPLIED. Approving the turn-off of a four-eyes switch turns it off and cancels the requests still pending on that resource. Only a person who holds the permission to approve the request's resource can decide it, and never the person who asked, nor a machine credential (403, 0643). A request already decided answers 409 (0645). Approving a request whose target moved to another version since, or a policy publication that would no longer pin the recorded pins, answers 409 (0644) and the request stays pending, to be rejected. With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash)."
+      description: "Use this endpoint to approve a change request: the write it holds is applied, as the person who approves, and the request becomes APPLIED. Approving the turn-off of a four-eyes switch turns it off and cancels the requests still pending on that resource. Only a person who holds the permission to approve the request's resource can decide it, and never the person who asked. A caller without change-requests:post answers 403 (AUT-1020). A machine credential that holds it answers 403 (0043), or 401 (0042) where the token names no principal, and a person without the approve permission of the request's resource answers 403 (AUT-1020); a refusal or an outage of the Access Manager on that check answers with its own status and code. A person who holds both but may not decide (the person who asked included) answers 403 (0643), as does the API key where plugin auth is off. A request already decided answers 409 (0645). Approving a request whose target moved to another version since, or a policy publication whose working set changed or that would no longer pin the recorded pins, answers 409 (0644) and the request stays pending, to be rejected. With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash)."
       operationId: approveChangeRequest
       parameters:
         - description: Change request ID (UUID)
@@ -4242,7 +4273,7 @@ paths:
         - Approvals
   /change-requests/{change_request_id}/reject:
     post:
-      description: "Use this endpoint to reject a change request: nothing is applied and the request becomes REJECTED. Only a person who holds the permission to approve the request's resource can decide it, and never the person who asked, nor a machine credential (403, 0643). A request already decided answers 409 (0645). Approving a request whose target moved to another version since, or a policy publication that would no longer pin the recorded pins, answers 409 (0644) and the request stays pending, to be rejected. With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash)."
+      description: "Use this endpoint to reject a change request: nothing is applied and the request becomes REJECTED. Only a person who holds the permission to approve the request's resource can decide it, and never the person who asked. A caller without change-requests:post answers 403 (AUT-1020). A machine credential that holds it answers 403 (0043), or 401 (0042) where the token names no principal, and a person without the approve permission of the request's resource answers 403 (AUT-1020); a refusal or an outage of the Access Manager on that check answers with its own status and code. A person who holds both but may not decide (the person who asked included) answers 403 (0643), as does the API key where plugin auth is off. A request already decided answers 409 (0645). Approving a request whose target moved to another version since, or a policy publication whose working set changed or that would no longer pin the recorded pins, answers 409 (0644) and the request stays pending, to be rejected. With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash)."
       operationId: rejectChangeRequest
       parameters:
         - description: Change request ID (UUID)
@@ -4900,7 +4931,7 @@ paths:
       tags:
         - Limits
     patch:
-      description: "Use this endpoint to edit a spending limit. Only provided fields change, in one transaction. What the limit enforces (maxAmount, scopes, time window, custom period) is versioned. By default a change of any of them applies at once: it becomes the limit's new current version and every published policy that pins the limit gets a new revision pinning it, as a publish does; while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, built on the pending draft if there is one, else on the current version; pass draftVersion (the pending draft you read, else currentVersion) to build only on what you read: a versioned change built on another one answers 409 (0603) and nothing is written; evaluation and reservations keep reading the current version until POST /limits/{limit_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. limitType, asset and resetTime are immutable. Send activeTimeStart and activeTimeEnd both as null to remove the time window. An edit never empties a CUSTOM limit's usage except a new customStartDate, which starts a new campaign from zero; moving only customEndDate keeps it. Changing a scope's scheme or subType keeps the usage, because the counter is keyed by the account, portfolio, segment and merchant ids of the first covering scope. Changing those ids, or which scope covers a source first, counts the source in that scope's counter. The response is the current limit with its currentVersion and draftVersion."
+      description: "Use this endpoint to edit a spending limit. Only provided fields change, in one transaction. An edit applied directly because the limit was DRAFT answers 409 (0644) if it left DRAFT before the write. What the limit enforces (maxAmount, scopes, time window, custom period) is versioned. By default a change of any of them applies at once: it becomes the limit's new current version and every published policy that pins the limit gets a new revision pinning it, as a publish does; while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, built on the pending draft if there is one, else on the current version; pass draftVersion (the pending draft you read, else currentVersion) to build only on what you read: a versioned change built on another one answers 409 (0603) and nothing is written; evaluation and reservations keep reading the current version until POST /limits/{limit_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. limitType, asset and resetTime are immutable. Send activeTimeStart and activeTimeEnd both as null to remove the time window. An edit never empties a CUSTOM limit's usage except a new customStartDate, which starts a new campaign from zero; moving only customEndDate keeps it. Changing a scope's scheme or subType keeps the usage, because the counter is keyed by the account, portfolio, segment and merchant ids of the first covering scope. Changing those ids, or which scope covers a source first, counts the source in that scope's counter. The response is the current limit with its currentVersion and draftVersion."
       operationId: updateLimit
       parameters:
         - description: Limit ID (UUID)
@@ -6344,6 +6375,118 @@ paths:
       summary: Set the rules of a policy's working set
       tags:
         - Policies
+  /review-holds:
+    get:
+      description: Use this endpoint to read on which rails (PIX, STR) an order in REVIEW is held for a person instead of refused. A rail never set is off.
+      operationId: getReviewHolds
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewHoldRails"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Read the review hold setting
+      tags:
+        - Approvals
+    patch:
+      description: Use this endpoint to turn the review hold of a rail on or off; a rail left out of the body keeps its value. Turning a rail off leaves the orders already held until their decision or deadline. A caller without reviewHold:patch answers 403 (AUT-1020). With the reviewHold switch under four eyes it answers 409 (0642) with the change request in details.changeRequest, and another person with the permission to approve it decides; approving or rejecting it refuses with 403 as the change request routes say (AUT-1020, 0043, 0643). With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash).
+      operationId: updateReviewHolds
+      parameters:
+        - description: The key touch of this write, required when the organization policy has key_only on.
+          in: header
+          name: X-Action-Assertion
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewHoldRailsPatch"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewHoldRails"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnauthorizedError"
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Missing or invalid credentials. API-key mode (or a bearer token without sub) answers application/json; an Access Manager refusal under plugin auth answers application/problem+json.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: "#/components/schemas/Error"
+                      - not:
+                          additionalProperties: true
+                          properties:
+                            code:
+                              enum:
+                                - "0642"
+                              type: string
+                          required:
+                            - code
+                          type: object
+                  - $ref: "#/components/schemas/ChangeRequestOpenedProblem"
+          description: "The write is under four eyes (or, for updateApprovalSettings, turns a setting off) and was not applied: it became an approval request, in details.changeRequest, or the identical pending request is returned. Another person decides it. A body with a key the write does not read, a key in another case or a repeated key answers 400 and opens no request."
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Internal Server Error
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+          description: Error
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      summary: Change the review hold setting
+      tags:
+        - Approvals
   /rules:
     get:
       description: Use this endpoint to list fraud rules with cursor-based pagination and optional filters. DELETED rules are not returned in listings.
@@ -6667,7 +6810,7 @@ paths:
       tags:
         - Rules
     patch:
-      description: "Use this endpoint to edit a fraud rule. Only provided fields change, in one transaction. What the rule decides (expression, action, scopes) is versioned. By default a change of any of them applies at once: it becomes the rule's new current version and every published policy that pins the rule gets a new revision pinning it, as a publish does; the expression changes this way only while the rule is DRAFT (422, 0351), and while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, in any status, built on the pending draft if there is one, else on the current version; pass draftVersion (the pending draft you read, else currentVersion) to build only on what you read: a versioned change built on another one answers 409 (0603) and nothing is written; evaluation keeps reading the current version until POST /rules/{rule_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. A name already used in the rule's context answers 409 (0441) and nothing is written. The response is the current rule with its currentVersion and draftVersion."
+      description: "Use this endpoint to edit a fraud rule. Only provided fields change, in one transaction. An edit applied directly because the rule was DRAFT answers 409 (0644) if it left DRAFT before the write. What the rule decides (expression, action, scopes) is versioned. By default a change of any of them applies at once: it becomes the rule's new current version and every published policy that pins the rule gets a new revision pinning it, as a publish does; the expression changes this way only while the rule is DRAFT (422, 0351), and while a draft version is pending the change is refused (409, 0602). With draft=true the change is written as the draft version instead, in any status, built on the pending draft if there is one, else on the current version; pass draftVersion (the pending draft you read, else currentVersion) to build only on what you read: a versioned change built on another one answers 409 (0603) and nothing is written; evaluation keeps reading the current version until POST /rules/{rule_id}/publish makes the draft current. Name and description are not versioned and change at once in either mode. A name already used in the rule's context answers 409 (0441) and nothing is written. The response is the current rule with its currentVersion and draftVersion."
       operationId: updateRule
       parameters:
         - description: Rule ID (UUID)
@@ -6967,7 +7110,7 @@ paths:
         - Rules
   /rules/{rule_id}/emergency-deactivate:
     post:
-      description: Use this endpoint to turn a rule off at once, even with the rules switch under four eyes. Only a person with the emergency permission can use it, never a machine credential (403, 0643). The audit event is RULE_BREAK_GLASS_DEACTIVATED, so the exit can be reviewed apart. With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash).
+      description: Use this endpoint to turn a rule off at once, even with the rules switch under four eyes. Only a person with the emergency permission can use it. A caller without rules:break-glass answers 403 (AUT-1020). A machine credential that holds it answers 403 (0043), or 401 (0042) where the token names no principal. A person who holds it but may not act (a Lerian support account outside homologation) answers 403 (0643), as does the API key where plugin auth is off. The audit event is RULE_BREAK_GLASS_DEACTIVATED, so the exit can be reviewed apart. A rule already INACTIVE is stamped and recorded too, so an activation asked before no longer applies. With key_only on the organization policy, send the key touch in X-Action-Assertion (prepare it with POST /v1/actions/hash).
       operationId: emergencyDeactivateRule
       parameters:
         - description: Rule ID (UUID)
