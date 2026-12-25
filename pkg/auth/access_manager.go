@@ -444,9 +444,9 @@ func (e *AccessManagerTokenRequestError) AccessManagerValidationReason() string 
 // caller of that cache key starts a new one.
 //
 // Parameters:
-//   - ctx: Ends this caller's wait. An exchange already started keeps running
-//     while another caller waits on it, and its token is cached. It is canceled
-//     when the last one gives up.
+//   - ctx: Ends this caller's wait only. An exchange already started runs on,
+//     bounded by httpClient's own Timeout and the 30 second token request
+//     ceiling; a token obtained within both is cached.
 //   - accessMgr: The plugin access manager configuration.
 //   - httpClient: The HTTP client to use for the request.
 //
