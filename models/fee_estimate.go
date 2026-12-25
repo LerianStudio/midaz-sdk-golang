@@ -21,6 +21,10 @@ import (
 type FeeEstimateInput struct {
 	PackageID   string                      `json:"packageId"`
 	Transaction FeeEstimateTransactionInput `json:"transaction"`
+
+	// ExternalPaysNoFees prices an external source as paying no fee on top, as on
+	// a /v2 direct create. An older Midaz answers 400 0053.
+	ExternalPaysNoFees bool `json:"externalPaysNoFees,omitempty"`
 }
 
 // FeeEstimateTransactionInput is the transaction body the fee engine estimates

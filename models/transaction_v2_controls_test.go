@@ -24,7 +24,7 @@ func TestV2GenericControlsWire(t *testing.T) {
 		var wire map[string]json.RawMessage
 		require.NoError(t, json.Unmarshal(body, &wire))
 
-		for _, key := range []string{"restricted", "releaseSettlesDebt", "capToBatchCredit"} {
+		for _, key := range []string{"restricted", "releaseSettlesDebt", "capToBatchCredit", "externalPaysNoFees"} {
 			assert.NotContains(t, wire, key)
 		}
 
@@ -36,6 +36,11 @@ func TestV2GenericControlsWire(t *testing.T) {
 		in.Skip = &TransactionV2Skip{DebtSettlement: true}
 		in.Restricted = true
 		in.ReleaseSettlesDebt = true
+		in.ExternalPaysNoFees = true
+
+		direct, err := json.Marshal(in)
+		require.NoError(t, err)
+		assert.Contains(t, string(direct), `"externalPaysNoFees":true`)
 
 		body, err := json.Marshal(TransactionBatchItemV2{
 			Action: TransactionBatchActionHold, Order: 1, CapToBatchCredit: true, CreateTransactionV2Input: in,
@@ -49,7 +54,24 @@ func TestV2GenericControlsWire(t *testing.T) {
 		assert.JSONEq(t, `true`, string(wire["restricted"]))
 		assert.JSONEq(t, `true`, string(wire["releaseSettlesDebt"]))
 		assert.JSONEq(t, `true`, string(wire["capToBatchCredit"]))
+		assert.JSONEq(t, `true`, string(wire["externalPaysNoFees"]))
 	})
+}
+
+// TestFeeEstimateInput_ExternalPaysNoFeesWire pins that the estimate sends the
+// field only when set.
+func TestFeeEstimateInput_ExternalPaysNoFeesWire(t *testing.T) {
+	in := NewFeeEstimateInput("pkg-1", sampleFeeEstimateSend())
+
+	body, err := json.Marshal(in)
+	require.NoError(t, err)
+	assert.NotContains(t, string(body), "externalPaysNoFees")
+
+	in.ExternalPaysNoFees = true
+
+	body, err = json.Marshal(in)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), `"externalPaysNoFees":true`)
 }
 
 // TestTransactionV2_DecodesGenericControlReads pins the two read fields, and
