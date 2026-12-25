@@ -337,6 +337,10 @@ const (
 	// account, which never pays a fee.
 	TransactionFeeReasonCrossLedgerBridge TransactionFeeReason = "cross_ledger_bridge"
 
+	// TransactionFeeReasonExternalSourcePaysNoFees is a fee skipped because the
+	// request set ExternalPaysNoFees and only the external source would pay it.
+	TransactionFeeReasonExternalSourcePaysNoFees TransactionFeeReason = "external_source_pays_no_fees"
+
 	// TransactionFeeReasonZeroFeeAmount is a fee the package priced at zero.
 	TransactionFeeReasonZeroFeeAmount TransactionFeeReason = "zero_fee_amount"
 )
@@ -580,6 +584,11 @@ type CreateTransactionV2Input struct {
 	// to the released amount; commit settles nothing. Any other action and any
 	// cross-ledger request (the cross-ledger hold too) return 0610. One-way.
 	ReleaseSettlesDebt bool `json:"releaseSettlesDebt,omitempty"`
+
+	// ExternalPaysNoFees spares an external source from fees on top; single-ledger
+	// direct only (single create or batch item), else 0610. An older Midaz
+	// answers 400 0053.
+	ExternalPaysNoFees bool `json:"externalPaysNoFees,omitempty"`
 
 	// Restricted is a label the ledger only records: returned on reads and
 	// inherited by a revert, it changes nothing about posting. Accepted wherever

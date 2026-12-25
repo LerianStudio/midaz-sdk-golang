@@ -29,8 +29,8 @@ const (
 	APICodeRouteAliasMoveRolesMismatch = "0608"
 
 	// APICodeTransactionControlNotSupported (0610, 422): a transaction control
-	// (skip.debtSettlement, releaseSettlesDebt, capToBatchCredit) was sent on an
-	// action or shape that does not accept it, or capToBatchCredit found no net.
+	// (skip.debtSettlement, releaseSettlesDebt, capToBatchCredit, externalPaysNoFees)
+	// was sent on an action or shape that refuses it, or capToBatchCredit found no net.
 	APICodeTransactionControlNotSupported = "0610"
 
 	// Tracer refusals of a transaction's reservation. midaz emits each only as a
