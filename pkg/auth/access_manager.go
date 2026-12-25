@@ -785,15 +785,16 @@ func decodeAccessManagerTokenResponse(body []byte) (TokenResponse, error) {
 	return tokenResp, nil
 }
 
-// InvalidateAccessManagerToken removes any cached token for the provided access manager configuration.
-// With a CredentialSource it resolves under context.Background(); use
-// InvalidateAccessManagerTokenContext with the request context instead.
+// InvalidateAccessManagerToken removes the cached token of accessMgr. With a CredentialSource it
+// resolves under context.Background(); prefer InvalidateAccessManagerTokenContext.
+// An exchange already open may still cache its older token (a 401 replaces it, a 403 does not).
 func InvalidateAccessManagerToken(accessMgr AccessManager) {
 	InvalidateAccessManagerTokenContext(context.Background(), accessMgr)
 }
 
 // InvalidateAccessManagerTokenContext removes the cached token of the
 // credential resolved for ctx.
+// An exchange already open may still cache its older token (a 401 replaces it, a 403 does not).
 func InvalidateAccessManagerTokenContext(ctx context.Context, accessMgr AccessManager) {
 	cacheKey, err := accessMgr.TokenCacheKey(ctx)
 	if err != nil {
