@@ -11,13 +11,13 @@ import (
 
 func init() {
 	errordiagnostics.SetTokenRefreshCause = setTokenRefreshCause
-	errordiagnostics.MarkFencedWrite = markFencedWrite
+	errordiagnostics.MarkNotRetryable = markNotRetryable
 }
 
-func markFencedWrite(err error) {
+func markNotRetryable(err error) {
 	var e *Error
 	if errors.As(err, &e) && e != nil {
-		e.fencedWrite = true
+		e.notRetryable = true
 	}
 }
 

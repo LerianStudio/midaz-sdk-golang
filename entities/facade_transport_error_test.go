@@ -103,9 +103,13 @@ func TestFacadeTransportError(t *testing.T) {
 			wantRetryable: true,
 		}
 	}
-	// unsent marks the internal errors of a token failure, where nothing was written.
+	// marked is a call that never got past the token, as http.Client returns it.
+	marked := func(cause error) error {
+		return &url.Error{Op: "Get", URL: "http://127.0.0.1:1/x", Err: &unsentFailure{err: cause}}
+	}
+	// unsent marks the internal errors of such a call: nothing was written.
 	unsent := func(name string, newCause func() error) facadeTransportErrorCase {
-		c := internal(name, newCause)
+		c := internal(name, func() error { return marked(newCause()) })
 		c.wantSent = false
 
 		return c
@@ -183,7 +187,20 @@ func TestFacadeTransportError(t *testing.T) {
 			return accessManagerTokenError(timeoutNetError{})
 		}),
 		timeout("access manager token fetch deadline is timeout", func() error {
-			return accessManagerTokenError(&url.Error{Op: "Post", URL: "http://127.0.0.1:1/v1/login/oauth/access_token", Err: context.DeadlineExceeded})
+			return marked(accessManagerTokenError(&url.Error{Op: "Post", URL: "http://127.0.0.1:1/v1/login/oauth/access_token", Err: context.DeadlineExceeded}))
+		}),
+		// Without the marker the token error is another call's cancel cause.
+		internal("another call's raw token error stays sent", func() error {
+			return accessManagerTokenError(timeoutNetError{})
+		}),
+		internal("another call's marked token failure inside its typed error stays sent", func() error {
+			return sdkerrors.NewInternalError("sibling.Op", marked(stderrors.New("boom")))
+		}),
+		unsent("own token failure that is already typed stays unsent", func() error {
+			return sdkerrors.NewInternalError("credential.Source", stderrors.New("boom"))
+		}),
+		internal("another call's bare marker stays sent", func() error {
+			return &unsentFailure{err: stderrors.New("boom")}
 		}),
 		userinfoCanceled,
 	}
@@ -552,39 +569,95 @@ func TestFacadeTransportError_AccessManagerTokenFailure(t *testing.T) {
 	assert.Zero(t, ledgerHits.Load(), "no facade request may reach the ledger when the token fetch fails")
 }
 
-// TestFacadeTransportError_UnknownBodyFailureOn2xx: a 2xx body that fails with a
-// cause the classifier does not know (an HTTP/2 stream reset) is an answer the
-// SDK could not read, never an unsent request.
-func TestFacadeTransportError_UnknownBodyFailureOn2xx(t *testing.T) {
-	cause := stderrors.New("stream error: stream ID 1; INTERNAL_ERROR")
-	planes, err := newPlaneClients(planeClientsConfig{
-		ledgerURL: "http://ledger.test",
-		tracerURL: "http://tracer.test/v1",
-		auth: authRoundTripperConfig{
-			tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
-		},
-		httpClient:   &http.Client{Transport: cutBodyRoundTripper{err: cause}},
-		retryOptions: planeTestRetryOptions(),
-	})
-	require.NoError(t, err)
+// TestFacadeTransportError_BodyFailureOn2xx: once the status is 2xx, a body the
+// SDK could not read is a received answer that is never retryable, whatever
+// failed. Only a timeout or a network failure keeps its class.
+func TestFacadeTransportError_BodyFailureOn2xx(t *testing.T) {
+	// An HTTP/2 stream reset, which the classifier does not know.
+	unknown := stderrors.New("stream error: stream ID 1; INTERNAL_ERROR")
+	reset := &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}
+	siblingNetwork := sdkerrors.NewNetworkError("sibling.Op", syscall.ECONNREFUSED)
+	rawToken := accessManagerTokenError(refusedDialError())
 
-	_, err = newLedgersFacade(planes.Ledger, true).Get(context.Background(),
-		"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222")
+	cases := []struct {
+		name      string
+		body      io.Reader
+		cause     error
+		predicate func(error) bool
+	}{
+		{"unknown cause", iotest.ErrReader(unknown), unknown, sdkerrors.IsResponseDecodeError},
+		{"reset", iotest.ErrReader(reset), syscall.ECONNRESET, sdkerrors.IsNetworkError},
+		{"timeout", iotest.ErrReader(context.DeadlineExceeded), context.DeadlineExceeded, sdkerrors.IsTimeoutError},
+		{"cancel", iotest.ErrReader(context.Canceled), context.Canceled, sdkerrors.IsResponseDecodeError},
+		{"another call's typed cancel cause", iotest.ErrReader(siblingNetwork), syscall.ECONNREFUSED, sdkerrors.IsResponseDecodeError},
+		{"another call's raw token cancel cause", iotest.ErrReader(rawToken), rawToken, sdkerrors.IsNetworkError},
+		{"over the cap", io.LimitReader(zeroReader{}, maxHTTPResponseBodyBytes+1), nil, sdkerrors.IsResponseDecodeError},
+	}
 
-	require.True(t, sdkerrors.IsResponseDecodeError(err), "got %v", err)
-	require.ErrorIs(t, err, cause)
-	assert.True(t, sdkerrors.HTTPRequestSent(err))
-	assert.True(t, sdkerrors.HTTPResponseReceived(err))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			planes, err := newPlaneClients(planeClientsConfig{
+				ledgerURL: "http://ledger.test",
+				tracerURL: "http://tracer.test/v1",
+				auth: authRoundTripperConfig{
+					tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
+				},
+				httpClient:   &http.Client{Transport: bodyRoundTripper{body: tc.body}},
+				retryOptions: planeTestRetryOptions(),
+			})
+			require.NoError(t, err)
+
+			_, err = newLedgersFacade(planes.Ledger, true).Get(context.Background(),
+				"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222")
+
+			require.True(t, tc.predicate(err), "got %v", err)
+
+			if tc.cause != nil {
+				require.ErrorIs(t, err, tc.cause)
+			}
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, "Ledgers.Get", sdkErr.Operation)
+			assert.True(t, sdkErr.HTTPRequestSent)
+			assert.True(t, sdkErr.HTTPResponseReceived)
+			assert.False(t, sdkErr.Retryable())
+		})
+	}
+
+	assert.Equal(t, "sibling.Op", siblingNetwork.Operation, "another call's error is never written to")
+	assert.True(t, siblingNetwork.Retryable())
 }
 
-// cutBodyRoundTripper answers 200 with a body whose read fails with err.
-type cutBodyRoundTripper struct{ err error }
+// bodyRoundTripper answers 200 with body.
+type bodyRoundTripper struct{ body io.Reader }
 
-func (rt cutBodyRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	return &http.Response{
-		StatusCode: http.StatusOK,
+func (rt bodyRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(rt.body), Request: req}, nil
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) {
+	clear(p)
+
+	return len(p), nil
+}
+
+// TestFacadeTransportError_ForeignCauseCutsARefusal: the server answered, so a
+// body read that fails with another call's token failure is still a sent write.
+func TestFacadeTransportError_ForeignCauseCutsARefusal(t *testing.T) {
+	foreign := &url.Error{Op: "Get", URL: "http://ledger.test/x", Err: &unsentFailure{err: stderrors.New("boom")}}
+
+	resp := &http.Response{
+		StatusCode: http.StatusUnprocessableEntity,
 		Header:     http.Header{},
-		Body:       io.NopCloser(iotest.ErrReader(rt.err)),
-		Request:    req,
-	}, nil
+		Body:       io.NopCloser(iotest.ErrReader(foreign)),
+	}
+
+	_, _, readErr := readRawResponse(resp, nil) //nolint:bodyclose // readRawResponse closes it
+	err := transportErr("V2.Ledgers.Get", readErr)
+
+	require.ErrorIs(t, err, foreign)
+	assert.True(t, sdkerrors.HTTPRequestSent(err), "got %v", err)
 }

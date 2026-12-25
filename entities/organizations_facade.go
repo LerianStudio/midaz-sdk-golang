@@ -11,8 +11,10 @@ import (
 	"io"
 	"iter"
 	"net/http"
+	"net/url"
 	"strconv"
 
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/errordiagnostics"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/genledger"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/auth"
@@ -288,8 +290,7 @@ func validationErr(operation string, err error) error {
 // context.DeadlineExceeded (the client timeout, a context deadline, the
 // transport's response-header timeout) therefore come back exactly as
 // [errors.ClassifyTransportError] builds them: network (503) or timeout (504),
-// Source transport, HTTPRequestSent true, and the original cause reachable
-// through errors.Is. A string-only cause whose message carries one of the
+// Source transport, and the original cause reachable through errors.Is. A string-only cause whose message carries one of the
 // classifier's network fragments ("connection refused", "i/o timeout", ...)
 // also comes back as network.
 //
@@ -302,49 +303,93 @@ func validationErr(operation string, err error) error {
 //
 // The classifier strips the userinfo from a *url.Error in the chain in place,
 // before it classifies, so the cause of the last internal fallback below
-// renders without that userinfo too. The earlier returns run
-// before the classifier and leave the chain untouched.
+// renders without that userinfo too. The typed-error and token
+// returns run before the classifier and leave the chain untouched.
 //
-// Everything else is internal (500, Source sdk). HTTPRequestSent is false only
-// for a token failure, where the last attempt wrote nothing. A typed error from
-// the transport can be a cancel cause raised after the write, so it is marked
-// sent. readRawResponse's decode error (no operation yet) passes through.
+// Everything else is internal (500, Source sdk). Outside the timeout class,
+// HTTPRequestSent is false only when no attempt got past the token
+// ([unsentFailure]); another call's error raised as a cancel cause is marked
+// sent. A 2xx with an unreadable body ([unreadAnswer]) is answered first.
 func transportErr(operation string, err error) error {
 	if err == nil {
 		return nil
 	}
 
-	var sdkErr *errors.Error
-	if stderrors.As(err, &sdkErr) {
-		// Another call's decode error carries its operation and is never written to.
-		if errors.IsResponseDecodeError(err) && sdkErr.Operation == "" {
-			sdkErr.Operation = operation
+	var unread *unreadAnswer
+	if stderrors.As(err, &unread) {
+		return unread.asError(operation)
+	}
 
-			return sdkErr
-		}
+	// http.Client puts the transport's error directly in its *url.Error.
+	sent := true
+	if urlErr, ok := err.(*url.Error); ok { //nolint:errorlint // position, not chain
+		_, unsent := urlErr.Err.(*unsentFailure) //nolint:errorlint // position, not chain
+		sent = !unsent
+	}
 
+	var (
+		sdkErr   *errors.Error
+		tokenErr *auth.AccessManagerTokenRequestError
+	)
+
+	// A token failure is internal, unless its deadline expired: that is a timeout
+	// wherever the time was spent.
+	if stderrors.As(err, &sdkErr) ||
+		(stderrors.As(err, &tokenErr) && !stderrors.Is(err, context.DeadlineExceeded)) {
 		typed := errors.NewInternalError(operation, err)
-		typed.HTTPRequestSent = true
+		typed.HTTPRequestSent = sent
 
 		return typed
 	}
 
-	var tokenErr *auth.AccessManagerTokenRequestError
-	if stderrors.As(err, &tokenErr) && !stderrors.Is(err, context.DeadlineExceeded) {
-		return errors.NewInternalError(operation, err)
-	}
-
 	classified := errors.ClassifyTransportError(operation, err)
-	if errors.IsNetworkError(classified) || errors.IsTimeoutError(classified) {
+	if errors.IsTimeoutError(classified) {
 		return classified
 	}
 
-	// A cancel or a silent close looks the same before and after the write; after
-	// a token failure the last attempt wrote nothing.
+	if errors.IsNetworkError(classified) && stderrors.As(classified, &sdkErr) {
+		sdkErr.HTTPRequestSent = sent
+
+		return classified
+	}
+
+	// A cancel or a silent close looks the same before and after the write.
 	unanswered := errors.NewInternalError(operation, err)
-	unanswered.HTTPRequestSent = tokenErr == nil
+	unanswered.HTTPRequestSent = sent
 
 	return unanswered
+}
+
+// unreadAnswer is a 2xx whose body could not be read. It never leaves
+// [transportErr], which turns it into the public error.
+type unreadAnswer struct {
+	status int
+	cause  error
+}
+
+func (e *unreadAnswer) Error() string { return e.cause.Error() }
+
+// asError keeps the class of a timeout or a network failure; anything else is a
+// response decode error. The answer was received, so none is retryable.
+func (e *unreadAnswer) asError(operation string) error {
+	var foreign, out *errors.Error
+
+	// A typed cause is another call's cancel cause: never written to.
+	if !stderrors.As(e.cause, &foreign) {
+		classified := errors.ClassifyTransportError(operation, e.cause)
+		if errors.IsNetworkError(classified) || errors.IsTimeoutError(classified) {
+			stderrors.As(classified, &out)
+		}
+	}
+
+	if out == nil {
+		out = errors.NewResponseDecodeError(operation, e.status, e.cause)
+	}
+
+	out.HTTPRequestSent, out.HTTPResponseReceived = true, true
+	errordiagnostics.MarkNotRetryable(out)
+
+	return out
 }
 
 // writeJSON is the shared write path for the facade layer (the money-path

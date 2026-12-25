@@ -45,6 +45,29 @@ var transientRefreshStatuses = slices.Clone(retry.DefaultRetryableHTTPCodes)
 // reporter the host configured.
 var runtimeNopLogger = obslog.NewNop() //nolint:forbidigo // lib-observability/runtime requires a lib-observability logger.
 
+// tokenFailure is this attempt's own token failure. It never leaves
+// [retryRoundTripper.send], so no caller can hand one back as a cancel cause.
+type tokenFailure struct{ err error }
+
+func (e *tokenFailure) Error() string { return e.err.Error() }
+
+func (e *tokenFailure) Unwrap() error { return e.err }
+
+// unsentFailure marks a call no attempt of which got past the token. It counts
+// only as the direct cause of the http.Client's *url.Error.
+type unsentFailure struct{ err error }
+
+func (e *unsentFailure) Error() string { return e.err.Error() }
+
+func (e *unsentFailure) Unwrap() error { return e.err }
+
+// Timeout forwards the cause's answer: *url.Error asks only its direct cause.
+func (e *unsentFailure) Timeout() bool {
+	t, ok := e.err.(interface{ Timeout() bool })
+
+	return ok && t.Timeout()
+}
+
 // authRoundTripperConfig carries the per-plane auth wiring for
 // [newAuthRefreshRoundTripper].
 type authRoundTripperConfig struct {
@@ -120,7 +143,7 @@ func newAuthRefreshRoundTripper(base http.RoundTripper, cfg authRoundTripperConf
 // token once and replays the identical request a single time.
 func (rt *authRefreshRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := rt.injectAuth(req.Context(), req); err != nil {
-		return nil, err
+		return nil, &tokenFailure{err: err}
 	}
 
 	resp, err := rt.base.RoundTrip(req)
@@ -141,7 +164,7 @@ func (rt *authRefreshRoundTripper) RoundTrip(req *http.Request) (*http.Response,
 		// http.Client does not close the body of a nil response.
 		drainAndCloseResponseBody(nil, resp)
 
-		return nil, surfaceErr
+		return nil, &tokenFailure{err: surfaceErr}
 	}
 
 	if causeErr != nil {

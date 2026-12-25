@@ -378,8 +378,9 @@ type Error struct {
 	// tokenRefreshCause is queried separately from Err and the public error chain.
 	tokenRefreshCause error
 
-	// fencedWrite marks a write the server fenced: it may have landed.
-	fencedWrite bool
+	// notRetryable marks an outcome nobody may repeat blindly: a fenced write,
+	// or a 2xx whose body could not be read.
+	notRetryable bool
 }
 
 // MarshalJSON renders only the safe, non-leaky fields of an *Error.
@@ -631,10 +632,10 @@ func (e *Error) Unwrap() error {
 //   - CategoryCancellation   — caller cancelled.
 //
 // Retryable returns false for a nil receiver, for a write the server fenced
-// (X-Idempotency-Fenced) and for an error whose chain holds context.Canceled.
-// Neither answer says whether a write happened: see [HTTPRequestSent].
+// (X-Idempotency-Fenced), for a 2xx whose body could not be read and for an error
+// whose chain holds context.Canceled. It never says whether a write happened: see [HTTPRequestSent].
 func (e *Error) Retryable() bool {
-	if e == nil || e.fencedWrite || errors.Is(e.Err, context.Canceled) {
+	if e == nil || e.notRetryable || errors.Is(e.Err, context.Canceled) {
 		return false
 	}
 
@@ -2047,9 +2048,9 @@ func SuggestedHTTPStatus(err error) int {
 	return GetStatusCode(err)
 }
 
-// HTTPRequestSent reports whether the request behind err may have been sent.
-// True on a write means the outcome can be unknown: resend only under the same
-// idempotency key. False speaks only of the last attempt.
+// HTTPRequestSent reports whether a facade request may have reached the server: if so, replay a
+// write only with a stable idempotency key. False means no attempt left the client or the server
+// answered 401; an error that is not an [*Error] is always false, whatever happened on the wire.
 func HTTPRequestSent(err error) bool {
 	if isNilError(err) {
 		return false

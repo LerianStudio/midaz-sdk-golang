@@ -231,7 +231,7 @@ func accessManagerAuthConfig(config Config, pluginAuth auth.AccessManager) authR
 		tokenProvider: func(ctx context.Context) (string, error) {
 			token, err := auth.GetTokenFromAccessManager(ctx, pluginAuth, config.GetHTTPClient())
 			if err != nil {
-				return "", markTokenFetchError(ctx, err)
+				return "", markTokenFetchError(err)
 			}
 
 			return token, nil
@@ -247,40 +247,17 @@ func accessManagerAuthConfig(config Config, pluginAuth auth.AccessManager) authR
 //   - the chain carries *auth.AccessManagerTokenRequestError, so a
 //     CredentialSource error (no token request type) stays unmarked;
 //   - the token error is not a local validation failure, which never reached
-//     the Access Manager;
-//   - the request was not aborted by the caller's context: the caller's context
-//     has ended AND the chain carries context.Canceled or
-//     context.DeadlineExceeded.
+//     the Access Manager.
 //
-// A context has ended when ctx.Err() is non-nil or, if it has a deadline,
-// time.Now() is not before it. The deadline is compared with time.Now() as
-// well because the token request has its own timer with the caller's deadline,
-// so its typed error can arrive before ctx.Err() becomes non-nil. A real
-// Access Manager status (such as 503) that arrives close to the deadline keeps
-// the mark, because its chain has no context error. Anything else is returned
-// unchanged.
-func markTokenFetchError(ctx context.Context, err error) error {
+// Anything else is returned unchanged, a caller's own cancel or deadline too:
+// the shared exchange never carries it.
+func markTokenFetchError(err error) error {
 	var tokenErr *auth.AccessManagerTokenRequestError
 	if !errors.As(err, &tokenErr) || tokenErr.AccessManagerLocalValidationFailed() {
 		return err
 	}
 
-	if callerContextEnded(ctx) && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-		return err
-	}
-
 	return auth.WrapAccessManagerTokenFetchError(err)
-}
-
-// callerContextEnded reports whether ctx is canceled or past its deadline.
-func callerContextEnded(ctx context.Context) bool {
-	if ctx.Err() != nil {
-		return true
-	}
-
-	deadline, ok := ctx.Deadline()
-
-	return ok && !time.Now().Before(deadline)
 }
 
 // Planes returns the two generated, typed plane clients (Ledger + Tracer).

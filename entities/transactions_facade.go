@@ -94,22 +94,24 @@ func readRawResponse(resp *http.Response, err error) (*http.Response, []byte, er
 	// the money-path writes — mirroring the legacy client's overflow rejection
 	// (http_retry_response.go:186). Read one byte past the cap to detect overflow.
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponseBodyBytes+1))
-	if err != nil {
-		// The fence came with the headers: decode what arrived so it is not lost.
-		if !isSuccess(resp.StatusCode) && len(resp.Header.Values(idempotencyFencedHeader)) > 0 {
-			return resp, body, nil
-		}
+	// The fence came with the headers: decode what arrived so it is not lost.
+	if err != nil && !isSuccess(resp.StatusCode) && len(resp.Header.Values(idempotencyFencedHeader)) > 0 {
+		return resp, body, nil
+	}
 
-		// The server already answered 2xx: the outcome is unreadable, not unsent.
-		if isSuccess(resp.StatusCode) && errors.IsInternalError(errors.ClassifyTransportError("", err)) {
-			err = errors.NewResponseDecodeError("", resp.StatusCode, err)
+	if err == nil && int64(len(body)) > maxHTTPResponseBodyBytes {
+		err = fmt.Errorf("response body exceeds %d bytes", maxHTTPResponseBodyBytes)
+	}
+
+	if err != nil {
+		if isSuccess(resp.StatusCode) {
+			err = &unreadAnswer{status: resp.StatusCode, cause: err}
+		} else {
+			// The server answered: a cause that is a *url.Error must not read as the send's.
+			err = fmt.Errorf("%w", err)
 		}
 
 		return nil, nil, err
-	}
-
-	if int64(len(body)) > maxHTTPResponseBodyBytes {
-		return nil, nil, fmt.Errorf("response body exceeds %d bytes", maxHTTPResponseBodyBytes)
 	}
 
 	return resp, body, nil
@@ -649,7 +651,7 @@ func readCount(resp *http.Response, err error) (int, error) {
 
 	count, err := parseTotalCountHeader(resp.Header)
 	if err != nil {
-		return 0, errors.NewInternalError(operation, err)
+		return 0, errors.NewResponseDecodeError(operation, resp.StatusCode, err)
 	}
 
 	return count, nil

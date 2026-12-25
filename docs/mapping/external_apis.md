@@ -648,7 +648,7 @@ fmt.Println(tx.ID, tx.Fees == nil)
 
 `Count(...)` is exposed on the `Organizations`, `Ledgers`, `Assets`, `Portfolios`, `Segments`, `Accounts` and `Transactions` accessors, on both surfaces. `AccountTypes` has no count endpoint on either version.
 
-These methods call Midaz `metrics/count` endpoints with `HEAD` and read the integer count from the `X-Total-Count` response header. If the header is missing, blank, non-integer, negative, or overflowing, the SDK returns an internal count-request error.
+These methods call Midaz `metrics/count` endpoints with `HEAD` and read the integer count from the `X-Total-Count` response header. If the header is missing, blank, non-integer, negative, or overflowing, the SDK returns a response-decode error (`errors.IsResponseDecodeError`).
 
 **`Transactions.Count`'s default window is TODAY, not the ledger.** The SDK omits the dates when the opts leave them unset, and the server then fills in the current UTC day. A `Count` with a zero `TransactionsListOpts` therefore answers "how many transactions today" — a number that looks plausible to a caller reading it as the ledger total.
 

@@ -51,7 +51,7 @@ func decodeFacadeProblem(status int, body []byte, resp *http.Response) error {
 	}
 
 	if resp != nil && len(resp.Header.Values(idempotencyFencedHeader)) > 0 {
-		errordiagnostics.MarkFencedWrite(err)
+		errordiagnostics.MarkNotRetryable(err)
 	}
 
 	return err

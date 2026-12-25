@@ -281,7 +281,13 @@ func TestFacadeTransport_RealClient(t *testing.T) {
 
 		require.True(t, sdkerrors.IsNetworkError(err), "got %v", err)
 		assert.False(t, sdkerrors.IsInternalError(err))
-		requireTransportDiagnostics(t, err, "V2.Ledgers.Get", http.StatusServiceUnavailable)
+
+		var sdkErr *sdkerrors.Error
+		require.ErrorAs(t, err, &sdkErr)
+		assert.Equal(t, "V2.Ledgers.Get", sdkErr.Operation)
+		assert.True(t, sdkErr.HTTPRequestSent)
+		assert.True(t, sdkErr.HTTPResponseReceived)
+		assert.False(t, sdkErr.Retryable())
 	})
 
 	t.Run("retentativas-esgotadas-mantem-classificacao", func(t *testing.T) {
@@ -765,7 +771,9 @@ func TestFacadeTransport_AccessManagerTokenFailureDeadline(t *testing.T) {
 	for _, tc := range deadlineCases {
 		for _, call := range accessManagerFacadeCalls {
 			t.Run("prazo-estourado-durante-o-token/"+tc.name+"/"+call.name, func(t *testing.T) {
-				c, ledgerHits := newAccessManagerFacadeClient(t, accessManagerSimulator(t, silentAccessManager), tc.options...)
+				// With no retry budget the engine wraps the deadline and *url.Error answers false.
+				options := append([]Option{WithRetryOptions(retry.WithMaxRetries(3))}, tc.options...)
+				c, ledgerHits := newAccessManagerFacadeClient(t, accessManagerSimulator(t, silentAccessManager), options...)
 
 				err := call.call(tc.ctx(t), c)
 
@@ -779,6 +787,12 @@ func TestFacadeTransport_AccessManagerTokenFailureDeadline(t *testing.T) {
 				assert.Equal(t, sdkerrors.ErrorSourceTransport, sdkErr.Source)
 				assert.True(t, sdkErr.HTTPRequestSent)
 				assert.Equal(t, call.operation, sdkErr.Operation)
+
+				// The standard library check for a timeout reads the *url.Error.
+				var netErr net.Error
+				require.ErrorAs(t, err, &netErr)
+				assert.True(t, netErr.Timeout(), "got %v", err)
+
 				assert.Zero(t, ledgerHits.Load())
 				assert.False(t, auth.IsAccessManagerTokenFetchError(err), "got %v", err)
 			})

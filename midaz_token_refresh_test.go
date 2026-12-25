@@ -264,6 +264,7 @@ func TestFacadeTransientTokenRefreshFailuresSurfaceTokenError(t *testing.T) {
 			require.ErrorAs(t, err, &token)
 			assert.Equal(t, tc.status, token.StatusCode())
 			assert.False(t, sdkerrors.IsAuthenticationError(err))
+			assert.False(t, sdkerrors.HTTPRequestSent(err), "a 401 is not a write that landed")
 			requireNoRefreshCause(t, err)
 			assert.EqualValues(t, 2, exchanges.Load())
 		})

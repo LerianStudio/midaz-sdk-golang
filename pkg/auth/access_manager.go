@@ -487,7 +487,9 @@ func GetTokenFromAccessManager(ctx context.Context, accessMgr AccessManager, htt
 			return token, nil
 		}
 
-		tokenCtx, cancel := boundedAccessManagerTokenContext(ctx)
+		// Detached from the starting caller: its cancel or deadline must not fail
+		// the callers that joined. Each caller waits on its own ctx below.
+		tokenCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), accessManagerTokenRequestTimeout)
 		defer cancel()
 
 		tokenResp, err := requestAccessManagerToken(tokenCtx, accessMgr, httpClient)
@@ -539,20 +541,6 @@ func ValidateAccessManagerAddress(address string) error {
 func ValidateAccessManagerAddressWithInsecure(address string, allowInsecureHTTP bool) error {
 	_, err := validatedAccessManagerEndpointURL(address, allowInsecureHTTP)
 	return err
-}
-
-func boundedAccessManagerTokenContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
-	hardDeadline := time.Now().Add(accessManagerTokenRequestTimeout)
-
-	if deadline, ok := ctx.Deadline(); ok && deadline.Before(hardDeadline) {
-		return context.WithDeadline(ctx, deadline)
-	}
-
-	return context.WithDeadline(ctx, hardDeadline)
 }
 
 func validateAccessManagerTokenRequest(accessMgr AccessManager, httpClient *http.Client) error {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -191,6 +192,69 @@ func TestGetTokenFromAccessManager_BoundsLongCallerDeadlineForSingleflightReques
 	require.True(t, hasDeadline)
 	require.WithinDuration(t, time.Now().Add(accessManagerTokenRequestTimeout), gotDeadline, time.Second)
 	require.True(t, gotDeadline.Before(deadline))
+}
+
+// joinSignalContext closes joined the first time Done is asked for, which
+// GetTokenFromAccessManager does once it is waiting on the shared exchange.
+type joinSignalContext struct {
+	context.Context
+
+	once   *sync.Once
+	joined chan struct{}
+}
+
+func (c joinSignalContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.joined) })
+
+	return c.Context.Done()
+}
+
+func TestGetTokenFromAccessManager_CancelledCallerDoesNotAbortTheSharedExchange(t *testing.T) {
+	received := make(chan struct{}, 2)
+	release := make(chan struct{})
+	client := &http.Client{Transport: accessManagerRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		received <- struct{}{}
+
+		select {
+		case <-release:
+			return accessManagerTokenResponse(req), nil
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+	})}
+
+	mgr := AccessManager{Enabled: true, Address: "http://localhost:4000", ClientID: "shared-client", ClientSecret: "shared-secret"}
+	InvalidateAccessManagerToken(mgr)
+
+	firstCtx, cancelFirst := context.WithCancel(context.Background())
+	defer cancelFirst()
+
+	firstErr := make(chan error, 1)
+
+	go func() {
+		_, err := GetTokenFromAccessManager(firstCtx, mgr, client)
+		firstErr <- err
+	}()
+
+	<-received
+
+	second := joinSignalContext{Context: context.Background(), once: &sync.Once{}, joined: make(chan struct{})}
+	secondToken := make(chan string, 1)
+	secondErr := make(chan error, 1)
+
+	go func() {
+		token, err := GetTokenFromAccessManager(second, mgr, client)
+		secondToken <- token
+		secondErr <- err
+	}()
+
+	<-second.joined
+	cancelFirst()
+	require.ErrorIs(t, <-firstErr, context.Canceled)
+	close(release)
+
+	require.NoError(t, <-secondErr)
+	require.Equal(t, "token", <-secondToken)
 }
 
 func TestGetTokenFromAccessManager_RejectsInternalHTTPAccessManagerBeforeOutbound(t *testing.T) {
