@@ -21,8 +21,9 @@ import (
 // stamp. Adding an entry here should cost a sentence of justification.
 //
 // Every exemption is TRACER-plane, compute-only, a ledger account-plan write
-// other than the create, one of three fee operations that move a balance, or
-// the /v2 account close. The account-plan writes are configuration (they move
+// other than the create, the update and the rule preview of a CRM custom field
+// definition, one of three fee operations that move a balance, or the /v2
+// account close. The account-plan writes are configuration (they move
 // no balance), and Midaz 4.6 ignores X-Idempotency on their routes — the same
 // key and body answer 409/0543 on a create instead of a replay — so a key would
 // buy nothing, while keeping them keyless is what stops the retry engine from
@@ -91,6 +92,9 @@ var unstampedWrites = map[string]string{
 	"ChargeBillingV2":       "the handler does not read the key; measured once: one call sent with a key on an already-charged period answered as the keyless call did; measured too: a repeated period answers replayed for an account already charged; the contract records each charge durably before it posts and charges each package, account and period at most once, so the retry layer does not resend it and the caller may repeat it",
 	"CancelBillingChargeV2": "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
 	"CancelFeeChargeV2":     "the handler does not read the key (not measured on this route); measured: a second cancel answers 200 from the charge's state with the same canceledAt, so the retry layer does not resend it and the caller may repeat it",
+
+	"UpdateCustomFieldDefinitionV2": "the server reads no key on the route; a resent update that landed answers 409/0625 because the first one raised the version, so it is sent once and the caller rereads the definition on an unknown outcome",
+	"ValidateCustomFieldRuleV2":     "the server reads no key on the route; a rule preview computes an answer and stores nothing, so there is nothing to deduplicate and it is sent once",
 
 	"CloseAccountV2": "the server ignores the key on the close; measured: the same key twice answered 204 and then 409/0521, so a key would buy nothing; closing is permanent and a resent close could only report 0521 for a close that landed, so it is sent once and the caller reads 0521 as already closed",
 }
