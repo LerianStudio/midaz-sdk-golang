@@ -440,8 +440,8 @@ func (e *AccessManagerTokenRequestError) AccessManagerValidationReason() string 
 // Concurrent callers asking for a token under the same cache key share a
 // single underlying HTTP exchange, so a thundering herd of SDK-internal
 // goroutines (e.g. workers reacting to a 401 fan-out) only hits the auth
-// service once. When one of them gives up waiting, later callers of that cache
-// key start a new exchange.
+// service once. An exchange older than 5 seconds is treated as hung: the next
+// caller of that cache key starts a new one.
 //
 // Parameters:
 //   - ctx: Ends this caller's wait. An exchange already started keeps running
@@ -480,16 +480,7 @@ func GetTokenFromAccessManager(ctx context.Context, accessMgr AccessManager, htt
 		return "", err
 	}
 
-	flight := joinTokenFlight(ctx, cacheKey, accessMgr, httpClient)
-
-	select {
-	case <-ctx.Done():
-		flight.leave(cacheKey)
-
-		return "", ctx.Err()
-	case <-flight.done:
-		return flight.token, flight.err
-	}
+	return sharedAccessManagerToken(ctx, cacheKey, accessMgr, httpClient)
 }
 
 // ValidateAccessManagerAddress validates the Access Manager base address using

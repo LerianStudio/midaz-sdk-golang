@@ -469,7 +469,7 @@ func checkConcurrentTokenRefreshCauses(t *testing.T) {
 	}
 
 	// All callers reach either the exchange barrier or the same-key
-	// singleflight wait before either credential's exchange may finish.
+	// shared-call wait before either credential's exchange may finish.
 	synctest.Wait()
 	assert.Len(t, exchangeStarted, 2)
 	close(releaseExchanges)
@@ -488,7 +488,7 @@ func checkConcurrentTokenRefreshCauses(t *testing.T) {
 	}
 	assert.EqualValues(t, 4, atomic.LoadInt32(&base.calls))
 	// The two waiters of one credential share a flight; each still gets its
-	// own diagnostic, never the shared singleflight error.
+	// own diagnostic, never the shared refresh error.
 	for name, shared := range causes {
 		require.Len(t, shared, 2, name)
 		require.NotSame(t, shared[0], shared[1], name)

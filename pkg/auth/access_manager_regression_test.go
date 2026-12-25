@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -250,31 +251,67 @@ func TestGetTokenFromAccessManager_CancelledCallerDoesNotAbortTheSharedExchange(
 }
 
 func TestGetTokenFromAccessManager_OnlyTheAbandonedExchangeIsReplaced(t *testing.T) {
-	hung, slow := make(chan struct{}), make(chan struct{})
-	t.Cleanup(func() { close(hung) })
+	synctest.Test(t, func(t *testing.T) {
+		hung, slow := make(chan struct{}), make(chan struct{})
 
-	var calls atomic.Int32
+		var calls atomic.Int32
 
-	client := &http.Client{Transport: accessManagerRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		switch calls.Add(1) {
-		case 1:
-			<-hung
+		client := &http.Client{Transport: accessManagerRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch calls.Add(1) {
+			case 1:
+				<-hung
 
-			// An error caches nothing into a later run of this test.
-			return nil, context.Canceled
-		case 2:
-			<-slow
-		}
+				// An error caches nothing into a later run of this test.
+				return nil, context.Canceled
+			case 2:
+				<-slow
+			}
 
-		return accessManagerTokenResponse(req), nil
-	})}
+			return accessManagerTokenResponse(req), nil
+		})}
 
-	mgr := AccessManager{Enabled: true, Address: "http://localhost:4000", ClientID: "hung-client", ClientSecret: "hung-secret"}
-	InvalidateAccessManagerToken(mgr)
+		mgr := AccessManager{Enabled: true, Address: "http://localhost:4000", ClientID: "hung-client", ClientSecret: "hung-secret"}
+		InvalidateAccessManagerToken(mgr)
 
-	join := func() (context.CancelFunc, <-chan error) {
-		parent, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		ctx := joinSignalContext{Context: parent, once: &sync.Once{}, joined: make(chan struct{})}
+		join := joiner(t, mgr, client)
+
+		cancelA, resultA := join()
+		cancelB, resultB := join()
+		_, resultE := join()
+
+		// Past the hang threshold, the next caller replaces the exchange.
+		time.Sleep(6 * time.Second)
+		cancelA()
+		require.ErrorIs(t, <-resultA, context.Canceled)
+
+		_, resultC := join()
+		require.Equal(t, int32(2), calls.Load())
+
+		// B still waits on the first exchange: giving up must not drop the second.
+		cancelB()
+		require.ErrorIs(t, <-resultB, context.Canceled)
+
+		// Nor must the first exchange ending while the second is open.
+		close(hung)
+		require.Error(t, <-resultE)
+
+		_, resultD := join()
+
+		close(slow)
+		require.NoError(t, <-resultC)
+		require.NoError(t, <-resultD)
+		require.Equal(t, int32(2), calls.Load())
+	})
+}
+
+// joiner starts callers with a one minute deadline and returns once each waits.
+func joiner(t *testing.T, mgr AccessManager, client *http.Client) func() (context.CancelFunc, <-chan error) {
+	t.Helper()
+
+	return func() (context.CancelFunc, <-chan error) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		t.Cleanup(cancel)
+
 		result := make(chan error, 1)
 
 		go func() {
@@ -282,39 +319,67 @@ func TestGetTokenFromAccessManager_OnlyTheAbandonedExchangeIsReplaced(t *testing
 			result <- err
 		}()
 
-		select {
-		case <-ctx.joined:
-		case <-parent.Done():
-			t.Fatal("the caller never waited on an exchange")
-		}
+		synctest.Wait()
 
 		return cancel, result
 	}
+}
 
-	cancelA, resultA := join()
-	cancelB, resultB := join()
+func TestGetTokenFromAccessManager_ShortDeadlinesDoNotReplaceAYoungExchange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slow := make(chan struct{})
 
-	require.Eventually(t, func() bool { return calls.Load() == 1 }, time.Second, time.Millisecond)
+		var calls atomic.Int32
 
-	cancelA()
-	require.ErrorIs(t, <-resultA, context.Canceled)
+		client := &http.Client{Transport: accessManagerRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls.Add(1)
+			<-slow
 
-	cancelC, resultC := join()
-	defer cancelC()
+			return accessManagerTokenResponse(req), nil
+		})}
 
-	require.Eventually(t, func() bool { return calls.Load() == 2 }, time.Second, time.Millisecond)
+		mgr := AccessManager{Enabled: true, Address: "http://localhost:4000", ClientID: "mixed-client", ClientSecret: "mixed-secret"}
+		InvalidateAccessManagerToken(mgr)
 
-	// B still waits on the first exchange: giving up must not drop the second.
-	cancelB()
-	require.ErrorIs(t, <-resultB, context.Canceled)
+		_, long := joiner(t, mgr, client)()
 
-	cancelD, resultD := join()
-	defer cancelD()
+		for range 4 {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			_, err := GetTokenFromAccessManager(ctx, mgr, client)
 
-	close(slow)
-	require.NoError(t, <-resultC)
-	require.NoError(t, <-resultD)
-	require.Equal(t, int32(2), calls.Load())
+			cancel()
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+		}
+
+		close(slow)
+		require.NoError(t, <-long)
+		require.Equal(t, int32(1), calls.Load())
+	})
+}
+
+func TestGetTokenFromAccessManager_APanickingExchangeReleasesItsCallers(t *testing.T) {
+	var calls atomic.Int32
+
+	client := &http.Client{Transport: accessManagerRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if calls.Add(1) == 1 {
+			panic("transport boom")
+		}
+
+		return accessManagerTokenResponse(req), nil
+	})}
+
+	mgr := AccessManager{Enabled: true, Address: "http://localhost:4000", ClientID: "panic-client", ClientSecret: "panic-secret"}
+	InvalidateAccessManagerToken(mgr)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	_, err := GetTokenFromAccessManager(ctx, mgr, client)
+	require.Error(t, err)
+	require.NoError(t, ctx.Err())
+
+	_, err = GetTokenFromAccessManager(ctx, mgr, client)
+	require.NoError(t, err)
 }
 
 func TestGetTokenFromAccessManager_TheLastCallerToGiveUpCancelsTheExchange(t *testing.T) {

@@ -199,7 +199,7 @@ func newPlaneClients(cfg planeClientsConfig) (*PlaneClients, error) {
 // base URLs) into the [planeClientsConfig] the low-level builder consumes.
 //
 // The Bearer token provider is the shared Access Manager exchange
-// (GetTokenFromAccessManager is internally cached + singleflighted), so a
+// (GetTokenFromAccessManager is internally cached and shared), so a
 // refresh triggered on either plane hits the auth service once. When auth is disabled (anonymous stack) the provider is
 // nil and requests go out unauthenticated.
 func buildPlaneClients(config Config, pluginAuth auth.AccessManager, normalizedBaseURLs map[string]string) (*PlaneClients, error) {
