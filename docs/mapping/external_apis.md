@@ -560,7 +560,7 @@ Left to the server, because they depend on ledger state or on the action; the re
 
 `CapToBatchCredit` on a `TransactionBatchItemV2` hold item caps it to the net credited by preceding direct items, less preceding capped holds; deferrable fee credits do not count. An unsupported shape, a direct item or an empty cap returns `0610`. It is not persisted and adds no rollback rule: an older pod refuses it, so send it only after every ledger pod runs the release.
 
-**Rollout of `ExternalPaysNoFees`:** send it only after every ledger pod of every role runs Midaz 4.9.0 or later (an older pod refuses the key with `0053`). Before rolling Midaz back below that release, stop every producer that sends it: the older pod refuses the key, and a request resent without it debits the fee from the external account.
+**Rollout of `ExternalPaysNoFees`:** send it only after every ledger pod of every role runs Midaz 4.9.0 or later (an older pod refuses the key with `0053` on a single create, and refuses a whole batch with `0517`, naming the key in the error details). Before rolling Midaz back below that release, stop every producer that sends it: the older pod refuses the key, and a request resent without it debits the fee from the external account.
 
 **Rollout of `SubType`:** send it only after Tracer and every ledger pod run a version that accepts it, Tracer first. Until then the ledger refuses the body with `0053`.
 

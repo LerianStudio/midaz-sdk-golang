@@ -587,7 +587,7 @@ type CreateTransactionV2Input struct {
 
 	// ExternalPaysNoFees spares an external source from fees on top; single-ledger
 	// direct only (single create or batch item), else 0610. An older Midaz
-	// answers 400 0053.
+	// answers 400 0053 on a single create and 400 0517 on a batch.
 	ExternalPaysNoFees bool `json:"externalPaysNoFees,omitempty"`
 
 	// Restricted is a label the ledger only records: returned on reads and
