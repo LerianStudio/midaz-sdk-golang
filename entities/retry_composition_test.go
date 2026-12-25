@@ -469,10 +469,10 @@ func TestFacadeWriteStopsRetryingAfterSlotTTL(t *testing.T) {
 	}
 }
 
-// TestTracerWriteFencedNotRetried is RS-04: a Tracer create that gets a 500 carrying
+// TestTracerWriteFencedNotRetried is RS-04: a Tracer or ledger create that gets a 500 carrying
 // X-Idempotency-Fenced reaches the server once over a plane that retries 500, and the
-// caller gets that 500 decoded. Both writes send the context key, so the fence, not the
-// keyless gate, is what stops the retry.
+// caller gets that 500 decoded and not retryable. The writes send the context key, so the
+// fence, not the keyless gate, is what stops the retry.
 func TestTracerWriteFencedNotRetried(t *testing.T) {
 	const problem = `{"code":"0046","title":"Internal Server Error","status":500}`
 
@@ -488,6 +488,12 @@ func TestTracerWriteFencedNotRetried(t *testing.T) {
 		{name: "Rules.Create", create: func(ctx context.Context, planes *PlaneClients) error {
 			_, err := newRulesFacade(planes.Tracer, false).Create(ctx,
 				models.NewCreateRuleInput("block-high-value", "transaction.amount > 1000", models.RuleActionDeny))
+
+			return err
+		}},
+		{name: "Organizations.Create", create: func(ctx context.Context, planes *PlaneClients) error {
+			_, err := newOrganizationsFacade(planes.Ledger, true).Create(ctx,
+				models.NewCreateOrganizationInput("Acme", "00000000000000"))
 
 			return err
 		}},
@@ -515,6 +521,10 @@ func TestTracerWriteFencedNotRetried(t *testing.T) {
 			var sdkErr *sdkerrors.Error
 			if !errors.As(err, &sdkErr) || sdkErr.StatusCode != http.StatusInternalServerError || sdkErr.APICode != "0046" {
 				t.Fatalf("err = %v, want the decoded 500 with code 0046", err)
+			}
+
+			if sdkErr.Retryable() || !sdkerrors.IsInternalError(err) {
+				t.Fatalf("err = %v, want an internal error that is not retryable", err)
 			}
 
 			if got := attempts.Load(); got != 1 {

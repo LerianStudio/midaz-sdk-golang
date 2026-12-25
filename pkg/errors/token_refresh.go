@@ -11,6 +11,14 @@ import (
 
 func init() {
 	errordiagnostics.SetTokenRefreshCause = setTokenRefreshCause
+	errordiagnostics.MarkFencedWrite = markFencedWrite
+}
+
+func markFencedWrite(err error) {
+	var e *Error
+	if errors.As(err, &e) && e != nil {
+		e.fencedWrite = true
+	}
 }
 
 func setTokenRefreshCause(err, cause error) {

@@ -95,6 +95,16 @@ func readRawResponse(resp *http.Response, err error) (*http.Response, []byte, er
 	// (http_retry_response.go:186). Read one byte past the cap to detect overflow.
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponseBodyBytes+1))
 	if err != nil {
+		// The fence came with the headers: decode what arrived so it is not lost.
+		if !isSuccess(resp.StatusCode) && len(resp.Header.Values(idempotencyFencedHeader)) > 0 {
+			return resp, body, nil
+		}
+
+		// The server already answered 2xx: the outcome is unreadable, not unsent.
+		if isSuccess(resp.StatusCode) && errors.IsInternalError(errors.ClassifyTransportError("", err)) {
+			err = errors.NewResponseDecodeError("", resp.StatusCode, err)
+		}
+
 		return nil, nil, err
 	}
 

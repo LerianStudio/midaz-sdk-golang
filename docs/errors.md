@@ -35,7 +35,7 @@ type Error struct {
 
 `*errors.Error` implements `error`, `Unwrap`, and `Is`, so it works with the standard library `errors.Is` and `errors.As` helpers.
 
-The diagnostic fields identify where the error came from and how much HTTP state is known. `Source` is one of `sdk`, `configuration`, `transport`, or `http_response`. `StatusCodeSource` is `none`, `synthetic`, or `upstream`. `HTTPRequestSent` and `HTTPResponseReceived` distinguish local validation failures, pre-response transport failures, and upstream HTTP responses without parsing the error string.
+The diagnostic fields identify where the error came from and how much HTTP state is known. `Source` is one of `sdk`, `configuration`, `transport`, or `http_response`. `StatusCodeSource` is `none`, `synthetic`, or `upstream`. `HTTPRequestSent` and `HTTPResponseReceived` distinguish local validation failures, pre-response transport failures, and upstream HTTP responses without parsing the error string. `HTTPRequestSent` `true` means the request may have reached the server. `false` speaks only of the last attempt: it failed before leaving, or got only a `401` before the token refresh failed; on a write the SDK retried it does not rule out an earlier attempt.
 
 ## Midaz wire error envelope
 
@@ -178,12 +178,17 @@ case sdkerrors.IsTimeoutError(err):
 }
 ```
 
-These pre-response failures still come back as an internal error (`IsInternalError`, status `500`, `Source` `sdk`, `HTTPRequestSent` `false`):
+These pre-response failures still come back as an internal error (`IsInternalError`, status `500`, `Source` `sdk`).
 
-- The caller cancels the context. The facade does not report it as `IsCancellationError`.
+`HTTPRequestSent` is `true`, because the request may have left:
+
+- The caller cancels the context. The facade does not report it as `IsCancellationError`, and `Retryable()` is `false`.
+- The server closes the connection cleanly without a response (`EOF`), or the connection is otherwise lost without an answer.
 - A custom transport installed with `midaz.WithHTTPTransport` returns an error that is already an SDK `*errors.Error`.
+
+`HTTPRequestSent` is `false`:
+
 - The Access Manager token request fails because the connection is refused or the Access Manager gives a bad answer. The facade request never left the client. An expired deadline during the token request is the exception: it is reported as `IsTimeoutError`, as described above.
-- The server closes the connection cleanly without a response (`EOF`).
 
 A transient failure of the token refresh that follows a `401` from the ledger or Tracer is surfaced as the token error instead of the `401`. It counts as transient when the Access Manager answers the refresh with `408`, `425`, `429`, `500`, `502`, `503` or `504`, or when there is no answer (a network failure, or the 30 second ceiling of the token request). The caller sees one of these variants:
 
@@ -216,7 +221,7 @@ Known limit: the refresh can join a token request that another request already s
 
 Known limit: a TLS handshake timeout is not reported as `IsTimeoutError`; it comes back as `IsInternalError`.
 
-`Retryable()` returns `true` for network, timeout and internal errors, and the SDK retry engine makes the same attempts as before. `HTTPRequestSent` is now `true` on these errors, also on a refused connection where nothing reached the server: a write that fails after the request was sent may already have taken effect, so replay it only with a stable idempotency key (`sdkctx.WithIdempotencyKey`).
+`Retryable()` returns `true` for network, timeout and internal errors, except a canceled request and a 5xx that carries `X-Idempotency-Fenced`, which answer `false`. A cancel that carries its own cause (`context.WithCancelCause`, `errgroup`) is not recognized as a cancel and can answer `true`. A 2xx whose body ends early (a clean close or an HTTP/2 stream reset) is `IsResponseDecodeError`, also not retryable. A TCP reset, timeout or cancel while the body is read keeps `IsNetworkError`, `IsTimeoutError` or `IsInternalError` with `HTTPResponseReceived` `false`, even though the server had answered. `HTTPRequestSent` is now `true` on these errors (a token failure excepted), also on a refused connection where nothing reached the server: a write that fails after the request was sent may already have taken effect, so replay it only with a stable idempotency key (`sdkctx.WithIdempotencyKey`).
 
 If your code retries a facade call only when `IsInternalError(err)` is true, note that network and timeout failures on the facade no longer match it. Check `Retryable()` on the `*errors.Error`, or add `IsNetworkError(err)` and `IsTimeoutError(err)` to the condition.
 
@@ -544,6 +549,8 @@ if errors.As(err, &sdkErr) && sdkErr.Retryable() {
     // application-level retry strategy here.
 }
 ```
+
+On a write, `true` does not prove that nothing was written: resend only under the same idempotency key.
 
 `config.FromEnvironment()` currently reads `MIDAZ_MAX_RETRIES`. It does not read `MIDAZ_RETRY_WAIT_MIN` or `MIDAZ_RETRY_WAIT_MAX`.
 

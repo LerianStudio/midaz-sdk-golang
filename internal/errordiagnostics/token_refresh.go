@@ -7,3 +7,7 @@ package errordiagnostics
 // SetTokenRefreshCause associates cause with an error freshly decoded by pkg/errors.
 // Package pkg/errors initializes this hook before a response mapper can use it.
 var SetTokenRefreshCause func(err, cause error)
+
+// MarkFencedWrite marks an error freshly decoded by pkg/errors as not retryable.
+// Package pkg/errors initializes this hook before a response mapper can use it.
+var MarkFencedWrite func(err error)

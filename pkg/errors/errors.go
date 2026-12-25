@@ -70,11 +70,9 @@ const (
 
 	// CodeResponseDecode indicates the SDK received a successful HTTP response
 	// whose body it could not decode. It is deliberately distinct from
-	// [CodeInternal]: the two carry opposite money-path facts. An internal
-	// error covers failures BEFORE the request leaves the SDK (nothing
-	// happened upstream); a response-decode error proves the request was sent
-	// AND the server answered — so the operation may already have taken
-	// effect, and replaying it is unsafe. Recognise it with
+	// [CodeInternal]: an internal error does not say whether the request was
+	// sent ([HTTPRequestSent] does); a response-decode error proves the request
+	// was sent AND the server answered, so replaying it is unsafe. Recognise it with
 	// [IsResponseDecodeError].
 	CodeResponseDecode ErrorCode = "response_decode_error"
 
@@ -170,11 +168,9 @@ const (
 
 	// CategoryResponseDecode represents a response whose body the SDK could
 	// not decode. It is deliberately NOT [CategoryInternal], and the reason is
-	// money: [IsInternalError] is documented as an upstream blip where the
-	// request did not take effect, so a caller reading it that way replays the
-	// operation. A response-decode failure proves the opposite -- the request
-	// was sent AND the server answered -- so the outcome is UNKNOWN and a
-	// replay may post the same transaction twice. Recognise it with
+	// money: an internal error is retryable, so a caller would replay the
+	// operation. A response-decode failure proves the request was sent AND the
+	// server answered, so a replay may post the same transaction twice. Recognise it with
 	// [IsResponseDecodeError].
 	CategoryResponseDecode ErrorCategory = "response_decode"
 
@@ -342,7 +338,7 @@ type Error struct {
 	// metadata and does not contain request data.
 	Source ErrorSource `json:"-"`
 
-	// HTTPRequestSent reports whether the SDK attempted an HTTP request.
+	// HTTPRequestSent reports whether the request may have been sent.
 	HTTPRequestSent bool `json:"-"`
 
 	// HTTPResponseReceived reports whether an upstream HTTP response was received.
@@ -381,6 +377,9 @@ type Error struct {
 
 	// tokenRefreshCause is queried separately from Err and the public error chain.
 	tokenRefreshCause error
+
+	// fencedWrite marks a write the server fenced: it may have landed.
+	fencedWrite bool
 }
 
 // MarshalJSON renders only the safe, non-leaky fields of an *Error.
@@ -631,9 +630,11 @@ func (e *Error) Unwrap() error {
 //   - CategoryConfiguration  — SDK misconfiguration; fatal.
 //   - CategoryCancellation   — caller cancelled.
 //
-// Retryable returns false for a nil receiver.
+// Retryable returns false for a nil receiver, for a write the server fenced
+// (X-Idempotency-Fenced) and for an error whose chain holds context.Canceled.
+// Neither answer says whether a write happened: see [HTTPRequestSent].
 func (e *Error) Retryable() bool {
-	if e == nil {
+	if e == nil || e.fencedWrite || errors.Is(e.Err, context.Canceled) {
 		return false
 	}
 
@@ -1343,9 +1344,8 @@ func NewInternalError(operation string, err error) *Error {
 // simply could not read the body into its model.
 //
 // This is a distinct constructor rather than an [NewInternalError] because the
-// two say opposite things about the money path. An internal error is stamped
-// with HTTPRequestSent=false: nothing reached the server, so the caller may
-// safely retry. A response we could not decode carries no such licence — a
+// two say opposite things about the money path. An internal error is retryable.
+// A response we could not decode carries no such licence: a
 // create whose response is unreadable may already have moved money, so the
 // caller must treat the outcome as unknown and never replay it blindly.
 //
@@ -2047,7 +2047,9 @@ func SuggestedHTTPStatus(err error) int {
 	return GetStatusCode(err)
 }
 
-// HTTPRequestSent reports whether err is known to have attempted an HTTP request.
+// HTTPRequestSent reports whether the request behind err may have been sent.
+// True on a write means the outcome can be unknown: resend only under the same
+// idempotency key. False speaks only of the last attempt.
 func HTTPRequestSent(err error) bool {
 	if isNilError(err) {
 		return false

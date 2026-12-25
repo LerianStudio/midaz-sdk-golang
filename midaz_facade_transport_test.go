@@ -354,29 +354,46 @@ func TestFacadeTransport_SendAttempts(t *testing.T) {
 	}
 }
 
-// TestFacadeTransport_CleanClose is fechamento-limpo-sem-resposta-inalterado: a
-// server that reads the request and closes with a FIN, no reset and no
-// response, leaves a cause the classifier does not recognize as network, so the
-// facade keeps the internal error it returned before.
+// TestFacadeTransport_CleanClose: a server that reads the request and closes
+// with a FIN and no response stays an internal error, marked as sent because
+// the outcome is unknown.
 func TestFacadeTransport_CleanClose(t *testing.T) {
-	baseURL := rawTCPServer(t, func(conn net.Conn) {
-		_ = readFullRequest(conn)
-		_ = conn.Close()
-	})
+	ctx := context.Background()
 
-	c := newFacadeTransportClient(t, baseURL)
+	calls := []struct {
+		name string
+		call func(*Client) error
+	}{
+		{"read", func(c *Client) error {
+			_, err := c.V2.Ledgers.Get(ctx, transportTestOrgID, transportTestLedgerID)
+			return err
+		}},
+		{"write", func(c *Client) error {
+			_, err := c.V2.Transactions.CreateDirect(ctx, transportTestOrgID, transportTestLedgerID, facadeTransportInput())
+			return err
+		}},
+	}
 
-	_, err := c.V2.Ledgers.Get(context.Background(), transportTestOrgID, transportTestLedgerID)
+	for _, tt := range calls {
+		t.Run(tt.name, func(t *testing.T) {
+			baseURL := rawTCPServer(t, func(conn net.Conn) {
+				_ = readFullRequest(conn)
+				_ = conn.Close()
+			})
 
-	require.True(t, sdkerrors.IsInternalError(err), "got %v", err)
-	assert.False(t, sdkerrors.IsNetworkError(err))
-	assert.False(t, sdkerrors.IsTimeoutError(err))
-	assert.False(t, sdkerrors.HTTPRequestSent(err))
+			err := tt.call(newFacadeTransportClient(t, baseURL))
 
-	var sdkErr *sdkerrors.Error
-	require.ErrorAs(t, err, &sdkErr)
-	assert.Equal(t, http.StatusInternalServerError, sdkErr.StatusCode)
-	assert.Equal(t, sdkerrors.ErrorSourceSDK, sdkErr.Source)
+			require.True(t, sdkerrors.IsInternalError(err), "got %v", err)
+			assert.False(t, sdkerrors.IsNetworkError(err))
+			assert.False(t, sdkerrors.IsTimeoutError(err))
+			assert.True(t, sdkerrors.HTTPRequestSent(err))
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, http.StatusInternalServerError, sdkErr.StatusCode)
+			assert.Equal(t, sdkerrors.ErrorSourceSDK, sdkErr.Source)
+		})
+	}
 }
 
 // TestFacadeTransport_ClosedPort is the closed-port scenarios through a client
@@ -437,8 +454,9 @@ func TestFacadeTransport_ClosedPort(t *testing.T) {
 }
 
 // TestFacadeTransport_Cancellation is cancelamento-inalterado: a caller that
-// cancels its context while the request waits on a silent server still gets the
-// internal error the facade returned before, not a cancellation error.
+// cancels its context while the request waits on a silent server gets an
+// internal error marked as sent, not a cancellation error: its 499 would read
+// as a refusal.
 func TestFacadeTransport_Cancellation(t *testing.T) {
 	arrived := make(chan struct{})
 
@@ -475,6 +493,12 @@ func TestFacadeTransport_Cancellation(t *testing.T) {
 	assert.False(t, sdkerrors.IsCancellationError(err))
 	assert.False(t, sdkerrors.IsNetworkError(err))
 	assert.False(t, sdkerrors.IsTimeoutError(err))
+	assert.True(t, sdkerrors.HTTPRequestSent(err))
+
+	var sdkErr *sdkerrors.Error
+	require.ErrorAs(t, err, &sdkErr)
+	assert.Equal(t, http.StatusInternalServerError, sdkErr.StatusCode)
+	assert.False(t, sdkErr.Retryable())
 }
 
 // TestFacadeTransport_KnownLimitTimeoutNotRecognized pins a KNOWN LIMIT, not the

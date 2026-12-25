@@ -302,38 +302,13 @@ func validationErr(operation string, err error) error {
 //
 // The classifier strips the userinfo from a *url.Error in the chain in place,
 // before it classifies, so the cause of the last internal fallback below
-// renders without that userinfo too. The two earlier internal returns run
+// renders without that userinfo too. The earlier returns run
 // before the classifier and leave the chain untouched.
 //
-// Everything else keeps the internal error the facade has always returned
-// ([errors.NewInternalError]: internal, 500, Source sdk, HTTPRequestSent
-// false), and that is deliberate:
-//
-//   - Cancellation by the caller stays internal. The classifier would turn it
-//     into a cancellation error with a different category, status and Retryable
-//     result, which is a separate decision from this one.
-//   - An error that already carries an *errors.Error in its chain stays
-//     internal. The classifier would hand it back untouched, so it would
-//     suddenly surface with its own category instead of the one callers see
-//     today.
-//   - An error whose chain holds an *auth.AccessManagerTokenRequestError, and
-//     does not match context.DeadlineExceeded, stays internal. The token
-//     request returns that type when it fails on the wire or the Access
-//     Manager rejects it, and the auth round tripper fetches the token before
-//     the request goes out, so the ledger or Tracer request never left;
-//     classified, a refused token request would come back as network with
-//     HTTPRequestSent true. An expired deadline is a timeout wherever the time
-//     was spent, so a token failure that matches context.DeadlineExceeded goes
-//     on to the classifier and comes back as timeout, whether the typed token
-//     error survives (the token request's own deadline returned first) or not
-//     (net/http replaced it with a text-only timeout error, or the caller's
-//     context deadline arrived as a bare context error). An error returned by
-//     a caller-supplied auth.CredentialSource is not that type and is
-//     classified by its cause.
-//   - Any cause the classifier does not recognize as network or timeout
-//     (errNoResponse, an oversized body, an unknown failure) stays internal.
-//     The classifier would mark it Source transport and HTTPRequestSent true,
-//     which is not what the facade reports for it today.
+// Everything else is internal (500, Source sdk). HTTPRequestSent is false only
+// for a token failure, where the last attempt wrote nothing. A typed error from
+// the transport can be a cancel cause raised after the write, so it is marked
+// sent. readRawResponse's decode error (no operation yet) passes through.
 func transportErr(operation string, err error) error {
 	if err == nil {
 		return nil
@@ -341,7 +316,17 @@ func transportErr(operation string, err error) error {
 
 	var sdkErr *errors.Error
 	if stderrors.As(err, &sdkErr) {
-		return errors.NewInternalError(operation, err)
+		// Another call's decode error carries its operation and is never written to.
+		if errors.IsResponseDecodeError(err) && sdkErr.Operation == "" {
+			sdkErr.Operation = operation
+
+			return sdkErr
+		}
+
+		typed := errors.NewInternalError(operation, err)
+		typed.HTTPRequestSent = true
+
+		return typed
 	}
 
 	var tokenErr *auth.AccessManagerTokenRequestError
@@ -354,7 +339,12 @@ func transportErr(operation string, err error) error {
 		return classified
 	}
 
-	return errors.NewInternalError(operation, err)
+	// A cancel or a silent close looks the same before and after the write; after
+	// a token failure the last attempt wrote nothing.
+	unanswered := errors.NewInternalError(operation, err)
+	unanswered.HTTPRequestSent = tokenErr == nil
+
+	return unanswered
 }
 
 // writeJSON is the shared write path for the facade layer (the money-path
