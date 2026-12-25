@@ -61,15 +61,7 @@ func TestGetTokenFromAccessManager_ValidatesEnabledCredentialsAndClient(t *testi
 	}
 }
 
-func TestGetTokenFromAccessManager_UsesCallerContextAndNormalizesTrailingSlash(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	mgr := AccessManager{Enabled: true, Address: "http://localhost:4000/", ClientID: "client", ClientSecret: "secret"}
-	_, err := GetTokenFromAccessManager(ctx, mgr, http.DefaultClient)
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "context canceled")
-
+func TestGetTokenFromAccessManager_NormalizesTrailingSlash(t *testing.T) {
 	var seenPath string
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +75,7 @@ func TestGetTokenFromAccessManager_UsesCallerContextAndNormalizesTrailingSlash(t
 	}))
 	defer srv.Close()
 
-	mgr.Address = srv.URL + "/"
+	mgr := AccessManager{Enabled: true, Address: srv.URL + "/", ClientID: "client", ClientSecret: "secret"}
 	InvalidateAccessManagerToken(mgr)
 	token, err := GetTokenFromAccessManager(context.Background(), mgr, srv.Client())
 	require.NoError(t, err)
@@ -255,6 +247,137 @@ func TestGetTokenFromAccessManager_CancelledCallerDoesNotAbortTheSharedExchange(
 
 	require.NoError(t, <-secondErr)
 	require.Equal(t, "token", <-secondToken)
+}
+
+func TestGetTokenFromAccessManager_OnlyTheAbandonedExchangeIsReplaced(t *testing.T) {
+	hung, slow := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(hung) })
+
+	var calls atomic.Int32
+
+	client := &http.Client{Transport: accessManagerRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch calls.Add(1) {
+		case 1:
+			<-hung
+
+			// An error caches nothing into a later run of this test.
+			return nil, context.Canceled
+		case 2:
+			<-slow
+		}
+
+		return accessManagerTokenResponse(req), nil
+	})}
+
+	mgr := AccessManager{Enabled: true, Address: "http://localhost:4000", ClientID: "hung-client", ClientSecret: "hung-secret"}
+	InvalidateAccessManagerToken(mgr)
+
+	join := func() (context.CancelFunc, <-chan error) {
+		parent, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx := joinSignalContext{Context: parent, once: &sync.Once{}, joined: make(chan struct{})}
+		result := make(chan error, 1)
+
+		go func() {
+			_, err := GetTokenFromAccessManager(ctx, mgr, client)
+			result <- err
+		}()
+
+		select {
+		case <-ctx.joined:
+		case <-parent.Done():
+			t.Fatal("the caller never waited on an exchange")
+		}
+
+		return cancel, result
+	}
+
+	cancelA, resultA := join()
+	cancelB, resultB := join()
+
+	require.Eventually(t, func() bool { return calls.Load() == 1 }, time.Second, time.Millisecond)
+
+	cancelA()
+	require.ErrorIs(t, <-resultA, context.Canceled)
+
+	cancelC, resultC := join()
+	defer cancelC()
+
+	require.Eventually(t, func() bool { return calls.Load() == 2 }, time.Second, time.Millisecond)
+
+	// B still waits on the first exchange: giving up must not drop the second.
+	cancelB()
+	require.ErrorIs(t, <-resultB, context.Canceled)
+
+	cancelD, resultD := join()
+	defer cancelD()
+
+	close(slow)
+	require.NoError(t, <-resultC)
+	require.NoError(t, <-resultD)
+	require.Equal(t, int32(2), calls.Load())
+}
+
+func TestGetTokenFromAccessManager_TheLastCallerToGiveUpCancelsTheExchange(t *testing.T) {
+	received, canceled := make(chan struct{}, 1), make(chan struct{}, 1)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+
+	client := &http.Client{Transport: accessManagerRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		received <- struct{}{}
+
+		select {
+		case <-req.Context().Done():
+			canceled <- struct{}{}
+		case <-release:
+		}
+
+		return nil, context.Canceled
+	})}
+
+	mgr := AccessManager{Enabled: true, Address: "http://localhost:4000", ClientID: "left-client", ClientSecret: "left-secret"}
+	InvalidateAccessManagerToken(mgr)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+
+	go func() {
+		_, err := GetTokenFromAccessManager(ctx, mgr, client)
+		result <- err
+	}()
+
+	<-received
+	cancel()
+	require.ErrorIs(t, <-result, context.Canceled)
+
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the abandoned exchange still holds its connection")
+	}
+}
+
+func TestGetTokenFromAccessManager_DeadContextSendsNoCredential(t *testing.T) {
+	received := make(chan struct{}, 1)
+	client := &http.Client{Transport: accessManagerRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		received <- struct{}{}
+
+		return accessManagerTokenResponse(req), nil
+	})}
+
+	mgr := AccessManager{Enabled: true, Address: "http://localhost:4000", ClientID: "dead-client", ClientSecret: "dead-secret"}
+	InvalidateAccessManagerToken(mgr)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := GetTokenFromAccessManager(ctx, mgr, client)
+	require.ErrorIs(t, err, context.Canceled)
+
+	select {
+	case <-received:
+		t.Fatal("a canceled context sent the credential")
+	case <-time.After(200 * time.Millisecond):
+	}
 }
 
 func TestGetTokenFromAccessManager_RejectsInternalHTTPAccessManagerBeforeOutbound(t *testing.T) {

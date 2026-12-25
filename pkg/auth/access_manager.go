@@ -20,7 +20,6 @@ import (
 	sdkerrors "github.com/LerianStudio/midaz-sdk-golang/v6/pkg/errors"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/security"
-	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -199,10 +198,7 @@ func (c *boundedTokenCache) loadValid(key string, now time.Time) (cachedToken, b
 	return entry.value, true
 }
 
-var (
-	accessManagerTokenCache   = newBoundedTokenCache(accessManagerCacheCapacity)
-	accessManagerSingleFlight singleflight.Group
-)
+var accessManagerTokenCache = newBoundedTokenCache(accessManagerCacheCapacity)
 
 // AccessManager represents the configuration for plugin-based authentication.
 //
@@ -442,12 +438,15 @@ func (e *AccessManagerTokenRequestError) AccessManagerValidationReason() string 
 // when plugin authentication is enabled.
 //
 // Concurrent callers asking for a token under the same cache key share a
-// single underlying HTTP exchange via singleflight — a thundering herd of
-// SDK-internal goroutines (e.g. workers reacting to a 401 fan-out) only
-// hits the auth service once.
+// single underlying HTTP exchange, so a thundering herd of SDK-internal
+// goroutines (e.g. workers reacting to a 401 fan-out) only hits the auth
+// service once. When one of them gives up waiting, later callers of that cache
+// key start a new exchange.
 //
 // Parameters:
-//   - ctx: The context for the operation, which can be used for cancellation and timeouts.
+//   - ctx: Ends this caller's wait. An exchange already started keeps running
+//     while another caller waits on it, and its token is cached. It is canceled
+//     when the last one gives up.
 //   - accessMgr: The plugin access manager configuration.
 //   - httpClient: The HTTP client to use for the request.
 //
@@ -477,45 +476,19 @@ func GetTokenFromAccessManager(ctx context.Context, accessMgr AccessManager, htt
 		return token, nil
 	}
 
-	// Use singleflight so concurrent requests for the same cacheKey share a
-	// single backend call. The closure re-checks the cache to catch the
-	// "two callers, second arrived after the first one's token landed"
-	// race: we don't want to issue a second HTTP request just because the
-	// caller raced past loadCachedToken.
-	resultCh := accessManagerSingleFlight.DoChan(cacheKey, func() (any, error) {
-		if token, ok := loadCachedToken(cacheKey); ok {
-			return token, nil
-		}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 
-		// Detached from the starting caller: its cancel or deadline must not fail
-		// the callers that joined. Each caller waits on its own ctx below.
-		tokenCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), accessManagerTokenRequestTimeout)
-		defer cancel()
-
-		tokenResp, err := requestAccessManagerToken(tokenCtx, accessMgr, httpClient)
-		if err != nil {
-			return "", err
-		}
-
-		storeCachedToken(cacheKey, tokenResp)
-
-		return tokenResp.AccessToken, nil
-	})
+	flight := joinTokenFlight(ctx, cacheKey, accessMgr, httpClient)
 
 	select {
 	case <-ctx.Done():
+		flight.leave(cacheKey)
+
 		return "", ctx.Err()
-	case result := <-resultCh:
-		if result.Err != nil {
-			return "", result.Err
-		}
-
-		token, ok := result.Val.(string)
-		if !ok {
-			return "", errors.New("plugin auth service returned an unexpected token type")
-		}
-
-		return token, nil
+	case <-flight.done:
+		return flight.token, flight.err
 	}
 }
 
