@@ -686,6 +686,13 @@ func TestTransactionFeeItem(t *testing.T) {
 			},
 		},
 		{
+			name: "tarifa-isenta-com-motivo: external_source_pays_no_fees",
+			body: `{"recorded":true,"available":true,"items":[{"outcome":"exempt","reason":"external_source_pays_no_fees"}]}`,
+			want: TransactionFeeItem{
+				Outcome: TransactionFeeOutcomeExempt, Reason: TransactionFeeReasonExternalSourcePaysNoFees,
+			},
+		},
+		{
 			name: "tarifa-adiavel-com-divida",
 			body: capturedFeeListDeferredDebt,
 			want: TransactionFeeItem{
