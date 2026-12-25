@@ -225,8 +225,9 @@ func (rt *authRefreshRoundTripper) injectAuth(ctx context.Context, req *http.Req
 // The shared exchange runs on a context detached from cancellation (it keeps
 // the values a CredentialSource needs), so the deadline of the request that
 // started it never leaks to the requests that joined it; each request waits on
-// its own ctx, and the exchange is canceled once all of them gave up. It
-// returns:
+// its own ctx, and the exchange runs on after all of them gave up. A token it
+// obtains within the HTTP client's Timeout and the request ceiling is cached
+// for the next request. It returns:
 //   - the fresh token and two nil errors on success;
 //   - an empty token and two nil errors when the original 401 must be kept
 //     with no refresh cause;
