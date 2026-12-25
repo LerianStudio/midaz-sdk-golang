@@ -6,8 +6,8 @@ cloud.google.com/go/compute/metadata v0.10.0 h1:pyKMUQSwchgkIBBJGdILqQbs/BNJXqwS
 cloud.google.com/go/compute/metadata v0.10.0/go.mod h1:rGFHRrIif570kSibjFTMbt6/4/tzgJWFGI/HVol4GIk=
 cloud.google.com/go/iam v1.14.0 h1:YRIB1/4xxwJ+NfI6RQr1WaOoHHeV0MizJEj940nBXJA=
 cloud.google.com/go/iam v1.14.0/go.mod h1:JTPZfbHdGXJrOYREtkRoFzCDGaBdbA7ILLKO/DDuav0=
-github.com/LerianStudio/lib-auth/v5 v5.28.0 h1:zyLbXd80fcYqQNFCBeQxWcmnpyG69FRTkx2ta3Cor4U=
-github.com/LerianStudio/lib-auth/v5 v5.28.0/go.mod h1:NpGTs37EOFxqt5XcZBFfOgpmnQIqE2GpuPchauW7rXE=
+github.com/LerianStudio/lib-auth/v5 v5.29.0 h1:S8HOqphBYXG3cUzqFL/lmJIpCZW7TfUkvPMWRkqwcoU=
+github.com/LerianStudio/lib-auth/v5 v5.29.0/go.mod h1:NpGTs37EOFxqt5XcZBFfOgpmnQIqE2GpuPchauW7rXE=
 github.com/LerianStudio/lib-br-validators v1.8.0 h1:EjwCM2SrPYcIcGrV6A3TC1ZLU2KBmEMZCYW3PY3QGcc=
 github.com/LerianStudio/lib-br-validators v1.8.0/go.mod h1:O4ZpzAQ2h1N8mAW26G6aKMSYWJTp+5oZMXpmnQxZ/dE=
 github.com/LerianStudio/lib-commons/v5 v5.10.0 h1:Z/91NMWfdYCb1B5xwChIlTC7f7aIr2YsNWdUpl2icyw=
@@ -22,8 +22,8 @@ github.com/LerianStudio/lib-observability/v4 v4.13.1 h1:cMrhn0EhiDDGOI+GYOIGZ0NB
 github.com/LerianStudio/lib-observability/v4 v4.13.1/go.mod h1:pdoEpErC+XqBC8LDD8SfgYg7rTVeN9Okv1flNi3fmZY=
 github.com/LerianStudio/midaz/v3 v3.8.5 h1:hatXA+WufkJa0NFRS429zNfMXT6N0Kno+5U9XJarIEY=
 github.com/LerianStudio/midaz/v3 v3.8.5/go.mod h1:+EgLQUIymB7uZEXsG5597xO+s/gXIpJ9Jr/Pfxuj81s=
-github.com/LerianStudio/midaz/v4 v4.9.0-beta.21 h1:6Db//T9tMMeM5W9NmHi6xheA5351xA9ZNVOcrp+ix3s=
-github.com/LerianStudio/midaz/v4 v4.9.0-beta.21/go.mod h1:HfUfhzJgArCP+Rb5A8gzXldgZAlEaBEvPYrbJBf/dSU=
+github.com/LerianStudio/midaz/v4 v4.9.0-beta.30 h1:BgUCSfaxqAQaCuTucnXCi+Oqb5iI6suJ2bKf5mKaqD4=
+github.com/LerianStudio/midaz/v4 v4.9.0-beta.30/go.mod h1:329u3J4yjJIU2BAVU8WjH19F9NV10oDtkSq+8DcrYek=
 github.com/Masterminds/squirrel v1.5.4 h1:uUcX/aBc8O7Fg9kaISIUsHXdKuqehiXAMQTYX8afzqM=
 github.com/Masterminds/squirrel v1.5.4/go.mod h1:NNaOrjSoIDfDA40n7sr2tPNZRfjzjA400rg+riTZj10=
 github.com/MicahParks/jwkset v0.11.3 h1:Phli4RdTDdIdLXZpuO7abkwZyzIk0RDTUPVVBHPRdkQ=

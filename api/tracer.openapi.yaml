@@ -2722,9 +2722,11 @@ components:
             - array
             - "null"
         organizationId:
-          description: "The Midaz organization the transaction belongs to. It selects the policies, rules and limits of that organization and of the whole client. Without it only those of the whole client apply, so a caller that relies on a policy of one organization must send it. A query judges for one organization: a transaction across two needs one query for each, each with its own requestId. organizationId is taken as sent, not checked against the credential or the ledger. The answer echoes organizationId (a repeat answered from the stored record omits it): a caller that sends it checks the echo, which names the organization the verdict was judged for."
+          description: "The Midaz organization the transaction belongs to. It selects the policies, rules and limits of that organization and of the whole client. Without it only those of the whole client apply, so a caller that relies on a policy of one organization must send it. A misspelled member name is ignored, and then only the whole client's items judge. A query judges for one organization: a transaction across two needs one query for each, each with its own requestId. organizationId is taken as sent, not checked against the credential or the ledger. The answer echoes organizationId (a repeat answered from the stored record omits it): a caller that sends it checks the echo, which names the organization the verdict was judged for."
           format: uuid
-          type: string
+          type:
+            - string
+            - "null"
         portfolio:
           $ref: "#/components/schemas/PortfolioContext"
           description: Draft shape.
