@@ -263,6 +263,8 @@ func TestBindingsFacade_RefusesLocally(t *testing.T) {
 	add(f.Reorder(ctx, &models.ReorderBindingsInput{PolicyID: bindingPolicyID}))
 	add(f.Get(ctx, ".."))
 	add(f.GetEffective(ctx, models.EffectiveBindingsQuery{}))
+	add(f.Create(ctx, models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, "ENFORCE", "ENFORCE").WithOrganizationID("  ")))
+	add(f.GetEffective(ctx, models.EffectiveBindingsQuery{LedgerID: bindingLedgerID, OrganizationID: "  "}))
 	errs = append(errs, f.Delete(ctx, ""))
 
 	for i, err := range errs {

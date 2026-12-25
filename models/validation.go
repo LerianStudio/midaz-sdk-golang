@@ -76,13 +76,14 @@ type ValidateTransactionInput struct {
 	// or the server answers 409 (code 0084). Midaz 4.7.0 and later.
 	Checks []string `json:"checks,omitempty"`
 
-	// LedgerID is the ledger the transaction belongs to (UUID); with published
-	// policies its bindings set each control's instruction. Midaz 4.7.0 and later.
+	// LedgerID is the ledger the transaction belongs to (UUID); its bindings set each control's instruction only when
+	// a published policy applies to OrganizationID or to the whole client. Midaz 4.7.0 and later.
 	LedgerID *string `json:"ledgerId,omitempty"`
 
 	// OrganizationID is the Midaz organization (UUID) whose policies, rules and limits apply besides the whole
 	// client's, taken as sent, not checked against the ledger. Nil applies only the latter; a blank value is
-	// refused locally. A Tracer before policies of one organization ignores it: none can exist there.
+	// refused locally. An older Tracer ignores it: in a rolling upgrade an older pod applies a policy of one
+	// organization, published on a newer pod, to every organization.
 	OrganizationID *string `json:"organizationId,omitempty"`
 }
 
