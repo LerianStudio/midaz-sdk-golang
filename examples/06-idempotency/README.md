@@ -36,7 +36,8 @@ Global default: auto-idempotency is off; `midaz.WithIdempotency(true)` turns
 on a random key per create, update and delete request for the client lifetime.
 The `V2.AccountPlans` writes other than `Create` are the exception: they never
 send a key, with or without the option or a context key. `V2.AccountPlans.Create`
-follows the option, and no `V2.AccountPlans` write is retried automatically.
+follows the option, and no `V2.AccountPlans` write is retried automatically,
+nor is `BillingPackages.Update`, with or without a key.
 The fee families follow their own rule: `V2.FeeCharges.Charge` always sends a
 key and is refused locally without one (the option supplies a generated key,
 new per call); `V2.FeeDebts.Collect` sends one only when supplied or
