@@ -148,9 +148,9 @@ func idempotencyEditors(ctx context.Context, autoGen bool) []genledger.RequestEd
 // idempotencyEditorsOnce is idempotencyEditors for a write sent once whatever
 // its key: it adds an editor that marks the request context with
 // sdkctx.WithoutHTTPRetries, so the retry layer (resolveOptions) zeroes its
-// retries. It serves the /v2 routes Midaz 4.6 already serves without honoring
-// the key (account plan create, block exceptions), where a resend could
-// create a second write. The mark rides on the request, like mintedKeyCtx, so
+// retries. It serves the /v2 routes the ledger serves without honoring the key
+// (account plan create, block exceptions, billing package update), where a
+// resend could create a second write or undo a newer one. The mark rides on the request, like mintedKeyCtx, so
 // the caller's context is untouched.
 func idempotencyEditorsOnce(ctx context.Context, autoGen bool) []genledger.RequestEditorFn {
 	return append(idempotencyEditors(ctx, autoGen), func(_ context.Context, req *http.Request) error {

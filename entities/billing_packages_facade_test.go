@@ -736,7 +736,7 @@ func TestBillingPackagesFacade_TimezoneAndAccounting(t *testing.T) {
 		assert.Nil(t, bp.Accounting)
 	})
 
-	t.Run("update-continua-so-com-tres-campos", func(t *testing.T) {
+	t.Run("update-dos-campos-antigos-manda-o-mesmo-corpo", func(t *testing.T) {
 		rec, srv := newAPServer(t, http.StatusOK, bptMaintenanceRead)
 
 		_, err := newTestBillingPackagesFacade(t, srv).Update(context.Background(), bpdOrgID, bpdLedgerID, bpdDeferrable,
@@ -747,6 +747,20 @@ func TestBillingPackagesFacade_TimezoneAndAccounting(t *testing.T) {
 		assert.Equal(t, http.MethodPatch, req.method)
 		requireSameBytes(t, `{"description":"Pacote revisado","enable":false,"label":"MANUT-RENOMEADO"}`, req.body, "the update body must be the one sent before the change")
 	})
+}
+
+// TestBillingPackagesFacade_UpdateIsSentOnce pins that an update is never resent,
+// keyed or not: the ledger puts no key guard on the route, so a resend could put
+// an old price or receiving account back over a newer edit.
+func TestBillingPackagesFacade_UpdateIsSentOnce(t *testing.T) {
+	for _, cfg := range keyOnceConfigs() {
+		t.Run(cfg.name, func(t *testing.T) {
+			assertKeyOnce(t, cfg, http.StatusBadGateway, func(ctx context.Context, v2 V2Services) error {
+				_, err := v2.BillingPackages.Update(ctx, bpdOrgID, bpdLedgerID, bpdDeferrable, models.NewUpdateBillingPackageInput().WithFeeAmount("50.00"))
+				return err
+			})
+		})
+	}
 }
 
 // bpsTwoPages answers a billing-package listing with two pages of limit 2 and

@@ -348,7 +348,7 @@ Two categories of facade sit on the plane clients:
 - `Composition` — opens a holder-owned account and, when instrument fields are present, its instrument in one call.
 - `FeePackages` — ledger-scoped, page-mode fee package CRUD; packages carry an optional `Rounding` (Midaz 4.6.0+) and the listings send `SortDirection` as `sort_order`. An update clears the description with `UpdatePackageInput.WithoutDescription` (`ClearDescription`, sent as `"description": null`, Midaz 4.7.0+), refused locally together with `WithDescription`.
 - `FeeEstimates` — dry-run fee estimation (`EstimateFee`).
-- `BillingPackages` — ledger-scoped, page-mode billing package CRUD; packages carry `Timezone` and, on maintenance packages, `Accounting` (Midaz 4.6.0+, fixed at creation), and the listings send `SortDirection` as `sort_order`.
+- `BillingPackages` — ledger-scoped, page-mode billing package CRUD; packages carry `Timezone` and, on maintenance packages, `Accounting` (Midaz 4.6.0+; the timezone is fixed at creation, accounting can be changed from 4.9.0), and the listings send `SortDirection` as `sort_order`.
 - `BillingCalculations` — period billing calculation (`CalculateBilling`); each result carries its package's `Timezone` (Midaz 4.6.0+).
 
 These accessors are nil when the entity was constructed without plane clients. See [docs/mapping/external_apis.md](./mapping/external_apis.md) for the full method signatures.

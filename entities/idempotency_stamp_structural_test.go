@@ -26,10 +26,10 @@ import (
 // no balance), and Midaz 4.6 ignores X-Idempotency on their routes — the same
 // key and body answer 409/0543 on a create instead of a replay — so a key would
 // buy nothing, while keeping them keyless is what stops the retry engine from
-// resending them. The account-plan create and the block-exceptions batch do
-// send a key, through idempotencyEditorsOnce, which also marks the request so
-// the retry engine sends them once, because Midaz 4.6 serves those routes
-// without honoring the key.
+// resending them. The account-plan create, the block-exceptions batch and
+// the billing-package update do send a key, through idempotencyEditorsOnce,
+// which also marks the request so the retry engine sends them once, because the
+// ledger serves those routes without honoring the key.
 //
 // The three fee exemptions (ChargeBillingV2, CancelBillingChargeV2 and
 // CancelFeeChargeV2) act on balance-moving fee operations: a charge posts a fee

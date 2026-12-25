@@ -2060,18 +2060,6 @@ type FeeAccountPlanAccountingInput struct {
 	TransactionRoute *string `json:"transactionRoute,omitempty"`
 }
 
-// FeeAccountPlanAccountingRequest defines model for FeeAccountPlanAccountingRequest.
-type FeeAccountPlanAccountingRequest struct {
-	// OperationRouteFrom Operation route of the fee debit leg. A received fee posts no debit leg of its own, since it is deducted from the receiving leg, so the route is stored but not used.
-	OperationRouteFrom *string `json:"operationRouteFrom,omitempty"`
-
-	// OperationRouteTo Operation route of the fee credit leg.
-	OperationRouteTo *string `json:"operationRouteTo,omitempty"`
-
-	// TransactionRoute Transaction route identifier the transaction routeId must equal for the fee to match.
-	TransactionRoute *string `json:"transactionRoute,omitempty"`
-}
-
 // FeeAccountPlanAssignment defines model for FeeAccountPlanAssignment.
 type FeeAccountPlanAssignment struct {
 	AccountAlias  string `json:"accountAlias"`
@@ -2359,7 +2347,7 @@ type FeeBillingCharge struct {
 	AccountAlias string `json:"accountAlias"`
 	AccountId    string `json:"accountId"`
 
-	// Amount Maintenance fee charged to the account: the package feeAmount.
+	// Amount Maintenance fee charged to the account: the package feeAmount at the first attempt in the period.
 	Amount           string `json:"amount"`
 	AssetCode        string `json:"assetCode"`
 	BillingPackageId string `json:"billingPackageId"`
@@ -2455,9 +2443,20 @@ type FeeBillingPackage struct {
 
 // FeeBillingPackageUpdate defines model for FeeBillingPackageUpdate.
 type FeeBillingPackageUpdate struct {
+	AccountTarget *FeeAccountTarget         `json:"accountTarget,omitempty"`
+	Accounting    *FeeAccountPlanAccounting `json:"accounting,omitempty"`
+
+	// Deferrable Maintenance packages only.
+	Deferrable  *bool   `json:"deferrable,omitempty"`
 	Description *string `json:"description,omitempty"`
 	Enable      *bool   `json:"enable,omitempty"`
-	Label       *string `json:"label,omitempty"`
+
+	// FeeAmount Maintenance packages only. An account already charged or refused in a period keeps the amount of its first attempt in that period.
+	FeeAmount *string `json:"feeAmount,omitempty"`
+	Label     *string `json:"label,omitempty"`
+
+	// MaintenanceCreditAccount Maintenance packages only.
+	MaintenanceCreditAccount *string `json:"maintenanceCreditAccount,omitempty"`
 }
 
 // FeeCalculation defines model for FeeCalculation.
@@ -2600,13 +2599,13 @@ type FeeCreateAccountPlanInput struct {
 
 // FeeCreateBillingPackageInput defines model for FeeCreateBillingPackageInput.
 type FeeCreateBillingPackageInput struct {
-	AccountTarget      *FeeAccountTarget                `json:"accountTarget,omitempty"`
-	Accounting         *FeeAccountPlanAccountingRequest `json:"accounting,omitempty"`
-	AssetCode          *string                          `json:"assetCode,omitempty"`
-	CountMode          *string                          `json:"countMode,omitempty"`
-	CreatedAt          *string                          `json:"createdAt,omitempty"`
-	CreditAccountAlias *string                          `json:"creditAccountAlias,omitempty"`
-	DebitAccountAlias  *string                          `json:"debitAccountAlias,omitempty"`
+	AccountTarget      *FeeAccountTarget         `json:"accountTarget,omitempty"`
+	Accounting         *FeeAccountPlanAccounting `json:"accounting,omitempty"`
+	AssetCode          *string                   `json:"assetCode,omitempty"`
+	CountMode          *string                   `json:"countMode,omitempty"`
+	CreatedAt          *string                   `json:"createdAt,omitempty"`
+	CreditAccountAlias *string                   `json:"creditAccountAlias,omitempty"`
+	DebitAccountAlias  *string                   `json:"debitAccountAlias,omitempty"`
 
 	// Deferrable Maintenance packages only. Whether the share of the maintenance fee an account cannot fund becomes a fee debt, settled by the account's next credits, instead of refusing the charge of that account. Defaults to false. Refused on a volume package.
 	Deferrable               *bool                     `json:"deferrable,omitempty"`

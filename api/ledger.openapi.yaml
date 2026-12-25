@@ -3299,25 +3299,6 @@ components:
             - 00000000-0000-0000-0000-000000000000
           type: string
       type: object
-    FeeAccountPlanAccountingRequest:
-      additionalProperties: false
-      properties:
-        operationRouteFrom:
-          description: Operation route of the fee debit leg. A received fee posts no debit leg of its own, since it is deducted from the receiving leg, so the route is stored but not used.
-          examples:
-            - 00000000-0000-0000-0000-000000000000
-          type: string
-        operationRouteTo:
-          description: Operation route of the fee credit leg.
-          examples:
-            - 00000000-0000-0000-0000-000000000000
-          type: string
-        transactionRoute:
-          description: Transaction route identifier the transaction routeId must equal for the fee to match.
-          examples:
-            - 00000000-0000-0000-0000-000000000000
-          type: string
-      type: object
     FeeAccountPlanAssignment:
       additionalProperties: false
       properties:
@@ -4053,7 +4034,7 @@ components:
             - 00000000-0000-0000-0000-000000000000
           type: string
         amount:
-          description: "Maintenance fee charged to the account: the package feeAmount."
+          description: "Maintenance fee charged to the account: the package feeAmount at the first attempt in the period."
           examples:
             - "50"
           type: string
@@ -4217,7 +4198,7 @@ components:
           $ref: "#/components/schemas/FeeAccountTarget"
         accounting:
           $ref: "#/components/schemas/FeeAccountPlanAccounting"
-          description: "Maintenance packages only. Accounting routes of the maintenance charge transaction. Required to charge the package when the ledger validates routes, and then checked against the ledger at creation: the transaction route exists and links both operation routes. Absent on a package created before the field existed. Refused on a volume package."
+          description: "Maintenance packages only. Accounting routes of the maintenance charge transaction. Required to charge the package when the ledger validates routes, and then checked against the ledger when it is set: the transaction route exists and links both operation routes. Absent on a package created before the field existed. Refused on a volume package."
         assetCode:
           examples:
             - BRL
@@ -4331,6 +4312,17 @@ components:
     FeeBillingPackageUpdate:
       additionalProperties: false
       properties:
+        accountTarget:
+          $ref: "#/components/schemas/FeeAccountTarget"
+          description: Maintenance packages only. Replaces the whole target.
+        accounting:
+          $ref: "#/components/schemas/FeeAccountPlanAccounting"
+          description: Maintenance packages only. Replaces the three routes.
+        deferrable:
+          description: Maintenance packages only.
+          examples:
+            - false
+          type: boolean
         description:
           examples:
             - Updated description for the billing package
@@ -4339,9 +4331,19 @@ components:
           examples:
             - false
           type: boolean
+        feeAmount:
+          description: Maintenance packages only. An account already charged or refused in a period keeps the amount of its first attempt in that period.
+          examples:
+            - "50.00"
+          type: string
         label:
           examples:
             - Updated Billing Label
+          type: string
+        maintenanceCreditAccount:
+          description: Maintenance packages only.
+          examples:
+            - account_maintenance_credit
           type: string
       type: object
     FeeCalculation:
@@ -4658,7 +4660,7 @@ components:
         accountTarget:
           $ref: "#/components/schemas/FeeAccountTarget"
         accounting:
-          $ref: "#/components/schemas/FeeAccountPlanAccountingRequest"
+          $ref: "#/components/schemas/FeeAccountPlanAccounting"
           description: "Maintenance packages only. Accounting routes of the maintenance charge transaction, all three as UUIDs. Required to charge the package when the ledger validates routes, and then checked against the ledger here: the transaction route exists and links both operation routes. Refused on a volume package."
         assetCode:
           examples:
@@ -19183,7 +19185,7 @@ paths:
         - Fee Charges (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/accounts/{account_id}/fee-charges/{fee_charge_id}/cancel:
     post:
-      description: "Cancels a recorded fee charge of the account and marks it with canceledAt. A charge with fee transactions reverts each of them through the /v2 revert: the paid amount goes back to the account, what stays open of the fee debts it opened is canceled, what a later credit settled of them is given back to the debtor, and the free-quota units are given back while the charge's period is still the current one: a unit of a closed period stays counted. The reversal books on the routes of the fee transaction whatever their type: the revert rubric of a route that has one, otherwise the rubric the charge was booked under. A charge recorded without a fee transaction, whose units only opened fee debts, cancels those debts without moving any balance and without recording a transaction, and gives the free-quota units back; what a later credit already paid of those debts goes back to the debtor by a transaction that names the execution that opened them in the reserved metadata feeDebtOriginId, booked under the routes the debts opened with, and whose revert is refused (0088); a charge that charged nothing gives its free-quota units back while its period is the current one in the timezone it was decided in, and is refused once that period closed (409, 0587), changing nothing. A second cancel answers 200 with the same canceledAt and X-Idempotency-Replayed, changing nothing. A charge of another account, ledger or organization is not found (404, 0007). A charge still being decided by the request that claimed its key, or held, is refused (409, 0585) and nothing changes. A refusal of the revert, such as an account that can no longer give the paid amount back, answers the revert's error and leaves the charge as it was. ledgerId in the query is refused with 0235. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
+      description: "Cancels a recorded fee charge of the account and marks it with canceledAt. A charge with fee transactions reverts each of them through the /v2 revert: the paid amount goes back to the account, what stays open of the fee debts it opened is canceled, what a later credit settled of them is given back to the debtor, and the free-quota units are given back while the charge's period is still the current one: a unit of a closed period stays counted. The reversal books on the routes of the fee transaction whatever their type: on a ledger that validates routes, the revert rubric of a route its transaction route still links and that has one; otherwise the rubric the charge was booked under. A charge recorded without a fee transaction, whose units only opened fee debts, cancels those debts without moving any balance and without recording a transaction, and gives the free-quota units back; what a later credit already paid of those debts goes back to the debtor by a transaction that names the execution that opened them in the reserved metadata feeDebtOriginId, booked under the routes the debts opened with, and whose revert is refused (0088); a charge that charged nothing gives its free-quota units back while its period is the current one in the timezone it was decided in, and is refused once that period closed (409, 0587), changing nothing. A second cancel answers 200 with the same canceledAt and X-Idempotency-Replayed, changing nothing. A charge of another account, ledger or organization is not found (404, 0007). A charge still being decided by the request that claimed its key, or held, is refused (409, 0585) and nothing changes. A refusal of the revert, such as an account that can no longer give the paid amount back, answers the revert's error and leaves the charge as it was. ledgerId in the query is refused with 0235. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
       operationId: cancelFeeChargeV2
       parameters:
         - description: Organization ID (UUID)
@@ -20462,6 +20464,7 @@ paths:
       tags:
         - Billing Packages (v2)
     patch:
+      description: "Updates label, description and enable, and on a maintenance package also feeAmount, maintenanceCreditAccount, accountTarget, deferrable and accounting. To change the price or the accounts of a maintenance package, edit it: a second maintenance package is a second fee and charges the same accounts again. The terms of a volume package do not change."
       operationId: updateBillingPackageV2
       parameters:
         - description: Organization ID (UUID)
@@ -20583,7 +20586,7 @@ paths:
         - Billing Calculate (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/billing/charge:
     post:
-      description: "Charges the maintenance fee of a period: for each enabled maintenance billing package of the ledger, or the one billingPackageId names (a disabled one is skipped, as billing/calculate skips it, and answers no account), and each active target account, posts one internal fee transaction of feeAmount from the account to maintenanceCreditAccount in the package asset, described \"Billing - <label> - <period>\" with metadata billingType, billingPackageId and period. When the ledger validates accounting routes the transaction takes the package accounting routes, and a package without them refuses the call (422, 0547) before anything is posted. Each package, account and period is charged at most once: the charge is recorded durably before it posts, an account already posted answers replayed with its transaction and posts nothing, and one another call is posting answers in_flight. A fee transaction the ledger refuses answers refused with its code, for insufficient funds for instance (0018) or an account in another asset, and the other accounts proceed; a later call for the period tries the refused accounts again. With deferrable, the share of the fee the account's available balance cannot fund opens a fee debt of the charge (origin billing_charge with the charge id on GET .../fee-debts; debts opened before name billing_package), settled by the account's later credits, instead of refusing: an account holding nothing opens the whole fee as a debt, posted without a fee transaction and so without transactionId; the overdraft is not drawn. period is YYYY-MM, not later than the current month (UTC) (400, 0082). The call walks the packages by id and, within each, the accounts by id, and visits at most limit accounts (1 to 500, default 100; 0080 above it), replayed ones included. When accounts remain it answers hasMore=true and nextCursor; sending that cursor in the next call resumes after the last account visited, and a call without cursor starts from the first account. A cursor that does not decode is refused (400, 0082). billing/calculate is unaffected and posts nothing. ledgerId in the query or the body is refused with 0235. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
+      description: "Charges the maintenance fee of a period: for each enabled maintenance billing package of the ledger, or the one billingPackageId names (a disabled one is skipped, as billing/calculate skips it, and answers no account), and each active target account, posts one internal fee transaction of feeAmount from the account to maintenanceCreditAccount in the package asset, described \"Billing - <label> - <period>\" with metadata billingType, billingPackageId and period. When the ledger validates accounting routes the transaction takes the package accounting routes, and a package without them refuses the call (422, 0547) before anything is posted. Each package, account and period is charged at most once: the charge is recorded durably before it posts, an account already posted answers replayed with its transaction and posts nothing, and one another call is posting answers in_flight. The amount of an account is fixed at its first attempt in the period; the charge is once per package, so a second package charges the account again. A fee transaction the ledger refuses answers refused with its code, for insufficient funds for instance (0018) or an account in another asset, and the other accounts proceed; a later call for the period tries the refused accounts again. With deferrable, the share of the fee the account's available balance cannot fund opens a fee debt of the charge (origin billing_charge with the charge id on GET .../fee-debts; debts opened before name billing_package), settled by the account's later credits, instead of refusing: an account holding nothing opens the whole fee as a debt, posted without a fee transaction and so without transactionId; the overdraft is not drawn. period is YYYY-MM, not later than the current month (UTC) (400, 0082). The call walks the packages by id and, within each, the accounts by id, and visits at most limit accounts (1 to 500, default 100; 0080 above it), replayed ones included. When accounts remain it answers hasMore=true and nextCursor; sending that cursor in the next call resumes after the last account visited, and a call without cursor starts from the first account. A cursor that does not decode is refused (400, 0082). billing/calculate is unaffected and posts nothing. ledgerId in the query or the body is refused with 0235. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
       operationId: chargeBillingV2
       parameters:
         - description: Organization ID (UUID)
@@ -20726,7 +20729,7 @@ paths:
         - Billing Charge (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/billing/charges/{billing_charge_id}/cancel:
     post:
-      description: "Cancels a posted maintenance charge of the ledger, sets its status to canceled and marks it with canceledAt. A charge with its fee transaction reverts it through the /v2 revert: the paid amount goes back to the account, what stays open of the fee debt it opened is canceled, and what a later credit settled of it is given back to the debtor. The reversal books on the routes of the fee transaction whatever their type: the revert rubric of a route that has one, otherwise the rubric the charge was booked under. A charge posted without a fee transaction, whose fee only opened a fee debt (origin billing_charge on GET .../fee-debts), cancels that debt without moving any balance and without recording a transaction; what a later credit already paid of that debt goes back to the debtor by a transaction that names the execution that opened it in the reserved metadata feeDebtOriginId, booked under the routes the debt opened with, and whose revert is refused (0088). A canceled charge is not charged again: a later billing/charge call for the period answers it replayed. A second cancel answers 200 with the same charge, the same canceledAt, and X-Idempotency-Replayed, changing nothing. A charge of another ledger or organization is not found (404, 0007). A charge that is not posted, refused or still being posted by a call, is refused (409, 0586) and nothing changes. A refusal of the revert, such as an account that can no longer give the paid amount back, answers the revert's error and leaves the charge as it was. ledgerId in the query is refused with 0235. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
+      description: "Cancels a posted maintenance charge of the ledger, sets its status to canceled and marks it with canceledAt. A charge with its fee transaction reverts it through the /v2 revert: the paid amount goes back to the account, what stays open of the fee debt it opened is canceled, and what a later credit settled of it is given back to the debtor. The reversal books on the routes of the fee transaction whatever their type: on a ledger that validates routes, the revert rubric of a route its transaction route still links and that has one; otherwise the rubric the charge was booked under. A charge posted without a fee transaction, whose fee only opened a fee debt (origin billing_charge on GET .../fee-debts), cancels that debt without moving any balance and without recording a transaction; what a later credit already paid of that debt goes back to the debtor by a transaction that names the execution that opened it in the reserved metadata feeDebtOriginId, booked under the routes the debt opened with, and whose revert is refused (0088). A canceled charge is not charged again: a later billing/charge call for the period answers it replayed. A second cancel answers 200 with the same charge, the same canceledAt, and X-Idempotency-Replayed, changing nothing. A charge of another ledger or organization is not found (404, 0007). A charge that is not posted, refused or still being posted by a call, is refused (409, 0586) and nothing changes. A refusal of the revert, such as an account that can no longer give the paid amount back, answers the revert's error and leaves the charge as it was. ledgerId in the query is refused with 0235. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
       operationId: cancelBillingChargeV2
       parameters:
         - description: Organization ID (UUID)
