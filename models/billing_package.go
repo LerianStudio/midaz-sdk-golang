@@ -62,8 +62,7 @@ type BillingPackage struct {
 	// opens a fee debt instead of refusing the item. The server returns it on
 	// every maintenance package (false when the package is not deferrable) and
 	// never on a volume package, so nil means the server sent no key, which is
-	// distinct from false. The value is fixed at creation:
-	// UpdateBillingPackageInput does not carry it.
+	// distinct from false. Midaz 4.9.0 or later can change it on update.
 	Deferrable *bool `json:"deferrable,omitempty"`
 
 	// Timezone is the IANA timezone the billing period is cut in: each day, ISO
@@ -79,8 +78,7 @@ type BillingPackage struct {
 	// Accounting holds the routes of the maintenance charge transaction: the
 	// transaction route and the operation routes of its debit and credit legs.
 	// Maintenance packages only. Nil means the package has none (or the server
-	// is earlier than Midaz 4.6.0). The value is fixed at creation:
-	// UpdateBillingPackageInput does not carry it.
+	// is earlier than Midaz 4.6.0). Midaz 4.9.0 or later can change it on update.
 	Accounting *AccountPlanAccounting `json:"accounting,omitempty"`
 }
 
@@ -155,8 +153,8 @@ type CreateBillingPackageInput struct {
 	// BillingPackage.Deferrable). Nil omits the key, so the body is the same as
 	// before the field existed. The field belongs to maintenance packages only:
 	// the server refuses a volume package that carries the key, even with false
-	// (400, code 0053). The value is fixed at creation; the billing-package
-	// update does not accept it. The SDK does not check either rule locally.
+	// (400, code 0053). Midaz 4.9.0 or later can change it on update. The SDK
+	// does not check the volume rule locally.
 	Deferrable *bool `json:"deferrable,omitempty"`
 
 	// Timezone sets the IANA timezone the billing period is cut in (see
@@ -171,8 +169,8 @@ type CreateBillingPackageInput struct {
 	// BillingPackage.Accounting). Nil omits the key, so the body is the same as
 	// before the field existed. The field belongs to maintenance packages only:
 	// the server refuses a volume package that carries it (400, code 0053); the
-	// SDK does not check it locally. The value is fixed at creation. Requires
-	// Midaz 4.6.0 or later.
+	// SDK does not check it locally. Requires Midaz 4.6.0 or later; 4.9.0 or
+	// later can change it on update.
 	Accounting *AccountPlanAccountingInput `json:"accounting,omitempty"`
 }
 
@@ -305,8 +303,7 @@ func (input *CreateBillingPackageInput) WithAccountTarget(target BillingAccountT
 
 // WithDeferrable sets the deferrable flag of a maintenance package, sending the
 // key with the given value. Do not call it on a volume package: the server
-// refuses the key there even with false (400, code 0053). The value is fixed at
-// creation.
+// refuses the key there even with false (400, code 0053).
 func (input *CreateBillingPackageInput) WithDeferrable(deferrable bool) *CreateBillingPackageInput {
 	if input == nil {
 		return nil
@@ -331,7 +328,7 @@ func (input *CreateBillingPackageInput) WithTimezone(timezone string) *CreateBil
 
 // WithAccounting sets the routes of the maintenance charge transaction. Do not
 // call it on a volume package: the server refuses the key there (400, code
-// 0053). The value is fixed at creation. Requires Midaz 4.6.0 or later.
+// 0053). Requires Midaz 4.6.0 or later.
 func (input *CreateBillingPackageInput) WithAccounting(accounting AccountPlanAccountingInput) *CreateBillingPackageInput {
 	if input == nil {
 		return nil
@@ -428,13 +425,27 @@ func isNonBlankStrPtr(s *string) bool {
 }
 
 // UpdateBillingPackageInput is the PATCH payload for a billing package. It
-// matches the server BillingPackageUpdate DTO (label/description/enable only) and
-// MarshalJSON emits only the fields that were set (omit-unset), so an unchanged
-// field is never clobbered server-side.
+// matches the server BillingPackageUpdate DTO and MarshalJSON emits only the
+// fields that were set, so an unchanged field is never clobbered server-side.
+//
+// FeeAmount, MaintenanceCreditAccount, AccountTarget, Deferrable and Accounting
+// need Midaz 4.9.0 or later: an earlier ledger refuses the body (400, code 0053)
+// and changes nothing. A volume package refuses them (400, code 0053); its terms
+// and the timezone of any package are fixed at creation.
+//
+// To change the price of a maintenance package, edit it: a second maintenance
+// package charges the same accounts again. An account already charged or refused
+// in a period keeps the amount of its first attempt in that period.
 type UpdateBillingPackageInput struct {
 	Label       *string `json:"-"`
 	Description *string `json:"-"`
 	Enable      *bool   `json:"-"`
+
+	FeeAmount                *string                     `json:"-"`
+	MaintenanceCreditAccount *string                     `json:"-"`
+	AccountTarget            *BillingAccountTarget       `json:"-"` // replaces the whole target
+	Deferrable               *bool                       `json:"-"`
+	Accounting               *AccountPlanAccountingInput `json:"-"` // replaces the three routes
 }
 
 // NewUpdateBillingPackageInput builds an empty billing-package update payload.
@@ -475,16 +486,78 @@ func (input *UpdateBillingPackageInput) WithEnable(enable bool) *UpdateBillingPa
 	return input
 }
 
+// WithFeeAmount sets the fee amount of a maintenance package, as a money string.
+// Requires Midaz 4.9.0 or later.
+func (input *UpdateBillingPackageInput) WithFeeAmount(feeAmount string) *UpdateBillingPackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.FeeAmount = &feeAmount
+
+	return input
+}
+
+// WithMaintenanceCreditAccount sets the account that receives the maintenance fee.
+// Requires Midaz 4.9.0 or later.
+func (input *UpdateBillingPackageInput) WithMaintenanceCreditAccount(account string) *UpdateBillingPackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.MaintenanceCreditAccount = &account
+
+	return input
+}
+
+// WithAccountTarget sets the whole account target of a maintenance package.
+// Requires Midaz 4.9.0 or later.
+func (input *UpdateBillingPackageInput) WithAccountTarget(target BillingAccountTarget) *UpdateBillingPackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.AccountTarget = &target
+
+	return input
+}
+
+// WithDeferrable sets the deferrable flag of a maintenance package.
+// Requires Midaz 4.9.0 or later.
+func (input *UpdateBillingPackageInput) WithDeferrable(deferrable bool) *UpdateBillingPackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Deferrable = &deferrable
+
+	return input
+}
+
+// WithAccounting sets the three routes of the maintenance charge transaction.
+// Requires Midaz 4.9.0 or later.
+func (input *UpdateBillingPackageInput) WithAccounting(accounting AccountPlanAccountingInput) *UpdateBillingPackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.Accounting = &accounting
+
+	return input
+}
+
 func (input *UpdateBillingPackageInput) hasChanges() bool {
 	if input == nil {
 		return false
 	}
 
-	return input.Label != nil || input.Description != nil || input.Enable != nil
+	return input.Label != nil || input.Description != nil || input.Enable != nil ||
+		input.FeeAmount != nil || input.MaintenanceCreditAccount != nil || input.AccountTarget != nil ||
+		input.Deferrable != nil || input.Accounting != nil
 }
 
-// Validate rejects an empty PATCH (a no-op round trip) and a blank label, matching
-// the server BillingPackageUpdate.Validate.
+// Validate rejects an empty PATCH (a no-op round trip) and a blank label, fee
+// amount or receiving account. The other rules are server-authoritative.
 func (input *UpdateBillingPackageInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -496,6 +569,14 @@ func (input *UpdateBillingPackageInput) Validate() error {
 
 	if input.Label != nil && strings.TrimSpace(*input.Label) == "" {
 		return errors.New("label must not be empty")
+	}
+
+	if input.FeeAmount != nil && strings.TrimSpace(*input.FeeAmount) == "" {
+		return errors.New("feeAmount must not be empty")
+	}
+
+	if input.MaintenanceCreditAccount != nil && strings.TrimSpace(*input.MaintenanceCreditAccount) == "" {
+		return errors.New("maintenanceCreditAccount must not be empty")
 	}
 
 	return nil
@@ -519,6 +600,26 @@ func (input *UpdateBillingPackageInput) MarshalJSON() ([]byte, error) {
 
 	if input.Enable != nil {
 		payload["enable"] = input.Enable
+	}
+
+	if input.FeeAmount != nil {
+		payload["feeAmount"] = input.FeeAmount
+	}
+
+	if input.MaintenanceCreditAccount != nil {
+		payload["maintenanceCreditAccount"] = input.MaintenanceCreditAccount
+	}
+
+	if input.AccountTarget != nil {
+		payload["accountTarget"] = input.AccountTarget
+	}
+
+	if input.Deferrable != nil {
+		payload["deferrable"] = input.Deferrable
+	}
+
+	if input.Accounting != nil {
+		payload["accounting"] = input.Accounting
 	}
 
 	return json.Marshal(payload)

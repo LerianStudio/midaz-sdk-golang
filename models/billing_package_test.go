@@ -5,7 +5,6 @@ package models
 
 import (
 	"encoding/json"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -185,7 +184,7 @@ func TestCreateBillingPackageInput_Validate(t *testing.T) {
 }
 
 // TestUpdateBillingPackageInput_Wire proves PATCH omit-unset: only set fields
-// serialize, matching the server BillingPackageUpdate DTO (label/description/enable).
+// serialize, matching the server BillingPackageUpdate DTO.
 func TestUpdateBillingPackageInput_Wire(t *testing.T) {
 	b, err := json.Marshal(NewUpdateBillingPackageInput().WithEnable(false))
 	if err != nil {
@@ -211,6 +210,43 @@ func TestUpdateBillingPackageInput_Validate(t *testing.T) {
 	if err := NewUpdateBillingPackageInput().WithLabel("New").Validate(); err != nil {
 		t.Fatalf("valid label update: %v", err)
 	}
+}
+
+// TestUpdateBillingPackageInput_MaintenanceTerms pins the exact PATCH body of
+// each maintenance setter alone.
+func TestUpdateBillingPackageInput_MaintenanceTerms(t *testing.T) {
+	segment, portfolio := "01a23218-96ca-7715-b090-e036f095d240", "01a23218-96bf-7b94-b29a-fd709be894dd"
+
+	for name, tc := range map[string]struct {
+		input *UpdateBillingPackageInput
+		want  string
+	}{
+		"fee amount":          {NewUpdateBillingPackageInput().WithFeeAmount("2.50"), `{"feeAmount":"2.50"}`},
+		"receiving account":   {NewUpdateBillingPackageInput().WithMaintenanceCreditAccount("@fees"), `{"maintenanceCreditAccount":"@fees"}`},
+		"target by aliases":   {NewUpdateBillingPackageInput().WithAccountTarget(BillingAccountTarget{Aliases: strSlicePtr("@a", "@b")}), `{"accountTarget":{"aliases":["@a","@b"]}}`},
+		"target by segment":   {NewUpdateBillingPackageInput().WithAccountTarget(BillingAccountTarget{SegmentID: &segment}), `{"accountTarget":{"segmentId":"` + segment + `"}}`},
+		"target by portfolio": {NewUpdateBillingPackageInput().WithAccountTarget(BillingAccountTarget{PortfolioID: &portfolio}), `{"accountTarget":{"portfolioId":"` + portfolio + `"}}`},
+		"deferrable off":      {NewUpdateBillingPackageInput().WithDeferrable(false), `{"deferrable":false}`},
+		"accounting": {
+			NewUpdateBillingPackageInput().WithAccounting(bpAccountingInput()),
+			`{"accounting":{"transactionRoute":"` + bpTransactionRoute + `","operationRouteFrom":"` + bpOperationRouteFrom + `","operationRouteTo":"` + bpOperationRouteTo + `"}}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, tc.input.Validate())
+			requireSameBytes(t, tc.want, marshalUpdateBillingInput(t, tc.input), "only the field that was set goes out")
+		})
+	}
+
+	require.ErrorContains(t, NewUpdateBillingPackageInput().WithFeeAmount(" ").Validate(), "feeAmount must not be empty")
+	require.ErrorContains(t, NewUpdateBillingPackageInput().WithMaintenanceCreditAccount(" ").Validate(), "maintenanceCreditAccount must not be empty")
+
+	var input *UpdateBillingPackageInput
+	require.Nil(t, input.WithFeeAmount("1"))
+	require.Nil(t, input.WithMaintenanceCreditAccount("@fees"))
+	require.Nil(t, input.WithAccountTarget(BillingAccountTarget{}))
+	require.Nil(t, input.WithDeferrable(true))
+	require.Nil(t, input.WithAccounting(bpAccountingInput()))
 }
 
 func int64Ptr(v int64) *int64 { return &v }
@@ -450,23 +486,14 @@ func TestBillingPackage_TimezoneAndAccounting(t *testing.T) {
 	})
 }
 
-// TestBillingPackage_UpdateUnchanged pins that the billing-package update keeps
-// carrying only label, description and enable: timezone and accounting are
-// fixed at creation and the server update does not accept them.
+// TestBillingPackage_UpdateUnchanged pins that an update setting only label,
+// description and enable sends the same bytes as before the maintenance terms.
 func TestBillingPackage_UpdateUnchanged(t *testing.T) {
 	t.Run("update-continua-so-com-tres-campos", func(t *testing.T) {
 		input := NewUpdateBillingPackageInput().WithLabel("MANUT-RENOMEADO").WithDescription("Pacote revisado").WithEnable(false)
 
 		require.NoError(t, input.Validate())
 		requireSameBytes(t, `{"description":"Pacote revisado","enable":false,"label":"MANUT-RENOMEADO"}`, marshalUpdateBillingInput(t, input), "the update body must be the one sent before the change")
-
-		typ := reflect.TypeFor[UpdateBillingPackageInput]()
-		fields := make([]string, 0, typ.NumField())
-		for i := range typ.NumField() {
-			fields = append(fields, typ.Field(i).Name)
-		}
-
-		require.Equal(t, []string{"Label", "Description", "Enable"}, fields, "the update input gains no field")
 	})
 }
 

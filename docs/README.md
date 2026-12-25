@@ -127,7 +127,8 @@ balance key and asset; Midaz 4.4.0+).
   4.6.0 contract; a fee package update clears the description with
   `UpdatePackageInput.WithoutDescription`, sent as `null`, Midaz 4.7.0+; and the
   route of one fee with `WithoutFeeRouteFrom` or `WithoutFeeRouteTo`,
-  Midaz 4.9.0+)
+  Midaz 4.9.0+; and a maintenance billing package's terms are edited with
+  `BillingPackages.Update`, Midaz 4.9.0+)
 - `AccountPlans` (per-account fee plans; never served on `/v1`, Midaz 4.4.0+).
   On Midaz 4.7.0+ an update can carry `ExpectedVersion` (`WithExpectedVersion`),
   refused by the server with 409 `0559` (`errors.IsAccountPlanVersionConflict`)
