@@ -802,7 +802,7 @@ type CreateBindingRequest struct {
 	LimitsAction CreateBindingRequestLimitsAction `json:"limitsAction"`
 
 	// OrganizationId Midaz organization that owns ledgerId. Required, and the policy's, when the policy has one; ignored otherwise. Trusted, not checked against the ledger's owner. Not stored or returned.
-	OrganizationId *string `json:"organizationId,omitempty"`
+	OrganizationId *openapi_types.UUID `json:"organizationId,omitempty"`
 
 	// PolicyId Policy the binding instructs.
 	PolicyId string `json:"policyId"`

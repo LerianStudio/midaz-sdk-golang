@@ -496,7 +496,10 @@ components:
           type: string
         organizationId:
           description: Midaz organization that owns ledgerId. Required, and the policy's, when the policy has one; ignored otherwise. Trusted, not checked against the ledger's owner. Not stored or returned.
-          type: string
+          format: uuid
+          type:
+            - string
+            - "null"
         policyId:
           description: Policy the binding instructs.
           type: string
@@ -6014,7 +6017,7 @@ paths:
         - Policies
   /policies/{policy_id}/limits:
     put:
-      description: "Use this endpoint to replace the limits of the policy's next revision with the given list. Each limit must exist and appear once. A policy with an organizationId takes for good a DRAFT limit of no organization that no other policy lists or pins. A limit it cannot take answers 422 (0647): one of no organization that still has a usage counter, or one counted per counterparty, included, as is a limit of an organization in a whole-client policy. A RECEIVED_FUNDS limit stays the whole client's. Nothing is evaluated differently until the policy is published. The workingRevision query parameter is required, as for the rules."
+      description: "Use this endpoint to replace the limits of the policy's next revision with the given list. Each limit must exist and appear once. A policy with an organizationId takes for good a DRAFT limit of no organization that no other live policy lists or pins. A limit it cannot take answers 422 (0647): one of no organization that still has a usage counter, or one counted per counterparty, included, as is a limit of an organization in a whole-client policy. A RECEIVED_FUNDS limit stays the whole client's. Nothing is evaluated differently until the policy is published. The workingRevision query parameter is required, as for the rules."
       operationId: setPolicyLimits
       parameters:
         - description: Policy ID (UUID)
@@ -6367,7 +6370,7 @@ paths:
         - Policies
   /policies/{policy_id}/rules:
     put:
-      description: "Use this endpoint to replace the rules of the policy's next revision with the given list, in evaluation order: it adds, removes and reorders in one write. The order decides: a matching ALLOW ends that source's walk, so a DENY or REVIEW rule placed after it never applies to the source it allows. Each rule must exist and appear once. A policy with an organizationId takes for good a DRAFT rule of no organization that no other policy lists or pins. A rule the policy cannot take, one of an organization in a whole-client policy included, answers 422 (0647). Nothing is evaluated differently until the policy is published. The workingRevision query parameter is required: send the one you read, and a working set that changed since answers 409 (0603) with nothing written."
+      description: "Use this endpoint to replace the rules of the policy's next revision with the given list, in evaluation order: it adds, removes and reorders in one write. The order decides: a matching ALLOW ends that source's walk, so a DENY or REVIEW rule placed after it never applies to the source it allows. Each rule must exist and appear once. A policy with an organizationId takes for good a DRAFT rule of no organization that no other live policy lists or pins. A rule the policy cannot take, one of an organization in a whole-client policy included, answers 422 (0647). Nothing is evaluated differently until the policy is published. The workingRevision query parameter is required: send the one you read, and a working set that changed since answers 409 (0603) with nothing written."
       operationId: setPolicyRules
       parameters:
         - description: Policy ID (UUID)

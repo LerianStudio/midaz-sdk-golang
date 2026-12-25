@@ -72,8 +72,9 @@ type CreateBindingInput struct {
 	RulesAction  string           `json:"rulesAction"`
 	LimitsAction string           `json:"limitsAction"`
 	// OrganizationID is the Midaz organization (UUID) that owns LedgerID, taken as sent, not checked against
-	// the ledger; empty is not sent. A policy of one organization needs its own (422, 0647), any other ignores
-	// it. A Tracer without policies of one organization refuses it, whatever the policy (400, 0094).
+	// the ledger; empty is not sent, only spaces is refused locally. A policy of one organization needs its own
+	// (422, 0647), any other ignores it. A Tracer without policies of one organization refuses it, whatever the
+	// policy (400, 0094).
 	OrganizationID string `json:"organizationId,omitempty"`
 }
 
@@ -126,7 +127,7 @@ func (input *CreateBindingInput) WithSelector(selector BindingSelector) *CreateB
 	return input
 }
 
-// Validate checks the required ids before the request.
+// Validate checks the required ids and refuses a blank OrganizationID before the request.
 func (input *CreateBindingInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -136,6 +137,10 @@ func (input *CreateBindingInput) Validate() error {
 
 	requireBindingID(&errs, "ledgerId", input.LedgerID)
 	requireBindingID(&errs, "policyId", input.PolicyID)
+
+	if input.OrganizationID != "" && strings.TrimSpace(input.OrganizationID) == "" {
+		errs.Append("organizationId", "must not be blank")
+	}
 
 	return errs.OrNil()
 }
@@ -282,7 +287,7 @@ type EffectiveBindingsQuery struct {
 	Scheme string
 	// OrganizationID is the Midaz organization (UUID) that owns the ledger: it leaves
 	// out the policies of other organizations. Without it every published policy is
-	// returned, those that never apply to this ledger included.
+	// returned, those that never apply to this ledger included. Only spaces is refused locally.
 	OrganizationID string
 }
 

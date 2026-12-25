@@ -158,6 +158,10 @@ func (f *bindingsFacade) GetEffective(ctx context.Context, query models.Effectiv
 		return nil, errors.NewMissingParameterError(operation, "ledgerID")
 	}
 
+	if query.OrganizationID != "" && strings.TrimSpace(query.OrganizationID) == "" {
+		return nil, errors.NewMissingParameterError(operation, "organizationID")
+	}
+
 	params := &gentracer.GetEffectiveBindingsParams{LedgerId: query.LedgerID}
 	if query.FallbackMode != "" {
 		params.FallbackMode = strPtr(query.FallbackMode)
