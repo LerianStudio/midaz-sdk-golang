@@ -87,7 +87,8 @@
 // update and delete request, except the V2.AccountPlans writes other than
 // Create, which never send a key. V2.AccountPlans.Create and
 // V2.Accounts.CreateBlockExceptions follow the option, and they and every
-// V2.AccountPlans write are never retried automatically. V2.FeeCharges.Charge always sends a
+// V2.AccountPlans write are never retried automatically, nor is
+// BillingPackages.Update, with or without a key. V2.FeeCharges.Charge always sends a
 // key and is refused locally without one (the option supplies a generated key,
 // new per call); V2.FeeDebts.Collect sends one only when supplied or generated;
 // V2.BillingCharges.Charge and the two fee cancels never send one, not even a

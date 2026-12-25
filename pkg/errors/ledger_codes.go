@@ -8,11 +8,12 @@ package errors
 // Retryability note: the SDK classifies these codes by HTTP status only, and
 // this file changes none of that. The 503 codes (0542, 0567, 0570) are
 // CategoryNetwork and Retryable() is true; the retry round tripper still resends
-// a POST, PUT, PATCH or DELETE that carries X-Idempotency, and a keyless POST
-// only to a create the ledger dedupes by a hash of the body (the transaction,
-// holder and instrument creates; see bodyDedupedCreate in entities). Every
-// other keyless write is sent once. The 400, 409 and 422 codes are not
-// retryable and the SDK does not resend them with its default retry policy.
+// a POST, PUT, PATCH or DELETE that carries X-Idempotency (but account plan
+// create, block exceptions and billing package update), and a keyless POST only
+// to a create the ledger dedupes by a hash of the body (the transaction, holder
+// and instrument creates; see bodyDedupedCreate in entities). Every other
+// keyless write is sent once. The 400, 409 and 422 codes are not retryable and
+// the SDK does not resend them with its default retry policy.
 //
 // The SDK returns only the last attempt's answer. On a write it retried, a
 // final 0542 or 0567 can hide an earlier attempt that answered 0570 or lost its
@@ -84,19 +85,18 @@ const (
 
 // IsBalanceStateUnavailable reports whether err carries the server's 0542 code
 // (HTTP 503, balance state temporarily unavailable). The caller may retry
-// shortly; the SDK resends a write that carries X-Idempotency, or a keyless
-// create the ledger dedupes by body. On a write the SDK retried, treat a final
-// 0542 as possibly applied: an earlier attempt may have answered 0570.
+// shortly; the SDK resends the writes named in the note on
+// APICodeBalanceStateUnavailable. On a write the SDK retried, treat a final 0542
+// as possibly applied: an earlier attempt may have answered 0570.
 func IsBalanceStateUnavailable(err error) bool {
 	return apiCodeOf(err) == APICodeBalanceStateUnavailable
 }
 
 // IsDependencyUnavailable reports whether err carries the server's 0567 code
 // (HTTP 503, a required store refused the connection; nothing of that attempt
-// reached it). The caller may retry; the SDK resends a write that carries
-// X-Idempotency, or a keyless create the ledger dedupes by body. On a write the
-// SDK retried, treat a final 0567 as possibly applied: an earlier attempt may
-// have answered 0570.
+// reached it). The caller may retry; the SDK resends the writes named in the
+// note on APICodeBalanceStateUnavailable. On a write the SDK retried, treat a
+// final 0567 as possibly applied: an earlier attempt may have answered 0570.
 func IsDependencyUnavailable(err error) bool {
 	return apiCodeOf(err) == APICodeDependencyUnavailable
 }
