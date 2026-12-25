@@ -703,7 +703,8 @@ func WithErrorBodyExposure(enabled bool) Option {
 // with this option on or with a key in the context. V2.AccountPlans.Create and
 // V2.Accounts.CreateBlockExceptions follow this option like the other creates
 // but are sent once, as are all V2.AccountPlans writes: Midaz 4.6 serves those
-// routes without honoring the key.
+// routes without honoring the key. BillingPackages.Update follows it and is
+// sent once too: the ledger ignores the key on that route.
 //
 // The fee families are further exceptions: V2.FeeCharges.Charge always sends a
 // key and is refused locally without one (this option supplies a generated
