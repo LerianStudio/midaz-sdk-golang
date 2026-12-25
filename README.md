@@ -342,6 +342,12 @@ On Midaz 4.7.0 and later, `UpdatePackageInput.WithoutDescription()` (field
 `"description": null`. It cannot be combined with `WithDescription`, and
 `WithDescription("")` still sends the empty string, as before.
 
+On Midaz 4.9.0 and later, `UpdatePackageInput.WithoutFeeRouteFrom(key)` and
+`WithoutFeeRouteTo(key)` clear the stored debit or credit route of one fee and
+keep the fee. A nil or empty route in `WithFees` keeps the stored one. An older
+ledger refuses an update that clears a route with `400` `0053` and changes
+nothing.
+
 ### Server version and fee mode
 
 Midaz v4 applies fees inside the ledger; v3 does not. Ask the ledger which

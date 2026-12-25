@@ -159,7 +159,7 @@ func (f *bindingsFacade) GetEffective(ctx context.Context, query models.Effectiv
 	}
 
 	if query.OrganizationID != "" && strings.TrimSpace(query.OrganizationID) == "" {
-		return nil, errors.NewMissingParameterError(operation, "organizationID")
+		return nil, errors.NewValidationError(operation, "organizationID must not be blank", nil)
 	}
 
 	params := &gentracer.GetEffectiveBindingsParams{LedgerId: query.LedgerID}

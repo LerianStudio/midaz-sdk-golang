@@ -3175,10 +3175,12 @@ components:
             - originalAmount
           type: string
         routeFrom:
+          description: Operation route of the fee debit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
           examples:
             - taxa_débito
           type: string
         routeTo:
+          description: Operation route of the fee credit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
           examples:
             - taxa_crédito
           type: string
@@ -3599,7 +3601,9 @@ components:
             - "null"
         trigger:
           $ref: "#/components/schemas/FeeAccountPlanTriggerInput"
-      type: object
+      type:
+        - object
+        - "null"
     FeeAccountPlanFeeUsage:
       additionalProperties: false
       properties:
@@ -5376,14 +5380,22 @@ components:
             - originalAmount
           type: string
         routeFrom:
+          description: Operation route of the fee debit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
           examples:
             - taxa_débito
-          type: string
+          type:
+            - string
+            - "null"
         routeTo:
+          description: Operation route of the fee credit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
           examples:
             - taxa_crédito
-          type: string
-      type: object
+          type:
+            - string
+            - "null"
+      type:
+        - object
+        - "null"
     FeePatchAccountPlanInput:
       additionalProperties: false
       properties:
@@ -5416,7 +5428,7 @@ components:
         fees:
           additionalProperties:
             $ref: "#/components/schemas/FeeAccountPlanFeePatch"
-          description: Fee patches keyed by fee key. An entry naming a stored key replaces the fields it sets on that fee, or removes the fee when it sets no field. Any other key adds a fee and must carry every required field. Sending fees or rounding creates a new plan version with the full resulting fee map.
+          description: Fee patches keyed by fee key. An entry naming a stored key replaces the fields it sets on that fee, or removes the fee when it is null or an empty object; an entry that names a field and sets none is refused with 400. Any other key adds a fee and must carry every required field. Sending fees or rounding creates a new plan version with the full resulting fee map.
           type: object
         label:
           examples:
@@ -5535,10 +5547,12 @@ components:
             - originalAmount
           type: string
         routeFrom:
+          description: Operation route of the fee debit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
           examples:
             - taxa_débito
           type: string
         routeTo:
+          description: Operation route of the fee credit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
           examples:
             - taxa_crédito
           type: string
@@ -5593,7 +5607,7 @@ components:
         fees:
           additionalProperties:
             $ref: "#/components/schemas/FeePatch"
-          description: Fee patches keyed by fee key. An entry naming a stored key verbatim edits that fee, or removes it when the entry sets no field. Any other key adds a fee and must match ^[a-z][a-zA-Z0-9]*$ (a lowercase ASCII letter, then ASCII letters and digits), or the update is refused with 400; a key equal to a stored key except for letter case is also refused with 400, and the stored key must be used, unless the same patch removes that stored key, which renames the fee (the new key must still match the grammar).
+          description: Fee patches keyed by fee key. An entry naming a stored key verbatim edits that fee, or removes it when it is null, an empty object, or the zero Fee the Go SDK sends. Any other entry that leaves every value empty and clears no route is refused with 400, whatever else the body carries. Calculations sent without applicationRule are checked against the stored rule. Any other key adds a fee and must match ^[a-z][a-zA-Z0-9]*$ (a lowercase ASCII letter, then ASCII letters and digits), or the update is refused with 400; a key equal to a stored key except for letter case is also refused with 400, and the stored key must be used, unless the same patch removes that stored key, which renames the fee (the new key must still match the grammar).
           type: object
         maximumAmount:
           examples:
@@ -19169,7 +19183,7 @@ paths:
         - Fee Charges (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/accounts/{account_id}/fee-charges/{fee_charge_id}/cancel:
     post:
-      description: "Cancels a recorded fee charge of the account and marks it with canceledAt. A charge with fee transactions reverts each of them through the /v2 revert: the paid amount goes back to the account, what stays open of the fee debts it opened is canceled, what a later credit settled of them is given back to the debtor, and the free-quota units are given back while the charge's period is still the current one: a unit of a closed period stays counted. A charge recorded without a fee transaction, whose units only opened fee debts, cancels those debts without moving any balance and without recording a transaction, and gives the free-quota units back; what a later credit already paid of those debts goes back to the debtor by a transaction that names the execution that opened them in the reserved metadata feeDebtOriginId, booked under the routes the debts opened with, and whose revert is refused (0088); a charge that charged nothing gives its free-quota units back while its period is the current one in the timezone it was decided in, and is refused once that period closed (409, 0587), changing nothing. A second cancel answers 200 with the same canceledAt and X-Idempotency-Replayed, changing nothing. A charge of another account, ledger or organization is not found (404, 0007). A charge still being decided by the request that claimed its key, or held, is refused (409, 0585) and nothing changes. A refusal of the revert, such as an account that can no longer give the paid amount back, answers the revert's error and leaves the charge as it was. ledgerId in the query is refused with 0235. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
+      description: "Cancels a recorded fee charge of the account and marks it with canceledAt. A charge with fee transactions reverts each of them through the /v2 revert: the paid amount goes back to the account, what stays open of the fee debts it opened is canceled, what a later credit settled of them is given back to the debtor, and the free-quota units are given back while the charge's period is still the current one: a unit of a closed period stays counted. The reversal books on the routes of the fee transaction whatever their type: the revert rubric of a route that has one, otherwise the rubric the charge was booked under. A charge recorded without a fee transaction, whose units only opened fee debts, cancels those debts without moving any balance and without recording a transaction, and gives the free-quota units back; what a later credit already paid of those debts goes back to the debtor by a transaction that names the execution that opened them in the reserved metadata feeDebtOriginId, booked under the routes the debts opened with, and whose revert is refused (0088); a charge that charged nothing gives its free-quota units back while its period is the current one in the timezone it was decided in, and is refused once that period closed (409, 0587), changing nothing. A second cancel answers 200 with the same canceledAt and X-Idempotency-Replayed, changing nothing. A charge of another account, ledger or organization is not found (404, 0007). A charge still being decided by the request that claimed its key, or held, is refused (409, 0585) and nothing changes. A refusal of the revert, such as an account that can no longer give the paid amount back, answers the revert's error and leaves the charge as it was. ledgerId in the query is refused with 0235. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
       operationId: cancelFeeChargeV2
       parameters:
         - description: Organization ID (UUID)
@@ -20712,7 +20726,7 @@ paths:
         - Billing Charge (v2)
   /v2/organizations/{organization_id}/ledgers/{ledger_id}/billing/charges/{billing_charge_id}/cancel:
     post:
-      description: "Cancels a posted maintenance charge of the ledger, sets its status to canceled and marks it with canceledAt. A charge with its fee transaction reverts it through the /v2 revert: the paid amount goes back to the account, what stays open of the fee debt it opened is canceled, and what a later credit settled of it is given back to the debtor. A charge posted without a fee transaction, whose fee only opened a fee debt (origin billing_charge on GET .../fee-debts), cancels that debt without moving any balance and without recording a transaction; what a later credit already paid of that debt goes back to the debtor by a transaction that names the execution that opened it in the reserved metadata feeDebtOriginId, booked under the routes the debt opened with, and whose revert is refused (0088). A canceled charge is not charged again: a later billing/charge call for the period answers it replayed. A second cancel answers 200 with the same charge, the same canceledAt, and X-Idempotency-Replayed, changing nothing. A charge of another ledger or organization is not found (404, 0007). A charge that is not posted, refused or still being posted by a call, is refused (409, 0586) and nothing changes. A refusal of the revert, such as an account that can no longer give the paid amount back, answers the revert's error and leaves the charge as it was. ledgerId in the query is refused with 0235. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
+      description: "Cancels a posted maintenance charge of the ledger, sets its status to canceled and marks it with canceledAt. A charge with its fee transaction reverts it through the /v2 revert: the paid amount goes back to the account, what stays open of the fee debt it opened is canceled, and what a later credit settled of it is given back to the debtor. The reversal books on the routes of the fee transaction whatever their type: the revert rubric of a route that has one, otherwise the rubric the charge was booked under. A charge posted without a fee transaction, whose fee only opened a fee debt (origin billing_charge on GET .../fee-debts), cancels that debt without moving any balance and without recording a transaction; what a later credit already paid of that debt goes back to the debtor by a transaction that names the execution that opened it in the reserved metadata feeDebtOriginId, booked under the routes the debt opened with, and whose revert is refused (0088). A canceled charge is not charged again: a later billing/charge call for the period answers it replayed. A second cancel answers 200 with the same charge, the same canceledAt, and X-Idempotency-Replayed, changing nothing. A charge of another ledger or organization is not found (404, 0007). A charge that is not posted, refused or still being posted by a call, is refused (409, 0586) and nothing changes. A refusal of the revert, such as an account that can no longer give the paid amount back, answers the revert's error and leaves the charge as it was. ledgerId in the query is refused with 0235. On the PostgreSQL engine a request the ledger cannot take in time answers 503 (0576) with Retry-After before any work: nothing was applied, so send it again after that interval."
       operationId: cancelBillingChargeV2
       parameters:
         - description: Organization ID (UUID)

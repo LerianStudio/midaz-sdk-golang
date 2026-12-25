@@ -83,7 +83,7 @@ type ValidateTransactionInput struct {
 	// OrganizationID is the Midaz organization (UUID) whose policies, rules and limits apply besides the whole
 	// client's, taken as sent, not checked against the ledger. Nil applies only the latter; a blank value is
 	// refused locally. An older Tracer ignores it: in a rolling upgrade an older pod applies a policy of one
-	// organization, published on a newer pod, to every organization.
+	// organization to every organization, and stops applying to them the rules and limits that are in no policy.
 	OrganizationID *string `json:"organizationId,omitempty"`
 }
 

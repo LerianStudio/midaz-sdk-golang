@@ -2000,13 +2000,17 @@ type Fee struct {
 	CreditAccount    string              `json:"creditAccount"`
 
 	// Deferrable Whether the share of this fee the payer cannot fund becomes a fee debt, settled by the payer's next credits, instead of refusing the transaction. It applies only to /v2 direct transactions; /v1 and /v2 hold/commit still refuse. Only a fee whose isDeductibleFrom is false can be deferrable. Defaults to false.
-	Deferrable       *bool   `json:"deferrable,omitempty"`
-	FeeLabel         string  `json:"feeLabel"`
-	IsDeductibleFrom *bool   `json:"isDeductibleFrom"`
-	Priority         *int64  `json:"priority,omitempty"`
-	ReferenceAmount  string  `json:"referenceAmount"`
-	RouteFrom        *string `json:"routeFrom,omitempty"`
-	RouteTo          *string `json:"routeTo,omitempty"`
+	Deferrable       *bool  `json:"deferrable,omitempty"`
+	FeeLabel         string `json:"feeLabel"`
+	IsDeductibleFrom *bool  `json:"isDeductibleFrom"`
+	Priority         *int64 `json:"priority,omitempty"`
+	ReferenceAmount  string `json:"referenceAmount"`
+
+	// RouteFrom Operation route of the fee debit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
+	RouteFrom *string `json:"routeFrom,omitempty"`
+
+	// RouteTo Operation route of the fee credit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
+	RouteTo *string `json:"routeTo,omitempty"`
 }
 
 // FeeAccountPlan defines model for FeeAccountPlan.
@@ -2874,8 +2878,12 @@ type FeePatch struct {
 	IsDeductibleFrom *bool   `json:"isDeductibleFrom,omitempty"`
 	Priority         *int64  `json:"priority,omitempty"`
 	ReferenceAmount  *string `json:"referenceAmount,omitempty"`
-	RouteFrom        *string `json:"routeFrom,omitempty"`
-	RouteTo          *string `json:"routeTo,omitempty"`
+
+	// RouteFrom Operation route of the fee debit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
+	RouteFrom *string `json:"routeFrom,omitempty"`
+
+	// RouteTo Operation route of the fee credit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
+	RouteTo *string `json:"routeTo,omitempty"`
 }
 
 // FeePatchAccountPlanInput defines model for FeePatchAccountPlanInput.
@@ -2889,11 +2897,11 @@ type FeePatchAccountPlanInput struct {
 	// ExpectedVersion Current plan version the caller built the update on. When it is not the plan's current version, the update is refused with 409 0559 and nothing is written. Omit it to apply over whatever version is current.
 	ExpectedVersion *int64 `json:"expectedVersion,omitempty"`
 
-	// Fees Fee patches keyed by fee key. An entry naming a stored key replaces the fields it sets on that fee, or removes the fee when it sets no field. Any other key adds a fee and must carry every required field. Sending fees or rounding creates a new plan version with the full resulting fee map.
-	Fees     *map[string]FeeAccountPlanFeePatch `json:"fees,omitempty"`
-	Label    *string                            `json:"label,omitempty"`
-	Rounding *FeeRounding                       `json:"rounding,omitempty"`
-	Timezone *string                            `json:"timezone,omitempty"`
+	// Fees Fee patches keyed by fee key. An entry naming a stored key replaces the fields it sets on that fee, or removes the fee when it is null or an empty object; an entry that names a field and sets none is refused with 400. Any other key adds a fee and must carry every required field. Sending fees or rounding creates a new plan version with the full resulting fee map.
+	Fees     *map[string]*FeeAccountPlanFeePatch `json:"fees,omitempty"`
+	Label    *string                             `json:"label,omitempty"`
+	Rounding *FeeRounding                        `json:"rounding,omitempty"`
+	Timezone *string                             `json:"timezone,omitempty"`
 }
 
 // FeePricingTier defines model for FeePricingTier.
@@ -2928,13 +2936,17 @@ type FeeRequest struct {
 	CreditAccount    string              `json:"creditAccount"`
 
 	// Deferrable Whether the share of this fee the payer cannot fund becomes a fee debt, settled by the payer's next credits, instead of refusing the transaction. It applies only to /v2 direct transactions; /v1 and /v2 hold/commit still refuse. Only a fee whose isDeductibleFrom is false can be deferrable. Defaults to false.
-	Deferrable       *bool   `json:"deferrable,omitempty"`
-	FeeLabel         string  `json:"feeLabel"`
-	IsDeductibleFrom *bool   `json:"isDeductibleFrom"`
-	Priority         *int64  `json:"priority,omitempty"`
-	ReferenceAmount  string  `json:"referenceAmount"`
-	RouteFrom        *string `json:"routeFrom,omitempty"`
-	RouteTo          *string `json:"routeTo,omitempty"`
+	Deferrable       *bool  `json:"deferrable,omitempty"`
+	FeeLabel         string `json:"feeLabel"`
+	IsDeductibleFrom *bool  `json:"isDeductibleFrom"`
+	Priority         *int64 `json:"priority,omitempty"`
+	ReferenceAmount  string `json:"referenceAmount"`
+
+	// RouteFrom Operation route of the fee debit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
+	RouteFrom *string `json:"routeFrom,omitempty"`
+
+	// RouteTo Operation route of the fee credit leg. In a package update, null clears the stored route; an empty or blank string leaves it unchanged, as does omitting the field.
+	RouteTo *string `json:"routeTo,omitempty"`
 }
 
 // FeeRounding defines model for FeeRounding.
@@ -2956,12 +2968,12 @@ type FeeUpdatePackageInput struct {
 	Enable        *bool   `json:"enable,omitempty"`
 	FeeGroupLabel *string `json:"feeGroupLabel,omitempty"`
 
-	// Fees Fee patches keyed by fee key. An entry naming a stored key verbatim edits that fee, or removes it when the entry sets no field. Any other key adds a fee and must match ^[a-z][a-zA-Z0-9]*$ (a lowercase ASCII letter, then ASCII letters and digits), or the update is refused with 400; a key equal to a stored key except for letter case is also refused with 400, and the stored key must be used, unless the same patch removes that stored key, which renames the fee (the new key must still match the grammar).
-	Fees           *map[string]FeePatch `json:"fees,omitempty"`
-	MaximumAmount  *string              `json:"maximumAmount,omitempty"`
-	MinimumAmount  *string              `json:"minimumAmount,omitempty"`
-	Rounding       *FeeRounding         `json:"rounding,omitempty"`
-	WaivedAccounts *[]string            `json:"waivedAccounts,omitempty"`
+	// Fees Fee patches keyed by fee key. An entry naming a stored key verbatim edits that fee, or removes it when it is null, an empty object, or the zero Fee the Go SDK sends. Any other entry that leaves every value empty and clears no route is refused with 400, whatever else the body carries. Calculations sent without applicationRule are checked against the stored rule. Any other key adds a fee and must match ^[a-z][a-zA-Z0-9]*$ (a lowercase ASCII letter, then ASCII letters and digits), or the update is refused with 400; a key equal to a stored key except for letter case is also refused with 400, and the stored key must be used, unless the same patch removes that stored key, which renames the fee (the new key must still match the grammar).
+	Fees           *map[string]*FeePatch `json:"fees,omitempty"`
+	MaximumAmount  *string               `json:"maximumAmount,omitempty"`
+	MinimumAmount  *string               `json:"minimumAmount,omitempty"`
+	Rounding       *FeeRounding          `json:"rounding,omitempty"`
+	WaivedAccounts *[]string             `json:"waivedAccounts,omitempty"`
 }
 
 // FromTo defines model for FromTo.

@@ -170,6 +170,83 @@ func TestUpdatePackageInput_ClearDescription(t *testing.T) {
 	})
 }
 
+// TestUpdatePackageInput_ClearFeeRoutes pins the fee route clear (Midaz 4.9.0+):
+// sent as null for its fee only, refused beside a set route, and the zero Fee
+// body the ledger matches to remove a fee left as it was.
+func TestUpdatePackageInput_ClearFeeRoutes(t *testing.T) {
+	route := "rota"
+	fee := capturedFee("Tarifa", "1.00")
+	routed := fee
+	routed.RouteFrom, routed.RouteTo = &route, &route
+	creditOnly := fee
+	creditOnly.RouteTo = &route
+
+	plain := strings.TrimSuffix(marshalFeeInput(t, fee), "}")
+	zero := `{"calculationModel":{"applicationRule":"","calculations":null},"creditAccount":"","feeLabel":"","isDeductibleFrom":null,"referenceAmount":""`
+
+	wire := []struct {
+		name  string
+		input *UpdatePackageInput
+		want  string
+	}{
+		{
+			"debit alone", NewUpdatePackageInput().WithoutFeeRouteFrom("tarifa"),
+			`{"fees":{"tarifa":{"routeFrom":null}}}`,
+		},
+		{
+			"credit, through the field", &UpdatePackageInput{ClearFeeRouteTo: []string{"tarifa"}},
+			`{"fees":{"tarifa":{"routeTo":null}}}`,
+		},
+		{
+			"both", NewUpdatePackageInput().WithoutFeeRouteTo("tarifa").WithoutFeeRouteFrom("tarifa"),
+			`{"fees":{"tarifa":{"routeFrom":null,"routeTo":null}}}`,
+		},
+		{
+			"with the fee edited",
+			NewUpdatePackageInput().WithoutFeeRouteFrom("tarifa").WithFees(map[string]Fee{"outra": routed, "tarifa": creditOnly}),
+			`{"fees":{"outra":` + plain + `,"routeFrom":"rota","routeTo":"rota"},"tarifa":` + plain + `,"routeFrom":null,"routeTo":"rota"}}}`,
+		},
+		{
+			"zero fee removes", NewUpdatePackageInput().WithFees(map[string]Fee{"tarifa": {}}),
+			`{"fees":{"tarifa":` + zero + `}}}`,
+		},
+		{
+			"zero fee beside a clear", NewUpdatePackageInput().WithFees(map[string]Fee{"tarifa": {}}).WithoutFeeRouteFrom("tarifa"),
+			`{"fees":{"tarifa":` + zero + `,"routeFrom":null}}}`,
+		},
+	}
+
+	for _, tt := range wire {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, tt.input.Validate())
+			require.Equal(t, tt.want, marshalFeeInput(t, tt.input))
+		})
+	}
+
+	t.Run("set and cleared", func(t *testing.T) {
+		fees := map[string]Fee{"tarifa": routed}
+
+		for field, input := range map[string]*UpdatePackageInput{
+			"fees[tarifa].routeFrom": NewUpdatePackageInput().WithFees(fees).WithoutFeeRouteFrom("tarifa"),
+			"fees[tarifa].routeTo":   NewUpdatePackageInput().WithoutFeeRouteTo("tarifa").WithFees(fees),
+		} {
+			want := field + " cannot be set and cleared"
+			require.ErrorContains(t, input.Validate(), want)
+
+			body, err := json.Marshal(input)
+			require.ErrorContains(t, err, want)
+			require.Nil(t, body)
+		}
+	})
+
+	t.Run("builders on nil", func(t *testing.T) {
+		var input *UpdatePackageInput
+
+		require.Nil(t, input.WithoutFeeRouteFrom("tarifa"))
+		require.Nil(t, input.WithoutFeeRouteTo("tarifa"))
+	})
+}
+
 // requireNoLedgerIDOnWire marshals a fee/billing request input and fails if the
 // body carries a "ledgerId" key at any depth.
 //

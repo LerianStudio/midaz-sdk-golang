@@ -56,8 +56,12 @@ type Fee struct {
 	IsDeductibleFrom *bool               `json:"isDeductibleFrom"`
 	Priority         *int64              `json:"priority,omitempty"`
 	ReferenceAmount  string              `json:"referenceAmount"`
-	RouteFrom        *string             `json:"routeFrom,omitempty"`
-	RouteTo          *string             `json:"routeTo,omitempty"`
+
+	// RouteFrom and RouteTo are the operation routes of the debit and credit legs. On update, nil and "" keep the
+	// stored route (WithoutFeeRouteFrom and WithoutFeeRouteTo on UpdatePackageInput clear it). A Fee with only
+	// an empty route is refused with 400 0183; before Midaz 4.9.0 it removed the fee.
+	RouteFrom *string `json:"routeFrom,omitempty"`
+	RouteTo   *string `json:"routeTo,omitempty"`
 
 	// Deferrable marks the fee as deferrable: on a /v2 direct transaction, the
 	// share of the fee the payer cannot fund opens a fee debt instead of
@@ -334,6 +338,11 @@ type UpdatePackageInput struct {
 	// set it. An empty Description is not a clear: it is still sent as "", which
 	// the server refuses on its own with 400 0183.
 	ClearDescription bool `json:"-"`
+
+	// ClearFeeRouteFrom and ClearFeeRouteTo hold the keys of the fees whose stored debit or credit route the
+	// update clears (Midaz 4.9.0 and later). Use WithoutFeeRouteFrom and WithoutFeeRouteTo to fill them.
+	ClearFeeRouteFrom []string `json:"-"`
+	ClearFeeRouteTo   []string `json:"-"`
 }
 
 // NewUpdatePackageInput builds an empty fee-package update payload.
@@ -419,7 +428,9 @@ func (input *UpdatePackageInput) WithWaivedAccounts(accounts ...string) *UpdateP
 	return input
 }
 
-// WithFees sets the fee map for update.
+// WithFees sets the fee map for update. Under a stored key, a Fee changes only the fields it sets, and the
+// zero Fee removes the fee. From Midaz 4.9.0 any other Fee that sets nothing is refused with 400 0183, and
+// Calculations sent without ApplicationRule must fit the stored rule.
 func (input *UpdatePackageInput) WithFees(fees map[string]Fee) *UpdatePackageInput {
 	if input == nil {
 		return nil
@@ -465,6 +476,31 @@ func (input *UpdatePackageInput) WithoutDescription() *UpdatePackageInput {
 	return input
 }
 
+// WithoutFeeRouteFrom clears the stored debit route of the fee under feeKey, sent as null, and keeps the fee,
+// even beside a zero Fee. It needs every ledger pod on Midaz 4.9.0+: an older one refuses the whole update
+// with 400 0053 and changes nothing. It cannot be combined with a set RouteFrom.
+func (input *UpdatePackageInput) WithoutFeeRouteFrom(feeKey string) *UpdatePackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.ClearFeeRouteFrom = append(input.ClearFeeRouteFrom, feeKey)
+
+	return input
+}
+
+// WithoutFeeRouteTo clears the stored credit route of the fee under feeKey, as WithoutFeeRouteFrom does the
+// debit one.
+func (input *UpdatePackageInput) WithoutFeeRouteTo(feeKey string) *UpdatePackageInput {
+	if input == nil {
+		return nil
+	}
+
+	input.ClearFeeRouteTo = append(input.ClearFeeRouteTo, feeKey)
+
+	return input
+}
+
 func (input *UpdatePackageInput) hasChanges() bool {
 	if input == nil {
 		return false
@@ -480,12 +516,14 @@ func (input *UpdatePackageInput) hasChanges() bool {
 		input.Fee != nil ||
 		input.Enable != nil ||
 		input.Rounding != nil ||
-		input.ClearDescription
+		input.ClearDescription ||
+		len(input.ClearFeeRouteFrom) > 0 ||
+		len(input.ClearFeeRouteTo) > 0
 }
 
 // Validate rejects an empty PATCH, since an empty update payload is a no-op
-// round trip, a description both set and cleared (Description with
-// ClearDescription), and, when set, checks the rounding scale and mode.
+// round trip, a description or a fee route both set and cleared, and, when set,
+// checks the rounding scale and mode.
 func (input *UpdatePackageInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -497,7 +535,7 @@ func (input *UpdatePackageInput) Validate() error {
 
 	var errs validation.FieldErrors
 
-	input.appendDescriptionConflict(&errs)
+	input.appendClearConflicts(&errs)
 
 	if input.Rounding != nil {
 		validateFeeRounding(&errs, *input.Rounding)
@@ -506,16 +544,28 @@ func (input *UpdatePackageInput) Validate() error {
 	return errs.OrNil()
 }
 
-// appendDescriptionConflict records a description both set (Description) and
-// cleared (ClearDescription), which no single request can express.
-func (input *UpdatePackageInput) appendDescriptionConflict(errs *validation.FieldErrors) {
+// appendClearConflicts records a description or a fee route both set and
+// cleared, which no single request can express.
+func (input *UpdatePackageInput) appendClearConflicts(errs *validation.FieldErrors) {
 	if input.ClearDescription && input.Description != nil {
 		errs.Append("description", "cannot be set and cleared in the same request")
+	}
+
+	for _, key := range input.ClearFeeRouteFrom {
+		if input.Fee[key].RouteFrom != nil {
+			errs.Append("fees["+key+"].routeFrom", "cannot be set and cleared in the same request")
+		}
+	}
+
+	for _, key := range input.ClearFeeRouteTo {
+		if input.Fee[key].RouteTo != nil {
+			errs.Append("fees["+key+"].routeTo", "cannot be set and cleared in the same request")
+		}
 	}
 }
 
 // MarshalJSON emits only the fields that were set, under their server wire
-// names. ClearDescription emits "description": null. A description both set
+// names. A cleared description or fee route is emitted as null; one both set
 // and cleared is refused with the same field error Validate returns.
 func (input *UpdatePackageInput) MarshalJSON() ([]byte, error) {
 	if input == nil {
@@ -524,7 +574,7 @@ func (input *UpdatePackageInput) MarshalJSON() ([]byte, error) {
 
 	var conflict validation.FieldErrors
 
-	input.appendDescriptionConflict(&conflict)
+	input.appendClearConflicts(&conflict)
 
 	if err := conflict.OrNil(); err != nil {
 		return nil, err
@@ -564,8 +614,8 @@ func (input *UpdatePackageInput) MarshalJSON() ([]byte, error) {
 		payload["waivedAccounts"] = input.WaivedAccounts
 	}
 
-	if input.Fee != nil {
-		payload["fees"] = input.Fee
+	if err := input.addFees(payload); err != nil {
+		return nil, err
 	}
 
 	if input.Enable != nil {
@@ -577,4 +627,30 @@ func (input *UpdatePackageInput) MarshalJSON() ([]byte, error) {
 	}
 
 	return json.Marshal(payload)
+}
+
+// addFees writes the fees to send into payload, with every cleared route as null.
+func (input *UpdatePackageInput) addFees(payload map[string]any) error {
+	fees := make(map[string]any, len(input.Fee))
+	for key, fee := range input.Fee {
+		fees[key] = fee
+	}
+
+	for _, key := range input.ClearFeeRouteFrom {
+		if err := nestNullField(fees, key, "routeFrom"); err != nil {
+			return err
+		}
+	}
+
+	for _, key := range input.ClearFeeRouteTo {
+		if err := nestNullField(fees, key, "routeTo"); err != nil {
+			return err
+		}
+	}
+
+	if input.Fee != nil || len(fees) > 0 {
+		payload["fees"] = fees
+	}
+
+	return nil
 }
