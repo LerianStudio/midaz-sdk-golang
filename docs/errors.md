@@ -157,7 +157,7 @@ When a facade call (`c.V1.*`, `c.V2.*` and the Tracer services such as `c.Rules`
 
 A client timeout or context deadline that expires while the SDK is still fetching the Access Manager token is also reported as `IsTimeoutError`, with `HTTPRequestSent` `true` even though the facade request had not been sent yet.
 
-Both errors carry `Source` `transport`, `HTTPRequestSent` `true` (unless the call ended while obtaining its token, see below), `HTTPResponseReceived` `false` and the facade operation name in `Operation`. The original cause stays reachable through the standard library `errors.Is` and `errors.As`:
+Both errors carry `Source` `transport`, `HTTPRequestSent` `true` (`false` only when a `CredentialSource` fails with a network error; an Access Manager failure is an internal error, see below), `HTTPResponseReceived` `false` and the facade operation name in `Operation`. The original cause stays reachable through the standard library `errors.Is` and `errors.As`:
 
 ```go
 import (
@@ -221,7 +221,7 @@ Known limit: a TLS handshake timeout is not reported as `IsTimeoutError`; it com
 
 `Retryable()` returns `true` for network, timeout and internal errors, except a canceled request and a 5xx that carries `X-Idempotency-Fenced`, which answer `false`. A cancel that carries its own cause (`context.WithCancelCause`, `errgroup`) is not recognized as a cancel and can answer `true`. Once the server answered `2xx`, a body the SDK cannot read (cut, reset, timed out, canceled or over the size limit) reports `HTTPRequestSent` and `HTTPResponseReceived` `true` and `Retryable()` `false`, on reads and writes alike: a timeout stays `IsTimeoutError`, a network failure stays `IsNetworkError` and everything else is `IsResponseDecodeError`. A non-2xx whose body cannot be read keeps the class of the failure, with `HTTPRequestSent` `true` and `HTTPResponseReceived` `false`, unless it carries `X-Idempotency-Fenced`. Without a response, `HTTPRequestSent` is `true` (the token failures above excepted), also on a refused connection where nothing reached the server: a write that fails after the request was sent may already have taken effect, so replay it only with a stable idempotency key (`sdkctx.WithIdempotencyKey`).
 
-If your code retries a facade call only when `IsInternalError(err)` is true, note that network and timeout failures on the facade no longer match it. Check `Retryable()` on the `*errors.Error`, or add `IsNetworkError(err)` and `IsTimeoutError(err)` to the condition.
+If your code retries a facade call only when `IsInternalError(err)` is true, note that network and timeout failures on the facade no longer match it. Use `Retryable()` on the `*errors.Error` alone as the retry condition: `IsNetworkError(err)` and `IsTimeoutError(err)` also match a write the server already answered `2xx`.
 
 ## Domain-specific error predicates
 
@@ -548,7 +548,7 @@ if errors.As(err, &sdkErr) && sdkErr.Retryable() {
 }
 ```
 
-On a write, `true` does not prove that nothing was written: resend only under the same idempotency key.
+On a write, `true` does not prove that nothing was written. Resend it only with the same idempotency key and the same body, within `X-TTL` (300 seconds by default), on a route that honors the key; in every other case, and after an answer with `X-Idempotency-Fenced`, check the state first.
 
 `config.FromEnvironment()` currently reads `MIDAZ_MAX_RETRIES`. It does not read `MIDAZ_RETRY_WAIT_MIN` or `MIDAZ_RETRY_WAIT_MAX`.
 

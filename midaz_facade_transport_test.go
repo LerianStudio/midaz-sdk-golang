@@ -744,6 +744,7 @@ func TestFacadeTransport_AccessManagerTokenFailureCanceled(t *testing.T) {
 			require.True(t, sdkerrors.IsInternalError(err), "got %v", err)
 			assert.False(t, sdkerrors.IsTimeoutError(err))
 			assert.False(t, auth.IsAccessManagerTokenFetchError(err), "got %v", err)
+			assert.False(t, sdkerrors.HTTPRequestSent(err), "got %v", err)
 			assert.Zero(t, ledgerHits.Load())
 		})
 	}

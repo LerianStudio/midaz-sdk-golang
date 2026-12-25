@@ -547,10 +547,12 @@ if errors.As(err, &sdkErr) {
 }
 ```
 
-`Retryable()` is the canonical retry-policy source — derived from
-`Category`. Use it instead of re-implementing a category switch in
-consumer code. On a write, neither answer says whether something was written:
-resend only under the same idempotency key.
+`Retryable()` is the canonical retry-policy source: it follows `Category`,
+except a canceled request, a fenced answer and a 2xx whose body could not be
+read, which answer `false`. Use it instead of re-implementing a category switch
+in consumer code. On a write, neither answer says whether something was
+written: resend only with the same idempotency key and body within `X-TTL`
+([full conditions](docs/errors.md#retry-behavior)), otherwise check the state.
 
 When a Ledger or Tracer facade returns the 401 after a Bearer refresh was
 refused, inspect the operation and the exchange separately. For example,
