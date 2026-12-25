@@ -90,7 +90,7 @@ type BillingPackage struct {
 type BillingAccountTarget struct {
 	SegmentID   *string   `json:"segmentId,omitempty"`
 	PortfolioID *string   `json:"portfolioId,omitempty"`
-	Aliases     *[]string `json:"aliases"`
+	Aliases     *[]string `json:"aliases,omitempty"`
 }
 
 // BillingEventFilter matches the transaction route and status of a billing event.
