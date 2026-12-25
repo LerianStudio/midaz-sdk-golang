@@ -24,6 +24,9 @@ type Policy struct {
 	Name string `json:"name"`
 	// Description is free text; empty when the server sends none.
 	Description string `json:"description,omitempty"`
+	// OrganizationID is the Midaz organization the policy holds for; nil when it
+	// holds for the whole client.
+	OrganizationID *string `json:"organizationId,omitempty"`
 	// PublishedRevision is the revision evaluation reads; nil until the first
 	// publication.
 	PublishedRevision *int64 `json:"publishedRevision,omitempty"`
@@ -113,9 +116,13 @@ type CreatePolicyInput struct {
 	Name string `json:"name"`
 	// Description is free text; left empty it is not sent.
 	Description string `json:"description,omitempty"`
+	// OrganizationID is the one Midaz organization (UUID) the policy holds for, and it never
+	// changes. Nil is the whole client; a blank value is refused locally. A Tracer without
+	// policies of one organization refuses it (400, 0094).
+	OrganizationID *string `json:"organizationId,omitempty"`
 }
 
-// Validate checks the name locally, before any request.
+// Validate checks the name and refuses a blank OrganizationID locally, before any request.
 func (input *CreatePolicyInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -124,6 +131,10 @@ func (input *CreatePolicyInput) Validate() error {
 	var errs validation.FieldErrors
 
 	validatePolicyName(&errs, input.Name)
+
+	if input.OrganizationID != nil && strings.TrimSpace(*input.OrganizationID) == "" {
+		errs.Append("organizationId", "must not be blank")
+	}
 
 	return errs.OrNil()
 }

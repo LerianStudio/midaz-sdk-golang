@@ -149,7 +149,7 @@ func (f *bindingsFacade) Reorder(ctx context.Context, input *models.ReorderBindi
 }
 
 // GetEffective resolves, for a ledger and a transaction scheme, the instruction
-// each control of every published policy gets and the binding that decided it.
+// each control of every published policy the query selects gets and the binding that decided it.
 // A read: nothing is evaluated and no limit moves.
 func (f *bindingsFacade) GetEffective(ctx context.Context, query models.EffectiveBindingsQuery) (*models.EffectiveBindings, error) {
 	const operation = "Bindings.GetEffective"
@@ -165,6 +165,10 @@ func (f *bindingsFacade) GetEffective(ctx context.Context, query models.Effectiv
 
 	if query.Scheme != "" {
 		params.Scheme = strPtr(query.Scheme)
+	}
+
+	if query.OrganizationID != "" {
+		params.OrganizationId = strPtr(query.OrganizationID)
 	}
 
 	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.

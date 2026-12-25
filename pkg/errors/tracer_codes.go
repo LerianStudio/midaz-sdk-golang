@@ -156,14 +156,19 @@ const (
 	APICodeChangeDecisionRefused = "0643"
 
 	// APICodeChangeRequestTargetChanged (0644, HTTP 409): nothing was applied
-	// because the target moved: the version, working set or pins of a change
-	// request, a rule or limit that left DRAFT during a direct edit, or a rule
+	// because the target moved: the version, working set, pins or last change of a change
+	// request's target, a rule or limit that left DRAFT during a direct edit, or a rule
 	// that stopped being ACTIVE during a direct activation.
 	APICodeChangeRequestTargetChanged = "0644"
 
 	// APICodeChangeRequestNotPending (0645, HTTP 409): the change request was
 	// already decided.
 	APICodeChangeRequestNotPending = "0645"
+
+	// APICodePolicyOrganizationConflict (0647, HTTP 422): the policy cannot take the rule
+	// or limit because of its organization, or the binding does not name the policy's
+	// organization. Nothing was written.
+	APICodePolicyOrganizationConflict = "0647"
 )
 
 // IsTracerChangeRequestOpened reports whether err carries the server's 0642 code
@@ -340,6 +345,12 @@ func IsLimitCountPerInvalid(err error) bool {
 // (HTTP 400).
 func IsLimitIntervalInvalid(err error) bool {
 	return apiCodeOf(err) == APICodeLimitIntervalInvalid
+}
+
+// IsPolicyOrganizationConflict reports whether err carries the server's 0647 code
+// (HTTP 422).
+func IsPolicyOrganizationConflict(err error) bool {
+	return apiCodeOf(err) == APICodePolicyOrganizationConflict
 }
 
 // IsPolicyNotFound reports whether err carries the server's 0604 code (HTTP

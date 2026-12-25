@@ -67,8 +67,13 @@ type Rule struct {
 	// DeletedAt is set when the rule was soft-deleted.
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 
+	// OrganizationID is the Midaz organization the rule belongs to, for good; nil when it
+	// belongs to the whole client. The server sets it when a policy of one organization
+	// takes the rule (Policies.SetRules).
+	OrganizationID *string `json:"organizationId,omitempty"`
+
 	// Stop reports that the rule stops a payment scheme, whatever its status: a
-	// DENY rule that only the scheme and the subType decide. Set by the server on
+	// DENY rule of the whole client that only the scheme and the subType decide. Set by the server on
 	// reads; false on a Tracer that does not report it.
 	Stop bool `json:"stop,omitempty"`
 

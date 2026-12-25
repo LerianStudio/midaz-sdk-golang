@@ -413,6 +413,7 @@ func TestValidationsFacade_ValidateBeforeWire(t *testing.T) {
 		{"negative amount", models.NewValidateTransactionInput(valRequestID, decimal.RequireFromString("-1"), "USD", "2026-01-01T00:00:00Z", acct)},
 		{"bad asset", models.NewValidateTransactionInput(valRequestID, decimal.NewFromInt(1), "US", "2026-01-01T00:00:00Z", acct)},
 		{"empty requestId", models.NewValidateTransactionInput("  ", decimal.NewFromInt(1), "USD", "2026-01-01T00:00:00Z", acct)},
+		{"empty organization", validInput().WithOrganizationID("")},
 		{"missing account", models.NewValidateTransactionInput(valRequestID, decimal.NewFromInt(1), "USD", "2026-01-01T00:00:00Z", models.AccountContext{})},
 	}
 	for _, ev := range evaluators {

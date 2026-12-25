@@ -101,6 +101,7 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"change-decision-refused", sdkerrors.APICodeChangeDecisionRefused, srvconst.ErrChangeDecisionRefused},
 		{"change-request-target-changed", sdkerrors.APICodeChangeRequestTargetChanged, srvconst.ErrChangeRequestTargetChanged},
 		{"change-request-not-pending", sdkerrors.APICodeChangeRequestNotPending, srvconst.ErrChangeRequestNotPending},
+		{"policy-organization-conflict", sdkerrors.APICodePolicyOrganizationConflict, srvconst.ErrPolicyOrganizationConflict},
 		{"reservation-denied", sdkerrors.APICodeTransactionReservationDenied, srvconst.ErrTransactionReservationDenied},
 		{"reservation-review", sdkerrors.APICodeTransactionReservationReview, srvconst.ErrTransactionReservationReview},
 		{"reservation-rejected", sdkerrors.APICodeTransactionReservationRejected, srvconst.ErrTransactionReservationRejected},

@@ -234,7 +234,7 @@ func TestLimitInputs_BodyUnchangedWithoutScheme(t *testing.T) {
 // TestLimit_ResetTimeRead proves a server limit with resetTime decodes into the
 // field, and one without it decodes with the field nil and the rest intact.
 func TestLimit_ResetTimeRead(t *testing.T) {
-	const base = `"limitId":"lim-1","name":"daily-cap","limitType":"DAILY","maxAmount":"` + highPrecision + `",` +
+	const base = `"limitId":"lim-1","organizationId":"org-1","name":"daily-cap","limitType":"DAILY","maxAmount":"` + highPrecision + `",` +
 		`"asset":"BRL","status":"ACTIVE","scopes":[{"scheme":"TED"}],` +
 		`"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z"`
 
@@ -254,6 +254,7 @@ func TestLimit_ResetTimeRead(t *testing.T) {
 				t.Fatalf("unmarshal: %v", err)
 			}
 			if lim.ID != "lim-1" || lim.Status != "ACTIVE" || lim.MaxAmount.String() != highPrecision ||
+				lim.OrganizationID == nil || *lim.OrganizationID != "org-1" ||
 				len(lim.Scopes) != 1 || lim.Scopes[0].Scheme == nil || *lim.Scopes[0].Scheme != "TED" {
 				t.Fatalf("limit = %+v", lim)
 			}

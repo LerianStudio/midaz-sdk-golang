@@ -117,7 +117,8 @@ func (f *policiesFacade) Delete(ctx context.Context, id string) error {
 // evaluation order; an empty non-nil slice clears them and nil is refused by the
 // server (0009). workingRevision is the one read from Get or the last edit; a
 // working set that changed since answers 409 (0603) with nothing written.
-// Nothing changes until Publish.
+// No verdict changes until Publish, but a policy of one organization may take a listed DRAFT
+// rule for good, or answers 0647 when it cannot (see docs/mapping/external_apis.md).
 func (f *policiesFacade) SetRules(ctx context.Context, id string, workingRevision int64, ruleIDs []string) (*models.PolicyWorkingSet, error) {
 	const operation = "Policies.SetRules"
 
@@ -139,8 +140,8 @@ func (f *policiesFacade) SetRules(ctx context.Context, id string, workingRevisio
 
 // SetLimits replaces the limits of the policy's next revision with limitIDs.
 // Each limit must exist and appear once; an empty non-nil slice removes all limits.
-// workingRevision is as for SetRules. Nothing is evaluated differently until
-// the policy is published.
+// workingRevision is as for SetRules. No verdict changes until Publish, but a policy
+// of one organization may take a listed DRAFT limit for good, or answers 0647.
 func (f *policiesFacade) SetLimits(ctx context.Context, id string, workingRevision int64, limitIDs []string) (*models.PolicyWorkingSet, error) {
 	const operation = "Policies.SetLimits"
 

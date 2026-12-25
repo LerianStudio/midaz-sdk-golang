@@ -239,6 +239,7 @@ func IsPolicyHasBindings(err error) bool
 func IsPolicyLimitVersionConflict(err error) bool
 func IsPolicyNameAlreadyExists(err error) bool
 func IsPolicyNotFound(err error) bool
+func IsPolicyOrganizationConflict(err error) bool
 func IsPolicyRevisionNotFound(err error) bool
 func IsPolicyWriteConflict(err error) bool
 func IsRateLimitError(err error) bool

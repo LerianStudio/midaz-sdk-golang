@@ -24,7 +24,7 @@ const (
 	policyRule2 = "cccccccc-cccc-cccc-cccc-cccccccccccc"
 
 	policyBody = `{"policyId":"` + policyID + `","name":"antifraude","description":"d","publishedRevision":2,` +
-		`"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T10:00:00Z"}`
+		`"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T10:00:00Z","organizationId":"` + v46OrgID + `"}`
 	workingSetBody = `{"policyId":"` + policyID + `","workingRevision":4,"ruleIds":["` + ruleID + `","` + policyRule2 + `"],"limitIds":null}`
 	revisionBody   = `{"policyId":"` + policyID + `","revision":3,"publishedBy":"api_key:ops","publishedAt":"2026-12-03T10:00:00Z","revertedFrom":1,` +
 		`"rules":[{"ruleId":"` + ruleID + `","version":4,"position":1}],"limits":[{"limitId":"` + policyRule2 + `","version":2}]}`
@@ -77,6 +77,7 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 	ctx := context.Background()
 	desc := "new"
 	name := "renamed"
+	orgID := v46OrgID
 
 	cases := []struct {
 		name   string
@@ -88,9 +89,9 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 	}{
 		{
 			name: "create", status: 201, resp: policyBody,
-			want: policySeenRequest{http.MethodPost, "/v1/policies", "", `{"name":"antifraude","description":"d"}`},
+			want: policySeenRequest{http.MethodPost, "/v1/policies", "", `{"name":"antifraude","description":"d","organizationId":"` + v46OrgID + `"}`},
 			call: func(f *policiesFacade) (any, error) {
-				return f.Create(ctx, &models.CreatePolicyInput{Name: "antifraude", Description: "d"})
+				return f.Create(ctx, &models.CreatePolicyInput{Name: "antifraude", Description: "d", OrganizationID: &orgID})
 			},
 			check: func(t *testing.T, got any) {
 				t.Helper()
@@ -98,6 +99,7 @@ func TestPoliciesFacade_Wire(t *testing.T) {
 				require.Equal(t, policyID, p.ID)
 				require.Equal(t, int64(2), *p.PublishedRevision)
 				require.Equal(t, 2026, p.UpdatedAt.Year())
+				require.Equal(t, v46OrgID, *p.OrganizationID)
 			},
 		},
 		{
@@ -233,6 +235,12 @@ func TestPoliciesFacade_LocalRefusals(t *testing.T) {
 	cases := map[string]func(f *policiesFacade) error{
 		"create without name": func(f *policiesFacade) error {
 			_, err := f.Create(ctx, &models.CreatePolicyInput{Name: " "})
+			return err
+		},
+		"create with a blank organization": func(f *policiesFacade) error {
+			blank := " "
+			_, err := f.Create(ctx, &models.CreatePolicyInput{Name: "antifraude", OrganizationID: &blank})
+
 			return err
 		},
 		"create nil input": func(f *policiesFacade) error { _, err := f.Create(ctx, nil); return err },

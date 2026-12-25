@@ -48,12 +48,15 @@ type ChangeRequest struct {
 	AppliedAt     *time.Time `json:"appliedAt,omitempty"`
 }
 
-// ChangeRequestInput is the write a request holds, as it was sent.
+// ChangeRequestInput is the write a request holds, as it was sent, and the organization
+// its rule or limit belonged to then.
 type ChangeRequestInput struct {
 	Path  map[string]string `json:"path"`
 	Query map[string]string `json:"query"`
 	// Body is the JSON body of the write, or null.
 	Body json.RawMessage `json:"body"`
+	// OrganizationID is nil when the rule or limit belonged to the whole client, and on any other write.
+	OrganizationID *string `json:"organizationId,omitempty"`
 }
 
 // ChangeRequester is who asked for the write.

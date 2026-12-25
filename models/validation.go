@@ -79,6 +79,11 @@ type ValidateTransactionInput struct {
 	// LedgerID is the ledger the transaction belongs to (UUID); with published
 	// policies its bindings set each control's instruction. Midaz 4.7.0 and later.
 	LedgerID *string `json:"ledgerId,omitempty"`
+
+	// OrganizationID is the Midaz organization (UUID) whose policies, rules and limits apply besides the whole
+	// client's, taken as sent, not checked against the ledger. Nil applies only the latter; a blank value is
+	// refused locally. A Tracer before policies of one organization ignores it: none can exist there.
+	OrganizationID *string `json:"organizationId,omitempty"`
 }
 
 // NewValidateTransactionInput builds a validation payload with the required
@@ -182,9 +187,20 @@ func (input *ValidateTransactionInput) WithLedgerID(ledgerID string) *ValidateTr
 	return input
 }
 
+// WithOrganizationID sets the organization of the transaction.
+func (input *ValidateTransactionInput) WithOrganizationID(organizationID string) *ValidateTransactionInput {
+	if input == nil {
+		return nil
+	}
+
+	input.OrganizationID = &organizationID
+
+	return input
+}
+
 // Validate enforces SDK-side preconditions before the round trip: RequestID
 // non-empty, Amount strictly positive, Asset exactly 3 chars,
-// TransactionTimestamp non-empty, and an Account present (non-empty AccountID).
+// TransactionTimestamp non-empty, an Account (non-empty AccountID) and no blank OrganizationID.
 func (input *ValidateTransactionInput) Validate() error {
 	if input == nil {
 		return errors.New("input cannot be nil")
@@ -210,6 +226,10 @@ func (input *ValidateTransactionInput) Validate() error {
 
 	if strings.TrimSpace(input.Account.AccountID) == "" {
 		errs.Append("account", "is required")
+	}
+
+	if input.OrganizationID != nil && strings.TrimSpace(*input.OrganizationID) == "" {
+		errs.Append("organizationId", "must not be blank")
 	}
 
 	return errs.OrNil()
@@ -274,16 +294,21 @@ type ValidationResponse struct {
 	// the field, even one the rule did not read. Midaz 4.7.0 and later.
 	UnavailableFields []string `json:"unavailableFields"`
 
-	// InstructionSource is BINDING or FALLBACK. Nil before any policy is
-	// published and for a partner request. Midaz 4.7.0 and later.
+	// InstructionSource is BINDING or FALLBACK. Nil while no published policy
+	// applies and for a partner request. Midaz 4.7.0 and later.
 	InstructionSource *string `json:"instructionSource,omitempty"`
 
 	// LedgerID echoes the ledger the request named. Nil when it named none and on
 	// a repeat answered from the stored record. Midaz 4.7.0 and later.
 	LedgerID *string `json:"ledgerId,omitempty"`
 
-	// Policies is every published policy evaluated, per control. Empty while no
-	// policy is published and for a request a partner made. Midaz 4.7.0 and later.
+	// OrganizationID echoes the organization the verdict was judged for. Nil when the
+	// request named none, on a Tracer that ignores it and on a repeat answered from the
+	// stored record: check it when you rely on a policy of one organization.
+	OrganizationID *string `json:"organizationId,omitempty"`
+
+	// Policies is every published policy that applies, per control. Empty while none
+	// applies and for a request a partner made. Midaz 4.7.0 and later.
 	Policies []PolicyEvaluation `json:"policies,omitempty"`
 }
 

@@ -723,9 +723,12 @@ type ChangeRequestState string
 // ChangeRequestInput defines model for ChangeRequestInput.
 type ChangeRequestInput struct {
 	// Body The JSON body of the write, or null.
-	Body  interface{}       `json:"body"`
-	Path  map[string]string `json:"path"`
-	Query map[string]string `json:"query"`
+	Body interface{} `json:"body"`
+
+	// OrganizationId Organization the rule or limit belonged to when the request was opened. An activation or version publication of one that joined an organization since answers 0644.
+	OrganizationId *openapi_types.UUID `json:"organizationId,omitempty"`
+	Path           map[string]string   `json:"path"`
+	Query          map[string]string   `json:"query"`
 }
 
 // ChangeRequestPage defines model for ChangeRequestPage.
@@ -798,6 +801,9 @@ type CreateBindingRequest struct {
 	// LimitsAction Instruction for the policy's limits; INHERIT leaves it to the next binding or the fallback.
 	LimitsAction CreateBindingRequestLimitsAction `json:"limitsAction"`
 
+	// OrganizationId Midaz organization that owns ledgerId. Required, and the policy's, when the policy has one; ignored otherwise. Trusted, not checked against the ledger's owner. Not stored or returned.
+	OrganizationId *string `json:"organizationId,omitempty"`
+
 	// PolicyId Policy the binding instructs.
 	PolicyId string `json:"policyId"`
 
@@ -862,6 +868,9 @@ type CreatePolicyRequest struct {
 
 	// Name Unique among the policies not deleted; 1..255 characters.
 	Name string `json:"name"`
+
+	// OrganizationId Midaz organization the policy holds for; omitted or null is the whole client. Never changes after the create.
+	OrganizationId *openapi_types.UUID `json:"organizationId,omitempty"`
 }
 
 // CreateRuleInput defines model for CreateRuleInput.
@@ -963,7 +972,10 @@ type EffectiveControlSource string
 
 // EffectivePolicyResponse defines model for EffectivePolicyResponse.
 type EffectivePolicyResponse struct {
-	Limits            EffectiveControl `json:"limits"`
+	Limits EffectiveControl `json:"limits"`
+
+	// OrganizationId Midaz organization the policy holds for; omitted for the whole client.
+	OrganizationId    *string          `json:"organizationId,omitempty"`
 	PolicyId          string           `json:"policyId"`
 	PolicyName        string           `json:"policyName"`
 	PublishedRevision int64            `json:"publishedRevision"`
@@ -1048,6 +1060,9 @@ type Limit struct {
 	LimitType       string             `json:"limitType"`
 	MaxAmount       string             `json:"maxAmount"`
 	Name            string             `json:"name"`
+
+	// OrganizationId Midaz organization the limit belongs to. Omitted when it belongs to the whole client.
+	OrganizationId *openapi_types.UUID `json:"organizationId,omitempty"`
 
 	// OvernightWindowWithoutResetTime True when this DAILY, WEEKLY or MONTHLY limit has an active window that contains midnight UTC and no resetTime: a window that spans a period boundary is split across two periods (every night for DAILY, the Sunday night for WEEKLY, the last night of the month for MONTHLY), so up to twice maxAmount can pass in that window. Create a new limit with resetTime at the end of the window, or move the window off midnight UTC.
 	OvernightWindowWithoutResetTime *bool                `json:"overnightWindowWithoutResetTime,omitempty"`
@@ -1277,7 +1292,10 @@ type PolicyDetailResponse struct {
 	CreatedAt   time.Time `json:"createdAt"`
 	Description *string   `json:"description,omitempty"`
 	Name        string    `json:"name"`
-	PolicyId    string    `json:"policyId"`
+
+	// OrganizationId Midaz organization the policy holds for; omitted for the whole client.
+	OrganizationId *string `json:"organizationId,omitempty"`
+	PolicyId       string  `json:"policyId"`
 
 	// PublishedRevision Revision evaluation reads; omitted until the first publication.
 	PublishedRevision *int64             `json:"publishedRevision,omitempty"`
@@ -1312,7 +1330,10 @@ type PolicyResponse struct {
 	CreatedAt   time.Time `json:"createdAt"`
 	Description *string   `json:"description,omitempty"`
 	Name        string    `json:"name"`
-	PolicyId    string    `json:"policyId"`
+
+	// OrganizationId Midaz organization the policy holds for; omitted for the whole client.
+	OrganizationId *string `json:"organizationId,omitempty"`
+	PolicyId       string  `json:"policyId"`
 
 	// PublishedRevision Revision evaluation reads; omitted until the first publication.
 	PublishedRevision *int64    `json:"publishedRevision,omitempty"`
@@ -1504,21 +1525,24 @@ type ReviewHoldRailsPatch struct {
 
 // Rule defines model for Rule.
 type Rule struct {
-	Action         string             `json:"action"`
-	ActivatedAt    *time.Time         `json:"activatedAt,omitempty"`
-	CreatedAt      time.Time          `json:"createdAt"`
-	CurrentVersion *int64             `json:"currentVersion,omitempty"`
-	DeactivatedAt  *time.Time         `json:"deactivatedAt,omitempty"`
-	DeletedAt      *time.Time         `json:"deletedAt,omitempty"`
-	Description    *string            `json:"description,omitempty"`
-	DraftVersion   *int64             `json:"draftVersion,omitempty"`
-	Expression     string             `json:"expression"`
-	Name           string             `json:"name"`
-	RuleId         openapi_types.UUID `json:"ruleId"`
-	Scopes         *[]Scope           `json:"scopes"`
-	Status         string             `json:"status"`
+	Action         string     `json:"action"`
+	ActivatedAt    *time.Time `json:"activatedAt,omitempty"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	CurrentVersion *int64     `json:"currentVersion,omitempty"`
+	DeactivatedAt  *time.Time `json:"deactivatedAt,omitempty"`
+	DeletedAt      *time.Time `json:"deletedAt,omitempty"`
+	Description    *string    `json:"description,omitempty"`
+	DraftVersion   *int64     `json:"draftVersion,omitempty"`
+	Expression     string     `json:"expression"`
+	Name           string     `json:"name"`
 
-	// Stop True when the rule stops a payment scheme, whatever its status: a DENY rule that only the scheme and the subType decide, in its scopes and in its expression. Read-only; always present in a rule answer.
+	// OrganizationId Midaz organization the rule belongs to. Omitted when it belongs to the whole client.
+	OrganizationId *openapi_types.UUID `json:"organizationId,omitempty"`
+	RuleId         openapi_types.UUID  `json:"ruleId"`
+	Scopes         *[]Scope            `json:"scopes"`
+	Status         string              `json:"status"`
+
+	// Stop True when the rule stops a payment scheme, whatever its status: a DENY rule of the whole client that only the scheme and the subType decide, in its scopes and in its expression. Read-only; always present in a rule answer.
 	Stop      *bool     `json:"stop,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -1761,7 +1785,7 @@ type ValidationQueryBody struct {
 	// Checks What to evaluate: rules, limits or both. Absent evaluates both; the deprecated rules-only route accepts only [rules].
 	Checks *[]ValidationQueryBodyChecks `json:"checks,omitempty"`
 
-	// LedgerId The ledger the transaction belongs to. With published policies, the ledger's bindings set each control's instruction (ENFORCE when no binding decides); without it, every published policy runs at ENFORCE. Before any policy is published it is only recorded and echoed, and every active rule and limit applies.
+	// LedgerId The ledger the transaction belongs to. With published policies that apply, the ledger's bindings set each control's instruction (ENFORCE when no binding decides); without it, each of them runs at ENFORCE. While no published policy applies it is only recorded and echoed, and the active rules and limits apply.
 	LedgerId *openapi_types.UUID `json:"ledgerId,omitempty"`
 	Merchant *MerchantContext    `json:"merchant,omitempty"`
 
@@ -1770,7 +1794,10 @@ type ValidationQueryBody struct {
 
 	// Operations Full projection shape: one entry per leg, sources and destinations. Required in it, with at least one source whose account id is set; at most 10000 entries.
 	Operations *[]ValidationQueryOperation `json:"operations,omitempty"`
-	Portfolio  *PortfolioContext           `json:"portfolio,omitempty"`
+
+	// OrganizationId The Midaz organization the transaction belongs to. It selects the policies, rules and limits of that organization and of the whole client. Without it only those of the whole client apply, so a caller that relies on a policy of one organization must send it. A misspelled member name is ignored, and then only the whole client's items judge. A query judges for one organization: a transaction across two needs one query for each, each with its own requestId. organizationId is taken as sent, not checked against the credential or the ledger. The answer echoes organizationId (a repeat answered from the stored record omits it): a caller that sends it checks the echo, which names the organization the verdict was judged for.
+	OrganizationId *openapi_types.UUID `json:"organizationId,omitempty"`
+	Portfolio      *PortfolioContext   `json:"portfolio,omitempty"`
 
 	// RequestId Idempotency key of the consultation. Required in both shapes.
 	RequestId openapi_types.UUID `json:"requestId"`
@@ -1849,7 +1876,7 @@ type ValidationReservations struct {
 
 // ValidationResponse defines model for ValidationResponse.
 type ValidationResponse struct {
-	// Conclusive True when every rule evaluated reached a result; false when at least one rule depended on a field the request does not carry and was left out of the decision (see inconclusiveRuleIds). Absent when no rule was evaluated (checks: [limits]), on a replay of a verdict stored before this field existed, and on a repeat of the requestId answered from the stored record once the stored response is gone, 24 hours after the first answer: that record keeps the decision and the matched and evaluated rules, not this field, inconclusiveRuleIds, missingFields, unavailableFields or ledgerId. Absent therefore does not mean conclusive.
+	// Conclusive True when every rule evaluated reached a result; false when at least one rule depended on a field the request does not carry and was left out of the decision (see inconclusiveRuleIds). Absent when no rule was evaluated (checks: [limits]), on a replay of a verdict stored before this field existed, and on a repeat of the requestId answered from the stored record once the stored response is gone, 24 hours after the first answer: that record keeps the decision and the matched and evaluated rules, not this field, inconclusiveRuleIds, missingFields, unavailableFields, ledgerId or organizationId. Absent therefore does not mean conclusive.
 	Conclusive       *bool                 `json:"conclusive,omitempty"`
 	Decision         string                `json:"decision"`
 	EvaluatedAt      time.Time             `json:"evaluatedAt"`
@@ -1858,7 +1885,7 @@ type ValidationResponse struct {
 	// InconclusiveRuleIds Rules left out of the decision because they depended on a field the request does not carry or the caller could not read. decision and matchedRuleIds reflect only the conclusive rules. Empty when conclusive is absent.
 	InconclusiveRuleIds *[]string `json:"inconclusiveRuleIds"`
 
-	// InstructionSource BINDING when every control's instruction came from a binding of the request's ledgerId, FALLBACK when any control took ENFORCE because no binding decided it (always without a ledgerId). Absent before any policy is published.
+	// InstructionSource BINDING when every control's instruction came from a binding of the request's ledgerId, FALLBACK when any control took ENFORCE because no binding decided it (always without a ledgerId). Absent while no published policy applies.
 	InstructionSource *ValidationResponseInstructionSource `json:"instructionSource,omitempty"`
 
 	// LedgerId The ledgerId the request named, echoed. Absent when the request named none, and on a repeat answered from the stored record (see conclusive).
@@ -1871,7 +1898,10 @@ type ValidationResponse struct {
 	// MissingFields Projection paths the inconclusive rules depended on that the request does not carry, listed for every leg lacking the field, even one the rule did not read, for example operations[0].account.segment or destinations. Empty when conclusive is absent.
 	MissingFields *[]string `json:"missingFields"`
 
-	// Policies Every published policy evaluated, with the verdict, instruction, binding and effect of its RULES and LIMITS controls. Absent while no policy is published, and for a request a partner made.
+	// OrganizationId The organizationId the request named, echoed. Absent when the request named none, and on a repeat answered from the stored record (see conclusive).
+	OrganizationId *openapi_types.UUID `json:"organizationId,omitempty"`
+
+	// Policies Every published policy that applies, evaluated, with the verdict, instruction, binding and effect of its RULES and LIMITS controls. Absent while no published policy applies, and for a request a partner made.
 	Policies         *[]PolicyEvaluation `json:"policies,omitempty"`
 	ProcessingTimeMs float64             `json:"processingTimeMs"`
 	Reason           string              `json:"reason"`
@@ -1884,7 +1914,7 @@ type ValidationResponse struct {
 	ValidationId      openapi_types.UUID `json:"validationId"`
 }
 
-// ValidationResponseInstructionSource BINDING when every control's instruction came from a binding of the request's ledgerId, FALLBACK when any control took ENFORCE because no binding decided it (always without a ledgerId). Absent before any policy is published.
+// ValidationResponseInstructionSource BINDING when every control's instruction came from a binding of the request's ledgerId, FALLBACK when any control took ENFORCE because no binding decided it (always without a ledgerId). Absent while no published policy applies.
 type ValidationResponseInstructionSource string
 
 // ValidationSource defines model for ValidationSource.
@@ -2059,6 +2089,9 @@ type CreateBindingParams struct {
 type GetEffectiveBindingsParams struct {
 	// LedgerId Ledger (UUID). Required.
 	LedgerId string `form:"ledger_id" json:"ledger_id"`
+
+	// OrganizationId Midaz organization (UUID) that owns the ledger: leaves out the policies of other organizations. Omitted, every published policy is returned.
+	OrganizationId *string `form:"organization_id,omitempty" json:"organization_id,omitempty"`
 
 	// FallbackMode ENFORCE or ADVISORY: the ledger's fallback mode, read from its settings by the caller. Omitted, controls no binding decides answer LEDGER_FALLBACK.
 	FallbackMode *string `form:"fallback_mode,omitempty" json:"fallback_mode,omitempty"`
@@ -5429,6 +5462,18 @@ func NewGetEffectiveBindingsRequest(server string, params *GetEffectiveBindingsP
 			for _, qp := range strings.Split(queryFrag, "&") {
 				rawQueryFragments = append(rawQueryFragments, qp)
 			}
+		}
+
+		if params.OrganizationId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "organization_id", *params.OrganizationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
 		}
 
 		if params.FallbackMode != nil {
@@ -10729,6 +10774,7 @@ type CreatePolicyResp struct {
 	Body                          []byte
 	HTTPResponse                  *http.Response
 	JSON201                       *PolicyResponse
+	ApplicationproblemJSON400     *Error
 	JSON401                       *UnauthorizedError
 	ApplicationproblemJSON401     *Error
 	ApplicationproblemJSON422     *Error
@@ -11740,6 +11786,7 @@ type ValidateTransactionResp struct {
 	Body                      []byte
 	HTTPResponse              *http.Response
 	JSON200                   *ValidationResponse
+	ApplicationproblemJSON400 *Error
 	JSON401                   *UnauthorizedError
 	ApplicationproblemJSON401 *Error
 	ApplicationproblemJSON409 *Error
@@ -11777,6 +11824,7 @@ type ValidateTransactionRulesOnlyResp struct {
 	Body                      []byte
 	HTTPResponse              *http.Response
 	JSON200                   *ValidationResponse
+	ApplicationproblemJSON400 *Error
 	JSON401                   *UnauthorizedError
 	ApplicationproblemJSON401 *Error
 	ApplicationproblemJSON409 *Error
@@ -14933,6 +14981,13 @@ func ParseCreatePolicyResp(rsp *http.Response) (*CreatePolicyResp, error) {
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -16674,6 +16729,13 @@ func ParseValidateTransactionResp(rsp *http.Response) (*ValidateTransactionResp,
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -16748,6 +16810,13 @@ func ParseValidateTransactionRulesOnlyResp(rsp *http.Response) (*ValidateTransac
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest Error
