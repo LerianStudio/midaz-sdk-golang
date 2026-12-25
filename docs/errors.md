@@ -429,7 +429,7 @@ Retryability note: the codes do not change the classification or the retry rule;
 | `0634` | `IsCustomFieldRequiredLimitExceeded` | 422 | More than 100 required writable fields. |
 | `0635` | `IsCustomFieldValueRejected` | 422 | A write is refused whole because of one key; the error names the key and a reason. |
 | `0636` | `IsCustomFieldMapInvalid` | 422 | The `customFields` map is `null`, malformed or too large. |
-| `0637` | `IsCustomFieldWriteConflict` | 409 | The write lost a race; nothing was written, repeat it. |
+| `0637` | `IsCustomFieldWriteConflict` | 409 | The write lost a race; nothing was written, repeat it, except on the composition create (below). |
 | `0638` | `IsCustomFieldsUnavailable` | 500 | Custom fields are not available in this installation (for example, a MongoDB without transactions). The server keeps answering it until the installation changes. |
 
 The routes also reuse general codes: `0007` (404) for a definition or a key that is not declared, `0043` (403) for a field the caller cannot read, the same with and without a value, `0082`, `0080`, `0009`, `0053` and `0094` (400) for a malformed request, `0042` (401) for an invalid token, `0046` (500) for an internal failure and `0567` (503) for a dependency that is unavailable.
@@ -437,6 +437,8 @@ The routes also reuse general codes: `0007` (404) for a definition or a key that
 **No error carries a value.** The server names only the key and a safe reason, and the SDK adds nothing: no error, log or message of these methods carries a field value, a sample, a pattern, an option or a label.
 
 **Resending the three writes.** None of `V2.CustomFieldDefinitions.Create`, `Update` or `Validate` is resent by the retry layer, with or without a key. A `Create` repeated after the first one landed answers 409 `0622`, and an `Update` repeated with the same `ExpectedVersion` after the first one landed answers 409 `0625`, because the first one raised the version. After a timeout or a `5xx`, check before sending again: for `Create`, list the entity (`List` or `All`) and look for the key; for `Update`, read the definition with `Get`. `Validate` stores nothing, so repeating it is safe. A `0637` means nothing was written and the same request can be sent again.
+
+**The composition create.** `V2.Composition.CreateHolderAccount` opens the account first. When the instrument then fails on its custom fields, the call succeeds and `InstrumentError.Reason` holds `0635`, `0636` or `0637`; no predicate sees it, because there is no error. Do not resend the composition: without a key it opens a second account, and with the same key the server returns the same partial answer. Create the instrument for the account that was opened, with `V2.Instruments.Create`.
 
 An empty value is not an error: reading a declared key that has no value answers `State` `absent` with status 200.
 

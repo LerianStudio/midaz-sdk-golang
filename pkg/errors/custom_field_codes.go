@@ -88,7 +88,9 @@ const (
 
 	// APICodeCustomFieldValueRejected (0635, HTTP 422): the whole write is refused
 	// because of one key. The error names the key and a reason, never the
-	// submitted value.
+	// submitted value. V2.Composition.CreateHolderAccount returns 0635 to 0637 in
+	// InstrumentError.Reason of a success: the account is open, so create the
+	// instrument with V2.Instruments.Create and never resend the composition.
 	APICodeCustomFieldValueRejected = "0635"
 
 	// APICodeCustomFieldMapInvalid (0636, HTTP 422): the customFields map is null,
@@ -97,7 +99,8 @@ const (
 
 	// APICodeCustomFieldWriteConflict (0637, HTTP 409): the write lost a race with
 	// a concurrent change to the record, its values or the definition state.
-	// Nothing was written, and the same request can be sent again.
+	// Nothing was written, and the same request can be sent again, except on the
+	// composition create (see APICodeCustomFieldValueRejected).
 	APICodeCustomFieldWriteConflict = "0637"
 
 	// APICodeCustomFieldsUnavailable (0638, HTTP 500): the request needs dynamic
