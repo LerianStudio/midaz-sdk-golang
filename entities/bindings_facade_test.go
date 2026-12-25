@@ -265,6 +265,7 @@ func TestBindingsFacade_RefusesLocally(t *testing.T) {
 	add(f.GetEffective(ctx, models.EffectiveBindingsQuery{}))
 	add(f.Create(ctx, models.NewCreateBindingInput(bindingLedgerID, bindingPolicyID, "ENFORCE", "ENFORCE").WithOrganizationID("  ")))
 	add(f.GetEffective(ctx, models.EffectiveBindingsQuery{LedgerID: bindingLedgerID, OrganizationID: "  "}))
+	require.ErrorContains(t, errs[len(errs)-1], "organizationID must not be blank")
 	errs = append(errs, f.Delete(ctx, ""))
 
 	for i, err := range errs {
