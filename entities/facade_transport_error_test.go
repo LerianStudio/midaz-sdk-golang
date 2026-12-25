@@ -7,6 +7,7 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/LerianStudio/midaz-sdk-golang/v6/models"
@@ -74,29 +76,49 @@ func TestFacadeTransportError(t *testing.T) {
 	network := func(name string, newCause func() error, alsoIs error) facadeTransportErrorCase {
 		return facadeTransportErrorCase{
 			name: name, newCause: newCause, alsoIs: alsoIs,
-			wantCategory: sdkerrors.CategoryNetwork,
-			wantStatus:   http.StatusServiceUnavailable,
-			wantSource:   sdkerrors.ErrorSourceTransport,
-			wantSent:     true,
+			wantCategory:  sdkerrors.CategoryNetwork,
+			wantStatus:    http.StatusServiceUnavailable,
+			wantSource:    sdkerrors.ErrorSourceTransport,
+			wantSent:      true,
+			wantRetryable: true,
 		}
 	}
 	timeout := func(name string, newCause func() error) facadeTransportErrorCase {
 		return facadeTransportErrorCase{
 			name: name, newCause: newCause,
-			wantCategory: sdkerrors.CategoryTimeout,
-			wantStatus:   http.StatusGatewayTimeout,
-			wantSource:   sdkerrors.ErrorSourceTransport,
-			wantSent:     true,
+			wantCategory:  sdkerrors.CategoryTimeout,
+			wantStatus:    http.StatusGatewayTimeout,
+			wantSource:    sdkerrors.ErrorSourceTransport,
+			wantSent:      true,
+			wantRetryable: true,
 		}
 	}
 	internal := func(name string, newCause func() error) facadeTransportErrorCase {
 		return facadeTransportErrorCase{
 			name: name, newCause: newCause,
-			wantCategory: sdkerrors.CategoryInternal,
-			wantStatus:   http.StatusInternalServerError,
-			wantSource:   sdkerrors.ErrorSourceSDK,
-			wantSent:     false,
+			wantCategory:  sdkerrors.CategoryInternal,
+			wantStatus:    http.StatusInternalServerError,
+			wantSource:    sdkerrors.ErrorSourceSDK,
+			wantSent:      true,
+			wantRetryable: true,
 		}
+	}
+	// marked is a call that never got past the token, as http.Client returns it.
+	marked := func(cause error) error {
+		return &url.Error{Op: "Get", URL: "http://127.0.0.1:1/x", Err: &unsentFailure{err: cause}}
+	}
+	// unsent marks the internal errors of such a call: nothing was written.
+	unsent := func(name string, newCause func() error) facadeTransportErrorCase {
+		c := internal(name, func() error { return marked(newCause()) })
+		c.wantSent = false
+
+		return c
+	}
+	// final marks the rows a caller canceled: nobody may repeat them.
+	final := func(c facadeTransportErrorCase) facadeTransportErrorCase {
+		c.wantRetryable = false
+
+		return c
 	}
 
 	userinfoCanceled := internal("url error with userinfo wrapping context canceled stays internal", func() error {
@@ -105,6 +127,7 @@ func TestFacadeTransportError(t *testing.T) {
 	// The classifier strips the userinfo from the *url.Error in place before it
 	// classifies, so the internal fallback renders the stripped URL, while the
 	// pre-helper facade rendered it verbatim (redaction does not mask it).
+	userinfoCanceled.wantRetryable = false
 	userinfoCanceled.wantMessage = `internal error during V2.Ledgers.Get: internal error: Get "http://host/x": context canceled`
 	userinfoCanceled.wantPreviousMessage = `internal error during V2.Ledgers.Get: internal error: Get "http://user:secret@host/x": context canceled`
 
@@ -123,19 +146,23 @@ func TestFacadeTransportError(t *testing.T) {
 		}, syscall.ECONNREFUSED),
 		timeout("context deadline exceeded is timeout", func() error { return context.DeadlineExceeded }),
 		timeout("net.Error with Timeout true is timeout", func() error { return timeoutNetError{} }),
-		internal("context canceled stays internal", func() error { return context.Canceled }),
-		internal("wrapped context canceled stays internal", func() error {
+		final(internal("context canceled stays internal", func() error { return context.Canceled })),
+		final(internal("wrapped context canceled stays internal", func() error {
 			return fmt.Errorf("x: %w", context.Canceled)
-		}),
-		internal("url error over context canceled stays internal", func() error {
+		})),
+		final(internal("url error over context canceled stays internal", func() error {
 			return &url.Error{Op: "Get", URL: "http://127.0.0.1:1/x", Err: context.Canceled}
-		}),
-		internal("timeout that wraps context canceled stays internal", func() error { return canceledTimeoutError{} }),
-		internal("joined canceled and connection refused stays internal", func() error {
+		})),
+		final(internal("timeout that wraps context canceled stays internal", func() error { return canceledTimeoutError{} })),
+		final(internal("joined canceled and connection refused stays internal", func() error {
 			return stderrors.Join(context.Canceled, syscall.ECONNREFUSED)
-		}),
+		})),
 		internal("no response stays internal", func() error { return errNoResponse }),
 		internal("plain error stays internal", func() error { return stderrors.New("boom") }),
+		// An errgroup sibling's error reaches the transport as this request's cancel cause.
+		internal("another call's decode error stays internal", func() error {
+			return sdkerrors.NewResponseDecodeError("sibling.Op", http.StatusOK, stderrors.New("boom"))
+		}),
 		internal("already typed network error stays internal", func() error {
 			return sdkerrors.NewNetworkError("transport", syscall.ECONNREFUSED)
 		}),
@@ -145,22 +172,35 @@ func TestFacadeTransportError(t *testing.T) {
 		internal("wrapped typed nil error stays internal", func() error {
 			return fmt.Errorf("x: %w", (*sdkerrors.Error)(nil))
 		}),
-		internal("access manager token fetch refused stays internal", func() error {
+		unsent("access manager token fetch refused stays internal", func() error {
 			return accessManagerTokenError(refusedDialError())
 		}),
 		// The classifier checks cancellation before the deadline, so a chain
 		// that matches both stays internal like any cancellation.
-		internal("access manager token fetch canceled with an expired deadline stays internal", func() error {
+		final(unsent("access manager token fetch canceled with an expired deadline stays internal", func() error {
 			return accessManagerTokenError(stderrors.Join(context.Canceled, context.DeadlineExceeded))
-		}),
+		})),
 		// A Timeout()-only cause (no context.DeadlineExceeded in the chain), as a
 		// TLS handshake timeout of the token request would be, stays internal by
 		// the typed token match.
-		internal("access manager token fetch with a timeout-only cause stays internal", func() error {
+		unsent("access manager token fetch with a timeout-only cause stays internal", func() error {
 			return accessManagerTokenError(timeoutNetError{})
 		}),
 		timeout("access manager token fetch deadline is timeout", func() error {
-			return accessManagerTokenError(&url.Error{Op: "Post", URL: "http://127.0.0.1:1/v1/login/oauth/access_token", Err: context.DeadlineExceeded})
+			return marked(accessManagerTokenError(&url.Error{Op: "Post", URL: "http://127.0.0.1:1/v1/login/oauth/access_token", Err: context.DeadlineExceeded}))
+		}),
+		// Without the marker the token error is another call's cancel cause.
+		internal("another call's raw token error stays sent", func() error {
+			return accessManagerTokenError(timeoutNetError{})
+		}),
+		internal("another call's marked token failure inside its typed error stays sent", func() error {
+			return sdkerrors.NewInternalError("sibling.Op", marked(stderrors.New("boom")))
+		}),
+		unsent("own token failure that is already typed stays unsent", func() error {
+			return sdkerrors.NewInternalError("credential.Source", stderrors.New("boom"))
+		}),
+		internal("another call's bare marker stays sent", func() error {
+			return &unsentFailure{err: stderrors.New("boom")}
 		}),
 		userinfoCanceled,
 	}
@@ -178,7 +218,7 @@ func TestFacadeTransportError(t *testing.T) {
 			assert.Equal(t, tt.wantSent, sdkErr.HTTPRequestSent)
 			assert.False(t, sdkErr.HTTPResponseReceived)
 			assert.Equal(t, operation, sdkErr.Operation)
-			assert.True(t, sdkErr.Retryable())
+			assert.Equal(t, tt.wantRetryable, sdkErr.Retryable())
 			require.ErrorIs(t, err, cause)
 
 			if tt.alsoIs != nil {
@@ -219,6 +259,7 @@ type facadeTransportErrorCase struct {
 	wantStatus          int
 	wantSource          sdkerrors.ErrorSource
 	wantSent            bool
+	wantRetryable       bool
 	wantMessage         string
 	wantPreviousMessage string
 }
@@ -526,4 +567,97 @@ func TestFacadeTransportError_AccessManagerTokenFailure(t *testing.T) {
 	}
 
 	assert.Zero(t, ledgerHits.Load(), "no facade request may reach the ledger when the token fetch fails")
+}
+
+// TestFacadeTransportError_BodyFailureOn2xx: once the status is 2xx, a body the
+// SDK could not read is a received answer that is never retryable, whatever
+// failed. Only a timeout or a network failure keeps its class.
+func TestFacadeTransportError_BodyFailureOn2xx(t *testing.T) {
+	// An HTTP/2 stream reset, which the classifier does not know.
+	unknown := stderrors.New("stream error: stream ID 1; INTERNAL_ERROR")
+	reset := &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}
+	siblingNetwork := sdkerrors.NewNetworkError("sibling.Op", syscall.ECONNREFUSED)
+	rawToken := accessManagerTokenError(refusedDialError())
+
+	cases := []struct {
+		name      string
+		body      io.Reader
+		cause     error
+		predicate func(error) bool
+	}{
+		{"unknown cause", iotest.ErrReader(unknown), unknown, sdkerrors.IsResponseDecodeError},
+		{"reset", iotest.ErrReader(reset), syscall.ECONNRESET, sdkerrors.IsNetworkError},
+		{"timeout", iotest.ErrReader(context.DeadlineExceeded), context.DeadlineExceeded, sdkerrors.IsTimeoutError},
+		{"cancel", iotest.ErrReader(context.Canceled), context.Canceled, sdkerrors.IsResponseDecodeError},
+		{"another call's typed cancel cause", iotest.ErrReader(siblingNetwork), syscall.ECONNREFUSED, sdkerrors.IsResponseDecodeError},
+		{"another call's raw token cancel cause", iotest.ErrReader(rawToken), rawToken, sdkerrors.IsNetworkError},
+		{"over the cap", io.LimitReader(zeroReader{}, maxHTTPResponseBodyBytes+1), nil, sdkerrors.IsResponseDecodeError},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			planes, err := newPlaneClients(planeClientsConfig{
+				ledgerURL: "http://ledger.test",
+				tracerURL: "http://tracer.test/v1",
+				auth: authRoundTripperConfig{
+					tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
+				},
+				httpClient:   &http.Client{Transport: bodyRoundTripper{body: tc.body}},
+				retryOptions: planeTestRetryOptions(),
+			})
+			require.NoError(t, err)
+
+			_, err = newLedgersFacade(planes.Ledger, true).Get(context.Background(),
+				"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222")
+
+			require.True(t, tc.predicate(err), "got %v", err)
+
+			if tc.cause != nil {
+				require.ErrorIs(t, err, tc.cause)
+			}
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, "Ledgers.Get", sdkErr.Operation)
+			assert.True(t, sdkErr.HTTPRequestSent)
+			assert.True(t, sdkErr.HTTPResponseReceived)
+			assert.False(t, sdkErr.Retryable())
+		})
+	}
+
+	assert.Equal(t, "sibling.Op", siblingNetwork.Operation, "another call's error is never written to")
+	assert.True(t, siblingNetwork.Retryable())
+}
+
+// bodyRoundTripper answers 200 with body.
+type bodyRoundTripper struct{ body io.Reader }
+
+func (rt bodyRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(rt.body), Request: req}, nil
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) {
+	clear(p)
+
+	return len(p), nil
+}
+
+// TestFacadeTransportError_ForeignCauseCutsARefusal: the server answered, so a
+// body read that fails with another call's token failure is still a sent write.
+func TestFacadeTransportError_ForeignCauseCutsARefusal(t *testing.T) {
+	foreign := &url.Error{Op: "Get", URL: "http://ledger.test/x", Err: &unsentFailure{err: stderrors.New("boom")}}
+
+	resp := &http.Response{
+		StatusCode: http.StatusUnprocessableEntity,
+		Header:     http.Header{},
+		Body:       io.NopCloser(iotest.ErrReader(foreign)),
+	}
+
+	_, _, readErr := readRawResponse(resp, nil) //nolint:bodyclose // readRawResponse closes it
+	err := transportErr("V2.Ledgers.Get", readErr)
+
+	require.ErrorIs(t, err, foreign)
+	assert.True(t, sdkerrors.HTTPRequestSent(err), "got %v", err)
 }

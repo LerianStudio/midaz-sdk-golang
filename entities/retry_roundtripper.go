@@ -82,6 +82,7 @@ func (rt *retryRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 	)
 
 	start, held := time.Now(), slotHeldFor(req)
+	pastToken := false
 
 	err := retry.DoWithContext(retry.WithOptionsContext(ctx, &effective), func() error {
 		// A write retried after its idempotency slot expired would run again as a new write.
@@ -90,7 +91,7 @@ func (rt *retryRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 		}
 
 		//nolint:bodyclose // the kept response is either returned to the caller (who closes it), superseded by the next attempt, or already drained+rebuilt by bufferRetryableResponse.
-		resp, attemptErr := rt.attempt(ctx, req, effective.RetryableHTTPCodes)
+		resp, attemptErr := rt.attempt(ctx, req, effective.RetryableHTTPCodes, &pastToken)
 		lastResp, lastErr = resp, attemptErr
 
 		return attemptErr
@@ -100,7 +101,7 @@ func (rt *retryRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 		// surface as the error, never be masked by a stale buffered response
 		// (parity with the legacy path, which returns the engine's ctx error).
 		if ctx.Err() != nil {
-			return nil, err
+			return nil, callError(err, pastToken)
 		}
 
 		// A retryable status that exhausted the budget: return the buffered
@@ -110,10 +111,37 @@ func (rt *retryRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 			return lastResp, nil
 		}
 
-		return nil, err
+		return nil, callError(err, pastToken)
 	}
 
 	return lastResp, nil
+}
+
+// send runs one attempt and records whether it got past the token. Only the
+// direct result counts: a marker deeper in the chain is another call's.
+func (rt *retryRoundTripper) send(req *http.Request, pastToken *bool) (*http.Response, error) {
+	resp, err := rt.base.RoundTrip(req)
+	if own, ok := err.(*tokenFailure); ok { //nolint:errorlint // position, not chain
+		return resp, own.err
+	}
+
+	*pastToken = true
+
+	return resp, err
+}
+
+// callError marks the call's final error when nothing got past the token.
+func callError(err error, pastToken bool) error {
+	if !pastToken {
+		return &unsentFailure{err: err}
+	}
+
+	// Another call's mark, raised as the cancel cause, is buried.
+	if _, ok := err.(*unsentFailure); ok { //nolint:errorlint // position, not chain
+		return fmt.Errorf("%w", err)
+	}
+
+	return err
 }
 
 // slotHeldFor is how long Midaz holds a write's idempotency slot after its claim: the X-TTL
@@ -179,7 +207,7 @@ func (rt *retryRoundTripper) resolveOptions(req *http.Request) retry.Options {
 //     a write 5xx carrying X-Idempotency-Fenced (checked here, not in
 //     resolveOptions, because it needs the response; and before the custom
 //     policy) — the untouched response, whose body the caller closes.
-func (rt *retryRoundTripper) attempt(ctx context.Context, req *http.Request, codes []int) (*http.Response, error) {
+func (rt *retryRoundTripper) attempt(ctx context.Context, req *http.Request, codes []int, pastToken *bool) (*http.Response, error) {
 	attemptReq := req.Clone(ctx)
 
 	// Rewind the body for THIS attempt. Each attempt gets a fresh reader from
@@ -195,7 +223,7 @@ func (rt *retryRoundTripper) attempt(ctx context.Context, req *http.Request, cod
 		attemptReq.Body = body
 	}
 
-	resp, rtErr := rt.base.RoundTrip(attemptReq)
+	resp, rtErr := rt.send(attemptReq, pastToken)
 	if rtErr != nil {
 		return nil, rt.classifyTransportError(rtErr)
 	}

@@ -11,6 +11,14 @@ import (
 
 func init() {
 	errordiagnostics.SetTokenRefreshCause = setTokenRefreshCause
+	errordiagnostics.MarkNotRetryable = markNotRetryable
+}
+
+func markNotRetryable(err error) {
+	var e *Error
+	if errors.As(err, &e) && e != nil {
+		e.notRetryable = true
+	}
 }
 
 func setTokenRefreshCause(err, cause error) {

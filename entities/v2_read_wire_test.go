@@ -556,8 +556,8 @@ func TestV2CountRefusesAnUnreadableTotal(t *testing.T) {
 						t.Fatalf("an unreadable total must not read as %d", got)
 					}
 
-					if !sdkerrors.IsInternalError(err) {
-						t.Fatalf("err = %v, want an SDK-internal error: the request was fine and the reply was not", err)
+					if !sdkerrors.IsResponseDecodeError(err) {
+						t.Fatalf("err = %v, want a response decode error: the request was fine and the reply was not", err)
 					}
 				})
 			}

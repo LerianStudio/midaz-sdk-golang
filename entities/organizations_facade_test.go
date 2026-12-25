@@ -557,8 +557,12 @@ func TestOrganizationsFacade_CountMissingHeader(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, err := newTestOrganizationsFacade(t, srv).Count(context.Background()); err == nil {
-		t.Fatal("expected error on missing X-Total-Count header")
+	_, err := newTestOrganizationsFacade(t, srv).Count(context.Background())
+	if !sdkerrors.IsResponseDecodeError(err) {
+		t.Fatalf("missing X-Total-Count must be a response decode error, got: %v", err)
+	}
+	if !sdkerrors.HTTPRequestSent(err) || !sdkerrors.HTTPResponseReceived(err) {
+		t.Fatalf("the server answered, got sent=%t received=%t", sdkerrors.HTTPRequestSent(err), sdkerrors.HTTPResponseReceived(err))
 	}
 }
 

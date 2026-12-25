@@ -3,6 +3,7 @@ package entities
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -640,7 +642,7 @@ func TestAuthRefreshRoundTripper_RefreshOwnDeadline(t *testing.T) {
 			assert.True(t, body.closed.Load())
 			assert.EqualValues(t, 1, atomic.LoadInt32(&base.calls))
 
-			// The shared exchange outlives the waiter; let it finish and wait for it.
+			// The fake exchange ignores its cancel; let it finish and wait for it.
 			waitOrFail(t, gate.started, "the exchange to start")
 			gate.open()
 			waitOrFail(t, gate.done, "the exchange to finish")
@@ -707,6 +709,160 @@ func TestAuthRefreshRoundTripper_RefreshFlightTimeout(t *testing.T) {
 	cause := refreshCauseFromResponse(resp)
 	require.Error(t, cause)
 	require.ErrorIs(t, cause, context.DeadlineExceeded)
+}
+
+// A hung refresh exchange that its only request gave up on must not hold the
+// next call.
+func TestAuthRefreshRoundTripper_AbandonedRefreshIsNotJoined(t *testing.T) {
+	var exchanges atomic.Int32
+
+	hung := make(chan struct{})
+
+	accessManager := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := exchanges.Add(1)
+		if n == 2 {
+			// The body must be read for the server to see the client leave.
+			_, _ = io.Copy(io.Discard, r.Body)
+
+			close(hung)
+			<-r.Context().Done()
+
+			return
+		}
+
+		_, _ = fmt.Fprintf(w, `{"accessToken":"token-%d","expiresIn":3600}`, n)
+	}))
+	t.Cleanup(accessManager.Close)
+
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer token-1" {
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	t.Cleanup(api.Close)
+
+	mgr := auth.AccessManager{Enabled: true, Address: accessManager.URL, ClientID: "abandoned-client", ClientSecret: "abandoned-secret"}
+	rt := newAuthRefreshRoundTripper(http.DefaultTransport, authRoundTripperConfig{
+		tokenProvider: func(ctx context.Context) (string, error) {
+			return auth.GetTokenFromAccessManager(ctx, mgr, accessManager.Client())
+		},
+		tokenInvalidator: func(ctx context.Context) { auth.InvalidateAccessManagerTokenContext(ctx, mgr) },
+	})
+
+	call := func(ctx context.Context) (int, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, api.URL, nil)
+		require.NoError(t, err)
+
+		resp, err := rt.RoundTrip(req)
+		if err != nil {
+			return 0, err
+		}
+		defer func() { require.NoError(t, resp.Body.Close()) }()
+
+		return resp.StatusCode, nil
+	}
+
+	first, giveUp := context.WithCancel(context.Background())
+	go func() {
+		<-hung
+		giveUp()
+	}()
+
+	_, err := call(first)
+	require.ErrorIs(t, err, context.Canceled)
+
+	second, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	status, err := call(second)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, status)
+	assert.EqualValues(t, 3, exchanges.Load())
+}
+
+// A refresh exchange that hung past the threshold must not hold a later call,
+// even while another request of the same 401 burst still waits on it.
+func TestAuthRefreshRoundTripper_HungRefreshExchangeIsNotJoined(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var exchanges atomic.Int32
+
+		client := &http.Client{Transport: refreshCauseRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			n := exchanges.Add(1)
+			if n == 2 {
+				<-req.Context().Done()
+
+				return nil, req.Context().Err()
+			}
+
+			body := fmt.Sprintf(`{"accessToken":"token-%d","expiresIn":3600}`, n)
+
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}
+
+		mgr := auth.AccessManager{Enabled: true, Address: "http://localhost:4000", ClientID: "burst-client", ClientSecret: "burst-secret"}
+		auth.InvalidateAccessManagerToken(mgr)
+
+		// Holds the 401s until both requests of the burst have sent.
+		unauthorized := make(chan struct{})
+		api := refreshCauseRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+			status := http.StatusOK
+			if r.Header.Get("Authorization") == "Bearer token-1" {
+				<-unauthorized
+
+				status = http.StatusUnauthorized
+			}
+
+			return &http.Response{StatusCode: status, Body: http.NoBody, Request: r}, nil
+		})
+		rt := newAuthRefreshRoundTripper(api, authRoundTripperConfig{
+			tokenProvider: func(ctx context.Context) (string, error) {
+				return auth.GetTokenFromAccessManager(ctx, mgr, client)
+			},
+			tokenInvalidator: func(ctx context.Context) { auth.InvalidateAccessManagerTokenContext(ctx, mgr) },
+		})
+
+		call := func(timeout time.Duration) (int, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			defer cancel()
+
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://api.invalid", nil)
+			if err != nil {
+				return 0, err
+			}
+
+			resp, err := rt.RoundTrip(req)
+			if err != nil {
+				return 0, err
+			}
+
+			return resp.StatusCode, resp.Body.Close()
+		}
+
+		start := func(timeout time.Duration) <-chan error {
+			result := make(chan error, 1)
+
+			go func() {
+				_, err := call(timeout)
+				result <- err
+			}()
+
+			synctest.Wait()
+
+			return result
+		}
+
+		a, b := start(6*time.Second), start(25*time.Second)
+
+		close(unauthorized)
+		require.ErrorIs(t, <-a, context.DeadlineExceeded)
+
+		status, err := call(10 * time.Second)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, status)
+		assert.EqualValues(t, 3, exchanges.Load())
+
+		require.ErrorIs(t, <-b, context.DeadlineExceeded)
+	})
 }
 
 // TestAuthRefreshRoundTripper_RefreshLeaderDeadlineDoesNotLeak verifies that

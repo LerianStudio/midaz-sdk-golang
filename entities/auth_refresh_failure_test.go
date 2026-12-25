@@ -31,7 +31,7 @@ const (
 )
 
 // refreshClientSeq gives each stack its own credential: the token cache and
-// singleflight in pkg/auth are global per endpoint|clientID|secret.
+// shared exchange in pkg/auth are global per endpoint|clientID|secret.
 var refreshClientSeq atomic.Int64
 
 // amReply is what the test Access Manager answers to one token exchange.

@@ -281,7 +281,13 @@ func TestFacadeTransport_RealClient(t *testing.T) {
 
 		require.True(t, sdkerrors.IsNetworkError(err), "got %v", err)
 		assert.False(t, sdkerrors.IsInternalError(err))
-		requireTransportDiagnostics(t, err, "V2.Ledgers.Get", http.StatusServiceUnavailable)
+
+		var sdkErr *sdkerrors.Error
+		require.ErrorAs(t, err, &sdkErr)
+		assert.Equal(t, "V2.Ledgers.Get", sdkErr.Operation)
+		assert.True(t, sdkErr.HTTPRequestSent)
+		assert.True(t, sdkErr.HTTPResponseReceived)
+		assert.False(t, sdkErr.Retryable())
 	})
 
 	t.Run("retentativas-esgotadas-mantem-classificacao", func(t *testing.T) {
@@ -354,29 +360,46 @@ func TestFacadeTransport_SendAttempts(t *testing.T) {
 	}
 }
 
-// TestFacadeTransport_CleanClose is fechamento-limpo-sem-resposta-inalterado: a
-// server that reads the request and closes with a FIN, no reset and no
-// response, leaves a cause the classifier does not recognize as network, so the
-// facade keeps the internal error it returned before.
+// TestFacadeTransport_CleanClose: a server that reads the request and closes
+// with a FIN and no response stays an internal error, marked as sent because
+// the outcome is unknown.
 func TestFacadeTransport_CleanClose(t *testing.T) {
-	baseURL := rawTCPServer(t, func(conn net.Conn) {
-		_ = readFullRequest(conn)
-		_ = conn.Close()
-	})
+	ctx := context.Background()
 
-	c := newFacadeTransportClient(t, baseURL)
+	calls := []struct {
+		name string
+		call func(*Client) error
+	}{
+		{"read", func(c *Client) error {
+			_, err := c.V2.Ledgers.Get(ctx, transportTestOrgID, transportTestLedgerID)
+			return err
+		}},
+		{"write", func(c *Client) error {
+			_, err := c.V2.Transactions.CreateDirect(ctx, transportTestOrgID, transportTestLedgerID, facadeTransportInput())
+			return err
+		}},
+	}
 
-	_, err := c.V2.Ledgers.Get(context.Background(), transportTestOrgID, transportTestLedgerID)
+	for _, tt := range calls {
+		t.Run(tt.name, func(t *testing.T) {
+			baseURL := rawTCPServer(t, func(conn net.Conn) {
+				_ = readFullRequest(conn)
+				_ = conn.Close()
+			})
 
-	require.True(t, sdkerrors.IsInternalError(err), "got %v", err)
-	assert.False(t, sdkerrors.IsNetworkError(err))
-	assert.False(t, sdkerrors.IsTimeoutError(err))
-	assert.False(t, sdkerrors.HTTPRequestSent(err))
+			err := tt.call(newFacadeTransportClient(t, baseURL))
 
-	var sdkErr *sdkerrors.Error
-	require.ErrorAs(t, err, &sdkErr)
-	assert.Equal(t, http.StatusInternalServerError, sdkErr.StatusCode)
-	assert.Equal(t, sdkerrors.ErrorSourceSDK, sdkErr.Source)
+			require.True(t, sdkerrors.IsInternalError(err), "got %v", err)
+			assert.False(t, sdkerrors.IsNetworkError(err))
+			assert.False(t, sdkerrors.IsTimeoutError(err))
+			assert.True(t, sdkerrors.HTTPRequestSent(err))
+
+			var sdkErr *sdkerrors.Error
+			require.ErrorAs(t, err, &sdkErr)
+			assert.Equal(t, http.StatusInternalServerError, sdkErr.StatusCode)
+			assert.Equal(t, sdkerrors.ErrorSourceSDK, sdkErr.Source)
+		})
+	}
 }
 
 // TestFacadeTransport_ClosedPort is the closed-port scenarios through a client
@@ -437,8 +460,9 @@ func TestFacadeTransport_ClosedPort(t *testing.T) {
 }
 
 // TestFacadeTransport_Cancellation is cancelamento-inalterado: a caller that
-// cancels its context while the request waits on a silent server still gets the
-// internal error the facade returned before, not a cancellation error.
+// cancels its context while the request waits on a silent server gets an
+// internal error marked as sent, not a cancellation error: its 499 would read
+// as a refusal.
 func TestFacadeTransport_Cancellation(t *testing.T) {
 	arrived := make(chan struct{})
 
@@ -475,6 +499,12 @@ func TestFacadeTransport_Cancellation(t *testing.T) {
 	assert.False(t, sdkerrors.IsCancellationError(err))
 	assert.False(t, sdkerrors.IsNetworkError(err))
 	assert.False(t, sdkerrors.IsTimeoutError(err))
+	assert.True(t, sdkerrors.HTTPRequestSent(err))
+
+	var sdkErr *sdkerrors.Error
+	require.ErrorAs(t, err, &sdkErr)
+	assert.Equal(t, http.StatusInternalServerError, sdkErr.StatusCode)
+	assert.False(t, sdkErr.Retryable())
 }
 
 // TestFacadeTransport_KnownLimitTimeoutNotRecognized pins a KNOWN LIMIT, not the
@@ -714,6 +744,7 @@ func TestFacadeTransport_AccessManagerTokenFailureCanceled(t *testing.T) {
 			require.True(t, sdkerrors.IsInternalError(err), "got %v", err)
 			assert.False(t, sdkerrors.IsTimeoutError(err))
 			assert.False(t, auth.IsAccessManagerTokenFetchError(err), "got %v", err)
+			assert.False(t, sdkerrors.HTTPRequestSent(err), "got %v", err)
 			assert.Zero(t, ledgerHits.Load())
 		})
 	}
@@ -741,7 +772,9 @@ func TestFacadeTransport_AccessManagerTokenFailureDeadline(t *testing.T) {
 	for _, tc := range deadlineCases {
 		for _, call := range accessManagerFacadeCalls {
 			t.Run("prazo-estourado-durante-o-token/"+tc.name+"/"+call.name, func(t *testing.T) {
-				c, ledgerHits := newAccessManagerFacadeClient(t, accessManagerSimulator(t, silentAccessManager), tc.options...)
+				// With no retry budget the engine wraps the deadline and *url.Error answers false.
+				options := append([]Option{WithRetryOptions(retry.WithMaxRetries(3))}, tc.options...)
+				c, ledgerHits := newAccessManagerFacadeClient(t, accessManagerSimulator(t, silentAccessManager), options...)
 
 				err := call.call(tc.ctx(t), c)
 
@@ -755,6 +788,12 @@ func TestFacadeTransport_AccessManagerTokenFailureDeadline(t *testing.T) {
 				assert.Equal(t, sdkerrors.ErrorSourceTransport, sdkErr.Source)
 				assert.True(t, sdkErr.HTTPRequestSent)
 				assert.Equal(t, call.operation, sdkErr.Operation)
+
+				// The standard library check for a timeout reads the *url.Error.
+				var netErr net.Error
+				require.ErrorAs(t, err, &netErr)
+				assert.True(t, netErr.Timeout(), "got %v", err)
+
 				assert.Zero(t, ledgerHits.Load())
 				assert.False(t, auth.IsAccessManagerTokenFetchError(err), "got %v", err)
 			})

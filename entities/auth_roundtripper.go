@@ -10,10 +10,9 @@ import (
 	"time"
 	"weak"
 
-	"golang.org/x/sync/singleflight"
-
 	obslog "github.com/LerianStudio/lib-observability/v3/log"
 	obsruntime "github.com/LerianStudio/lib-observability/v3/runtime"
+	"github.com/LerianStudio/midaz-sdk-golang/v6/internal/flight"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/auth"
 	"github.com/LerianStudio/midaz-sdk-golang/v6/pkg/retry"
 )
@@ -44,6 +43,29 @@ var transientRefreshStatuses = slices.Clone(retry.DefaultRetryableHTTPCodes)
 // its own, and the panic still reaches the metrics, the span and the error
 // reporter the host configured.
 var runtimeNopLogger = obslog.NewNop() //nolint:forbidigo // lib-observability/runtime requires a lib-observability logger.
+
+// tokenFailure is this attempt's own token failure. It never leaves
+// [retryRoundTripper.send], so no caller can hand one back as a cancel cause.
+type tokenFailure struct{ err error }
+
+func (e *tokenFailure) Error() string { return e.err.Error() }
+
+func (e *tokenFailure) Unwrap() error { return e.err }
+
+// unsentFailure marks a call no attempt of which got past the token. It counts
+// only as the direct cause of the http.Client's *url.Error.
+type unsentFailure struct{ err error }
+
+func (e *unsentFailure) Error() string { return e.err.Error() }
+
+func (e *unsentFailure) Unwrap() error { return e.err }
+
+// Timeout forwards the cause's answer: *url.Error asks only its direct cause.
+func (e *unsentFailure) Timeout() bool {
+	t, ok := e.err.(interface{ Timeout() bool })
+
+	return ok && t.Timeout()
+}
 
 // authRoundTripperConfig carries the per-plane auth wiring for
 // [newAuthRefreshRoundTripper].
@@ -77,11 +99,11 @@ type authRoundTripperConfig struct {
 //     the plane was configured with one.
 //   - 401 → refresh → replay-once: on an Unauthorized response it invalidates
 //     the cached token, fetches a fresh one, and replays the SAME request
-//     exactly once with the fresh credential. The per-roundtripper singleflight
+//     exactly once with the fresh credential. The per-roundtripper shared call
 //     (refreshGroup) collapses a concurrent 401 burst on THIS plane's requests
 //     onto one refresh call; the cross-plane collapse (ledger + tracer sharing
 //     one exchange) happens a layer below in GetTokenFromAccessManager, which is
-//     itself cached + singleflighted.
+//     itself cached and shared.
 //   - Money-path invariant: the replay reuses the identical *http.Request (body
 //     re-read via GetBody), so caller-supplied X-Idempotency / X-TTL headers
 //     survive the replay byte-for-byte. Reauthenticating never mutates the
@@ -93,7 +115,7 @@ type authRefreshRoundTripper struct {
 	tokenInvalidator func(context.Context)
 	refreshKey       func(context.Context) (string, error)
 	apiKey           string
-	refreshGroup     singleflight.Group
+	refreshGroup     flight.Group
 
 	// flightTimeout bounds the shared refresh flight; tests shorten it.
 	flightTimeout time.Duration
@@ -120,7 +142,7 @@ func newAuthRefreshRoundTripper(base http.RoundTripper, cfg authRoundTripperConf
 // token once and replays the identical request a single time.
 func (rt *authRefreshRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := rt.injectAuth(req.Context(), req); err != nil {
-		return nil, err
+		return nil, &tokenFailure{err: err}
 	}
 
 	resp, err := rt.base.RoundTrip(req)
@@ -141,12 +163,12 @@ func (rt *authRefreshRoundTripper) RoundTrip(req *http.Request) (*http.Response,
 		// http.Client does not close the body of a nil response.
 		drainAndCloseResponseBody(nil, resp)
 
-		return nil, surfaceErr
+		return nil, &tokenFailure{err: surfaceErr}
 	}
 
 	if causeErr != nil {
 		// The cause is built here, per waiter, so no waiter receives the
-		// shared singleflight error for editing.
+		// shared refresh error for editing.
 		return withRefreshCause(req, *resp, newTokenRefreshDiagnostic(causeErr)), nil
 	}
 
@@ -197,13 +219,14 @@ func (rt *authRefreshRoundTripper) injectAuth(ctx context.Context, req *http.Req
 }
 
 // refreshToken invalidates the cached token and fetches a fresh one, funneling
-// concurrent post-401 refreshers through a singleflight so the underlying
+// concurrent post-401 refreshers through one shared call so the underlying
 // exchange runs once.
 //
-// The shared exchange runs on a context detached from cancellation
-// ([context.WithoutCancel] keeps the values a CredentialSource needs), so the
-// deadline of the request that started it never leaks to the requests that
-// joined it; each request waits on its own ctx. It returns:
+// The shared exchange runs on a context detached from cancellation (it keeps
+// the values a CredentialSource needs), so the deadline of the request that
+// started it never leaks to the requests that joined it; each request waits on
+// its own ctx, and the exchange is canceled once all of them gave up. It
+// returns:
 //   - the fresh token and two nil errors on success;
 //   - an empty token and two nil errors when the original 401 must be kept
 //     with no refresh cause;
@@ -226,54 +249,39 @@ func (rt *authRefreshRoundTripper) refreshToken(ctx context.Context) (token stri
 		}
 	}
 
-	resultCh := rt.refreshGroup.DoChan(key, func() (result any, err error) {
-		// A panic here (for example from a CredentialSource) would otherwise
-		// escape the singleflight goroutine and crash the process. It goes
-		// through the lib-observability runtime and is reported as a plain
-		// error, so the original 401 is kept.
+	fresh, gaveUp, err := rt.refreshGroup.Do(ctx, key, rt.flightTimeout, func(flightCtx context.Context) (fresh string, err error) {
+		// A panic here (for example from a CredentialSource) goes through the
+		// lib-observability runtime and is reported as a plain error, so the
+		// original 401 is kept.
 		defer func() {
 			if r := recover(); r != nil {
 				obsruntime.HandlePanicValue(ctx, runtimeNopLogger, r, "midaz-sdk", "auth.token_refresh")
 
-				result, err = "", fmt.Errorf("token refresh panicked: %v", r)
+				fresh, err = "", fmt.Errorf("token refresh panicked: %v", r)
 			}
 		}()
-
-		// Detach from the initiator's cancellation (values are kept for the
-		// CredentialSource) and bound the flight so it always ends.
-		flightCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rt.flightTimeout)
-		defer cancel()
 
 		if rt.tokenInvalidator != nil {
 			rt.tokenInvalidator(flightCtx)
 		}
 
-		fresh, tokenErr := rt.tokenProvider(flightCtx)
-		if tokenErr != nil {
-			return "", tokenErr
+		fresh, err = rt.tokenProvider(flightCtx)
+		if err != nil {
+			return "", err
 		}
 
 		return strings.TrimSpace(fresh), nil
 	})
 
-	select {
-	case <-ctx.Done():
-		return "", ctx.Err(), nil
-	case result := <-resultCh:
-		if result.Err != nil {
-			if isTransientRefreshError(result.Err) {
-				return "", result.Err, nil
-			}
-
-			return "", nil, result.Err
-		}
-
-		fresh, ok := result.Val.(string)
-		if !ok {
-			return "", nil, nil
-		}
-
+	switch {
+	case gaveUp:
+		return "", err, nil
+	case err == nil:
 		return fresh, nil, nil
+	case isTransientRefreshError(err):
+		return "", err, nil
+	default:
+		return "", nil, err
 	}
 }
 
@@ -366,7 +374,7 @@ func newTokenRefreshDiagnostic(source error) *tokenRefreshDiagnostic {
 }
 
 // tokenRefreshDiagnostic supports known Go error queries without exposing
-// lower-level text or handing back the shared singleflight result for editing.
+// lower-level text or handing back the shared refresh result for editing.
 type tokenRefreshDiagnostic struct {
 	source       error
 	requestError *auth.AccessManagerTokenRequestError

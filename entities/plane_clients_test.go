@@ -267,46 +267,25 @@ func TestAccessManagerAuthConfig_TokenProviderMarksTokenFetchError(t *testing.T)
 	})
 }
 
-// fakeDeadlineContext reports a fixed deadline and error regardless of time.
-type fakeDeadlineContext struct {
-	context.Context
-
-	deadline time.Time
-	err      error
-}
-
-func (c fakeDeadlineContext) Deadline() (time.Time, bool) { return c.deadline, !c.deadline.IsZero() }
-func (c fakeDeadlineContext) Err() error                  { return c.err }
-
 func TestMarkTokenFetchError(t *testing.T) {
-	canceledCtx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	// Deadline already past while Err() is still nil: the timer race.
-	racedCtx := fakeDeadlineContext{Context: context.Background(), deadline: time.Now().Add(-time.Second)}
-
 	typed := func(status int, local bool, cause error) error {
 		return &auth.AccessManagerTokenRequestError{StatusCodeValue: status, LocalValidationFailed: local, Err: cause}
 	}
 
 	tests := []struct {
 		name string
-		ctx  context.Context
 		err  error
 		want bool
 	}{
-		{"503 without context error, live context", context.Background(), typed(503, false, errors.New("bad status")), true},
-		{"503 without context error, canceled context", canceledCtx, typed(503, false, errors.New("bad status")), true},
-		{"canceled in chain, canceled context", canceledCtx, typed(0, false, context.Canceled), false},
-		{"deadline in chain, deadline passed and Err nil", racedCtx, typed(0, false, context.DeadlineExceeded), false},
-		{"deadline in chain, live context without deadline", context.Background(), typed(0, false, context.DeadlineExceeded), true},
-		{"local validation", context.Background(), typed(0, true, errors.New("missing_client_id")), false},
-		{"no token type", context.Background(), errors.New("access manager credential source: boom"), false},
+		{"503", typed(503, false, errors.New("bad status")), true},
+		{"the exchange's own deadline", typed(0, false, context.DeadlineExceeded), true},
+		{"local validation", typed(0, true, errors.New("missing_client_id")), false},
+		{"no token type", errors.New("access manager credential source: boom"), false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := markTokenFetchError(tt.ctx, tt.err)
+			got := markTokenFetchError(tt.err)
 
 			assert.Equal(t, tt.want, auth.IsAccessManagerTokenFetchError(got), "got %v", got)
 
