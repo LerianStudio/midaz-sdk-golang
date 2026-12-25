@@ -489,7 +489,7 @@ func TestBillingPackage_TimezoneAndAccounting(t *testing.T) {
 // TestBillingPackage_UpdateUnchanged pins that an update setting only label,
 // description and enable sends the same bytes as before the maintenance terms.
 func TestBillingPackage_UpdateUnchanged(t *testing.T) {
-	t.Run("update-continua-so-com-tres-campos", func(t *testing.T) {
+	t.Run("update-dos-campos-antigos-manda-o-mesmo-corpo", func(t *testing.T) {
 		input := NewUpdateBillingPackageInput().WithLabel("MANUT-RENOMEADO").WithDescription("Pacote revisado").WithEnable(false)
 
 		require.NoError(t, input.Validate())

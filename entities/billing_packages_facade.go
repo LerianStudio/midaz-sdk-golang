@@ -152,6 +152,8 @@ func (f *billingPackagesFacade) Get(ctx context.Context, orgID, ledgerID, id str
 
 // Update patches a billing package by ID under an organization. Same write-facade
 // pattern as Create; UpdateBillingPackageInput.MarshalJSON omits unset fields.
+// It is sent once, keyed or not: the ledger puts no key guard on the route, so a
+// resend could put an old price or account back over a newer edit.
 func (f *billingPackagesFacade) Update(ctx context.Context, orgID, ledgerID, id string, input *models.UpdateBillingPackageInput) (*models.BillingPackage, error) {
 	const operation = "BillingPackages.Update"
 
@@ -164,7 +166,7 @@ func (f *billingPackagesFacade) Update(ctx context.Context, orgID, ledgerID, id 
 	}
 
 	return writeJSON[models.BillingPackage](ctx, operation, input, func(body io.Reader) (*http.Response, []byte, error) {
-		return readRawResponse(f.ledger.UpdateBillingPackageV2WithBody(ctx, orgID, ledgerID, id, jsonContentType, body, idempotencyEditors(ctx, f.enableIdempotency)...))
+		return readRawResponse(f.ledger.UpdateBillingPackageV2WithBody(ctx, orgID, ledgerID, id, jsonContentType, body, idempotencyEditorsOnce(ctx, f.enableIdempotency)...))
 	})
 }
 

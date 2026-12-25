@@ -624,7 +624,8 @@ Unsafe methods (`POST`, `PUT`, `PATCH`, `DELETE`) retry only when
 `X-Idempotency` is present, or when the request is a transaction, holder or
 instrument create (the SDK derives a key for `/v1` annotation, block and unblock, and the ledger
 dedupes the rest by body when no key is sent). Any
-other keyless unsafe request is sent once. The SDK generates a key only with
+other keyless unsafe request is sent once. `BillingPackages.Update` is sent once
+even with a key. The SDK generates a key only with
 `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true`.
 
 A write whose 5xx carries `X-Idempotency-Fenced` (any value, including
