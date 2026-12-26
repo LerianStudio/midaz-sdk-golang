@@ -60,7 +60,8 @@ func NewCreateMetadataIndexInput(metadataKey string) *CreateMetadataIndexInput {
 	}
 }
 
-// WithUnique sets whether the metadata index should be unique.
+// WithUnique sets whether the metadata index should be unique. Midaz 4.9.0 and
+// later refuse a unique index on transaction and operation (422, code 0639).
 func (input *CreateMetadataIndexInput) WithUnique(unique bool) *CreateMetadataIndexInput {
 	if input == nil {
 		return nil

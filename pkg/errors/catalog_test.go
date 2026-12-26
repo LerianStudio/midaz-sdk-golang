@@ -16,6 +16,8 @@ func TestCatalogCodePredicates(t *testing.T) {
 	}{
 		{"transaction-control match", "0610", IsTransactionControlNotSupported, true},
 		{"transaction-control miss", "0490", IsTransactionControlNotSupported, false},
+		{"metadata-index-unique match", "0639", IsMetadataIndexUniqueNotSupported, true},
+		{"metadata-index-unique miss", "0610", IsMetadataIndexUniqueNotSupported, false},
 		{"alias-move-source match", "0607", IsRouteAliasMoveSourceMismatch, true},
 		{"alias-move-source miss", "0608", IsRouteAliasMoveSourceMismatch, false},
 		{"alias-move-roles match", "0608", IsRouteAliasMoveRolesMismatch, true},
@@ -51,7 +53,7 @@ func TestCatalogCodePredicates(t *testing.T) {
 
 func TestCatalogPredicatesNilSafe(t *testing.T) {
 	for _, pred := range []func(error) bool{
-		IsSkipNotPermitted, IsRouteAliasMoveSourceMismatch, IsRouteAliasMoveRolesMismatch, IsTransactionControlNotSupported, IsTransactionReservationDenied, IsHolderRequired, IsHolderNotFound, IsFeeError,
+		IsSkipNotPermitted, IsRouteAliasMoveSourceMismatch, IsRouteAliasMoveRolesMismatch, IsTransactionControlNotSupported, IsMetadataIndexUniqueNotSupported, IsTransactionReservationDenied, IsHolderRequired, IsHolderNotFound, IsFeeError,
 		IsFeatureNotAvailable,
 		IsCustomFieldKeyInvalid,
 		IsCustomFieldKeyReserved,

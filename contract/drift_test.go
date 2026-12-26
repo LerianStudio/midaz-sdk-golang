@@ -86,6 +86,7 @@ func TestLifecycleErrorCodesMatchServer(t *testing.T) {
 		{"holder-required", sdkerrors.APICodeHolderRequired, srvconst.ErrHolderRequired},
 		{"skip-not-permitted", sdkerrors.APICodeSkipNotPermitted, srvconst.ErrSkipNotPermitted},
 		{"transaction-control-not-supported", sdkerrors.APICodeTransactionControlNotSupported, srvconst.ErrTransactionControlNotSupported},
+		{"metadata-index-unique-not-supported", sdkerrors.APICodeMetadataIndexUniqueNotSupported, srvconst.ErrMetadataIndexUniqueNotSupported},
 		{"limit-reset-time-required", sdkerrors.APICodeLimitResetTimeRequired, srvconst.ErrLimitResetTimeRequired},
 		{"limit-time-zone-invalid", sdkerrors.APICodeLimitTimeZoneInvalid, srvconst.ErrLimitTimeZoneInvalid},
 		{"received-funds-config-invalid", sdkerrors.APICodeReceivedFundsConfigInvalid, srvconst.ErrReceivedFundsConfigInvalid},

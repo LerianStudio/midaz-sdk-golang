@@ -295,6 +295,7 @@ func TestLifecycleCodesPreserveClassification(t *testing.T) {
 		{"IsAssetMismatchError", sdkerrors.IsAssetMismatchError},
 		{"IsSkipNotPermitted", sdkerrors.IsSkipNotPermitted},
 		{"IsTransactionControlNotSupported", sdkerrors.IsTransactionControlNotSupported},
+		{"IsMetadataIndexUniqueNotSupported", sdkerrors.IsMetadataIndexUniqueNotSupported},
 		{"IsTransactionReservationDenied", sdkerrors.IsTransactionReservationDenied},
 		{"IsHolderRequired", sdkerrors.IsHolderRequired},
 		{"IsHolderNotFound", sdkerrors.IsHolderNotFound},

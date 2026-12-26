@@ -122,7 +122,9 @@ type TransactionsFilters struct {
 	// field, rendered on the wire as `metadata.<MetadataKey>=<MetadataValue>`.
 	// This is the ONLY content filter the List endpoint honors, which is why
 	// correlation identifiers belong in metadata (see
-	// CreateTransactionInput.Metadata and models/correlation).
+	// CreateTransactionInput.Metadata and models/correlation). An empty list does
+	// not prove that a create failed: its metadata can be saved after the answer.
+	// Resend with the same idempotency key, only within its TTL.
 	// The ledger honors ONE metadata predicate per request (it does not
 	// AND-combine multiple metadata keys), so this is a single pair by design.
 	// Both must be set together; MetadataKey must obey the storage-layer key
