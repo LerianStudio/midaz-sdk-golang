@@ -24,6 +24,7 @@ type Error struct {
     Source     errors.ErrorSource
     HTTPRequestSent      bool
     HTTPResponseReceived bool
+    IdempotencyHeld      bool
     StatusCodeSource     errors.ErrorStatusCodeSource
     RequestID  string
     Method     string
@@ -35,7 +36,7 @@ type Error struct {
 
 `*errors.Error` implements `error`, `Unwrap`, and `Is`, so it works with the standard library `errors.Is` and `errors.As` helpers.
 
-The diagnostic fields identify where the error came from and how much HTTP state is known. `Source` is one of `sdk`, `configuration`, `transport`, or `http_response`. `StatusCodeSource` is `none`, `synthetic`, or `upstream`. `HTTPRequestSent` and `HTTPResponseReceived` distinguish local validation failures, pre-response transport failures, and upstream HTTP responses without parsing the error string. `HTTPRequestSent` `true` means the request may have reached the server. `false` means no attempt of the call left the client, or the server refused it with `401`.
+The diagnostic fields identify where the error came from and how much HTTP state is known. `Source` is one of `sdk`, `configuration`, `transport`, or `http_response`. `StatusCodeSource` is `none`, `synthetic`, or `upstream`. `HTTPRequestSent` and `HTTPResponseReceived` distinguish local validation failures, pre-response transport failures, and upstream HTTP responses without parsing the error string. `HTTPRequestSent` `true` means the request may have reached the server. `false` means no attempt of the call left the client, or the server refused it with `401`. On transaction create, batch, revert, commit, cancel, fee charge and fee debt collect, `IdempotencyHeld` `true` on a `409` `0084` or `0486` means an earlier attempt of the same request holds the idempotency key: it still runs, or its outcome is unknown. `false` means the key belongs to another request or was fenced (`0084`), or the opposite transition holds the lock (`0486`: it won, or it still runs and may fail, so read the transaction), but proves nothing on a ledger older than Midaz 4.7.0. On the other keyed writes it is also `true` when the key was used with another body.
 
 ## Midaz wire error envelope
 
@@ -253,7 +254,7 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | `IsAccountTransactionRestricted(err)` | `0024` | 422 | The send or receive permission of a balance of the transaction refuses the movement. Not an account block. |
 | `IsAccountClosed(err)` | `0519` | 422 | An account of the operation is closed. Unblocking it does not reopen it. |
 | `IsAccountingRouteRefusal(err)` | `0101`–`0106`, `0114`–`0117`, `0152`, `0155`, `0157`, `0158`, `0492` | 400, 404 or 422 | An accounting route refused the transaction. Family predicate over a closed list of 15 codes. |
-| `IsPendingTransactionLocked(err)` | `0486` | 409 | The ledger answers a commit or cancel of a pending transaction with this code when a transition holds the transaction: the same transition still in progress, or the opposite transition that already won. The predicate decides by the code alone and does not tell the two apart. |
+| `IsPendingTransactionLocked(err)` | `0486` | 409 | The ledger answers a commit or cancel of a pending transaction with this code when a transition holds the transaction: the same transition still in progress, or the opposite transition, which won, or still runs and may fail. The predicate decides by the code alone; `IdempotencyHeld` hints at which one, and neither value proves the final status, so read the transaction. |
 | `IsTransactionAlreadyTransitioned(err)` | `0511` | 409 | Declared by the server for a commit or cancel that finds the opposite transition already applied. The current ledger does not emit this code. |
 
 `IsHolderNotFound` is distinct from the generic `IsNotFoundError`: it pins the CRM holder resource specifically, so a caller can tell "the holder you referenced is missing" apart from any other 404.
@@ -338,7 +339,7 @@ The transition codes, with which the ledger answers a commit or cancel of a pend
 | `0486` | `APICodePendingTransactionLocked` | `IsPendingTransactionLocked` | 409 | `conflict` | `false` | Do not resend the call because of it. Read the transaction to learn its status. |
 | `0511` | `APICodeTransactionAlreadyTransitioned` | `IsTransactionAlreadyTransitioned` | 409 | `conflict` | `false` | Read the transaction to learn its status. The current ledger does not emit this code. |
 
-`0486` has two meanings. Either the same transition is still in progress, for example two commits of the same pending transaction sent at once, and the ledger answers the one that lost with the `X-Idempotency-Held: true` response header; or the opposite transition already won, a cancel after a commit or a commit after a cancel, and the answer carries no such header. The SDK does not expose that header on the error, so `IsPendingTransactionLocked` reports `true` for both and cannot tell them apart. The second meaning lasts 300 seconds after the winning transition; past that window the same call answers `0099` (`IsStatusPreconditionError`). Repeating the transition that won is answered as a success (a replay of the recorded result), not with `0486`. The predicate decides by the code alone, so it also reports `true` if the ledger sends `0486` on a call other than commit or cancel.
+`0486` has two meanings. Either the same transition is still in progress, for example two commits of the same pending transaction sent at once, and the ledger answers the one that lost with the `X-Idempotency-Held: true` response header (`IdempotencyHeld` `true`); or the opposite transition holds the lock, a cancel against a commit or a commit against a cancel: it won, or it still runs and may fail, and the answer carries no such header (`IdempotencyHeld` `false`). `IsPendingTransactionLocked` reports `true` for both; read the field to tell them apart, remembering that a ledger older than Midaz 4.7.0 never sends the header, and that under concurrent calls `true` can also appear after the opposite transition won. `false` does not prove the final status either, so read the transaction. After a transition wins, the second meaning lasts 300 seconds; past that window the same call answers `0099` (`IsStatusPreconditionError`). Repeating the transition that won is answered as a success (a replay of the recorded result), not with `0486`. The predicate decides by the code alone, so it also reports `true` if the ledger sends `0486` on a call other than commit or cancel.
 
 The server's message for `0486` says to retry shortly, but `Retryable()` is `false` and the SDK does not resend it with its default retry policy. Do not resend the call because of it: read the transaction instead. A `0486` that comes back after the SDK itself resent the call may answer the caller's own first attempt, still in flight, so it does not prove that the transition did not happen.
 
