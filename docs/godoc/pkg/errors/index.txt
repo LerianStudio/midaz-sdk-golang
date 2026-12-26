@@ -160,6 +160,7 @@ arbitrary log lines.
 (Package documentation lives in doc.go.)
 
 const APICodeSkipNotPermitted = "0490" ...
+const APICodeCustomFieldKeyInvalid = "0620" ...
 const APICodeBalanceStateUnavailable = "0542" ...
 const APICodeParentTransactionIDNotFound = "0021" ...
 const APICodePartnerOtherTenant = "AUT-1016" ...
@@ -207,6 +208,25 @@ func IsCannotRevertError(err error) bool
 func IsConfigurationError(err error) bool
 func IsConflictError(err error) bool
 func IsCountLimitsUnsupported(err error) bool
+func IsCustomFieldCatalogRevisionObsolete(err error) bool
+func IsCustomFieldDefinitionVersionObsolete(err error) bool
+func IsCustomFieldIdentityImmutable(err error) bool
+func IsCustomFieldKeyAlreadyRegistered(err error) bool
+func IsCustomFieldKeyInvalid(err error) bool
+func IsCustomFieldKeyReserved(err error) bool
+func IsCustomFieldMapInvalid(err error) bool
+func IsCustomFieldOptionsInvalid(err error) bool
+func IsCustomFieldOwnerNotAssignable(err error) bool
+func IsCustomFieldPatternInvalid(err error) bool
+func IsCustomFieldRequiredLimitExceeded(err error) bool
+func IsCustomFieldRuleIncompatible(err error) bool
+func IsCustomFieldRuleVerificationFailed(err error) bool
+func IsCustomFieldSensitivityLocked(err error) bool
+func IsCustomFieldTypeInvalid(err error) bool
+func IsCustomFieldValueRejected(err error) bool
+func IsCustomFieldWriteConflict(err error) bool
+func IsCustomFieldWriteStateInvalid(err error) bool
+func IsCustomFieldsUnavailable(err error) bool
 func IsDependencyUnavailable(err error) bool
 func IsDraftVersionMismatch(err error) bool
 func IsDraftVersionPending(err error) bool
@@ -229,6 +249,7 @@ func IsLimitSubjectEffectiveTooSoon(err error) bool
 func IsLimitSubjectInvalid(err error) bool
 func IsLimitSubjectNotAllowed(err error) bool
 func IsLimitTimeZoneInvalid(err error) bool
+func IsMetadataIndexUniqueNotSupported(err error) bool
 func IsNetworkError(err error) bool
 func IsNilInterfaceValue(value any) bool
 func IsNotFoundError(err error) bool

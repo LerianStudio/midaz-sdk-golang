@@ -196,7 +196,7 @@ A transient failure of the token refresh that follows a `401` from the ledger or
 - Timeout (`IsTimeoutError`) when the token error carries `context.DeadlineExceeded`, such as the 30 second ceiling. It follows the timeout rule above (`Source` `transport`, `HTTPRequestSent` `true`).
 - When the deadline or cancellation of the request's own context ends while it waits for the refresh, the caller receives that context error, without the token type: `IsTimeoutError` for a deadline (`HTTPRequestSent` `true`), `IsInternalError` for a cancellation (`HTTPRequestSent` `false` unless an earlier attempt left).
 
-Retries follow the usual rules of the retry layer. With the default policy, an Access Manager status in the configured `RetryableHTTPCodes` is retried (the default set includes all the statuses above), and an error with no status is retried when its message matches a retryable network error such as "connection refused", "connection reset by peer" or "timeout". A `retry.WithErrorPredicate` predicate is asked first and can retry an error those checks would not. A `WithCustomRetryPolicy` policy replaces those checks and decides alone. In every case an error with `context.Canceled` or `context.DeadlineExceeded` in its chain, including the 30 second ceiling, is not retried. Which writes are resent does not change: reads, writes that carry an idempotency key (including the key the SDK derives for a keyless `/v1` annotation, block or unblock create) and the creates the ledger dedupes by body are resent, every other write is sent once, and `V2.AccountPlans.Create`, `V2.Accounts.CreateBlockExceptions` and `BillingPackages.Update` are sent once even with a key. See [Retry behavior](#retry-behavior).
+Retries follow the usual rules of the retry layer. With the default policy, an Access Manager status in the configured `RetryableHTTPCodes` is retried (the default set includes all the statuses above), and an error with no status is retried when its message matches a retryable network error such as "connection refused", "connection reset by peer" or "timeout". A `retry.WithErrorPredicate` predicate is asked first and can retry an error those checks would not. A `WithCustomRetryPolicy` policy replaces those checks and decides alone. In every case an error with `context.Canceled` or `context.DeadlineExceeded` in its chain, including the 30 second ceiling, is not retried. Which writes are resent does not change: reads, writes that carry an idempotency key (including the key the SDK derives for a keyless `/v1` annotation, block or unblock create) and the creates the ledger dedupes by body are resent, every other write is sent once, and `V2.AccountPlans.Create`, `V2.Accounts.CreateBlockExceptions`, `BillingPackages.Update` and `V2.CustomFieldDefinitions.Create` are sent once even with a key; `V2.CustomFieldDefinitions.Update` and `V2.CustomFieldDefinitions.Validate` send no key and are sent once. See [Retry behavior](#retry-behavior).
 
 To tell a token failure from a failure of the ledger or Tracer, use `auth.IsAccessManagerTokenFetchError(err)`. It is `true` when the request failed because the token request to the Access Manager failed, either before the request was sent or in the transient refresh after a `401`. It is `false` for:
 
@@ -233,6 +233,7 @@ Beyond the category checkers above, `pkg/errors` exposes predicates that branch 
 | `IsRouteAliasMoveSourceMismatch(err)` | `0607` | 422 | `OrganizationTransactionRoutes.MoveAlias`: the source route does not hold the alias and the receiving route does not either. Midaz 4.8.0+. |
 | `IsRouteAliasMoveRolesMismatch(err)` | `0608` | 422 | `OrganizationTransactionRoutes.MoveAlias`: the two routes would not post identically. Midaz 4.8.0+. |
 | `IsTransactionControlNotSupported(err)` | `0610` | 422 | A transaction control (`skip.debtSettlement`, `releaseSettlesDebt`, `capToBatchCredit`, `externalPaysNoFees`) was sent on an action or shape that does not accept it, or `capToBatchCredit` found no net left to hold. Midaz 4.8.0 and later; `externalPaysNoFees` needs 4.9.0, and an earlier one answers `0053` on a single create and `0517` on a batch, with the key named in the error details. |
+| `IsMetadataIndexUniqueNotSupported(err)` | `0639` | 422 | `MetadataIndexes.Create` asked for a unique index on `transaction` or `operation`: the ledger saves their metadata after it records them, so the index blocks no repeat and the repeated record loses its metadata. Midaz 4.9.0 and later. Create the index without `WithUnique(true)`. |
 | `IsTransactionReservationDenied(err)` | `0177`, `0531`, `0532`, `0535` | 422 | The Tracer refused the transaction's reservation: a usage limit (`0177`), a rule asking for review or failing to evaluate (`0531`), a rejected reservation request (`0532`) or a rule denial (`0535`). The 503 codes `0178` and `0536` (Tracer unavailable or credential rejected) do not match. |
 | `IsHolderRequired(err)` | `0491` | 422 | Account creation requires a holder (KYC). |
 | `IsHolderNotFound(err)` | `CRM-0006` | 404 | The referenced CRM holder does not exist. |
@@ -403,6 +404,44 @@ Envelope encryption in legacy mode (no KMS vendor configured) surfaces as a 404 
 - `IsFeatureNotAvailable(err) bool` — reports whether the error carries the sentinel marker.
 
 `IsFeatureNotAvailable` keys on the marker, not the 404 status: a generic not-found does not match. The underlying `*errors.Error{StatusCode: 404}` remains reachable via `errors.As` and `IsNotFoundError`.
+
+## Custom field routes
+
+The CRM custom field operations (`V2.CustomFieldDefinitions`, the value reads and histories of `V2.Holders` and `V2.Instruments`, and the holder and instrument create and update writes that carry `customFields`, which also answer `0635` to `0638`) keep the status and code of a server refusal on `(*errors.Error).APICode`. Each of the codes `0620` to `0638` has a constant (`APICodeCustomField...`) and a predicate (`IsCustomField...`) in `pkg/errors`; Midaz v4.9.0-beta.17 and later serve them. Each predicate reads only the code of the first SDK error found in the error chain, with an exact match (no trimming, no service prefix), and does not check the HTTP status.
+
+Retryability note: the codes do not change the classification or the retry rule; the SDK classifies them by HTTP status alone. The `409` and `422` codes are not retryable. `0629` and `0638` are `500`, so the SDK classifies them as `internal` and `Retryable()` is `true`. The retry layer resends a read that answers them, and a write only when it carries `X-Idempotency` or is a holder or instrument create that the ledger dedupes by body; `V2.CustomFieldDefinitions.Create`, `Update` and `Validate` are sent once. The server keeps answering `0638` until the installation changes, so check `IsCustomFieldsUnavailable` before retrying in application code.
+
+| Code | Predicate | HTTP status | Meaning |
+| --- | --- | --- | --- |
+| `0620` | `IsCustomFieldKeyInvalid` | 422 | The key is outside the key syntax. |
+| `0621` | `IsCustomFieldKeyReserved` | 422 | The key is reserved. |
+| `0622` | `IsCustomFieldKeyAlreadyRegistered` | 409 | The key already exists in the organization and entity. |
+| `0623` | `IsCustomFieldIdentityImmutable` | 422 | An update touched the key, the type or another immutable member. |
+| `0624` | `IsCustomFieldOwnerNotAssignable` | 422 | The body names the owner, which the server sets. |
+| `0625` | `IsCustomFieldDefinitionVersionObsolete` | 409 | `expectedVersion` is stale. |
+| `0626` | `IsCustomFieldCatalogRevisionObsolete` | 409 | The catalog revision is stale. |
+| `0627` | `IsCustomFieldSensitivityLocked` | 409 | The sensitivity cannot change after the first value. |
+| `0628` | `IsCustomFieldRuleIncompatible` | 409 | The rule would break the current value of an active record; the error names the key. |
+| `0629` | `IsCustomFieldRuleVerificationFailed` | 500 | The server could not read or decrypt the values to check the rule; nothing was published. |
+| `0630` | `IsCustomFieldTypeInvalid` | 422 | The type is not one of the five. |
+| `0631` | `IsCustomFieldPatternInvalid` | 422 | The regular expression is invalid (the reason, not the pattern). |
+| `0632` | `IsCustomFieldOptionsInvalid` | 422 | The options are invalid. |
+| `0633` | `IsCustomFieldWriteStateInvalid` | 422 | The write state is not `writable` or `read_only`. |
+| `0634` | `IsCustomFieldRequiredLimitExceeded` | 422 | More than 100 required writable fields. |
+| `0635` | `IsCustomFieldValueRejected` | 422 | A write is refused whole because of one key; the error names the key and a reason. |
+| `0636` | `IsCustomFieldMapInvalid` | 422 | The `customFields` map is `null`, malformed or too large. |
+| `0637` | `IsCustomFieldWriteConflict` | 409 | The write lost a race; nothing was written, repeat it, except on the composition create (below). |
+| `0638` | `IsCustomFieldsUnavailable` | 500 | Custom fields are not available in this installation (for example, a MongoDB without transactions). The server keeps answering it until the installation changes. |
+
+The routes also reuse general codes: `0007` (404) for a definition or a key that is not declared, `0043` (403) for a field the caller cannot read, the same with and without a value, `0082`, `0080`, `0009`, `0053` and `0094` (400) for a malformed request, `0042` (401) for an invalid token, `0046` (500) for an internal failure and `0567` (503) for a dependency that is unavailable.
+
+**No error carries a value.** The server names only the key and a safe reason, and the SDK adds nothing: no error, log or message of these methods carries a field value, a sample, a pattern, an option or a label.
+
+**Resending the three writes.** None of `V2.CustomFieldDefinitions.Create`, `Update` or `Validate` is resent by the retry layer, with or without a key. A `Create` repeated after the first one landed answers 409 `0622`, and an `Update` repeated with the same `ExpectedVersion` after the first one landed answers 409 `0625`, because the first one raised the version. After a timeout or a `5xx`, check before sending again: for `Create`, list the entity (`List` or `All`) and look for the key; for `Update`, read the definition with `Get`. `Validate` stores nothing, so repeating it is safe. A `0637` means nothing was written and the same request can be sent again.
+
+**The composition create.** `V2.Composition.CreateHolderAccount` opens the account first. When the instrument then fails on its custom fields, the call succeeds and `InstrumentError.Reason` holds `0635`, `0636` or `0637`; no predicate sees it, because there is no error. Do not resend the composition: without a key it opens a second account, and with the same key the server returns the same partial answer. Create the instrument for the account that was opened, with `V2.Instruments.Create`.
+
+An empty value is not an error: reading a declared key that has no value answers `State` `absent` with status 200.
 
 ## Reading error details
 

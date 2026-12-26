@@ -98,7 +98,7 @@ accessors are therefore grouped by the version that serves them, reached as
 `c.V1.<Service>` / `c.V2.<Service>` (or through the embedded `c.Entity` field).
 The version travels in the request path, not in the base URL.
 
-**Build against `c.V2`.** It is the wider surface: 29 services against V1's 15.
+**Build against `c.V2`.** It is the wider surface: 30 services against V1's 15.
 
 Served by both (14 families):
 
@@ -134,6 +134,14 @@ balance key and asset; Midaz 4.4.0+).
   refused by the server with 409 `0559` (`errors.IsAccountPlanVersionConflict`)
   for a stale version or another version created concurrently; nothing is
   written, so re-read the plan before retrying
+- `CustomFieldDefinitions` (the catalog of CRM custom fields per organization and
+  entity, with a rule preview and a revision history), and on `Holders` and
+  `Instruments` the read of one custom field value by key and its change history
+  (`GetCustomFieldValue`, `ListCustomFieldValueChanges` and its iterators). The
+  histories are cursor-paginated and run oldest first; `Create` of a definition
+  follows the create rule for `X-Idempotency` and `Update` and `Validate` send
+  none, all three sent once; see
+  [the public API map](./mapping/external_apis.md#customfielddefinitions)
 - `FeeCharges`, `BillingCharges`, `FeeDebts` (service fee charges, maintenance
   billing charges and fee debts; the SDK follows the Midaz 4.6.0 contract)
 - `OrganizationOperationRoutes`, `OrganizationTransactionRoutes` (route CRUD
@@ -232,4 +240,4 @@ c, err := midaz.New(
 
 See [Environment variables](./environment.md) for the full list of supported variables.
 
-Unsafe SDK requests (`POST`, `PUT`, `PATCH`, `DELETE`) send no random `X-Idempotency` header by default: a keyless `/v1` annotation, block or unblock create sends a key derived from the request (they share one body shape and the ledger's `/v1` keyless slot ignores the action, so block and unblock with one body would otherwise collide), and the ledger dedupes other transaction, holder and instrument creates by body; other keyless creates (organizations, accounts and the rest) are not deduped. Use `sdkctx.WithIdempotencyKey` or input-level idempotency keys when a caller-chosen stable key is required; `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true` opts in to a random key per request. `V2.Accounts.Close` sends no key in any configuration, not even a context key; `V2.Accounts.CreateBlockExceptions` and `V2.AccountPlans.Create` send one by the create rule; the other `V2.AccountPlans` writes send none. The retry layer sends these three once, because Midaz 4.6 serves those routes without honoring the key; see [the public API map](./mapping/external_apis.md#accounts). `BillingPackages.Update` sends a key by the update rule and is sent once too: the ledger ignores the key on that route. The Tracer policy create, publish and revert, the binding create and the rule and limit publish follow the create rule and are retried when they carry a key. A write whose `5xx` carries `X-Idempotency-Fenced` (any value) is never retried.
+Unsafe SDK requests (`POST`, `PUT`, `PATCH`, `DELETE`) send no random `X-Idempotency` header by default: a keyless `/v1` annotation, block or unblock create sends a key derived from the request (they share one body shape and the ledger's `/v1` keyless slot ignores the action, so block and unblock with one body would otherwise collide), and the ledger dedupes other transaction, holder and instrument creates by body; other keyless creates (organizations, accounts and the rest) are not deduped. Use `sdkctx.WithIdempotencyKey` or input-level idempotency keys when a caller-chosen stable key is required; `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true` opts in to a random key per request. `V2.Accounts.Close` sends no key in any configuration, not even a context key; `V2.Accounts.CreateBlockExceptions` and `V2.AccountPlans.Create` send one by the create rule; the other `V2.AccountPlans` writes send none. The retry layer sends these three once, because Midaz 4.6 serves those routes without honoring the key; see [the public API map](./mapping/external_apis.md#accounts). `BillingPackages.Update` sends a key by the update rule and is sent once too: the ledger ignores the key on that route. `V2.CustomFieldDefinitions.Create` sends one by the create rule and is sent once, because the server reads no key there; its `Update` and `Validate` send none and are sent once. The Tracer policy create, publish and revert, the binding create and the rule and limit publish follow the create rule and are retried when they carry a key. A write whose `5xx` carries `X-Idempotency-Fenced` (any value) is never retried.
