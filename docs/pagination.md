@@ -26,18 +26,18 @@ since Midaz deprecated all of /v1.
 Accessors whose resource has exactly one list share the bare
 `List` / `All` / `Pages` trio: `Organizations`, `Ledgers`, `Accounts`,
 `AccountTypes`, `Assets`, `Portfolios`, `Segments`, `OperationRoutes`,
-`TransactionRoutes`, `Transactions`, and — V2 only — `Holders` and
-`FeePackages`.
+`TransactionRoutes`, `Transactions`, and — V2 only — `FeePackages`.
 
-Accessors serving **more than one** list use a prefixed form instead, because a
-bare `List` would not say which:
+Accessors serving **more than one** list spell them as follows:
 
 | Accessor | Spellings |
 | --- | --- |
 | `Balances` | `ListBalances{,All,Pages}` (ledger-wide), `ListAccountBalances{,All,Pages}` (account-scoped) |
 | `Operations` | `ListOperations{,All,Pages}` |
 | `AssetRates` (V1 only) | `ListAssetRatesByAssetCode{,All,Pages}` |
-| `Instruments` (V2 only) | `List` / `ListAll` / `ListPages` for instruments, `ListAccountsByHolder{,All,Pages}` for the holder's accounts — both page-based |
+| `Instruments` (V2 only) | `List` / `ListAll` / `ListPages` for instruments, `ListAccountsByHolder{,All,Pages}` for the holder's accounts (both page-based), `ListCustomFieldValueChanges{,All,Pages}` for one field's history |
+| `Holders` (V2 only) | `List` / `All` / `Pages` for holders; `ListCustomFieldValueChanges` / `CustomFieldValueChangePages` / `AllCustomFieldValueChanges` for one field's history |
+| `CustomFieldDefinitions` (V2 only) | `List` / `All` / `Pages` for definitions, `ListRevisions` / `RevisionPages` / `AllRevisions` for one definition's history |
 | `BillingPackages` (V2 only) | `List` / `ListAll` / `ListPages` — one list, but spelled with the prefix its facade was written with |
 
 Two lists have **no `All` or `Pages` variant at all**, because the endpoints
@@ -60,6 +60,7 @@ you — except for the three opts types listed under
 | Page-based, opts embed `CursorListOpts` | **Holders**, **Instruments** (V2 only) | `models.CursorListOpts` plus `Page` | `page`, `limit`, filters (Instruments: plus `holder_id`), `sort_order`; `cursor` when set, which the server does not use to paginate; no date pair (refused) |
 | Page-based | **Holder accounts** (`Instruments.ListAccountsByHolder`, V2 only) | `models.AccountsListOpts` | `ledger_id`, `page`, `limit`, `sort_order` only; every other field is refused |
 | Cursor-based | Transactions, Operations, **Balances**, Operation Routes, Transaction Routes, Asset Rates, and the whole Tracer plane (Rules, Limits, Validations, Audit Events) | `models.CursorListOpts` | `cursor`, `limit`, filters, `sort_order`, `start_date`, `end_date` |
+| Cursor-based (follows `next_cursor`) | CRM custom field definitions, their revisions and the value histories of Holders and Instruments | own opts, no shared base | `cursor`, `limit` (definitions: plus `entity`) |
 | Cursor-based, opts embed `PageListOpts` | **Account Types** (V1 and V2) | `models.PageListOpts` plus `Cursor` | `cursor`, `limit`, filters, `sort_order`, `start_date`, `end_date`; `page` when set, which has no effect on the server |
 
 Some endpoints reject the date pair (`ValidateCursorListOptsNoDates`) —

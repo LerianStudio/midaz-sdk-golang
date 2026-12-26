@@ -5,8 +5,9 @@ package errors
 // These are the raw Midaz API error codes (the *Error.APICode field) emitted by
 // the CRM custom field routes: the definition routes of
 // V2.CustomFieldDefinitions, and the holder and instrument routes that read or
-// write custom field values (0635 to 0638 also come from the holder and
-// instrument create and update writes that carry customFields). Midaz
+// write custom field values (0620, 0621, 0625, 0635 to 0638 and, on a create,
+// 0626 also come from the holder and instrument writes that carry customFields;
+// a write without them can answer 0637, and a create also 0626 or 0635). Midaz
 // v4.9.0-beta.17 and later serve them. Values mirror
 // github.com/LerianStudio/midaz/v4/pkg/constant (server source of truth).
 // Prefer the predicates below over hardcoding these strings at call sites.
@@ -43,8 +44,8 @@ const (
 	APICodeCustomFieldOwnerNotAssignable = "0624"
 
 	// APICodeCustomFieldDefinitionVersionObsolete (0625, HTTP 409): an edit was
-	// made against a definition version that is no longer the current one (a stale
-	// expectedVersion).
+	// made against a stale expectedVersion, or the definition changed during a
+	// holder or instrument write.
 	APICodeCustomFieldDefinitionVersionObsolete = "0625"
 
 	// APICodeCustomFieldCatalogRevisionObsolete (0626, HTTP 409): a publication,
@@ -88,9 +89,11 @@ const (
 
 	// APICodeCustomFieldValueRejected (0635, HTTP 422): the whole write is refused
 	// because of one key. The error names the key and a reason, never the
-	// submitted value. V2.Composition.CreateHolderAccount returns 0635 to 0637 in
-	// InstrumentError.Reason of a success: the account is open, so create the
-	// instrument with V2.Instruments.Create and never resend the composition.
+	// submitted value. V2.Composition.CreateHolderAccount returns 0625, 0626,
+	// 0635 or 0637 in InstrumentError.Reason of a success: the account is open, so
+	// create the instrument with V2.Instruments.Create and never resend the
+	// composition. The same X-Idempotency key repeats that partial answer only
+	// within its X-TTL.
 	APICodeCustomFieldValueRejected = "0635"
 
 	// APICodeCustomFieldMapInvalid (0636, HTTP 422): the customFields map is null,

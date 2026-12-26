@@ -272,7 +272,7 @@ operation path, not in the base URL.
 | `FeeEstimates` | — | yes | Same move. |
 | `BillingCalculations` | — | yes | Same move. Money-adjacent: the ledger travels only in the path — the request body carries no `ledgerId`. |
 
-That is 14 members on `V1` and 22 on `V2`. Tracer accessors (`Rules`, `Limits`,
+`V1` has 15 members and `V2` 30; the table does not list them all. Tracer accessors (`Rules`, `Limits`,
 `Bindings`, `Validations`, `Reservations`, `AuditEvents`, `TracerDashboards`, `Policies`) are **not**
 version-grouped: the Tracer serves one surface and carries its version in its
 base URL, so they stay flat on the client, backed by the `tracer` URL key.
