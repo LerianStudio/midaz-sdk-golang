@@ -229,6 +229,58 @@ func TestEmptyPathID_RejectedAcrossFacades(t *testing.T) {
 		{"account plan assignments", "accountID", func(ctx context.Context, c *Client) error {
 			return c.V2.AccountPlans.Unassign(ctx, "org-1", "led-1", "")
 		}},
+		{"holder custom field value", "holderID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Holders.GetCustomFieldValue(ctx, "org-1", "", "rg")
+			return err
+		}},
+		{"holder custom field value key", "key", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Holders.GetCustomFieldValue(ctx, "org-1", "holder-1", "")
+			return err
+		}},
+		{"holder custom field value history", "holderID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Holders.ListCustomFieldValueChanges(ctx, "org-1", "", "rg", models.CustomFieldValueChangesListOpts{})
+			return err
+		}},
+		{"holder custom field value history key", "key", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Holders.ListCustomFieldValueChanges(ctx, "org-1", "holder-1", "", models.CustomFieldValueChangesListOpts{})
+			return err
+		}},
+		{"instrument custom field value", "holderID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Instruments.GetCustomFieldValue(ctx, "org-1", "", "inst-1", "rg")
+			return err
+		}},
+		{"instrument custom field value instrument", "instrumentID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Instruments.GetCustomFieldValue(ctx, "org-1", "holder-1", "", "rg")
+			return err
+		}},
+		{"instrument custom field value key", "key", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Instruments.GetCustomFieldValue(ctx, "org-1", "holder-1", "inst-1", "")
+			return err
+		}},
+		{"instrument custom field value history", "holderID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Instruments.ListCustomFieldValueChanges(ctx, "org-1", "", "inst-1", "rg", models.CustomFieldValueChangesListOpts{})
+			return err
+		}},
+		{"instrument custom field value history instrument", "instrumentID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Instruments.ListCustomFieldValueChanges(ctx, "org-1", "holder-1", "", "rg", models.CustomFieldValueChangesListOpts{})
+			return err
+		}},
+		{"instrument custom field value history key", "key", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.Instruments.ListCustomFieldValueChanges(ctx, "org-1", "holder-1", "inst-1", "", models.CustomFieldValueChangesListOpts{})
+			return err
+		}},
+		{"custom field definitions listing", "orgID", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.CustomFieldDefinitions.List(ctx, "", models.CustomFieldDefinitionsListOpts{Entity: models.CustomFieldEntityHolder})
+			return err
+		}},
+		{"custom field definitions", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.CustomFieldDefinitions.Get(ctx, "org-1", "")
+			return err
+		}},
+		{"custom field definition revisions", "id", func(ctx context.Context, c *Client) error {
+			_, err := c.V2.CustomFieldDefinitions.ListRevisions(ctx, "org-1", "", models.CustomFieldDefinitionRevisionsListOpts{})
+			return err
+		}},
 		{"fee debts listing", "ledgerID", func(ctx context.Context, c *Client) error {
 			_, err := c.V2.FeeDebts.List(ctx, "org-1", "", models.FeeDebtsListOpts{})
 			return err

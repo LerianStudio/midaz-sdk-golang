@@ -41,6 +41,16 @@ import (
 // key (sdkctx.WithIdempotencyKey) stamps regardless of the gate. Writes stay
 // replay-safe via the rewindable *bytes.Reader body in writeJSON. The public
 // surface stays models.* + *errors.Error; the generated types never leak.
+//
+// # Custom fields
+//
+// GetCustomFieldValue reads one custom field value of a holder by key, and
+// ListCustomFieldValueChanges, CustomFieldValueChangePages and
+// AllCustomFieldValueChanges walk the history of that value, oldest first. Both
+// are reads, sent with no X-Idempotency. The history is CURSOR-paginated, unlike
+// the holder listing above: the iterators follow next_cursor and stop when it
+// comes back empty or equal to the one sent. No error, log or message of these
+// methods carries a field value.
 type holdersFacade struct {
 	ledger *genledger.ClientWithResponses
 	// enableIdempotency gates auto-generated X-Idempotency keys on writes; an
@@ -223,4 +233,76 @@ func listHoldersReqEditors(opts models.HoldersListOpts) []genledger.RequestEdito
 	}
 
 	return editors
+}
+
+// GetCustomFieldValue reads the value of one custom field of a holder by key.
+// A holder with no value for a declared key answers State "absent", which is a
+// successful read and not an error; a key that is not declared answers 404/0007
+// and a caller with no read access to the field 403/0043, the same with and
+// without a value. A number comes back as a json.Number holding the server's
+// exact text.
+func (f *holdersFacade) GetCustomFieldValue(ctx context.Context, orgID, holderID, key string) (*models.CustomFieldValue, error) {
+	const operation = "Holders.GetCustomFieldValue"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "holderID", holderID, "key", key); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readOne drains and closes the body via readRawResponse.
+	resp, err := f.ledger.GetHolderCustomFieldValueV2(ctx, orgID, holderID, key)
+
+	return readOne[models.CustomFieldValue](operation, resp, err)
+}
+
+// ListCustomFieldValueChanges retrieves one cursor page of the changes of a
+// holder's custom field value, oldest first. The server sends no total; a page
+// whose items are null or empty is an empty page, not an error.
+func (f *holdersFacade) ListCustomFieldValueChanges(ctx context.Context, orgID, holderID, key string, opts models.CustomFieldValueChangesListOpts) (*models.ListResponse[models.CustomFieldValueChange], error) {
+	const operation = "Holders.ListCustomFieldValueChanges"
+
+	if err := requirePathIDs(operation, "orgID", orgID, "holderID", holderID, "key", key); err != nil {
+		return nil, err
+	}
+
+	if err := opts.Validate(); err != nil {
+		return nil, err
+	}
+
+	//nolint:bodyclose // readList drains and closes the body via readRawResponse.
+	resp, err := f.ledger.ListHolderCustomFieldValueHistoryV2(ctx, orgID, holderID, key, holderCustomFieldValueHistoryParams(opts))
+
+	return readList[models.CustomFieldValueChange](operation, resp, err)
+}
+
+// CustomFieldValueChangePages yields one cursor page of value changes per
+// iteration, following next_cursor and stopping when it comes back empty or
+// equal to the one sent. The caller's opts is never mutated.
+func (f *holdersFacade) CustomFieldValueChangePages(ctx context.Context, orgID, holderID, key string, opts models.CustomFieldValueChangesListOpts) iter.Seq2[*models.ListResponse[models.CustomFieldValueChange], error] {
+	return cursorSeq(ctx, opts,
+		func(o *models.CustomFieldValueChangesListOpts) *string { return &o.Cursor },
+		func(current models.CustomFieldValueChangesListOpts) (*models.ListResponse[models.CustomFieldValueChange], error) {
+			return f.ListCustomFieldValueChanges(ctx, orgID, holderID, key, current)
+		})
+}
+
+// AllCustomFieldValueChanges yields every change of a holder's custom field
+// value across cursor pages, oldest first.
+func (f *holdersFacade) AllCustomFieldValueChanges(ctx context.Context, orgID, holderID, key string, opts models.CustomFieldValueChangesListOpts) iter.Seq2[models.CustomFieldValueChange, error] {
+	return flattenPages(f.CustomFieldValueChangePages(ctx, orgID, holderID, key, opts))
+}
+
+// holderCustomFieldValueHistoryParams renders the value history options into
+// the generated params; a field is set only when the option is.
+func holderCustomFieldValueHistoryParams(opts models.CustomFieldValueChangesListOpts) *genledger.ListHolderCustomFieldValueHistoryV2Params {
+	params := &genledger.ListHolderCustomFieldValueHistoryV2Params{}
+
+	if opts.Limit > 0 {
+		params.Limit = strPtr(strconv.Itoa(opts.Limit))
+	}
+
+	if opts.Cursor != "" {
+		params.Cursor = strPtr(opts.Cursor)
+	}
+
+	return params
 }

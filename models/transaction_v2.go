@@ -566,7 +566,7 @@ type CreateTransactionV2Input struct {
 	//
 	// Rollout: send SubType only after Tracer and every ledger pod run a
 	// version that accepts it, Tracer first. A ledger that predates the field
-	// refuses the whole body with code 0053.
+	// refuses the whole body with code 0053, and a whole batch with 0517.
 	SubType string `json:"subType,omitempty"`
 
 	// AccountBlockExceptionID is the optional single-use account-block

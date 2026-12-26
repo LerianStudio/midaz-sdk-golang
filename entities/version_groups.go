@@ -248,6 +248,13 @@ type V2Services struct {
 	// Full reference: docs/mapping/external_apis.md, section BillingCharges.
 	BillingCharges *billingChargesFacade
 
+	// CustomFieldDefinitions manages the CRM custom field catalog of an
+	// organization per entity (holder, instrument): the definitions, the
+	// preview of a rule and the revision history of a definition. /v2 only.
+	// Create sends X-Idempotency by the create rule; Update and Validate send
+	// none. None of them is retried automatically.
+	CustomFieldDefinitions *customFieldDefinitionsFacade
+
 	// Dashboards reads the ledger dashboards: the current position per asset,
 	// the transaction metrics of a window and the daily volume series. Reads
 	// only; the server answers with Cache-Control max-age=60.
@@ -306,6 +313,7 @@ func newV2Services(ledger *genledger.ClientWithResponses, enableIdempotency bool
 		FeeDebts:                      newFeeDebtsFacade(ledger, enableIdempotency),
 		FeeCharges:                    newFeeChargesFacade(ledger, enableIdempotency),
 		BillingCharges:                newBillingChargesFacade(ledger),
+		CustomFieldDefinitions:        newCustomFieldDefinitionsFacade(ledger, enableIdempotency),
 		Dashboards:                    newDashboardsV2Facade(ledger),
 	}
 }

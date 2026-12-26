@@ -33,6 +33,10 @@ const (
 	// was sent on an action or shape that refuses it, or capToBatchCredit found no net.
 	APICodeTransactionControlNotSupported = "0610"
 
+	// APICodeMetadataIndexUniqueNotSupported (0639, 422): a unique metadata index
+	// was requested on the transaction or operation entity.
+	APICodeMetadataIndexUniqueNotSupported = "0639"
+
 	// Tracer refusals of a transaction's reservation. midaz emits each only as a
 	// 422 (UnprocessableOperationError), which the retry round tripper does not
 	// retry: 0177 usage limit, 0531 review, 0532 rejected request, 0535 rule denied.
@@ -99,6 +103,12 @@ func IsRouteAliasMoveRolesMismatch(err error) bool {
 // 0610 code (a transaction control sent where it is not accepted).
 func IsTransactionControlNotSupported(err error) bool {
 	return apiCodeOf(err) == APICodeTransactionControlNotSupported
+}
+
+// IsMetadataIndexUniqueNotSupported reports whether err carries the server's
+// 0639 code (a unique metadata index on transactions or operations).
+func IsMetadataIndexUniqueNotSupported(err error) bool {
+	return apiCodeOf(err) == APICodeMetadataIndexUniqueNotSupported
 }
 
 // IsTransactionReservationDenied reports whether err carries one of the server's

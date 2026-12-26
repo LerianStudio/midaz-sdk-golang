@@ -148,7 +148,7 @@ for a resource the other version does not have is a compile error instead of a
 404:
 
 **Build against `c.V2`.** Midaz deprecated all of `/v1`, and `c.V2` is the
-wider surface — 29 services against V1's 15, not a small add-on.
+wider surface — 30 services against V1's 15, not a small add-on.
 
 ```go
 orgs, err := c.V2.Organizations.List(ctx, opts)
@@ -190,6 +190,16 @@ On Midaz 4.7.0 and later, `models.UpdateAccountPlanInput.ExpectedVersion`
 version. A stale version, or another version of the plan created concurrently,
 answers 409 `0559` (`errors.IsAccountPlanVersionConflict`) and writes nothing:
 re-read the plan before retrying.
+CRM custom fields are `c.V2` only: `CustomFieldDefinitions` (the catalog of an
+organization per entity, holder or instrument: `List`, `Pages`, `All`, `Create`,
+`Get`, `Update`, `Validate` for a rule preview, and the revision history through
+`ListRevisions`, `RevisionPages`, `AllRevisions`), plus the read of one value by
+key and its change history on `Holders` and `Instruments`
+(`GetCustomFieldValue`, `ListCustomFieldValueChanges` and its iterators). The
+three definition writes are sent once and the four value reads send no
+`X-Idempotency`; a number comes back as a `json.Number` with the server's exact
+text; see
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#customfielddefinitions).
 `FeeCharges`, `BillingCharges` and `FeeDebts` (service fee charges of an
 account, maintenance billing charges, fee debts; the SDK follows the Midaz
 4.6.0 contract) are `c.V2` only too. `FeeCharges.Charge` always sends
@@ -624,8 +634,8 @@ Unsafe methods (`POST`, `PUT`, `PATCH`, `DELETE`) retry only when
 `X-Idempotency` is present, or when the request is a transaction, holder or
 instrument create (the SDK derives a key for `/v1` annotation, block and unblock, and the ledger
 dedupes the rest by body when no key is sent). Any
-other keyless unsafe request is sent once. `BillingPackages.Update` is sent once
-even with a key. The SDK generates a key only with
+other keyless unsafe request is sent once. `BillingPackages.Update` and
+`V2.CustomFieldDefinitions.Create` are sent once even with a key. The SDK generates a key only with
 `WithIdempotency(true)` / `MIDAZ_IDEMPOTENCY=true`.
 
 A write whose 5xx carries `X-Idempotency-Fenced` (any value, including

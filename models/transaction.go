@@ -293,7 +293,8 @@ type CreateTransactionInput struct {
 	//
 	// For a correlation handle that survives and can be searched, put the
 	// identifier in Metadata — that is the only field the transactions endpoint
-	// can filter on (see models/correlation for the canonical shape).
+	// can filter on (see models/correlation for the canonical shape). A search
+	// right after the create can miss it (see TransactionsFilters.MetadataKey).
 	Code string `json:"code,omitempty"`
 
 	// Route is the transaction route identifier (optional)

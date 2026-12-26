@@ -5,6 +5,7 @@ package entities
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -707,6 +708,127 @@ func assertAccountPlanEmptyBodyRefused(t *testing.T, name string, status int, bo
 	}
 }
 
+// customFieldDefinitionObjectReads are the four custom field definition
+// operations that answer with one object: the read through readOne and the
+// create, the update and the preview through writeJSON. A 2xx with no resource
+// is refused and the result is nil, never a zero model. The preview answers
+// {"matches":false} as a valid body, which is tested apart.
+var customFieldDefinitionObjectReads = []struct {
+	name   string
+	status int
+	call   func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name:   "V2.CustomFieldDefinitions.Create",
+		status: http.StatusCreated,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newCustomFieldDefinitionsFacade(newTestLedgerClient(t, srv), false).Create(context.Background(), txOrgID,
+				models.NewCreateCustomFieldDefinitionInput(models.CustomFieldEntityHolder, "rg", "RG", models.CustomFieldTypeString))
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.CustomFieldDefinitions.Get",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newCustomFieldDefinitionsFacade(newTestLedgerClient(t, srv), false).Get(context.Background(), txOrgID, txID)
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.CustomFieldDefinitions.Update",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newCustomFieldDefinitionsFacade(newTestLedgerClient(t, srv), false).Update(context.Background(), txOrgID, txID,
+				models.NewUpdateCustomFieldDefinitionInput(1).WithLabel("x"))
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.CustomFieldDefinitions.Validate",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newCustomFieldDefinitionsFacade(newTestLedgerClient(t, srv), false).Validate(context.Background(), txOrgID,
+				models.NewValidateCustomFieldRuleInput(models.CustomFieldEntityHolder, models.CustomFieldTypeString, json.RawMessage(`"x"`)))
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnCustomFieldDefinitions runs every no-resource
+// shape against the four custom field definition operations that return an
+// object.
+func TestEmptySuccessBodyIsRefusedOnCustomFieldDefinitions(t *testing.T) {
+	for _, op := range customFieldDefinitionObjectReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
+			}
+		})
+	}
+}
+
+// customFieldValueReads are the two per-key custom field value reads, one per
+// record. A 2xx with no resource is refused through readOne and the result is
+// nil, never a zero model. {"state":"absent"} is a valid body, covered by the
+// facade tests.
+var customFieldValueReads = []struct {
+	name   string
+	status int
+	call   func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name:   "V2.Holders.GetCustomFieldValue",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newHoldersFacade(newTestLedgerClient(t, srv), false).GetCustomFieldValue(context.Background(), txOrgID, txID, "rg")
+
+			return got == nil, err
+		},
+	},
+	{
+		name:   "V2.Instruments.GetCustomFieldValue",
+		status: http.StatusOK,
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newInstrumentsFacade(newTestLedgerClient(t, srv), false).GetCustomFieldValue(context.Background(), txOrgID, txID, txID, "rg")
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnCustomFieldValueReads runs every no-resource
+// shape against the two per-key value reads.
+func TestEmptySuccessBodyIsRefusedOnCustomFieldValueReads(t *testing.T) {
+	for _, op := range customFieldValueReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
+			}
+		})
+	}
+}
+
 // feeDebtsReads are the three fee debt operations that answer with a body: the
 // listing through guardListBody, the read through readOne and the collection
 // through writeJSON. The rows pin that each one refuses a 2xx with no resource
@@ -867,6 +989,75 @@ func TestEmptySuccessBodyIsRefusedOnBillingCharges(t *testing.T) {
 			for _, shape := range emptySuccessBodies {
 				t.Run(shape.name, func(t *testing.T) {
 					assertAccountPlanEmptyBodyRefused(t, op.name, op.status, shape.body, op.call)
+				})
+			}
+		})
+	}
+}
+
+// customFieldListReads are the four custom field listings: the definitions, the
+// revisions of a definition and the value changes of a holder and of an
+// instrument. All go through guardListBody, so a 2xx with no body, null or {} is
+// refused and the result is nil, never an empty page. A body with an empty or
+// null items member is a valid empty page, covered by the facade tests.
+var customFieldListReads = []struct {
+	name string
+	call func(t *testing.T, srv *httptest.Server) (bool, error)
+}{
+	{
+		name: "V2.CustomFieldDefinitions.List",
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newTestCustomFieldDefinitionsFacade(t, srv).List(context.Background(), cfdOrgID,
+				models.CustomFieldDefinitionsListOpts{Entity: models.CustomFieldEntityHolder})
+
+			return got == nil, err
+		},
+	},
+	{
+		name: "V2.CustomFieldDefinitions.ListRevisions",
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newTestCustomFieldDefinitionsFacade(t, srv).ListRevisions(context.Background(), cfdOrgID, cfdDefID,
+				models.CustomFieldDefinitionRevisionsListOpts{})
+
+			return got == nil, err
+		},
+	},
+	{
+		name: "V2.Holders.ListCustomFieldValueChanges",
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newTestHoldersFacade(t, srv).ListCustomFieldValueChanges(context.Background(), cfdOrgID, cfvHolderID, cfvKey,
+				models.CustomFieldValueChangesListOpts{})
+
+			return got == nil, err
+		},
+	},
+	{
+		name: "V2.Instruments.ListCustomFieldValueChanges",
+		call: func(t *testing.T, srv *httptest.Server) (bool, error) {
+			t.Helper()
+
+			got, err := newTestInstrumentsFacade(t, srv).ListCustomFieldValueChanges(context.Background(), cfdOrgID, cfvHolderID, cfvInstrumentID, cfvKey,
+				models.CustomFieldValueChangesListOpts{})
+
+			return got == nil, err
+		},
+	},
+}
+
+// TestEmptySuccessBodyIsRefusedOnCustomFieldLists runs every no-resource shape
+// against the four custom field listings.
+func TestEmptySuccessBodyIsRefusedOnCustomFieldLists(t *testing.T) {
+	for _, op := range customFieldListReads {
+		t.Run(op.name, func(t *testing.T) {
+			for _, shape := range emptySuccessBodies {
+				t.Run(shape.name, func(t *testing.T) {
+					assertAccountPlanEmptyBodyRefused(t, op.name, http.StatusOK, shape.body, op.call)
 				})
 			}
 		})

@@ -261,8 +261,9 @@ operation path, not in the base URL.
 | `MetadataIndexes` | yes | yes | Manage metadata indexes. |
 | `Portfolios` | yes | yes | Manage portfolios. |
 | `Segments` | yes | yes | Manage segments. |
-| `Holders` | — | yes | Manage holders. **Removed from /v1.** |
-| `Instruments` | — | yes | The resource /v1 served as "aliases", renamed. **V2 only.** |
+| `Holders` | — | yes | Manage holders. **Removed from /v1.** Also reads one custom field value by key and its change history. |
+| `Instruments` | — | yes | The resource /v1 served as "aliases", renamed. **V2 only.** Also reads one custom field value by key and its change history. |
+| `CustomFieldDefinitions` | — | yes | The CRM custom field catalog per organization and entity, a rule preview and the revision history of a definition. **V2 only.** |
 | `Encryption` | — | yes | Field-encryption provisioning and status. **V2 only.** |
 | `Composition` | — | yes | Create a holder and its account atomically. **V2 only.** |
 | `ProtectionAudit` | — | yes | Read the protection audit trail. **V2 only.** |
@@ -345,6 +346,7 @@ Two categories of facade sit on the plane clients:
 - `ProtectionAudit` — protection (envelope-encryption) audit trail; a `404` means the feature is disabled for the deployment.
 - `Encryption` — envelope-encryption provisioning (`Provision`, `GetProvisioningStatus`).
 - `Instruments` — CRM instruments under a holder, plus the holder's accounts.
+- `CustomFieldDefinitions` — the CRM custom field catalog of an organization per entity (holder, instrument): list, create, get, update, rule preview and revision history. The value of a field is read through `Holders` and `Instruments` (`GetCustomFieldValue`, `ListCustomFieldValueChanges` and its iterators). Create follows the create rule for `X-Idempotency`, Update and Validate send none, and the three are sent once; the histories are cursor-paginated, oldest first.
 - `Composition` — opens a holder-owned account and, when instrument fields are present, its instrument in one call.
 - `FeePackages` — ledger-scoped, page-mode fee package CRUD; packages carry an optional `Rounding` (Midaz 4.6.0+) and the listings send `SortDirection` as `sort_order`. An update clears the description with `UpdatePackageInput.WithoutDescription` (`ClearDescription`, sent as `"description": null`, Midaz 4.7.0+), refused locally together with `WithDescription`.
 - `FeeEstimates` — dry-run fee estimation (`EstimateFee`).
@@ -691,7 +693,7 @@ Automatic idempotency applies to unsafe entity HTTP requests. When opted in, the
 
 The HTTP layer sends only the public `X-Idempotency` header. Unsafe retries require `X-Idempotency`; caller-supplied and SDK-generated keys both satisfy this retry gate. A keyless `/v1` annotation, block or unblock create carries a key the SDK derives from the request (SHA-256 of method, path and body), because the ledger's `/v1` keyless slot ignores the action; it counts as SDK-generated. The other exception is a keyless `/v1` json, inflow or outflow create or a keyless `/v2` transaction, holder or instrument create, which the ledger dedupes by body and the SDK therefore retries.
 
-A few writes carry a key and are still sent once: `V2.AccountPlans.Create` and `V2.Accounts.CreateBlockExceptions`, because Midaz 4.6 serves those routes without honoring the key, and `BillingPackages.Update`, because the ledger ignores the key on that route. `V2.AccountPlans.Update` is sent once without a key, also when it carries `ExpectedVersion` (Midaz 4.7.0+); a stale version, or another version of the plan created concurrently, answers 409 `0559` (`errors.IsAccountPlanVersionConflict`) with nothing written, and a manual retry after a timeout can get it although the first attempt applied, so re-read the plan first. On the generated planes, the retry layer never resends a write whose `5xx` carries `X-Idempotency-Fenced` (any value), even under `WithCustomRetryPolicy`: the server says the write may have landed.
+A few writes carry a key and are still sent once: `V2.AccountPlans.Create` and `V2.Accounts.CreateBlockExceptions`, because Midaz 4.6 serves those routes without honoring the key, and `BillingPackages.Update`, because the ledger ignores the key on that route. `V2.CustomFieldDefinitions.Create` follows the create rule and is sent once too, because the server reads no key on its routes; `V2.CustomFieldDefinitions.Update` and `V2.CustomFieldDefinitions.Validate` send no key and are sent once, and the custom field value reads send none. `V2.AccountPlans.Update` is sent once without a key, also when it carries `ExpectedVersion` (Midaz 4.7.0+); a stale version, or another version of the plan created concurrently, answers 409 `0559` (`errors.IsAccountPlanVersionConflict`) with nothing written, and a manual retry after a timeout can get it although the first attempt applied, so re-read the plan first. On the generated planes, the retry layer never resends a write whose `5xx` carries `X-Idempotency-Fenced` (any value), even under `WithCustomRetryPolicy`: the server says the write may have landed.
 
 ## Observability
 
