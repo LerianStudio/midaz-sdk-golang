@@ -259,15 +259,15 @@ func TestRetrofittedReadKeepsTheRealErrorStatus(t *testing.T) {
 // reported the identical situation as an SDK-internal fault, which says the
 // opposite — that nothing happened and the bug is local.
 //
-// The body is TRUNCATED rather than absent: an empty, "null" or "{}" 2xx is
-// refused earlier by the separate empty-body guard (TestEmptySuccessBodyIsRefused),
-// so a cut stream is what isolates the parser swap itself.
+// The body is half a document that arrives whole, not absent: an empty, "null"
+// or "{}" 2xx is refused earlier by the separate empty-body guard
+// (TestEmptySuccessBodyIsRefused), so this isolates the parser swap itself.
 func TestRetrofittedReadReportsAnUnreadableBodyAsADecodeError(t *testing.T) {
 	for _, read := range retrofittedReads {
 		t.Run(read.name, func(t *testing.T) {
 			_, err := read.call(t, emptyBodyServer(t, http.StatusOK, `{"id":"a`))
 			if err == nil {
-				t.Fatal("a 200 carrying a truncated body is not a readable resource")
+				t.Fatal("a 200 carrying half a document is not a readable resource")
 			}
 
 			if sdkerrors.IsInternalError(err) {

@@ -110,7 +110,7 @@ assertion and category check into one call:
     errors.IsRateLimitError(err)       // server is throttling
     errors.IsTimeoutError(err)         // request deadline exceeded
     errors.IsCancellationError(err)    // context cancelled by caller
-    errors.IsNetworkError(err)         // DNS, conn-refused, TLS, broken pipe — pre-response
+    errors.IsNetworkError(err)         // DNS, conn-refused, TLS, broken pipe, or a 2xx cut mid-body (see HTTPResponseReceived)
     errors.IsConflictError(err)        // 409 — already exists, an idempotency key reused with a different payload (never a replay success), or a write that became a change request
     errors.IsUnprocessableError(err)   // 422 — domain rule violation
     errors.IsInternalError(err)        // 5xx

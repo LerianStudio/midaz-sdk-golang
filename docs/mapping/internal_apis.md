@@ -28,7 +28,7 @@ Facades are **unexported concrete types**, and the generated mocks are gone (`en
 Every read, write and delete goes through the raw generated call plus a shared decode helper (`readOne` / `readList` / `readSlice` / `deleteResource` / `readRawResponse`). This is load-bearing rather than stylistic: the generated `Parse*Resp` functions unmarshal the body themselves whenever the content type says json, which fails *before* any facade logic runs. Three consequences the raw path avoids:
 
 - A gateway **403 or 404 carrying an empty body** kept its real status instead of failing inside the parser's unmarshal and arriving as an SDK-internal 500. A caller can again tell "you are not allowed" from "it is not there".
-- An unreadable 2xx is a **response-decode** error ("the server answered and the answer is unreadable", so on a write the operation may already have taken effect), not an SDK-internal fault.
+- A 2xx the SDK reads in full and cannot decode is a **response-decode** error ("the server answered and the answer is unreadable", so on a write the operation may already have taken effect), not an SDK-internal fault.
 - A non-UUID id in a single-object response no longer reports as an SDK bug.
 
 A 2xx carrying **no resource** (`null`, `{}`, empty, whitespace) is refused rather than decoded into a zero-valued object with a nil error — on lists too, where it previously produced an empty page with no next cursor, so a caller walking a ledger concluded it was empty. Bare-array reads are deliberately exempt from the object guard: Go marshals a nil slice as the literal `null`, so there `null` is what a handler with no results legitimately emits.

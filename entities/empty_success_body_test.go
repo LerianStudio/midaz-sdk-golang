@@ -534,8 +534,8 @@ func assertStatusSurvived(t *testing.T, err error, status int, is func(error) bo
 // about the SDK. Reporting it as internal sends the caller looking for a bug in
 // their own client.
 func TestBareArrayReadReportsAnUnreadableBodyAsADecodeError(t *testing.T) {
-	// Truncated (a proxy that cut the stream) and dropped entirely — the two
-	// shapes a bare-array read can receive that "null" does not cover.
+	// Half a document that arrives whole, and no body: the two shapes a
+	// bare-array read can receive that "null" does not cover.
 	for _, body := range []string{`[{"id":"a"`, ""} {
 		for _, read := range bareArrayReads {
 			t.Run(read.name+"/"+body, func(t *testing.T) {

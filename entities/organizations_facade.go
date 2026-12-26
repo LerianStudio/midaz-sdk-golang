@@ -363,14 +363,27 @@ func transportErr(operation string, err error) error {
 // unreadAnswer is a 2xx whose body could not be read. It never leaves
 // [transportErr], which turns it into the public error.
 type unreadAnswer struct {
-	status int
-	cause  error
+	status   int
+	cause    error
+	tooLarge bool  // the body passed the SDK's size cap
+	ctxErr   error // the request context's error when the read failed
+}
+
+// newUnreadAnswer runs before the body is closed: closing it ends a
+// client-timeout context.
+func newUnreadAnswer(status int, req *http.Request, cause error, tooLarge bool) *unreadAnswer {
+	unread := &unreadAnswer{status: status, cause: cause, tooLarge: tooLarge}
+	if req != nil {
+		unread.ctxErr = req.Context().Err()
+	}
+
+	return unread
 }
 
 func (e *unreadAnswer) Error() string { return e.cause.Error() }
 
-// asError keeps the class of a timeout or a network failure; anything else is a
-// response decode error. The answer was received, so none is retryable.
+// asError makes a failed read a network failure, or a timeout. Only a body over
+// the cap or a caller's cancel is a response decode error. None is retryable.
 func (e *unreadAnswer) asError(operation string) error {
 	var foreign, out *errors.Error
 
@@ -382,8 +395,14 @@ func (e *unreadAnswer) asError(operation string) error {
 		}
 	}
 
-	if out == nil {
+	switch {
+	case out != nil:
+	case e.tooLarge || stderrors.Is(e.cause, context.Canceled) || stderrors.Is(e.ctxErr, context.Canceled):
 		out = errors.NewResponseDecodeError(operation, e.status, e.cause)
+	case stderrors.Is(e.ctxErr, context.DeadlineExceeded):
+		out = errors.NewTimeoutError(operation, "request deadline exceeded", e.cause)
+	default:
+		out = errors.NewNetworkError(operation, e.cause)
 	}
 
 	out.HTTPRequestSent, out.HTTPResponseReceived = true, true
