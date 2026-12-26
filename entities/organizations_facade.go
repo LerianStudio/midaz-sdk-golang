@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	stderrors "errors"
+	"fmt"
 	"io"
 	"iter"
 	"net/http"
@@ -400,9 +401,9 @@ func (e *unreadAnswer) asError(operation string) error {
 	case e.tooLarge || stderrors.Is(e.cause, context.Canceled) || stderrors.Is(e.ctxErr, context.Canceled):
 		out = errors.NewResponseDecodeError(operation, e.status, e.cause)
 	case stderrors.Is(e.ctxErr, context.DeadlineExceeded):
-		out = errors.NewTimeoutError(operation, "request deadline exceeded", e.cause)
+		out = errors.NewTimeoutError(operation, fmt.Sprintf("deadline exceeded reading the response body (HTTP %d)", e.status), e.cause)
 	default:
-		out = errors.NewNetworkError(operation, e.cause)
+		out = errors.NewNetworkError(operation, fmt.Errorf("read response body (HTTP %d): %w", e.status, e.cause))
 	}
 
 	out.HTTPRequestSent, out.HTTPResponseReceived = true, true

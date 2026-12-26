@@ -53,9 +53,9 @@ func ExampleIsNetworkError() {
 	}
 
 	if sdkerrors.IsNetworkError(err) {
-		fmt.Println("transient transport failure — retry safe")
+		fmt.Println("transport failure: check Retryable() before a resend")
 	}
-	// Output: transient transport failure — retry safe
+	// Output: transport failure: check Retryable() before a resend
 }
 
 // ExampleIsAuthError demonstrates the unified auth predicate. It

@@ -87,10 +87,10 @@ const (
 
 	// CodeServiceUnavailable indicates the upstream service responded
 	// with HTTP 503. This shares [CategoryNetwork] with [CodeNetwork]
-	// because both indicate a transient transport-or-availability failure
-	// where retry is appropriate; the Code field distinguishes the
-	// transport failure (CodeNetwork) from the post-response
-	// service-unavailable signal (CodeServiceUnavailable).
+	// because both indicate a transient transport-or-availability failure;
+	// the Code field distinguishes the transport failure (CodeNetwork) from
+	// the post-response service-unavailable signal (CodeServiceUnavailable).
+	// Retry on [Error.Retryable], not on the category.
 	CodeServiceUnavailable ErrorCode = "service_unavailable"
 )
 
@@ -1376,7 +1376,8 @@ func NewResponseDecodeError(operation string, status int, err error) *Error {
 // could not decode (see [NewResponseDecodeError]). Callers on an unsafe path
 // (any create) MUST treat it as "outcome unknown": the server answered, so the
 // operation may have taken effect, and the request must not be replayed on the
-// assumption that it did not.
+// assumption that it did not. A 2xx whose body was cut or timed out is a network
+// or timeout error with HTTPResponseReceived true: its outcome is as unknown.
 //
 // Matched strictly by error code — no fallback that could report true for an
 // unrelated error.

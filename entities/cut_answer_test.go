@@ -67,24 +67,24 @@ func TestFacadeSuccessBodyReadFailure(t *testing.T) {
 	}
 
 	calls := map[string]func(context.Context, *transactionsFacade) error{
-		"write": func(ctx context.Context, f *transactionsFacade) error {
+		"Transactions.CreateJSON": func(ctx context.Context, f *transactionsFacade) error {
 			_, err := f.CreateJSON(ctx, txOrgID, txLedgerID, sampleTransactionInput())
 			return err
 		},
-		"read": func(ctx context.Context, f *transactionsFacade) error {
+		"Transactions.Get": func(ctx context.Context, f *transactionsFacade) error {
 			_, err := f.Get(ctx, txOrgID, txLedgerID, txID)
 			return err
 		},
 	}
 
 	for _, tc := range cases {
-		for kind, call := range calls {
-			t.Run(tc.name+"/"+kind, func(t *testing.T) { assertCutAnswer(t, tc, call) })
+		for operation, call := range calls {
+			t.Run(tc.name+"/"+operation, func(t *testing.T) { assertCutAnswer(t, tc, operation, call) })
 		}
 	}
 }
 
-func assertCutAnswer(t *testing.T, tc cutAnswerCase, call func(context.Context, *transactionsFacade) error) {
+func assertCutAnswer(t *testing.T, tc cutAnswerCase, operation string, call func(context.Context, *transactionsFacade) error) {
 	t.Helper()
 
 	srv := httptest.NewUnstartedServer(tc.handler)
@@ -127,6 +127,7 @@ func assertCutAnswer(t *testing.T, tc cutAnswerCase, call func(context.Context, 
 
 	var sdkErr *sdkerrors.Error
 	require.ErrorAs(t, err, &sdkErr)
+	assert.Equal(t, operation, sdkErr.Operation)
 	assert.True(t, sdkErr.HTTPRequestSent)
 	assert.True(t, sdkErr.HTTPResponseReceived)
 	assert.False(t, sdkErr.Retryable())
