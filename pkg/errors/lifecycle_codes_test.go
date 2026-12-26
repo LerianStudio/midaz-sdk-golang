@@ -125,37 +125,6 @@ func TestIsPendingTransactionLocked(t *testing.T) {
 	}
 }
 
-// TestIsPendingTransactionLockedMeaningsIndistinguishable pins a documented
-// limitation: 0486 has two meanings on the server (the same transition still
-// in progress, or the opposite transition that already won), told apart only
-// by the X-Idempotency-Held response header. *Error cannot carry the response
-// header, so any two 0486 errors are indistinguishable to the predicates: both
-// report true from IsPendingTransactionLocked and every lifecycle predicate
-// answers them alike. Revisit this test if *Error ever gains headers.
-func TestIsPendingTransactionLockedMeaningsIndistinguishable(t *testing.T) {
-	first := sdkerrors.ErrorFromHTTPResponse(http.StatusConflict, "req-1",
-		"pending transaction locked, retry shortly", sdkerrors.APICodePendingTransactionLocked, "transaction", "tx-1")
-	second := sdkerrors.ErrorFromHTTPResponse(http.StatusConflict, "req-2",
-		"pending transaction locked, retry shortly", sdkerrors.APICodePendingTransactionLocked, "transaction", "tx-2")
-
-	assert.True(t, sdkerrors.IsPendingTransactionLocked(first))
-	assert.True(t, sdkerrors.IsPendingTransactionLocked(second))
-
-	predicates := map[string]func(error) bool{
-		"IsStatusPreconditionError":  sdkerrors.IsStatusPreconditionError,
-		"IsRevertAlreadyExistsError": sdkerrors.IsRevertAlreadyExistsError,
-		"IsCannotRevertError":        sdkerrors.IsCannotRevertError,
-	}
-
-	for _, p := range lifecycleTransitionPredicates() {
-		predicates[p.name] = p.pred
-	}
-
-	for name, pred := range predicates {
-		assert.Equal(t, pred(first), pred(second), name)
-	}
-}
-
 func TestIsTransactionAlreadyTransitioned(t *testing.T) {
 	tests := []struct {
 		name string

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"iter"
 	"net/http"
 
@@ -42,8 +43,8 @@ import (
 // endpoints; these helpers do the same for the delete, single-object, list and
 // bare-array shapes, which is every remaining response shape the ledger serves.
 
-// decodeFacadeProblem attaches the refresh cause and the write fence from the
-// final wire response. The problem decoder still chooses the operation's status and classification.
+// decodeFacadeProblem attaches the refresh cause, write fence and held key from
+// the final wire response. The problem decoder still chooses the operation's status and classification.
 func decodeFacadeProblem(status int, body []byte, resp *http.Response) error {
 	err := errors.DecodeProblemJSON(status, body, requestIDOf(resp))
 	if cause := refreshCauseFromResponse(resp); cause != nil {
@@ -52,6 +53,11 @@ func decodeFacadeProblem(status int, body []byte, resp *http.Response) error {
 
 	if resp != nil && len(resp.Header.Values(idempotencyFencedHeader)) > 0 {
 		errordiagnostics.MarkNotRetryable(err)
+	}
+
+	var sdkErr *errors.Error
+	if resp != nil && stderrors.As(err, &sdkErr) {
+		sdkErr.IdempotencyHeld = resp.Header.Get(idempotencyHeldHeader) == "true"
 	}
 
 	return err

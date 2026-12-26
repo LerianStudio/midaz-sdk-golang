@@ -345,6 +345,11 @@ type Error struct {
 	// HTTPResponseReceived reports whether an upstream HTTP response was received.
 	HTTPResponseReceived bool `json:"-"`
 
+	// IdempotencyHeld: an earlier request holds the key. IsIdempotencyError says on which
+	// calls that is the same request; for 0486 see IsPendingTransactionLocked. False
+	// proves nothing before Midaz 4.7.0.
+	IdempotencyHeld bool `json:"-"`
+
 	// StatusCodeSource identifies whether StatusCode is upstream, synthetic, or absent.
 	StatusCodeSource ErrorStatusCodeSource `json:"-"`
 
@@ -1727,10 +1732,17 @@ func IsConfigurationError(err error) bool {
 // emits it in two cases: an earlier request with the same key is still in
 // flight (the slot is taken but holds no result yet), or a finished request's
 // key is reused with a DIFFERENT payload (the slot stores the original body's
-// hash and refuses the mismatch). It never means the original request
-// succeeded or was replayed: only an identical retry, same key AND same
-// payload, replays the original transaction as a success marked
-// X-Idempotency-Replayed: true (see
+// hash and refuses the mismatch). On transaction create, batch, revert,
+// commit, cancel, fee charge and fee debt collect, Error.IdempotencyHeld is
+// true in the first case only (Midaz 4.7.0 and later); on the other keyed
+// writes it is also true when the key was used with another body. On a revert
+// against Midaz 4.7.x a 0084 with either value can come from the revert of
+// another transaction with the same content (true while that revert runs, false
+// after it finishes): read V2.Transactions.GetReversal and, if the original is
+// not reverted, send the revert again 300 seconds after the other one took the
+// key. The code never means the original request succeeded or was replayed: only
+// an identical retry, same key AND same payload, replays the original
+// transaction as a success marked X-Idempotency-Replayed: true (see
 // models.CreateTransactionInput.IdempotencyKey).
 func IsIdempotencyError(err error) bool {
 	if isNilError(err) {

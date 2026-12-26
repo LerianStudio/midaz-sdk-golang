@@ -19,6 +19,10 @@ import (
 // write (see attempt).
 const idempotencyFencedHeader = "X-Idempotency-Fenced"
 
+// idempotencyHeldHeader is "true" when the ledger says an earlier request holds
+// the key.
+const idempotencyHeldHeader = "X-Idempotency-Held"
+
 // retryRoundTripper is the OUTERMOST transport layer on the two generated plane
 // clients (Ledger + Tracer). The composed chain is:
 //

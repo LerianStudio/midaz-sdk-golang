@@ -512,6 +512,7 @@ type Error struct {
     Source     ErrorSource
     HTTPRequestSent      bool
     HTTPResponseReceived bool
+    IdempotencyHeld      bool
     StatusCodeSource     ErrorStatusCodeSource
     RequestID  string
     Method     string
