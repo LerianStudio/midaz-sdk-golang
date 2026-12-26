@@ -54,7 +54,8 @@ const (
 	// retryable: Retryable() is false even though the server message says to retry
 	// shortly, and the SDK does not resend it with its default retry policy. Do
 	// not resend the call because of this code; read the transaction to learn its
-	// status.
+	// status. The ledger's PostgreSQL engine takes no such lock on a single-ledger
+	// transaction: there the call that lost answers 0099.
 	APICodePendingTransactionLocked = "0486"
 
 	// APICodeTransactionAlreadyTransitioned (0511, HTTP 409): the opposite
