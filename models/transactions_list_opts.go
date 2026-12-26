@@ -124,7 +124,9 @@ type TransactionsFilters struct {
 	// correlation identifiers belong in metadata (see
 	// CreateTransactionInput.Metadata and models/correlation). An empty list does
 	// not prove that a create failed: its metadata can be saved after the answer.
-	// Resend with the same idempotency key, only within its TTL.
+	// Resend the same body with the key set before the first send (none if none was
+	// sent and automatic keys are off), within its TTL: a key added or generated
+	// later posts again. See docs/errors.md.
 	// The ledger honors ONE metadata predicate per request (it does not
 	// AND-combine multiple metadata keys), so this is a single pair by design.
 	// Both must be set together; MetadataKey must obey the storage-layer key
