@@ -280,26 +280,26 @@ func TestCRMWrites_RefusedLocally(t *testing.T) {
 			t.Helper()
 
 			_, err := newTestHoldersFacade(t, srv).Create(ctx, cfdOrgID,
-				models.NewCreateHolderInput(models.HolderTypeNaturalPerson, "Alice", "123").WithCustomFields(map[string]any{"rg": nil}))
+				models.NewCreateHolderInput(models.HolderTypeNaturalPerson, "Alice", "123").WithCustomFields(map[string]any{"rg": nil, "badge": cfdSecret}))
 			return err
 		}},
 		{"Holders.Create/float", func(t *testing.T, srv *httptest.Server) error {
 			t.Helper()
 
 			_, err := newTestHoldersFacade(t, srv).Create(ctx, cfdOrgID,
-				models.NewCreateHolderInput(models.HolderTypeNaturalPerson, "Alice", "123").WithCustomFields(map[string]any{"rg": 1.5}))
+				models.NewCreateHolderInput(models.HolderTypeNaturalPerson, "Alice", "123").WithCustomFields(map[string]any{"rg": 4242.5}))
 			return err
 		}},
 		{"Instruments.Create/nil value", func(t *testing.T, srv *httptest.Server) error {
 			t.Helper()
 
-			_, err := newTestInstrumentsFacade(t, srv).Create(ctx, cfdOrgID, cfwHolderID, validCreateInstrumentInput().WithCustomFields(map[string]any{"ref": nil}))
+			_, err := newTestInstrumentsFacade(t, srv).Create(ctx, cfdOrgID, cfwHolderID, validCreateInstrumentInput().WithCustomFields(map[string]any{"ref": nil, "badge": cfdSecret}))
 			return err
 		}},
 		{"Instruments.Update/float", func(t *testing.T, srv *httptest.Server) error {
 			t.Helper()
 
-			_, err := newTestInstrumentsFacade(t, srv).Update(ctx, cfdOrgID, cfwHolderID, cfwInstrumentID, validUpdateInstrumentInput().WithCustomFields(map[string]any{"ref": 2.5}))
+			_, err := newTestInstrumentsFacade(t, srv).Update(ctx, cfdOrgID, cfwHolderID, cfwInstrumentID, validUpdateInstrumentInput().WithCustomFields(map[string]any{"ref": 4242.5}))
 			return err
 		}},
 		{"Holders.Update/customFields in NullFields", func(t *testing.T, srv *httptest.Server) error {
@@ -312,7 +312,7 @@ func TestCRMWrites_RefusedLocally(t *testing.T) {
 			t.Helper()
 
 			_, err := newTestCompositionFacade(t, srv).CreateHolderAccount(ctx, cfdOrgID, cfwLedgerID, cfwHolderID,
-				models.NewCreateHolderAccountInput("USD", "deposit").WithCustomFields(map[string]any{"ref": nil}))
+				models.NewCreateHolderAccountInput("USD", "deposit").WithCustomFields(map[string]any{"ref": nil, "badge": cfdSecret}))
 			return err
 		}},
 	}
@@ -321,7 +321,9 @@ func TestCRMWrites_RefusedLocally(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rec, srv := newAPServer(t, http.StatusOK, `{}`)
 
-			require.Error(t, tt.call(t, srv))
+			err := tt.call(t, srv)
+			require.Error(t, err)
+			assert.NotContains(t, err.Error(), "4242", "no submitted value is echoed")
 			assert.Empty(t, rec.all(), "a refused call sends no request")
 		})
 	}

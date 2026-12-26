@@ -150,9 +150,11 @@ func idempotencyEditors(ctx context.Context, autoGen bool) []genledger.RequestEd
 // sdkctx.WithoutHTTPRetries, so the retry layer (resolveOptions) zeroes its
 // retries. It serves the /v2 routes Midaz 4.6 serves without honoring the key
 // (account plan create, block exceptions), where a resend could create a
-// second write, and the billing package update, which no Midaz guards with the
-// key, where a resend could undo a newer one. The mark rides on the request,
-// like mintedKeyCtx, so the caller's context is untouched.
+// second write; the billing package update, which no Midaz guards with the
+// key, where a resend could undo a newer one; and the custom field definition
+// create, whose route reads no key, so a resend of one that landed answers
+// 409/0622. The mark rides on the request, like mintedKeyCtx, so the caller's
+// context is untouched.
 func idempotencyEditorsOnce(ctx context.Context, autoGen bool) []genledger.RequestEditorFn {
 	return append(idempotencyEditors(ctx, autoGen), func(_ context.Context, req *http.Request) error {
 		*req = *req.WithContext(sdkctx.WithoutHTTPRetries(req.Context()))

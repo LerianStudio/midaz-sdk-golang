@@ -238,9 +238,9 @@ func listHoldersReqEditors(opts models.HoldersListOpts) []genledger.RequestEdito
 // GetCustomFieldValue reads the value of one custom field of a holder by key.
 // A holder with no value for a declared key answers State "absent", which is a
 // successful read and not an error; a key that is not declared answers 404/0007
-// and a caller with no read access to the field 403/0043, the same with and
-// without a value. A number comes back as a json.Number holding the server's
-// exact text.
+// (403/0043 to a caller without catalog read) and a caller with no read access
+// to the field 403/0043, the same with and without a value. A number comes back
+// as a json.Number holding the server's exact text.
 func (f *holdersFacade) GetCustomFieldValue(ctx context.Context, orgID, holderID, key string) (*models.CustomFieldValue, error) {
 	const operation = "Holders.GetCustomFieldValue"
 
