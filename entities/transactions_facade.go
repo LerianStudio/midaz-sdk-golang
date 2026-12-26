@@ -99,13 +99,14 @@ func readRawResponse(resp *http.Response, err error) (*http.Response, []byte, er
 		return resp, body, nil
 	}
 
-	if err == nil && int64(len(body)) > maxHTTPResponseBodyBytes {
+	tooLarge := err == nil && int64(len(body)) > maxHTTPResponseBodyBytes
+	if tooLarge {
 		err = fmt.Errorf("response body exceeds %d bytes", maxHTTPResponseBodyBytes)
 	}
 
 	if err != nil {
 		if isSuccess(resp.StatusCode) {
-			err = &unreadAnswer{status: resp.StatusCode, cause: err}
+			err = newUnreadAnswer(resp.StatusCode, resp.Request, err, tooLarge)
 		} else {
 			// The server answered: a cause that is a *url.Error must not read as the send's.
 			err = fmt.Errorf("%w", err)

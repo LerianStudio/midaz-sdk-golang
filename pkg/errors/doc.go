@@ -38,14 +38,18 @@
 //	│ auth               │ authentication_error          │ refresh+yes  │
 //	│                    │ permission_error              │ no           │
 //	│ limit_exceeded     │ rate_limit_exceeded           │ yes (backoff)│
-//	│ timeout            │ timeout                       │ yes          │
+//	│ timeout            │ timeout                       │ yes (*)      │
 //	│ cancellation       │ cancelled                     │ no           │
-//	│ network            │ network_error                 │ yes          │
+//	│ network            │ network_error                 │ yes (*)      │
 //	│ unprocessable      │ unprocessable_error           │ depends      │
 //	│                    │ insufficient_balance          │              │
 //	│ internal           │ internal_error                │ yes          │
 //	│ configuration      │ configuration_error           │ no (fatal)   │
 //	└────────────────────┴───────────────────────────────┴──────────────┘
+//
+// (*) network_error and timeout are not retryable on a facade call the server
+// answered 2xx when the body was cut or timed out: a write may have taken
+// effect. Retryable() and HTTPResponseReceived tell.
 //
 // idempotency_error (wire code 0084) is a conflict, never a success. The server
 // emits it while an earlier request with the same key is still in flight, and
@@ -110,7 +114,7 @@
 //	errors.IsRateLimitError(err)       // server is throttling
 //	errors.IsTimeoutError(err)         // request deadline exceeded
 //	errors.IsCancellationError(err)    // context cancelled by caller
-//	errors.IsNetworkError(err)         // DNS, conn-refused, TLS, broken pipe — pre-response
+//	errors.IsNetworkError(err)         // DNS, conn-refused, TLS, broken pipe, or a 2xx cut mid-body (see HTTPResponseReceived)
 //	errors.IsConflictError(err)        // 409 — already exists, an idempotency key reused with a different payload (never a replay success), or a write that became a change request
 //	errors.IsUnprocessableError(err)   // 422 — domain rule violation
 //	errors.IsInternalError(err)        // 5xx

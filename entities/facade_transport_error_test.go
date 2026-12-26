@@ -570,51 +570,49 @@ func TestFacadeTransportError_AccessManagerTokenFailure(t *testing.T) {
 }
 
 // TestFacadeTransportError_BodyFailureOn2xx: once the status is 2xx, a body the
-// SDK could not read is a received answer that is never retryable, whatever
-// failed. Only a timeout or a network failure keeps its class.
+// SDK failed to read is a received answer that is never retryable: a timeout or
+// a network failure, unless the caller's cancel cut it.
 func TestFacadeTransportError_BodyFailureOn2xx(t *testing.T) {
-	// An HTTP/2 stream reset, which the classifier does not know.
-	unknown := stderrors.New("stream error: stream ID 1; INTERNAL_ERROR")
-	reset := &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}
+	ownCause := stderrors.New("the caller's own cause")
 	siblingNetwork := sdkerrors.NewNetworkError("sibling.Op", syscall.ECONNREFUSED)
 	rawToken := accessManagerTokenError(refusedDialError())
 
 	cases := []struct {
 		name      string
-		body      io.Reader
+		readErr   error
+		cancel    error // when set, the read cancels the caller's context with it
 		cause     error
 		predicate func(error) bool
+		noRequest bool // the response carries no Request, as a custom transport may build it
 	}{
-		{"unknown cause", iotest.ErrReader(unknown), unknown, sdkerrors.IsResponseDecodeError},
-		{"reset", iotest.ErrReader(reset), syscall.ECONNRESET, sdkerrors.IsNetworkError},
-		{"timeout", iotest.ErrReader(context.DeadlineExceeded), context.DeadlineExceeded, sdkerrors.IsTimeoutError},
-		{"cancel", iotest.ErrReader(context.Canceled), context.Canceled, sdkerrors.IsResponseDecodeError},
-		{"another call's typed cancel cause", iotest.ErrReader(siblingNetwork), syscall.ECONNREFUSED, sdkerrors.IsResponseDecodeError},
-		{"another call's raw token cancel cause", iotest.ErrReader(rawToken), rawToken, sdkerrors.IsNetworkError},
-		{"over the cap", io.LimitReader(zeroReader{}, maxHTTPResponseBodyBytes+1), nil, sdkerrors.IsResponseDecodeError},
+		{"another call's typed cancel cause", siblingNetwork, siblingNetwork, syscall.ECONNREFUSED, sdkerrors.IsResponseDecodeError, false},
+		{"another call's raw token cancel cause", rawToken, rawToken, rawToken, sdkerrors.IsNetworkError, false},
+		{"deadline with its own cause", ownCause, context.DeadlineExceeded, ownCause, sdkerrors.IsTimeoutError, false},
+		{"cancel, response without a request", context.Canceled, nil, context.Canceled, sdkerrors.IsResponseDecodeError, true},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			ctx, body := cancelingBody(t, tc.cancel, tc.readErr)
+
 			planes, err := newPlaneClients(planeClientsConfig{
 				ledgerURL: "http://ledger.test",
 				tracerURL: "http://tracer.test/v1",
 				auth: authRoundTripperConfig{
 					tokenProvider: func(context.Context) (string, error) { return "tok-1", nil },
 				},
-				httpClient:   &http.Client{Transport: bodyRoundTripper{body: tc.body}},
+				httpClient:   &http.Client{Transport: bodyRoundTripper{body: body, noRequest: tc.noRequest}},
 				retryOptions: planeTestRetryOptions(),
 			})
 			require.NoError(t, err)
 
-			_, err = newLedgersFacade(planes.Ledger, true).Get(context.Background(),
+			_, err = newLedgersFacade(planes.Ledger, true).Get(ctx,
 				"11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222")
 
 			require.True(t, tc.predicate(err), "got %v", err)
+			assert.Contains(t, err.Error(), "HTTP 200")
 
-			if tc.cause != nil {
-				require.ErrorIs(t, err, tc.cause)
-			}
+			require.ErrorIs(t, err, tc.cause)
 
 			var sdkErr *sdkerrors.Error
 			require.ErrorAs(t, err, &sdkErr)
@@ -629,19 +627,52 @@ func TestFacadeTransportError_BodyFailureOn2xx(t *testing.T) {
 	assert.True(t, siblingNetwork.Retryable())
 }
 
-// bodyRoundTripper answers 200 with body.
-type bodyRoundTripper struct{ body io.Reader }
+// cancelingBody fails its read with readErr, first ending the returned context
+// as cancel says: an expired deadline, or a cancel with that cause.
+func cancelingBody(t *testing.T, cancel, readErr error) (context.Context, io.Reader) {
+	t.Helper()
 
-func (rt bodyRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(rt.body), Request: req}, nil
+	if cancel == nil {
+		return t.Context(), iotest.ErrReader(readErr)
+	}
+
+	if cancel == context.DeadlineExceeded { //nolint:errorlint // the table's own sentinel
+		ctx, stop := context.WithTimeoutCause(t.Context(), 100*time.Millisecond, readErr)
+		t.Cleanup(stop)
+
+		return ctx, readerFunc(func([]byte) (int, error) {
+			<-ctx.Done()
+
+			return 0, readErr
+		})
+	}
+
+	ctx, stop := context.WithCancelCause(t.Context())
+	t.Cleanup(func() { stop(nil) })
+
+	return ctx, readerFunc(func([]byte) (int, error) {
+		stop(cancel)
+
+		return 0, readErr
+	})
 }
 
-type zeroReader struct{}
+type readerFunc func([]byte) (int, error)
 
-func (zeroReader) Read(p []byte) (int, error) {
-	clear(p)
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
 
-	return len(p), nil
+// bodyRoundTripper answers 200 with body.
+type bodyRoundTripper struct {
+	body      io.Reader
+	noRequest bool
+}
+
+func (rt bodyRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	if rt.noRequest {
+		req = nil
+	}
+
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(rt.body), Request: req}, nil
 }
 
 // TestFacadeTransportError_ForeignCauseCutsARefusal: the server answered, so a

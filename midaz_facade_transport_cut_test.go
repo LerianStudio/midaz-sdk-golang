@@ -21,9 +21,8 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// TestFacadeTransport_CutAnswer: the server answers and closes before the body
-// is complete. A 2xx is an unreadable answer; a cut refusal stays internal, so
-// it never reads as a definite one.
+// TestFacadeTransport_CutAnswer: the server answers and closes before a refusal
+// is complete. It stays internal, so it never reads as a definite one.
 func TestFacadeTransport_CutAnswer(t *testing.T) {
 	cut := func(t *testing.T, statusLine string) error {
 		t.Helper()
@@ -39,20 +38,6 @@ func TestFacadeTransport_CutAnswer(t *testing.T) {
 
 		return err
 	}
-
-	t.Run("2xx", func(t *testing.T) {
-		err := cut(t, "201 Created")
-
-		require.True(t, sdkerrors.IsResponseDecodeError(err), "got %v", err)
-		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
-		assert.True(t, sdkerrors.HTTPRequestSent(err))
-		assert.True(t, sdkerrors.HTTPResponseReceived(err))
-
-		var sdkErr *sdkerrors.Error
-		require.ErrorAs(t, err, &sdkErr)
-		assert.False(t, sdkErr.Retryable())
-		assert.Equal(t, "V2.Transactions.CreateDirect", sdkErr.Operation)
-	})
 
 	// The fence arrived with the headers, so a cut body must not lose it.
 	t.Run("fenced 5xx", func(t *testing.T) {

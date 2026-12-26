@@ -87,10 +87,10 @@ const (
 
 	// CodeServiceUnavailable indicates the upstream service responded
 	// with HTTP 503. This shares [CategoryNetwork] with [CodeNetwork]
-	// because both indicate a transient transport-or-availability failure
-	// where retry is appropriate; the Code field distinguishes the
-	// pre-response transport failure (CodeNetwork) from the post-response
-	// service-unavailable signal (CodeServiceUnavailable).
+	// because both indicate a transient transport-or-availability failure;
+	// the Code field distinguishes the transport failure (CodeNetwork) from
+	// the post-response service-unavailable signal (CodeServiceUnavailable).
+	// Retry on [Error.Retryable], not on the category.
 	CodeServiceUnavailable ErrorCode = "service_unavailable"
 )
 
@@ -109,7 +109,7 @@ const (
 	// ErrorSourceConfiguration identifies errors caused by SDK configuration.
 	ErrorSourceConfiguration ErrorSource = "configuration"
 
-	// ErrorSourceTransport identifies pre-response transport failures.
+	// ErrorSourceTransport identifies transport failures.
 	ErrorSourceTransport ErrorSource = "transport"
 
 	// ErrorSourceHTTPResponse identifies errors built from an upstream HTTP response.
@@ -160,7 +160,8 @@ const (
 	// pre-response transport failures (DNS, conn-refused, TLS, broken
 	// pipe — paired with [CodeNetwork]) and HTTP 503 responses where the
 	// server answered but is not currently available (paired with
-	// [CodeServiceUnavailable]). Both shapes are retryable.
+	// [CodeServiceUnavailable]). Both are retryable. It also covers a 2xx
+	// whose body could not be read, which is not.
 	CategoryNetwork ErrorCategory = "network"
 
 	// CategoryInternal represents internal SDK or server errors
@@ -1375,7 +1376,8 @@ func NewResponseDecodeError(operation string, status int, err error) *Error {
 // could not decode (see [NewResponseDecodeError]). Callers on an unsafe path
 // (any create) MUST treat it as "outcome unknown": the server answered, so the
 // operation may have taken effect, and the request must not be replayed on the
-// assumption that it did not.
+// assumption that it did not. A 2xx whose body was cut or timed out is a network
+// or timeout error with HTTPResponseReceived true: its outcome is as unknown.
 //
 // Matched strictly by error code — no fallback that could report true for an
 // unrelated error.
@@ -1776,7 +1778,8 @@ func IsTimeoutError(err error) bool {
 	return errors.Is(err, ErrTimeout) || errors.Is(err, context.DeadlineExceeded)
 }
 
-// IsNetworkError checks if an error is a network error.
+// IsNetworkError checks if an error is a network error. It also matches a write
+// the server already answered 2xx: check HTTPResponseReceived and Retryable.
 func IsNetworkError(err error) bool {
 	if isNilError(err) {
 		return false
