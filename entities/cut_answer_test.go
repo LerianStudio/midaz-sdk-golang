@@ -120,6 +120,7 @@ func assertCutAnswer(t *testing.T, tc cutAnswerCase, operation string, call func
 	err := call(ctx, newTestTransactionsFacade(t, srv))
 
 	require.True(t, tc.predicate(err), "got %v", err)
+	assert.Contains(t, err.Error(), "HTTP 200")
 
 	if tc.cause != nil {
 		require.ErrorIs(t, err, tc.cause)

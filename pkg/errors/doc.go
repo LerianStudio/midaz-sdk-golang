@@ -47,9 +47,9 @@
 //	│ configuration      │ configuration_error           │ no (fatal)   │
 //	└────────────────────┴───────────────────────────────┴──────────────┘
 //
-// (*) network_error and timeout are not retryable when the server answered 2xx
-// and the body was cut or timed out: a write may have taken effect. Retryable()
-// and HTTPResponseReceived tell.
+// (*) network_error and timeout are not retryable on a facade call the server
+// answered 2xx when the body was cut or timed out: a write may have taken
+// effect. Retryable() and HTTPResponseReceived tell.
 //
 // idempotency_error (wire code 0084) is a conflict, never a success. The server
 // emits it while an earlier request with the same key is still in flight, and
