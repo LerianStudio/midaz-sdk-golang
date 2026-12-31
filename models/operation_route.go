@@ -141,8 +141,9 @@ func (input *CreateOperationRouteInput) Validate() error {
 // An empty update payload returns a validation error because it would be a
 // no-op PATCH.
 //
-// The server merges AccountingEntries into the stored ones (RFC 7396): a nil
-// action and a nil DrawOnHold keep what is stored. AccountingEntriesRaw, when
+// The server merges AccountingEntries into the stored ones by key: a nil action
+// and a nil DrawOnHold keep what is stored, and an entry that is sent replaces
+// the stored one whole, its rubrics included. AccountingEntriesRaw, when
 // set, is sent instead, for explicit nulls: {"revert":null} removes that entry
 // of a bidirectional route, {"drawOnHold":null} removes the flag, and null
 // clears all the entries. That last clear needs Midaz 4.10.0; an older ledger

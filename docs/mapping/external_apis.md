@@ -372,7 +372,7 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 
 **`DrawOnHold`** (`models.AccountingEntries`, `accountingEntries.drawOnHold`, `*bool`, Midaz 4.10.0+) lets a hold through the route draw the source account's overdraft, up to its limit. A hold draws only when the ledger validates routes; every other hold never draws. The server takes it only on a `source` or `bidirectional` route with both the `Hold` and `Overdraft` entries (`0166`), and returns it only when true. A posting by transaction-route alias uses the operation routes of the route that holds the alias, so a hold sent after a `MoveAlias` follows the `DrawOnHold` of the receiving route.
 
-**Entries on update.** The server merges `accountingEntries` into the stored ones (RFC 7396), on both surfaces and on `V2.OrganizationOperationRoutes`:
+**Entries on update.** The server merges `accountingEntries` into the stored ones by key, on both surfaces and on `V2.OrganizationOperationRoutes`. An entry that is sent replaces the stored one whole, its rubrics included:
 
 | To | Fill | Sent |
 |---|---|---|
