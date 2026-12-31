@@ -148,7 +148,8 @@ func (input *CreateOperationRouteInput) Validate() error {
 // of a bidirectional route, {"drawOnHold":null} removes the flag, and null
 // clears all the entries. That last clear needs Midaz 4.10.0; an older ledger
 // ignores it and keeps them. Hold, commit and cancel go together, and removing
-// Hold or Overdraft while the flag is stored also needs "drawOnHold":null.
+// Hold or Overdraft while the flag is stored also needs "drawOnHold" as null or
+// false in the same patch.
 type UpdateOperationRouteInput struct {
 	Title                string             `json:"title,omitempty" example:"Cashin from service charge"`
 	Description          string             `json:"description,omitempty" example:"This operation route handles cash-in transactions from service charge collections"`

@@ -204,18 +204,18 @@ func TestTransactionRouteModelsOperationRouteInputs_SerializeNewActions(t *testi
 			input: &CreateOperationRouteInput{
 				Title:             "probe C",
 				OperationType:     "source",
-				AccountingEntries: &AccountingEntries{DrawOnHold: &drawOnHoldOn},
+				AccountingEntries: &AccountingEntries{DrawOnHold: new(true)},
 			},
 			expected: `{"title":"probe C","operationType":"source","accountingEntries":{"drawOnHold":true},"metadata":null}`,
 		},
 		{
 			name:     "update sets drawOnHold alone",
-			input:    &UpdateOperationRouteInput{AccountingEntries: &AccountingEntries{DrawOnHold: &drawOnHoldOn}},
+			input:    &UpdateOperationRouteInput{AccountingEntries: &AccountingEntries{DrawOnHold: new(true)}},
 			expected: `{"accountingEntries":{"drawOnHold":true}}`,
 		},
 		{
 			name:     "update clears drawOnHold",
-			input:    &UpdateOperationRouteInput{AccountingEntries: &AccountingEntries{DrawOnHold: &drawOnHoldOff}},
+			input:    &UpdateOperationRouteInput{AccountingEntries: &AccountingEntries{DrawOnHold: new(false)}},
 			expected: `{"accountingEntries":{"drawOnHold":false}}`,
 		},
 	}
@@ -230,15 +230,13 @@ func TestTransactionRouteModelsOperationRouteInputs_SerializeNewActions(t *testi
 	}
 }
 
-var drawOnHoldOn, drawOnHoldOff = true, false
-
 // TestTransactionRouteModelsOperationRoute_DecodesDrawOnHold pins the read: the
 // server sends drawOnHold only when true.
 func TestTransactionRouteModelsOperationRoute_DecodesDrawOnHold(t *testing.T) {
 	var route OperationRoute
 	require.NoError(t, json.Unmarshal([]byte(`{"accountingEntries":{"drawOnHold":true}}`), &route))
 	require.NotNil(t, route.AccountingEntries)
-	assert.Equal(t, &drawOnHoldOn, route.AccountingEntries.DrawOnHold)
+	assert.Equal(t, new(true), route.AccountingEntries.DrawOnHold)
 
 	var without OperationRoute
 	require.NoError(t, json.Unmarshal([]byte(eightActionsOperationRouteJSON), &without))

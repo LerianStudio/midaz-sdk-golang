@@ -583,8 +583,8 @@ type CreateTransactionV2Input struct {
 	// ReleaseSettlesDebt makes canceling a hold repay overdraft and fee debt up
 	// to the released amount; commit settles nothing. Any other action and any
 	// cross-ledger request (the cross-ledger hold too) return 0610. One-way.
-	// From Midaz 4.10.0, canceling a hold of a ledger that validates routes
-	// repays used overdraft without it.
+	// From Midaz 4.10.0, canceling a hold that was created with route validation
+	// always repays used overdraft without it.
 	ReleaseSettlesDebt bool `json:"releaseSettlesDebt,omitempty"`
 
 	// ExternalPaysNoFees spares an external source from fees on top; single-ledger
