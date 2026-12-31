@@ -370,6 +370,24 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 - `Update(ctx, organizationID, ledgerID, operationRouteID, input)`
 - `Delete(ctx, organizationID, ledgerID, operationRouteID)`
 
+**`DrawOnHold`** (`models.AccountingEntries`, `accountingEntries.drawOnHold`, `*bool`, Midaz 4.10.0+) lets a hold through the route draw the source account's overdraft, up to its limit. A hold draws only when the ledger validates routes; every other hold never draws. The server takes it only on a `source` or `bidirectional` route with both the `Hold` and `Overdraft` entries (`0166`), and returns it only when true. A posting by transaction-route alias uses the operation routes of the route that holds the alias, so a hold sent after a `MoveAlias` follows the `DrawOnHold` of the receiving route.
+
+**Entries on update.** The server merges `accountingEntries` into the stored ones by key, on both surfaces and on `V2.OrganizationOperationRoutes`. An entry that is sent replaces the stored one whole, its rubrics included:
+
+| To | Fill | Sent |
+|---|---|---|
+| keep `drawOnHold` | `DrawOnHold` nil | no key |
+| set it alone | `AccountingEntries: &models.AccountingEntries{DrawOnHold: &on}` | `{"drawOnHold":true}` |
+| remove it | a pointer to `false`, or `AccountingEntriesRaw` `{"drawOnHold":null}` | `false` or `null` |
+| remove one entry (`revert`, on a `bidirectional` route) | `AccountingEntriesRaw` `{"revert":null}` | `{"revert":null}` |
+| clear all entries | `AccountingEntriesRaw` `null` | `"accountingEntries":null` |
+
+The top-level `null` clears from Midaz 4.10.0; an older ledger ignores it and keeps the entries.
+
+On a `source` or `bidirectional` route `hold`, `commit` and `cancel` go together (`0163`). Removing `hold` or `overdraft` from a route with the flag also needs `"drawOnHold"` as `null` or `false` in the same patch, for example `{"overdraft":null,"drawOnHold":null}` (`0166`).
+
+**Rollout of `DrawOnHold`:** set it only after every ledger instance runs Midaz 4.10.0 or later (an older one refuses the key with `0053`). It is one-way: once a route has had it, do not roll Midaz back below that version.
+
 ### TransactionRoutes
 
 - `List(ctx, organizationID, ledgerID, opts)`
@@ -529,7 +547,8 @@ A V2 leg carries **exactly one** value expression: an explicit `Amount`, or a `S
 | `AccountBlockExceptionID` | `accountBlockExceptionId` | transaction | single-use account-block exception (UUID) that authorizes one debit out of a blocked account |
 | `Restricted` | `restricted` | transaction | label the ledger only records: returned on reads and inherited by a revert, it changes nothing about posting; accepted wherever `scheme` is: direct, hold, block, unblock, batch items and the cross-ledger direct and hold creates |
 | `Counterparty` | `counterparty` | transaction, batch item | optional `models.Counterparty{Kind, Institution, Branch, AccountNumber, AccountType}`, `Kind` one of `CounterpartyKindExternalAccount`, `CounterpartyKindInternalAccount`, `CounterpartyKindBill`. The ledger validates it, does not record or return it, and forwards it to the Tracer; the SDK does not check it. Send it only after every ledger pod of every role runs the release that accepts it (an older pod refuses the key); no rollback rule |
-| `ReleaseSettlesDebt` | `releaseSettlesDebt` | transaction, hold only | canceling the hold repays the source's overdraft up to the released amount and collects its fee debt; commit settles nothing; reads do not return it; any other action and any cross-ledger request, the cross-ledger hold included, is refused with `0610` |
+| `ReleaseSettlesDebt` | `releaseSettlesDebt` | transaction, hold only | canceling the hold repays the source's overdraft up to the released amount and collects its fee debt; commit settles nothing; reads do not return it; any other action and any cross-ledger request, the cross-ledger hold included, is refused with `0610`. From Midaz 4.10.0, canceling a hold that was created with route validation always repays used overdraft without it |
+| `NoOverdraft` | `noOverdraft` | transaction, batch item | Midaz 4.10.0+: no source account of the transaction draws overdraft, so a short balance is refused with `422` `0018`; destinations follow their usual rules and a deferrable fee can still open a fee debt; accepted on direct, hold, block, unblock, batch items and the cross-ledger direct and hold creates; reads do not return it |
 | `ExternalPaysNoFees` | `externalPaysNoFees` | single-ledger direct only: single create or batch item | a source account of type external pays no fee charged on top; the other non-exempt sources pay it in full, and when there is none the item is `exempt` with reason `external_source_pays_no_fees`; reads do not return it; any other action and any cross-ledger request is refused with `0610`. Also on `models.FeeEstimateInput` |
 | `Metadata` | `metadata` | each leg (`models.TransactionV2Leg`) | flat attributes stored on the operation the leg produces |
 
@@ -562,6 +581,8 @@ Left to the server, because they depend on ledger state or on the action; the re
 `CapToBatchCredit` on a `TransactionBatchItemV2` hold item caps it to the net credited by preceding direct items, less preceding capped holds; deferrable fee credits do not count. An unsupported shape, a direct item or an empty cap returns `0610`. It is not persisted and adds no rollback rule: an older pod refuses it, so send it only after every ledger pod runs the release.
 
 **Rollout of `ExternalPaysNoFees`:** send it only after every ledger pod of every role runs Midaz 4.9.0 or later (an older pod refuses the key with `0053` on a single create, and refuses a whole batch with `0517`, naming the key in the error details). Before rolling Midaz back below that release, stop every producer that sends it: the older pod refuses the key, and a request resent without it debits the fee from the external account.
+
+**Rollout of `NoOverdraft`:** send it only after every ledger instance runs Midaz 4.10.0 or later (an older one refuses the key with `0053` on a single create, and refuses a whole batch with `0517`). Before rolling Midaz back below that version, stop every producer that sends it.
 
 **Rollout of `SubType`:** send it only after Tracer and every ledger pod run a version that accepts it, Tracer first. Until then the ledger refuses the body with `0053`, and a whole batch with `0517`.
 

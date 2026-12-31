@@ -255,6 +255,14 @@ route, err := c.V2.TransactionRoutes.Create(ctx, orgID, ledgerID, input)
 // carry the alias of each link; empty for a link without alias.
 ```
 
+Midaz 4.10.0 adds two overdraft controls: `models.AccountingEntries.DrawOnHold`
+on an operation route lets a hold through it draw the source account's overdraft
+(in a ledger that validates routes), and `NoOverdraft` on a `/v2` create keeps
+the sources of that transaction from drawing it. Use them only after every ledger
+instance runs 4.10.0; an older one refuses the key with `0053` (`0517` on a
+batch). See
+[docs/mapping/external_apis.md](docs/mapping/external_apis.md#operationroutes).
+
 **`c.V1` only** — `/v2` dropped these: `AssetRates`, and the four transaction
 creation styles `CreateJSON` / `CreateInflow` / `CreateOutflow` /
 `CreateAnnotation`.

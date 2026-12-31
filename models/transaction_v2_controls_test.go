@@ -24,7 +24,7 @@ func TestV2GenericControlsWire(t *testing.T) {
 		var wire map[string]json.RawMessage
 		require.NoError(t, json.Unmarshal(body, &wire))
 
-		for _, key := range []string{"restricted", "releaseSettlesDebt", "capToBatchCredit", "externalPaysNoFees"} {
+		for _, key := range []string{"restricted", "releaseSettlesDebt", "capToBatchCredit", "externalPaysNoFees", "noOverdraft"} {
 			assert.NotContains(t, wire, key)
 		}
 
@@ -37,10 +37,12 @@ func TestV2GenericControlsWire(t *testing.T) {
 		in.Restricted = true
 		in.ReleaseSettlesDebt = true
 		in.ExternalPaysNoFees = true
+		in.NoOverdraft = true
 
 		direct, err := json.Marshal(in)
 		require.NoError(t, err)
 		assert.Contains(t, string(direct), `"externalPaysNoFees":true`)
+		assert.Contains(t, string(direct), `"noOverdraft":true`)
 
 		body, err := json.Marshal(TransactionBatchItemV2{
 			Action: TransactionBatchActionHold, Order: 1, CapToBatchCredit: true, CreateTransactionV2Input: in,
@@ -55,6 +57,7 @@ func TestV2GenericControlsWire(t *testing.T) {
 		assert.JSONEq(t, `true`, string(wire["releaseSettlesDebt"]))
 		assert.JSONEq(t, `true`, string(wire["capToBatchCredit"]))
 		assert.JSONEq(t, `true`, string(wire["externalPaysNoFees"]))
+		assert.JSONEq(t, `true`, string(wire["noOverdraft"]))
 	})
 }
 
