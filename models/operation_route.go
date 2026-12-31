@@ -143,9 +143,11 @@ func (input *CreateOperationRouteInput) Validate() error {
 //
 // The server merges AccountingEntries into the stored ones (RFC 7396): a nil
 // action and a nil DrawOnHold keep what is stored. AccountingEntriesRaw, when
-// set, is sent instead, for explicit nulls: {"hold":null} removes one entry,
-// {"drawOnHold":null} removes the flag, and null clears all the entries. That
-// last clear needs Midaz 4.10.0; an older ledger ignores it and keeps them.
+// set, is sent instead, for explicit nulls: {"revert":null} removes that entry
+// of a bidirectional route, {"drawOnHold":null} removes the flag, and null
+// clears all the entries. That last clear needs Midaz 4.10.0; an older ledger
+// ignores it and keeps them. Hold, commit and cancel go together, and removing
+// Hold or Overdraft while the flag is stored also needs "drawOnHold":null.
 type UpdateOperationRouteInput struct {
 	Title                string             `json:"title,omitempty" example:"Cashin from service charge"`
 	Description          string             `json:"description,omitempty" example:"This operation route handles cash-in transactions from service charge collections"`

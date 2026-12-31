@@ -379,10 +379,12 @@ Served on both surfaces: `V1.Operations` and `V2.Operations`.
 | keep `drawOnHold` | `DrawOnHold` nil | no key |
 | set it alone | `AccountingEntries: &models.AccountingEntries{DrawOnHold: &on}` | `{"drawOnHold":true}` |
 | remove it | a pointer to `false`, or `AccountingEntriesRaw` `{"drawOnHold":null}` | `false` or `null` |
-| remove one entry | `AccountingEntriesRaw` `{"hold":null}` | `{"hold":null}` |
+| remove one entry (`revert`, on a `bidirectional` route) | `AccountingEntriesRaw` `{"revert":null}` | `{"revert":null}` |
 | clear all entries | `AccountingEntriesRaw` `null` | `"accountingEntries":null` |
 
 The top-level `null` clears from Midaz 4.10.0; an older ledger ignores it and keeps the entries.
+
+On a `source` or `bidirectional` route `hold`, `commit` and `cancel` go together (`0163`). Removing `hold` or `overdraft` from a route with the flag also needs `"drawOnHold":null`, for example `{"overdraft":null,"drawOnHold":null}` (`0166`).
 
 **Rollout of `DrawOnHold`:** set it only after every ledger instance runs Midaz 4.10.0 or later (an older one refuses the key with `0053`). It is one-way: once a route has had it, do not roll Midaz back below that version.
 
