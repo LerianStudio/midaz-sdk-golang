@@ -583,12 +583,25 @@ type CreateTransactionV2Input struct {
 	// ReleaseSettlesDebt makes canceling a hold repay overdraft and fee debt up
 	// to the released amount; commit settles nothing. Any other action and any
 	// cross-ledger request (the cross-ledger hold too) return 0610. One-way.
+	// From Midaz 4.10.0, canceling a hold of a ledger that validates routes
+	// repays used overdraft without it.
 	ReleaseSettlesDebt bool `json:"releaseSettlesDebt,omitempty"`
 
 	// ExternalPaysNoFees spares an external source from fees on top; single-ledger
 	// direct only (single create or batch item), else 0610. An older Midaz
 	// answers 400 0053 on a single create and 400 0517 on a batch.
 	ExternalPaysNoFees bool `json:"externalPaysNoFees,omitempty"`
+
+	// NoOverdraft keeps every source account of this transaction from drawing
+	// overdraft, so a short balance is refused with 422 0018. Destinations follow
+	// their usual rules, and a deferrable fee can still open a fee debt. Every /v2
+	// create takes it (direct, hold, block, unblock, batch item, cross-ledger);
+	// reads do not return it.
+	//
+	// Requires Midaz 4.10.0: send it only after every ledger instance runs that
+	// version, since an older one answers 400 0053 on a single create and 400 0517
+	// on a batch. Before rolling back below it, stop every producer that sends it.
+	NoOverdraft bool `json:"noOverdraft,omitempty"`
 
 	// Restricted is a label the ledger only records: returned on reads and
 	// inherited by a revert, it changes nothing about posting. Accepted wherever

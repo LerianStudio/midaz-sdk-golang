@@ -117,6 +117,10 @@ balance key and asset; Midaz 4.4.0+).
 (1 to 100 holders by ID in one response, Midaz 4.7.0+) is `/v2` only, like
 `Holders`, and is a separate method rather than a filter of `HoldersListOpts`.
 
+The operation-route flag `AccountingEntries.DrawOnHold` is served by both, and
+`NoOverdraft` on a transaction create is `/v2` only (Midaz 4.10.0+; see
+[the public API map](./mapping/external_apis.md#operationroutes)).
+
 `c.V2` only, because Midaz removed them from, or never served them on, `/v1`:
 
 - `Holders`, `Instruments`, `Encryption`, `Composition`, `ProtectionAudit`

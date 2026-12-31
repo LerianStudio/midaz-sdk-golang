@@ -139,6 +139,7 @@ func TestTransactionRouteModelsOperationRouteInputs_BodyWithoutNewActionsUnchang
 			assert.NotContains(t, string(data), `"block"`)
 			assert.NotContains(t, string(data), `"unblock"`)
 			assert.NotContains(t, string(data), `"crossLedger"`)
+			assert.NotContains(t, string(data), `"drawOnHold"`)
 		})
 	}
 }
@@ -198,6 +199,25 @@ func TestTransactionRouteModelsOperationRouteInputs_SerializeNewActions(t *testi
 			expected: `{"accountingEntries":{` +
 				`"crossLedger":{"debit":{"code":"9001","description":"in"},"credit":{"code":"9002","description":"out"}}}}`,
 		},
+		{
+			name: "create with drawOnHold",
+			input: &CreateOperationRouteInput{
+				Title:             "probe C",
+				OperationType:     "source",
+				AccountingEntries: &AccountingEntries{DrawOnHold: &drawOnHoldOn},
+			},
+			expected: `{"title":"probe C","operationType":"source","accountingEntries":{"drawOnHold":true},"metadata":null}`,
+		},
+		{
+			name:     "update sets drawOnHold alone",
+			input:    &UpdateOperationRouteInput{AccountingEntries: &AccountingEntries{DrawOnHold: &drawOnHoldOn}},
+			expected: `{"accountingEntries":{"drawOnHold":true}}`,
+		},
+		{
+			name:     "update clears drawOnHold",
+			input:    &UpdateOperationRouteInput{AccountingEntries: &AccountingEntries{DrawOnHold: &drawOnHoldOff}},
+			expected: `{"accountingEntries":{"drawOnHold":false}}`,
+		},
 	}
 
 	for _, tt := range tests {
@@ -208,6 +228,22 @@ func TestTransactionRouteModelsOperationRouteInputs_SerializeNewActions(t *testi
 			assert.JSONEq(t, tt.expected, string(data))
 		})
 	}
+}
+
+var drawOnHoldOn, drawOnHoldOff = true, false
+
+// TestTransactionRouteModelsOperationRoute_DecodesDrawOnHold pins the read: the
+// server sends drawOnHold only when true.
+func TestTransactionRouteModelsOperationRoute_DecodesDrawOnHold(t *testing.T) {
+	var route OperationRoute
+	require.NoError(t, json.Unmarshal([]byte(`{"accountingEntries":{"drawOnHold":true}}`), &route))
+	require.NotNil(t, route.AccountingEntries)
+	assert.Equal(t, &drawOnHoldOn, route.AccountingEntries.DrawOnHold)
+
+	var without OperationRoute
+	require.NoError(t, json.Unmarshal([]byte(eightActionsOperationRouteJSON), &without))
+	require.NotNil(t, without.AccountingEntries)
+	assert.Nil(t, without.AccountingEntries.DrawOnHold)
 }
 
 func TestTransactionRouteModelsUpdateOperationRouteInput_AccountingEntriesRawKeepsPrecedence(t *testing.T) {

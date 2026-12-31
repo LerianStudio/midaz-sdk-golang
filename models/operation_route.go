@@ -50,6 +50,17 @@ type AccountingEntries struct {
 	// bidirectional route, with both debit and credit set, and with no other
 	// action on the same route.
 	CrossLedger *AccountingEntry `json:"crossLedger,omitempty"`
+
+	// DrawOnHold lets a hold through this route draw the source account's
+	// overdraft, up to its limit, in a ledger that validates routes. The server
+	// takes it only on a source or bidirectional route with the Hold and
+	// Overdraft entries (code 0166) and returns it only when true. Nil sends
+	// nothing, so an update keeps the stored value; on an update, false removes it.
+	//
+	// Requires Midaz 4.10.0: use it only after every ledger instance runs that
+	// version, since an older one refuses the key with 0053. Once a route has had
+	// it, do not roll the ledger back below that version.
+	DrawOnHold *bool `json:"drawOnHold,omitempty"`
 }
 
 // OperationRoute is the SDK-native operation route response type (Track 7E — audit 7.1).
@@ -128,8 +139,13 @@ func (input *CreateOperationRouteInput) Validate() error {
 // UpdateOperationRouteInput is the SDK-native operation route patch payload.
 //
 // An empty update payload returns a validation error because it would be a
-// no-op PATCH. AccountingEntriesRaw preserves explicit null JSON for callers
-// that need RFC 7396 merge-patch removal semantics.
+// no-op PATCH.
+//
+// The server merges AccountingEntries into the stored ones (RFC 7396): a nil
+// action and a nil DrawOnHold keep what is stored. AccountingEntriesRaw, when
+// set, is sent instead, for explicit nulls: {"hold":null} removes one entry,
+// {"drawOnHold":null} removes the flag, and null clears all the entries. That
+// last clear needs Midaz 4.10.0; an older ledger ignores it and keeps them.
 type UpdateOperationRouteInput struct {
 	Title                string             `json:"title,omitempty" example:"Cashin from service charge"`
 	Description          string             `json:"description,omitempty" example:"This operation route handles cash-in transactions from service charge collections"`
