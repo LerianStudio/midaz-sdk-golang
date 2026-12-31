@@ -445,6 +445,11 @@ components:
           $ref: "#/components/schemas/AccountingEntry"
         direct:
           $ref: "#/components/schemas/AccountingEntry"
+        drawOnHold:
+          description: "Optional. When true, a hold through this route may draw the source account's overdraft, up to its limit. Valid only on a source or bidirectional route with both the hold and overdraft entries (0166). Read when the hold is created; ignored in a ledger that does not validate routes. Returned only when true. On an update, false or null removes it and an absent key keeps it. One-way: set it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release once a route has had it. An older pod refuses the key on a write (0053), refuses the hold with 0018, and on its cancel repays at most what the hold drew."
+          examples:
+            - false
+          type: boolean
         hold:
           $ref: "#/components/schemas/AccountingEntry"
         overdraft:
@@ -467,6 +472,11 @@ components:
           $ref: "#/components/schemas/AccountingEntryRequest"
         direct:
           $ref: "#/components/schemas/AccountingEntryRequest"
+        drawOnHold:
+          description: "Optional. When true, a hold through this route may draw the source account's overdraft, up to its limit. Valid only on a source or bidirectional route with both the hold and overdraft entries (0166). Read when the hold is created; ignored in a ledger that does not validate routes. Returned only when true. On an update, false or null removes it and an absent key keeps it. One-way: set it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release once a route has had it. An older pod refuses the key on a write (0053), refuses the hold with 0018, and on its cancel repays at most what the hold drew."
+          examples:
+            - false
+          type: boolean
         hold:
           $ref: "#/components/schemas/AccountingEntryRequest"
         overdraft:
@@ -476,6 +486,37 @@ components:
         unblock:
           $ref: "#/components/schemas/AccountingEntryRequest"
       type: object
+    AccountingEntriesRequestPatch:
+      additionalProperties: false
+      properties:
+        block:
+          $ref: "#/components/schemas/AccountingEntryRequestPatch"
+        cancel:
+          $ref: "#/components/schemas/AccountingEntryRequestPatch"
+        commit:
+          $ref: "#/components/schemas/AccountingEntryRequestPatch"
+        crossLedger:
+          $ref: "#/components/schemas/AccountingEntryRequestPatch"
+        direct:
+          $ref: "#/components/schemas/AccountingEntryRequestPatch"
+        drawOnHold:
+          description: "Optional. When true, a hold through this route may draw the source account's overdraft, up to its limit. Valid only on a source or bidirectional route with both the hold and overdraft entries (0166). Read when the hold is created; ignored in a ledger that does not validate routes. Returned only when true. On an update, false or null removes it and an absent key keeps it. One-way: set it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release once a route has had it. An older pod refuses the key on a write (0053), refuses the hold with 0018, and on its cancel repays at most what the hold drew."
+          examples:
+            - false
+          type:
+            - boolean
+            - "null"
+        hold:
+          $ref: "#/components/schemas/AccountingEntryRequestPatch"
+        overdraft:
+          $ref: "#/components/schemas/AccountingEntryRequestPatch"
+        revert:
+          $ref: "#/components/schemas/AccountingEntryRequestPatch"
+        unblock:
+          $ref: "#/components/schemas/AccountingEntryRequestPatch"
+      type:
+        - object
+        - "null"
     AccountingEntry:
       additionalProperties: false
       properties:
@@ -495,6 +536,16 @@ components:
         debit:
           $ref: "#/components/schemas/AccountingRubric"
       type: object
+    AccountingEntryRequestPatch:
+      additionalProperties: false
+      properties:
+        credit:
+          $ref: "#/components/schemas/AccountingRubric"
+        debit:
+          $ref: "#/components/schemas/AccountingRubric"
+      type:
+        - object
+        - "null"
     AccountingRubric:
       additionalProperties: false
       properties:
@@ -1766,6 +1817,11 @@ components:
           additionalProperties: {}
           description: "Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text."
           type: object
+        noOverdraft:
+          description: "Optional, on every create: direct, hold, block, unblock, batch item and cross-ledger. When true, no source account of this transaction draws overdraft, so a short balance is refused with 422 (0018). It acts on the sources only: a destination follows its usual rules, and a deferrable fee can still open a fee debt. It needs no permission and no ledger setting. It is not on the transaction or its reads. Send it only after every ledger pod of every role runs the release that introduces it: an older pod refuses the unknown key (0053). Before rolling the ledger back below that release, stop every producer that sends it."
+          examples:
+            - false
+          type: boolean
         operationRouteAlias:
           description: Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
           examples:
@@ -1785,7 +1841,7 @@ components:
           minimum: 1
           type: integer
         releaseSettlesDebt:
-          description: "Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release."
+          description: "Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. The cancel of a route-validated hold always repays used overdraft, so there the field adds only the fee-debt collection. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release."
           examples:
             - false
           type: boolean
@@ -2456,6 +2512,11 @@ components:
           additionalProperties: {}
           description: "Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text."
           type: object
+        noOverdraft:
+          description: "Optional, on every create: direct, hold, block, unblock, batch item and cross-ledger. When true, no source account of this transaction draws overdraft, so a short balance is refused with 422 (0018). It acts on the sources only: a destination follows its usual rules, and a deferrable fee can still open a fee debt. It needs no permission and no ledger setting. It is not on the transaction or its reads. Send it only after every ledger pod of every role runs the release that introduces it: an older pod refuses the unknown key (0053). Before rolling the ledger back below that release, stop every producer that sends it."
+          examples:
+            - false
+          type: boolean
         operationRouteAlias:
           description: Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
           examples:
@@ -2470,7 +2531,7 @@ components:
           format: uuid
           type: string
         releaseSettlesDebt:
-          description: "Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release."
+          description: "Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. The cancel of a route-validated hold always repays used overdraft, so there the field adds only the fee-debt collection. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release."
           examples:
             - false
           type: boolean
@@ -8446,7 +8507,7 @@ components:
         account:
           $ref: "#/components/schemas/AccountRule"
         accountingEntries:
-          $ref: "#/components/schemas/AccountingEntriesRequest"
+          $ref: "#/components/schemas/AccountingEntriesRequestPatch"
         code:
           examples:
             - EXT-001
@@ -24716,7 +24777,7 @@ paths:
         - Transaction Routes (v2)
   /v2/organizations/{organization_id}/transaction-routes/{transaction_route_id}/alias:
     patch:
-      description: "Gives a flow name to another active transaction route of the organization and leaves the old route alive, to commit, cancel and revert what was posted on it. The path route receives the name; fromTransactionRouteId is the route that holds it now, and alias must be the name that route holds. Both routes must post identically (the same roles, optionality, account rules and overdraft entries for every action the source has). The name changes in one transaction, and a posting by name that starts after the answer uses the receiving route. moved is false when the receiving route already held the name, and then from is the source as it is now: it may hold another alias. A retry of a move whose answer was lost is safe only with the same X-Idempotency key and body, which replays the first answer; an unkeyed retry after another operator moved the name back moves it again. A posting that names legs by operationRouteId keeps naming the source route's operation routes after a move: on a validating ledger it is refused (0116, 0117) unless the receiving route links the operation route the leg names (routes may share operation routes); use operationRouteAlias. Volume billing follows the name: both routes count as one flow, with one free quota and one walk through the price tiers. The volume package that billed the name when the billing period opened closes that period; the receiving route's own package, when enabled, bills from the next period on. When no enabled package billed the name at the opening, the first route with an enabled package to take it bills the whole period, the earlier routes' postings included. PATCH on a route still refuses to change an alias."
+      description: "Gives a flow name to another active transaction route of the organization and leaves the old route alive, to commit, cancel and revert what was posted on it. The path route receives the name; fromTransactionRouteId is the route that holds it now, and alias must be the name that route holds. Both routes must post identically (the same roles, optionality, account rules and overdraft entries for every action the source has). The name changes in one transaction, and a posting by name that starts after the answer uses the receiving route. A hold sent by the name after the move follows the drawOnHold of the receiving route. moved is false when the receiving route already held the name, and then from is the source as it is now: it may hold another alias. A retry of a move whose answer was lost is safe only with the same X-Idempotency key and body, which replays the first answer; an unkeyed retry after another operator moved the name back moves it again. A posting that names legs by operationRouteId keeps naming the source route's operation routes after a move: on a validating ledger it is refused (0116, 0117) unless the receiving route links the operation route the leg names (routes may share operation routes); use operationRouteAlias. Volume billing follows the name: both routes count as one flow, with one free quota and one walk through the price tiers. The volume package that billed the name when the billing period opened closes that period; the receiving route's own package, when enabled, bills from the next period on. When no enabled package billed the name at the opening, the first route with an enabled package to take it bills the whole period, the earlier routes' postings included. PATCH on a route still refuses to change an alias."
       operationId: moveOrganizationTransactionRouteAliasV2
       parameters:
         - description: Organization ID (UUID)

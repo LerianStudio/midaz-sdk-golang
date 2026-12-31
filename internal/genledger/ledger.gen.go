@@ -995,10 +995,13 @@ type AccountingEntries struct {
 	Commit      *AccountingEntry `json:"commit,omitempty"`
 	CrossLedger *AccountingEntry `json:"crossLedger,omitempty"`
 	Direct      *AccountingEntry `json:"direct,omitempty"`
-	Hold        *AccountingEntry `json:"hold,omitempty"`
-	Overdraft   *AccountingEntry `json:"overdraft,omitempty"`
-	Revert      *AccountingEntry `json:"revert,omitempty"`
-	Unblock     *AccountingEntry `json:"unblock,omitempty"`
+
+	// DrawOnHold Optional. When true, a hold through this route may draw the source account's overdraft, up to its limit. Valid only on a source or bidirectional route with both the hold and overdraft entries (0166). Read when the hold is created; ignored in a ledger that does not validate routes. Returned only when true. On an update, false or null removes it and an absent key keeps it. One-way: set it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release once a route has had it. An older pod refuses the key on a write (0053), refuses the hold with 0018, and on its cancel repays at most what the hold drew.
+	DrawOnHold *bool            `json:"drawOnHold,omitempty"`
+	Hold       *AccountingEntry `json:"hold,omitempty"`
+	Overdraft  *AccountingEntry `json:"overdraft,omitempty"`
+	Revert     *AccountingEntry `json:"revert,omitempty"`
+	Unblock    *AccountingEntry `json:"unblock,omitempty"`
 }
 
 // AccountingEntriesRequest defines model for AccountingEntriesRequest.
@@ -1008,10 +1011,29 @@ type AccountingEntriesRequest struct {
 	Commit      *AccountingEntryRequest `json:"commit,omitempty"`
 	CrossLedger *AccountingEntryRequest `json:"crossLedger,omitempty"`
 	Direct      *AccountingEntryRequest `json:"direct,omitempty"`
-	Hold        *AccountingEntryRequest `json:"hold,omitempty"`
-	Overdraft   *AccountingEntryRequest `json:"overdraft,omitempty"`
-	Revert      *AccountingEntryRequest `json:"revert,omitempty"`
-	Unblock     *AccountingEntryRequest `json:"unblock,omitempty"`
+
+	// DrawOnHold Optional. When true, a hold through this route may draw the source account's overdraft, up to its limit. Valid only on a source or bidirectional route with both the hold and overdraft entries (0166). Read when the hold is created; ignored in a ledger that does not validate routes. Returned only when true. On an update, false or null removes it and an absent key keeps it. One-way: set it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release once a route has had it. An older pod refuses the key on a write (0053), refuses the hold with 0018, and on its cancel repays at most what the hold drew.
+	DrawOnHold *bool                   `json:"drawOnHold,omitempty"`
+	Hold       *AccountingEntryRequest `json:"hold,omitempty"`
+	Overdraft  *AccountingEntryRequest `json:"overdraft,omitempty"`
+	Revert     *AccountingEntryRequest `json:"revert,omitempty"`
+	Unblock    *AccountingEntryRequest `json:"unblock,omitempty"`
+}
+
+// AccountingEntriesRequestPatch defines model for AccountingEntriesRequestPatch.
+type AccountingEntriesRequestPatch struct {
+	Block       *AccountingEntryRequestPatch `json:"block,omitempty"`
+	Cancel      *AccountingEntryRequestPatch `json:"cancel,omitempty"`
+	Commit      *AccountingEntryRequestPatch `json:"commit,omitempty"`
+	CrossLedger *AccountingEntryRequestPatch `json:"crossLedger,omitempty"`
+	Direct      *AccountingEntryRequestPatch `json:"direct,omitempty"`
+
+	// DrawOnHold Optional. When true, a hold through this route may draw the source account's overdraft, up to its limit. Valid only on a source or bidirectional route with both the hold and overdraft entries (0166). Read when the hold is created; ignored in a ledger that does not validate routes. Returned only when true. On an update, false or null removes it and an absent key keeps it. One-way: set it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release once a route has had it. An older pod refuses the key on a write (0053), refuses the hold with 0018, and on its cancel repays at most what the hold drew.
+	DrawOnHold *bool                        `json:"drawOnHold,omitempty"`
+	Hold       *AccountingEntryRequestPatch `json:"hold,omitempty"`
+	Overdraft  *AccountingEntryRequestPatch `json:"overdraft,omitempty"`
+	Revert     *AccountingEntryRequestPatch `json:"revert,omitempty"`
+	Unblock    *AccountingEntryRequestPatch `json:"unblock,omitempty"`
 }
 
 // AccountingEntry defines model for AccountingEntry.
@@ -1022,6 +1044,12 @@ type AccountingEntry struct {
 
 // AccountingEntryRequest defines model for AccountingEntryRequest.
 type AccountingEntryRequest struct {
+	Credit *AccountingRubric `json:"credit,omitempty"`
+	Debit  *AccountingRubric `json:"debit,omitempty"`
+}
+
+// AccountingEntryRequestPatch defines model for AccountingEntryRequestPatch.
+type AccountingEntryRequestPatch struct {
 	Credit *AccountingRubric `json:"credit,omitempty"`
 	Debit  *AccountingRubric `json:"debit,omitempty"`
 }
@@ -1418,6 +1446,9 @@ type CreateAtomicTransactionBatchV2ItemRequest struct {
 	// Metadata Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text.
 	Metadata *map[string]interface{} `json:"metadata,omitempty"`
 
+	// NoOverdraft Optional, on every create: direct, hold, block, unblock, batch item and cross-ledger. When true, no source account of this transaction draws overdraft, so a short balance is refused with 422 (0018). It acts on the sources only: a destination follows its usual rules, and a deferrable fee can still open a fee debt. It needs no permission and no ledger setting. It is not on the transaction or its reads. Send it only after every ledger pod of every role runs the release that introduces it: an older pod refuses the unknown key (0053). Before rolling the ledger back below that release, stop every producer that sends it.
+	NoOverdraft *bool `json:"noOverdraft,omitempty"`
+
 	// OperationRouteAlias Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
 	OperationRouteAlias *string             `json:"operationRouteAlias,omitempty"`
 	OperationRouteId    *openapi_types.UUID `json:"operationRouteId,omitempty"`
@@ -1425,7 +1456,7 @@ type CreateAtomicTransactionBatchV2ItemRequest struct {
 	// Order One-based logical execution order.
 	Order int64 `json:"order"`
 
-	// ReleaseSettlesDebt Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release.
+	// ReleaseSettlesDebt Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. The cancel of a route-validated hold always repays used overdraft, so there the field adds only the fee-debt collection. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release.
 	ReleaseSettlesDebt *bool `json:"releaseSettlesDebt,omitempty"`
 
 	// Restricted Optional label that marks the transaction as restricted, accepted wherever scheme is. The ledger only records it: it is returned on reads, inherited by a revert and never changes how the transaction posts, commits, cancels or reverts, and it is not sent to the Tracer. One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release.
@@ -1678,11 +1709,14 @@ type CreateTransactionV2Input struct {
 	// Metadata Optional flat key-value attributes of the transaction. A number with more than 15 significant digits can lose precision: it may come back rounded and reach the Tracer rounded. Send long codes (document numbers, card or account codes) as text.
 	Metadata *map[string]interface{} `json:"metadata,omitempty"`
 
+	// NoOverdraft Optional, on every create: direct, hold, block, unblock, batch item and cross-ledger. When true, no source account of this transaction draws overdraft, so a short balance is refused with 422 (0018). It acts on the sources only: a destination follows its usual rules, and a deferrable fee can still open a fee debt. It needs no permission and no ledger setting. It is not on the transaction or its reads. Send it only after every ledger pod of every role runs the release that introduces it: an older pod refuses the unknown key (0053). Before rolling the ledger back below that release, stop every producer that sends it.
+	NoOverdraft *bool `json:"noOverdraft,omitempty"`
+
 	// OperationRouteAlias Optional alias of the operation route link in the transaction route, the alternative to operationRouteId, under the same format as routeAlias. It is resolved inside the transaction route named by routeId or routeAlias, which is then required, and legs without their own operation route inherit it. Send operationRouteId or operationRouteAlias, not both.
 	OperationRouteAlias *string             `json:"operationRouteAlias,omitempty"`
 	OperationRouteId    *openapi_types.UUID `json:"operationRouteId,omitempty"`
 
-	// ReleaseSettlesDebt Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release.
+	// ReleaseSettlesDebt Optional, hold only. When true, canceling this hold repays the overdraft of its source balance up to the released amount and collects the fee debt it owes, as a credit of that amount would; a /v1 cancel repays the overdraft only. The cancel of a route-validated hold always repays used overdraft, so there the field adds only the fee-debt collection. Committing it settles nothing. Reads (the transaction and its lists) do not return it, so whoever cancels relies on the hold's creator to know it. It needs no permission and no ledger setting. The hold, single or batch item, is the only action that accepts it: any other action and any cross-ledger request is refused with 422 (0610). One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release.
 	ReleaseSettlesDebt *bool `json:"releaseSettlesDebt,omitempty"`
 
 	// Restricted Optional label that marks the transaction as restricted, accepted wherever scheme is. The ledger only records it: it is returned on reads, inherited by a revert and never changes how the transaction posts, commits, cancels or reverts, and it is not sent to the Tracer. One-way rollout: send it only after every ledger pod of every role runs the release that introduces it, and never roll the ledger back below that release.
@@ -3885,12 +3919,12 @@ type UpdateLedgerInput struct {
 
 // UpdateOperationRouteInput defines model for UpdateOperationRouteInput.
 type UpdateOperationRouteInput struct {
-	Account           *AccountRule              `json:"account,omitempty"`
-	AccountingEntries *AccountingEntriesRequest `json:"accountingEntries,omitempty"`
-	Code              *string                   `json:"code,omitempty"`
-	Description       *string                   `json:"description,omitempty"`
-	Metadata          *map[string]interface{}   `json:"metadata,omitempty"`
-	Title             *string                   `json:"title,omitempty"`
+	Account           *AccountRule                   `json:"account,omitempty"`
+	AccountingEntries *AccountingEntriesRequestPatch `json:"accountingEntries,omitempty"`
+	Code              *string                        `json:"code,omitempty"`
+	Description       *string                        `json:"description,omitempty"`
+	Metadata          *map[string]interface{}        `json:"metadata,omitempty"`
+	Title             *string                        `json:"title,omitempty"`
 }
 
 // UpdateOrganizationInput defines model for UpdateOrganizationInput.
